@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Fade } from "@/components/layout/Fade";
 import { useEffect, useMemo, useState } from "react";
 import { useT, type Bi } from "@/hooks/useT";
 import { MODULES, moduleById } from "@/data/modules";
@@ -120,7 +121,7 @@ function Architecture() {
         </div>
         <div className="mt-2 space-y-1.5 border-t border-line pt-2">{SIDE.map((x) => node(x, "border-dashed"))}</div>
       </div>
-      <div className="border border-line bg-surface p-4">
+      <Fade k={sel} className="border border-line bg-surface p-4">
         <div className="font-mono text-[10px] uppercase tracking-widest text-muted">{t("component", "组件")}</div>
         <div className="font-serif text-xl text-fg">{tb(s.label)}</div>
         <p className="mt-1 text-sm text-fg/90">{tb(s.note)}</p>
@@ -136,7 +137,7 @@ function Architecture() {
             );
           })}
         </div>
-      </div>
+      </Fade>
     </div>
   );
 }

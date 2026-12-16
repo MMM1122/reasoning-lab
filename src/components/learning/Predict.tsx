@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { useT, type Bi } from "@/hooks/useT";
 
 /**
@@ -47,12 +48,14 @@ export function Predict({ question, options, answer, explanation, onReveal }: { 
           </button>
         )}
       </div>
-      {revealed && (
-        <p className="mt-3 text-sm">
-          <span className={choice === answer ? "text-solution" : "text-err"}>{choice === answer ? t("Correct. ", "正确。") : t("Not quite. ", "不完全对。")}</span>
-          {tb(explanation)}
-        </p>
-      )}
+      <AnimatePresence>
+        {revealed && (
+          <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25 }} className="mt-3 overflow-hidden text-sm">
+            <span className={choice === answer ? "text-solution" : "text-err"}>{choice === answer ? t("Correct. ", "正确。") : t("Not quite. ", "不完全对。")}</span>
+            {tb(explanation)}
+          </motion.p>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

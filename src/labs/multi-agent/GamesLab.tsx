@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
@@ -365,7 +366,7 @@ export function GamesTabs() {
           {t("Repeated Prisoner's Dilemma", "重复囚徒困境")}
         </button>
       </div>
-      {tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? <GameTreeLab /> : <RepeatedPDLab />}
+      <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? <GameTreeLab /> : <RepeatedPDLab />}</Fade>
     </div>
   );
 }

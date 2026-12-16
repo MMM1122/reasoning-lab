@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
@@ -366,7 +367,7 @@ export function RLTabs() {
           {t("Gridworld Q-learning", "网格世界 Q-learning")}
         </button>
       </div>
-      {tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : <QLearningLab key={init.k} init={init.q} />}
+      <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : <QLearningLab key={init.k} init={init.q} />}</Fade>
     </div>
   );
 }

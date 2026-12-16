@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { explainIn } from "@/lib/i18n/explain";
@@ -308,7 +309,7 @@ export function LogicTabs() {
           {t("Horn KB forward chaining", "Horn 知识库前向链接")}
         </button>
       </div>
-      {tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : <ForwardChainingLab key={init.k} init={init.text} />}
+      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
     </div>
   );
 }
