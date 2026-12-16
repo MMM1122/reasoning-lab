@@ -306,7 +306,7 @@ export function BayesLab() {
             <div className="flex flex-wrap items-center gap-2">
               <label className="font-mono text-[11px] text-muted">
                 {t("query", "查询")}{" "}
-                <select className={selectClass} value={query} onChange={(e) => set({ query: e.target.value })}>
+                <select className={selectClass} value={query} onChange={(e) => set({ query: e.target.value })} aria-label={t("Query variable", "查询变量")}>
                   {net.nodes.map((n) => (
                     <option key={n.id}>{n.id}</option>
                   ))}
@@ -358,7 +358,7 @@ export function BayesLab() {
                       ))}
                       <td>
                         <input type="range" min={0} max={1} step={0.001} value={sel.cpt[i]} onChange={(e) => setCPT(i, Number(e.target.value))} className="w-24 align-middle" aria-label={`P(${sel.id}=T | config ${i})`} />
-                        <input type="number" min={0} max={1} step={0.001} value={sel.cpt[i]} onChange={(e) => setCPT(i, Number(e.target.value))} className="ml-1 w-16 rounded border border-line bg-bg px-1" />
+                        <input type="number" min={0} max={1} step={0.001} value={sel.cpt[i]} onChange={(e) => setCPT(i, Number(e.target.value))} className="ml-1 w-16 rounded border border-line bg-bg px-1" aria-label={`P(${sel.id}=T | config ${i}) value`} />
                       </td>
                       <td className="text-muted">{(1 - sel.cpt[i]).toFixed(3)}</td>
                     </tr>
@@ -407,7 +407,7 @@ export function BayesLab() {
                   </thead>
                   <tbody>
                     {joint.map((r, i) => (
-                      <tr key={i} className={r.consistent ? (r.assignment[query] ? "text-accent" : "text-fg") : "text-muted/40"}>
+                      <tr key={i} className={r.consistent ? (r.assignment[query] ? "text-accent" : "text-fg") : "text-muted line-through decoration-muted/60"}>
                         {net.nodes.map((n) => (
                           <td key={n.id} className="px-1.5 text-center">
                             {r.assignment[n.id] ? "T" : "F"}
@@ -573,13 +573,13 @@ function DSepChecker({ net, z, setZ }: { net: BayesNet; z: string[]; setZ: (z: s
   return (
     <div className="space-y-2 font-mono text-[12px]">
       <div className="flex flex-wrap items-center gap-2">
-        <select className={selectClass} value={xx} onChange={(e) => setX(e.target.value)}>
+        <select className={selectClass} value={xx} onChange={(e) => setX(e.target.value)} aria-label="X">
           {ids.map((i) => (
             <option key={i}>{i}</option>
           ))}
         </select>
         ⊥
-        <select className={selectClass} value={yy} onChange={(e) => setY(e.target.value)}>
+        <select className={selectClass} value={yy} onChange={(e) => setY(e.target.value)} aria-label="Y">
           {ids.map((i) => (
             <option key={i}>{i}</option>
           ))}

@@ -37,10 +37,11 @@ export interface PlanResult {
   truncated: boolean;
 }
 
-export type PlanStrategy = "bfs" | "greedy" | "regression";
+export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax";
 
 export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000): PlanResult {
   if (strategy === "regression") return regressionPlan(problem, maxExpanded);
+  if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded);
   const start = new Set(problem.init);
   type Node = { s: Set<string>; path: StripsAction[]; order: number };
   let order = 0;
@@ -103,6 +104,112 @@ export function regressionPlan(problem: PlanningProblem, maxExpanded = 20000): P
       seen.add(k);
       generated++;
       frontier.push({ g, path: [a, ...node.path] });
+    }
+    maxFrontier = Math.max(maxFrontier, frontier.length);
+  }
+  return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: false };
+}
+
+/* ---------------- Relaxed planning graph ---------------- */
+
+export interface RelaxedLevel {
+  /** facts first reached at this level */
+  newFacts: string[];
+  /** actions that first become applicable at this level (they add facts to the next level) */
+  newActions: string[];
+}
+
+export interface RelaxedGraph {
+  levels: RelaxedLevel[];
+  /** level at which each fact first appears */
+  factLevel: Record<string, number>;
+  /** h_max: the level by which every goal fact has appeared (Infinity if some goal is unreachable even ignoring delete lists) */
+  hMax: number;
+  /** h_add: sum of the goal facts' levels (informative but not admissible) */
+  hAdd: number;
+  goalsReachable: boolean;
+}
+
+/**
+ * Build the relaxed planning graph from `state` by ignoring delete lists: fact layer 0 is the state,
+ * and layer k+1 adds the add-effects of every action whose preconditions are all in layer k.
+ * Facts never disappear, so the graph grows monotonically and stops at a fixed point or once all goals appear.
+ */
+export function relaxedPlanningGraph(problem: PlanningProblem, state: Iterable<string>, stopAtGoals = true): RelaxedGraph {
+  const factLevel: Record<string, number> = {};
+  const facts = new Set<string>();
+  const levels: RelaxedLevel[] = [];
+  const first: string[] = [];
+  for (const f of state) {
+    if (!facts.has(f)) first.push(f);
+    facts.add(f);
+    factLevel[f] = 0;
+  }
+  levels.push({ newFacts: first.sort(), newActions: [] });
+  const used = new Set<string>();
+  const goalsIn = () => problem.goal.every((g) => facts.has(g));
+  for (let k = 0; !(stopAtGoals && goalsIn()); k++) {
+    const acts = problem.actions.filter((a) => !used.has(a.name) && a.pre.every((p) => facts.has(p)));
+    acts.forEach((a) => used.add(a.name));
+    levels[k].newActions = acts.map((a) => a.name);
+    const added: string[] = [];
+    for (const a of acts) for (const f of a.add) if (!facts.has(f) && !added.includes(f)) added.push(f);
+    if (!added.length) break;
+    for (const f of added) {
+      facts.add(f);
+      factLevel[f] = k + 1;
+    }
+    levels.push({ newFacts: added.sort(), newActions: [] });
+  }
+  const goalsReachable = goalsIn();
+  const hMax = goalsReachable ? Math.max(0, ...problem.goal.map((g) => factLevel[g])) : Infinity;
+  const hAdd = goalsReachable ? problem.goal.reduce((a, g) => a + factLevel[g], 0) : Infinity;
+  return { levels, factLevel, hMax, hAdd, goalsReachable };
+}
+
+/** h_max from the relaxed planning graph. Admissible: the relaxed problem can only be easier than the real one. */
+export const hMax = (problem: PlanningProblem, state: Iterable<string>) => relaxedPlanningGraph(problem, state).hMax;
+
+/**
+ * A* over world states with f = g + h_max, unit action costs. A state is re-queued whenever a strictly
+ * cheaper path to it is found, so the returned plan is optimal for any admissible heuristic.
+ * States whose relaxed graph cannot reach the goal are pruned (h = ∞): they are dead ends.
+ */
+export function astarPlan(problem: PlanningProblem, maxExpanded = 20000): PlanResult {
+  type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
+  const start = new Set(problem.init);
+  let order = 0;
+  const h0 = hMax(problem, start);
+  const frontier: Node[] = Number.isFinite(h0) ? [{ s: start, path: [], h: h0, order: order++ }] : [];
+  const bestG = new Map<string, number>([[stateKey(start), 0]]);
+  let expanded = 0,
+    generated = 1,
+    maxFrontier = frontier.length;
+  const expansionOrder: PlanResult["expansionOrder"] = [];
+  while (frontier.length) {
+    let idx = 0;
+    for (let i = 1; i < frontier.length; i++) {
+      const a = frontier[i], b = frontier[idx];
+      const fa = a.path.length + a.h, fb = b.path.length + b.h;
+      if (fa < fb || (fa === fb && (a.h < b.h || (a.h === b.h && a.order < b.order)))) idx = i;
+    }
+    const node = frontier.splice(idx, 1)[0];
+    if (node.path.length > (bestG.get(stateKey(node.s)) ?? Infinity)) continue; // stale entry
+    expansionOrder.push({ state: [...node.s].sort(), depth: node.path.length, via: node.path.at(-1)?.name ?? null });
+    if (satisfiesGoal(node.s, problem.goal)) return { plan: node.path, expanded, generated, maxFrontier, expansionOrder, truncated: false };
+    if (expanded >= maxExpanded) return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: true };
+    expanded++;
+    for (const a of problem.actions) {
+      if (!applicable(node.s, a)) continue;
+      const n = apply(node.s, a);
+      const k = stateKey(n);
+      const g = node.path.length + 1;
+      if (g >= (bestG.get(k) ?? Infinity)) continue;
+      const h = hMax(problem, n);
+      bestG.set(k, g);
+      if (!Number.isFinite(h)) continue;
+      generated++;
+      frontier.push({ s: n, path: [...node.path, a], h, order: order++ });
     }
     maxFrontier = Math.max(maxFrontier, frontier.length);
   }

@@ -106,7 +106,7 @@ export function DecisionLab() {
                 </td>
                 {p.states.map((_, j) => (
                   <td key={j} className="px-2 py-1 text-center">
-                    <input type="number" value={p.outcomes[i][j]} onChange={(e) => setOutcome(i, j, Number(e.target.value))} className="w-20 rounded border border-line bg-bg px-1 text-right" />
+                    <input type="number" value={p.outcomes[i][j]} onChange={(e) => setOutcome(i, j, Number(e.target.value))} className="w-20 rounded border border-line bg-bg px-1 text-right" aria-label={`${a}, ${p.states[j]}`} />
                     {attitude !== "neutral" && <div className="text-[10px] text-muted">U = {utility(p.outcomes[i][j], attitude, scale).toFixed(1)}</div>}
                   </td>
                 ))}

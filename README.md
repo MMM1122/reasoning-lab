@@ -15,14 +15,14 @@ The Reasoning Lab is an educational website for learning the material of UBC AI 
 | `/search` | Search | BFS, DFS, UCS, Greedy, A* on an editable graph and grid; tree vs graph search; A* reopening; heuristic admissibility/consistency checks; side-by-side comparison; 7 presets |
 | `/constraints` | Constraint Satisfaction | Backtracking, forward checking, AC-3, MRV, degree, LCV on map colouring, N-Queens and course scheduling; min-conflicts local search with random walk; constraint toggles; "Constraints as Computational Resources" |
 | `/logic` | Logic | Expression parser, expression trees, truth tables, satisfiability, validity, equivalence, entailment, Horn-clause forward chaining with justifications |
-| `/planning` | Planning | STRIPS Blocks World editor, forward BFS, greedy and regression (backward) planning, plan playback, manual planner showing plan-length penalties and dead ends |
+| `/planning` | Planning | STRIPS Blocks World editor, forward BFS, greedy, regression (backward) and A* planning with the planning-graph heuristic h_max, a live relaxed planning graph, plan playback, manual planner showing plan-length penalties and dead ends |
 | `/bayesian` | Bayesian Universe | Network editor with cycle rejection, CPT editing, enumeration, variable elimination (factors shown), rejection sampling, likelihood weighting, Gibbs sampling with convergence charts, d-separation, base-rate visualisation with 1,000 individuals |
 | `/decision` | Decision Theory | Decision tables, expected value / utility, risk attitudes, certainty equivalents, decision trees, EVPI, sensitivity analysis |
 | `/mdp` | Markov Decision Processes | Gridworld editor, value iteration, policy evaluation, policy iteration, Bellman update detail, convergence curves |
 | `/reinforcement` | Reinforcement Learning | Greedy / ε-greedy / UCB bandits with regret; tabular Q-learning with learning curves and comparison against value iteration |
 | `/multi-agent` | Multi-Agent Systems | Payoff matrix editor with best responses, dominant strategies, pure Nash equilibria, Pareto efficiency; mixed-strategy equilibria by support enumeration with the indifference derivation; minimax and alpha-beta trees; repeated Prisoner's Dilemma tournament |
-| `/meta-reasoning` | Meta-Reasoning Lab | Exploratory sandbox: fixed, locally adaptive and meta-reasoning agents on identical seeded worlds; batch runs over ≥ 30 seeds with CSV export |
-| `/exam` | Exam Laboratory | 62 original questions; topic, mixed, timed, "When does this algorithm fail?", spaced review, incorrect-question notebook; progress panel with export/import/reset |
+| `/meta-reasoning` | Meta-Reasoning Lab | Exploratory sandbox: fixed, locally adaptive and meta-reasoning agents on identical seeded worlds; batch runs over ≥ 30 seeds with CSV export; one- and two-factor parameter sweeps (line charts and meta − fixed heatmaps) |
+| `/exam` | Exam Laboratory | 87 original questions (25 of them step-by-step algorithm traces and calculations); topic, mixed, timed, "When does this algorithm fail?", adaptive (weakest areas first, with the reason for each pick), spaced review, incorrect-question notebook; progress panel with export/import/reset |
 | `/notebook` | Experiment Notebook | Saved experiments with research fields; reopen in the originating lab; JSON import/export, CSV and Markdown export |
 | `/knowledge-map` | Knowledge Map | Dependency view and conceptual-relationship view with per-concept progress |
 | `/resources` | Resources | Verified references and course alignment table |
@@ -119,11 +119,11 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - Flagship labs (Search, CSP, Bayesian Universe, MDP) with editors, presets, algorithm explorers, predictions, failure analysis and practice.
 - Compact but complete labs for Agents, Logic, Planning, Decision Theory, Reinforcement Learning and Multi-Agent Systems.
 - Meta-reasoning sandbox with three agents, explicit overhead accounting, global/local attention view, batch experiments (30–200 seeds), confidence intervals, paired comparison, CSV export and research prompts.
-- Exam Lab (62 questions, ≥ 4 per assessed module, 11 "When does it fail?" questions), Leitner spaced repetition, confidence calibration, misconception tracking; Knowledge Map; Notebook with reopen; progress with Seen / Understood / Practiced / Demonstrated mastery, export, import and reset.
+- Exam Lab (87 questions, ≥ 6 per assessed module, 12 "When does it fail?" questions), Leitner spaced repetition, confidence calibration, misconception tracking; Knowledge Map; Notebook with reopen; progress with Seen / Understood / Practiced / Demonstrated mastery, export, import and reset.
 - Five dismissible, non-blocking easter eggs.
 
 - Algorithm-generated explanations (search, CSP, AC-3, min-conflicts, agent decisions, logic errors, meta-controller reasons) are translated in Chinese mode, with English terms kept visible.
-- Optional extensions: likelihood weighting and Gibbs sampling, min-conflicts local search, mixed-strategy Nash equilibria, regression planning.
+- Optional extensions: likelihood weighting and Gibbs sampling, min-conflicts local search, mixed-strategy Nash equilibria, regression planning, relaxed planning graph with h_max/h_add and A* planning, one- and two-factor parameter sweeps in the meta-reasoning lab.
 - Motion transitions for toasts, prediction reveals and view switches.
 
 ### Simplified
@@ -133,7 +133,7 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - Mastery is evidence-based but simple (≥ 3 correct latest answers and ≥ 80% accuracy in a module).
 
 ### Not implemented (optional)
-- Planning-graph heuristics (GraphPlan) and partial-order planning.
+- Full GraphPlan (mutex reasoning and plan extraction) and partial-order planning; the lab uses the relaxed planning graph only as a heuristic.
 - Mixed equilibria for games larger than a few actions per player (support enumeration is exponential; the lab's games are 2×2 and 3×3).
 - Syncing progress between devices (by design: no backend).
 
@@ -142,12 +142,12 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - The meta-reasoning controller is a hand-written heuristic; its results are specific to the generated environments and should not be generalised.
 
 ### Tests
-68 Vitest tests covering the acceptance criteria: BFS minimum-edge paths, UCS optimality, A*/UCS agreement, inadmissible heuristics producing suboptimal paths, AC-3 pruning, valid CSP assignments, unsatisfiable CSP detection, Bayesian normalisation and hand-calculated posteriors, cycle rejection, expected utility, value-iteration convergence, Q-learning terminal update, Nash equilibria vs best responses, equivalent meta-reasoning environments with overhead accounting, playback determinism, reopening saved configurations, and numeric verification of question answers against the algorithms. Further unit tests check the samplers against exact inference, min-conflicts on 8-Queens and on an unsatisfiable map, mixed equilibria, regression plan lengths and that search, CSP, AC-3, min-conflicts, agent and meta-controller messages leave no untranslated English in Chinese mode.
+92 Vitest tests covering the acceptance criteria: BFS minimum-edge paths, UCS optimality, A*/UCS agreement, inadmissible heuristics producing suboptimal paths, AC-3 pruning, valid CSP assignments, unsatisfiable CSP detection, Bayesian normalisation and hand-calculated posteriors, cycle rejection, expected utility, value-iteration convergence, Q-learning terminal update, Nash equilibria vs best responses, equivalent meta-reasoning environments with overhead accounting, playback determinism, reopening saved configurations, and numeric verification of question answers against the algorithms. Further unit tests check the samplers against exact inference, min-conflicts on 8-Queens and on an unsatisfiable map, mixed equilibria, regression plan lengths, A* with h_max (plans as short as BFS, h_max ≤ optimal length, unreachable goals give h = ∞), parameter sweeps (one- and two-factor) that match individual batch runs, adaptive question selection, the 25 tracing questions (each answer recomputed by the algorithm it describes), and that search, CSP, AC-3, min-conflicts, agent and meta-controller messages leave no untranslated English in Chinese mode.
 
-28 Playwright end-to-end tests check that every route renders without errors, simulation playback (play, step back, reset), save → notebook → reopen with the same configuration, language and theme persistence, exam answers recorded in progress across reloads, no horizontal overflow on a phone viewport, and the mobile navigation drawer. TypeScript, ESLint and the production build pass.
+64 Playwright end-to-end tests check that every route renders without errors, simulation playback (play, step back, reset), save → notebook → reopen with the same configuration, language and theme persistence, exam answers recorded in progress across reloads, no horizontal overflow on a phone viewport, the mobile navigation drawer, editing the search graph (costs, new nodes and edges, deletion) and checking that UCS's answer follows, and the Bayesian network editor rejecting a cycle, accepting a valid edge and updating the posterior when evidence changes, both kinds of meta-reasoning sweep, and adaptive practice putting a confidently wrong answer first. 32 of them run axe-core on all 16 routes in both themes and require zero WCAG 2 A/AA violations (contrast, labels, names, keyboard-reachable scroll regions). TypeScript, ESLint and the production build pass.
 
 ### Recommended next improvements
-1. Add planning-graph heuristics and compare them with the forward and regression planners.
-2. Expand the question bank with more algorithm-tracing items per module.
-3. Add end-to-end tests for the graph editors (adding nodes and edges by pointer).
-4. Let the meta-reasoning lab sweep one parameter across a range and plot the result.
+1. Let learners write their own questions into the notebook and include them in spaced review.
+2. Let the meta-reasoning sweep vary the environment generator (size, wall density) as well as the agent parameters.
+3. Add partial-order planning as a contrast to state-space planning.
+4. Add keyboard controls to the graph editors for accessibility.

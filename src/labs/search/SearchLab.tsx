@@ -343,7 +343,9 @@ export function SearchLab() {
     [problem, cfg.compareWith, cfg.mode, cfg.allowReopen, cfg.env],
   );
   const total = Math.max(frames.length, frames2?.length ?? 0);
-  const player = usePlayer(total, { initialSpeed: cfg.env === "grid" ? 20 : 3 });
+  // Restart playback whenever the computed run changes (edited graph, costs, heuristic or algorithm).
+  const runKey = useMemo(() => [frames, frames2], [frames, frames2]);
+  const player = usePlayer(total, { initialSpeed: cfg.env === "grid" ? 20 : 3, resetKey: runKey });
   const f = frames[Math.min(player.index, frames.length - 1)];
   const f2 = frames2 ? frames2[Math.min(player.index, frames2.length - 1)] : null;
   const s = f.state;

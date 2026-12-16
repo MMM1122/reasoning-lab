@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
-import { keyAndDoor, packageDelivery, plan, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
-import { generateMetaEnv, runBatch, runMetaAgent } from "@/lib/algorithms/metareasoning";
+import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
+import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
 
 describe("decision theory", () => {
@@ -178,5 +178,84 @@ describe("regression planning", () => {
       const states = simulatePlan(p.init, r.plan!);
       expect(p.goal.every((g) => states.at(-1)!.includes(g))).toBe(true);
     }
+  });
+});
+
+describe("meta-reasoning parameter sweep", () => {
+  const ep = { size: 24, wallDensity: 0.16, reliability: 0.5, globalInfo: 0.7, radius: 2 };
+  const ap = { budget: 200, metaFrequency: 10, metaCost: 1, switchCost: 5 };
+  const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+  it("each sweep point equals a batch run at that configuration", () => {
+    const pts = runSweep("metaCost", [0, 4], seeds, ep, ap);
+    for (const v of [0, 4]) {
+      const c = withParam(ep, ap, "metaCost", v);
+      expect(c.ap.metaCost).toBe(v);
+      const rows = runBatch(seeds, c.ep, c.ap).filter((r) => r.agent === "meta");
+      const p = pts.find((x) => x.value === v && x.agent === "meta")!;
+      expect(p.n).toBe(30);
+      expect(p.successRate).toBeCloseTo(rows.filter((r) => r.success).length / 30, 12);
+      expect(p.meanCost).toBeCloseTo(rows.reduce((a, r) => a + r.totalCost, 0) / 30, 12);
+    }
+  });
+  it("environment parameters do not change the fixed agent's overhead, and meta overhead grows with its price", () => {
+    const pts = runSweep("metaCost", [0, 8], seeds, ep, ap);
+    const fixed = pts.filter((p) => p.agent === "fixed");
+    expect(fixed[0].meanCost).toBeCloseTo(fixed[1].meanCost, 12);
+    expect(fixed.every((p) => p.meanOverhead === 0)).toBe(true);
+    const meta = pts.filter((p) => p.agent === "meta");
+    expect(meta[0].meanOverhead).toBe(0);
+    expect(meta[1].meanOverhead).toBeGreaterThan(0);
+  });
+});
+
+describe("relaxed planning graph and A* with h_max", () => {
+  const problems = [sussmanAnomaly(), keyAndDoor(), robotNavigation(), packageDelivery()];
+  it("A* with h_max finds plans as short as BFS and never expands more states", () => {
+    for (const p of problems) {
+      const bfs = plan(p, "bfs");
+      const astar = plan(p, "astar-hmax");
+      expect(astar.plan!.length).toBe(bfs.plan!.length);
+      expect(satisfiesGoal(new Set(simulatePlan(p.init, astar.plan!).at(-1)), p.goal)).toBe(true);
+      expect(astar.expanded).toBeLessThanOrEqual(bfs.expanded);
+    }
+  });
+  it("h_max never exceeds the optimal plan length and h_add can", () => {
+    for (const p of problems) {
+      const g = relaxedPlanningGraph(p, p.init);
+      expect(g.goalsReachable).toBe(true);
+      expect(g.hMax).toBeLessThanOrEqual(plan(p, "bfs").plan!.length);
+      expect(g.hAdd).toBeGreaterThanOrEqual(g.hMax);
+    }
+  });
+  it("the relaxed graph ignores delete lists, so facts only accumulate", () => {
+    const p = sussmanAnomaly();
+    const g = relaxedPlanningGraph(p, p.init);
+    for (const f of p.init) expect(g.factLevel[f]).toBe(0);
+    const all = g.levels.flatMap((l) => l.newFacts);
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("an unreachable goal gives h = infinity and no plan", () => {
+    const p = { name: "x", init: ["A"], goal: ["Z"], actions: [{ name: "a", pre: ["A"], add: ["B"], del: [] }] };
+    expect(relaxedPlanningGraph(p, p.init).hMax).toBe(Infinity);
+    expect(plan(p, "astar-hmax").plan).toBeNull();
+  });
+});
+
+describe("two-factor meta-reasoning sweep", () => {
+  const ep = { size: 24, wallDensity: 0.16, reliability: 0.5, globalInfo: 0.7, radius: 2 };
+  const ap = { budget: 200, metaFrequency: 10, metaCost: 1, switchCost: 5 };
+  const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+  it("each cell equals a one-factor sweep at the other parameter's value", () => {
+    const cells = runSweep2("reliability", [0.3, 0.9], "metaCost", [0, 4], seeds, ep, ap);
+    expect(cells.length).toBe(4);
+    for (const c of cells) {
+      const one = runSweep("metaCost", [c.b], seeds, { ...ep, reliability: c.a }, ap);
+      const meta = one.find((p) => p.agent === "meta")!, fixed = one.find((p) => p.agent === "fixed")!;
+      expect(c.successGap).toBeCloseTo(meta.successRate - fixed.successRate, 12);
+      expect(c.costGap).toBeCloseTo(meta.meanCost - fixed.meanCost, 12);
+    }
+  });
+  it("rejects sweeping the same parameter twice", () => {
+    expect(() => runSweep2("metaCost", [0], "metaCost", [1], seeds, ep, ap)).toThrow();
   });
 });

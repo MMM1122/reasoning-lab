@@ -5,9 +5,16 @@ import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
-import { parseGrid, valueIteration } from "@/lib/algorithms/mdp";
+import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm } from "@/lib/algorithms/rl";
+import { runAC3, type CSP } from "@/lib/algorithms/csp";
+import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
+import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
+import { apply, blocksWorld } from "@/lib/algorithms/planning";
+import { mulberry32 } from "@/lib/random/rng";
+import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
+import { variableElimination } from "@/lib/algorithms/bayes";
 
 const ans = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer as number;
 
@@ -53,5 +60,135 @@ describe("question bank", () => {
   it("forward checking example in constraints-6 leaves NT and SA with only blue", () => {
     const r = solveCSP(australia(), { forwardChecking: true, mrv: false, degree: false, lcv: false, ac3First: false });
     expect(r.solution).not.toBeNull();
+  });
+  describe("tracing questions agree with the algorithms", () => {
+    const edges = (es: [string, string, number][]) => es.map(([from, to, cost]) => ({ from, to, cost }));
+    const nodes = (ids: string[]) => ids.map((id) => ({ id, x: 0, y: 0 }));
+    const g1 = { nodes: nodes(["S", "A", "B", "C", "G"]), edges: edges([["S", "A", 1], ["S", "B", 2], ["A", "C", 4], ["B", "C", 1], ["C", "G", 3], ["A", "G", 8]]) };
+    const h1 = { S: 5, A: 6, B: 4, C: 3, G: 0 };
+    const run = (algorithm: "astar" | "ucs" | "greedy", graph = g1, heuristic: Record<string, number> = h1) => runSearch({ graph, start: "S", goal: "G", algorithm, heuristic, mode: "graph" });
+    const expansionOrder = (frames: ReturnType<typeof run>) => {
+      const out: string[] = [];
+      let last = 0;
+      for (const f of frames) if (f.state.expanded > last) { last = f.state.expanded; out.push(f.state.current!.node); }
+      return out;
+    };
+    it("search-10/11: A* and UCS expansion orders", () => {
+      const a = run("astar"), u = run("ucs");
+      const order = expansionOrder(a).join(", ");
+      const q = QUESTIONS.find((x) => x.id === "search-10")!;
+      expect(q.options![q.answer as number].en).toBe(order);
+      expect(expansionOrder(u).join(", ")).toBe("S, A, B, C");
+      expect(u.at(-1)!.state.expanded - a.at(-1)!.state.expanded).toBe(ans("search-11"));
+      expect(a.at(-1)!.state.solutionCost).toBe(6);
+      expect(u.at(-1)!.state.solutionCost).toBe(6);
+    });
+    it("search-12: greedy returns the expensive path", () => {
+      const g = { nodes: nodes(["S", "A", "B", "G"]), edges: edges([["S", "A", 1], ["A", "G", 10], ["S", "B", 3], ["B", "G", 3]]) };
+      expect(run("greedy", g, { S: 6, A: 1, B: 2, G: 0 }).at(-1)!.state.solutionCost).toBe(ans("search-12"));
+    });
+    it("constraints-8: AC-3 on X < Y < Z", () => {
+      const csp: CSP = { variables: ["X", "Y", "Z"], domains: { X: ["1", "2", "3"], Y: ["1", "2", "3"], Z: ["1", "2", "3"] }, constraints: [
+        { id: "c1", scope: ["X", "Y"], relation: { kind: "lt" }, label: "X<Y", active: true },
+        { id: "c2", scope: ["Y", "Z"], relation: { kind: "lt" }, label: "Y<Z", active: true }] };
+      const d = runAC3(csp).at(-1)!.state.domains;
+      expect(d).toEqual({ X: ["1"], Y: ["2"], Z: ["3"] });
+      expect(Object.values(d).flat().length).toBe(ans("constraints-8"));
+    });
+    it("bayesian-9/10/11: chain marginals, posterior and blocking", () => {
+      const chain: BayesNet = { nodes: [makeNode("A", [], [0.2], 0, 0), makeNode("B", ["A"], [0.1, 0.9], 0, 0), makeNode("C", ["B"], [0.3, 0.8], 0, 0)] };
+      expect(enumerationAsk(chain, "C", {}).posterior).toBeCloseTo(ans("bayesian-9"), 6);
+      expect(enumerationAsk(chain, "A", { C: true }).posterior).toBeCloseTo(ans("bayesian-10"), 3);
+      const both = enumerationAsk(chain, "A", { B: true, C: true }).posterior;
+      expect(both).toBeCloseTo(enumerationAsk(chain, "A", { B: true }).posterior, 12);
+      expect(both).toBeCloseTo(0.692, 3);
+      expect(QUESTIONS.find((x) => x.id === "bayesian-11")!.answer).toBe(2);
+    });
+    it("mdp-7/8: two value-iteration sweeps and a discounted self-loop", () => {
+      const cor = parseGrid(["..G"], { G: 10 }, { gamma: 0.9, pIntended: 0.8, stepReward: 0 });
+      const vi = valueIteration(cor, 1e-12);
+      expect(vi[1].V[0][1]).toBeCloseTo(8);
+      expect(vi[2].V[0][0]).toBeCloseTo(ans("mdp-7"));
+      const loop = parseGrid(["."], {}, { gamma: 0.8, pIntended: 1, stepReward: 2 });
+      expect(valueIteration(loop, 1e-12, 5000).at(-1)!.V[0][0]).toBeCloseTo(ans("mdp-8"), 6);
+    });
+    it("reinforcement-7/8: UCB choice and epsilon-greedy selection probability", () => {
+      expect(selectArm("ucb", [0.6, 0.4], [20, 5], 25, 0, 1, () => 0).a).toBe(ans("reinforcement-7"));
+      const rng = mulberry32(7);
+      let greedy = 0;
+      const n = 200000;
+      for (let i = 0; i < n; i++) if (selectArm("epsilon", [0.1, 0.9, 0.3, 0.2], [1, 1, 1, 1], i + 1, 0.1, 0, rng).a === 1) greedy++;
+      expect(Math.abs(greedy / n - ans("reinforcement-8"))).toBeLessThan(0.003);
+    });
+    it("multi-agent-6/7: alpha-beta leaf count and mixed equilibrium", () => {
+      const { value, trace } = alphaBeta(buildTree([3, 12, 8, 2, 4, 6, 14, 5, 2], 3), true);
+      expect(value).toBe(3);
+      expect(Object.keys(trace.values).filter((id) => id.startsWith("L")).length).toBe(ans("multi-agent-6"));
+      const bos = mixedNash({ name: "bos", rowActions: ["Top", "Bottom"], colActions: ["Left", "Right"], payoffs: [[[2, 1], [0, 0]], [[0, 0], [1, 2]]] });
+      const mixed = bos.find((e) => !e.pure)!;
+      expect(mixed.p[0]).toBeCloseTo(ans("multi-agent-7"), 2);
+      expect(mixed.q[0]).toBeCloseTo(1 / 3, 6);
+    });
+    it("logic-8/9: model count and forward chaining", () => {
+      const tt = truthTable(parse("(A | B) & ~C"));
+      expect(tt.rows.filter((r) => r.values.at(-1)).length).toBe(ans("logic-8"));
+      const kb = parseHornKB("A\nB\nA & B -> C\nC -> D\nE -> F\nD & F -> G");
+      expect(kb.errors).toEqual([]);
+      expect(forwardChain(kb.facts, kb.rules).inferred.size).toBe(ans("logic-9"));
+    });
+    it("decision-6: EVPI", () => {
+      expect(evpi({ actions: ["Invest", "Safe"], states: ["Up", "Down"], probs: [0.4, 0.6], outcomes: [[100, -50], [20, 20]] }).evpi).toBeCloseTo(ans("decision-6"));
+    });
+    it("planning-6: STRIPS state update", () => {
+      const init = ["On(A,B)", "On(B,Table)", "Clear(A)"];
+      const act = blocksWorld(["A", "B"], init, []).actions.find((a) => a.name === "Move(A, B, Table)")!;
+      expect(act.del).toEqual(["On(A,B)"]);
+      const after = [...apply(new Set(init), act)].sort();
+      const q = QUESTIONS.find((x) => x.id === "planning-6")!;
+      expect(q.options![q.answer as number].en.split(", ").sort()).toEqual(after);
+    });
+    it("agents-5/6/7: goal-based vs utility-based totals and the reflex agent's detour", () => {
+      const env = (rows: number, cols: number, agent: [number, number], goal: [number, number], hazards: [number, number][], fully: boolean): AgentEnvConfig => {
+        const terrain: Terrain[][] = Array.from({ length: rows }, () => Array(cols).fill("free"));
+        for (const [r, c] of hazards) terrain[r][c] = "hazard";
+        return { rows, cols, terrain, agent, goal, actions: ["N", "E", "S", "W"], radius: 1, fullyObservable: fully, slip: 0, dynamic: false, hazardPenalty: 10, maxSteps: 50, seed: 1 };
+      };
+      const hz = env(3, 5, [1, 0], [1, 4], [[1, 2]], true);
+      expect(runAgent("goal", hz).at(-1)!.totalReward).toBe(ans("agents-5"));
+      expect(runAgent("utility", hz).at(-1)!.totalReward).toBe(ans("agents-6"));
+      const reflex = runAgent("reflex", env(3, 3, [2, 0], [2, 2], [], false));
+      expect(reflex.filter((f) => f.action).map((f) => f.action).join("")).toBe("NNEESS");
+      expect(reflex.filter((f) => f.action).length).toBe(ans("agents-7"));
+      expect(reflex.at(-1)!.pos).toEqual([2, 2]);
+    });
+    it("bayesian-12/13: elimination order and an intermediate factor", () => {
+      const star: BayesNet = { nodes: [makeNode("X", [], [0.3], 0, 0), ...[1, 2, 3, 4].map((i) => makeNode(`Y${i}`, ["X"], [0.2, 0.7], 0, 0))] };
+      expect(variableElimination(star, "Y1", {}, ["X", "Y2", "Y3", "Y4"]).maxFactorSize).toBe(ans("bayesian-12"));
+      expect(variableElimination(star, "Y1", {}, ["Y2", "Y3", "Y4", "X"]).maxFactorSize).toBe(2);
+      const chain: BayesNet = { nodes: [makeNode("A", [], [0.2], 0, 0), makeNode("B", ["A"], [0.1, 0.9], 0, 0), makeNode("C", ["B"], [0.3, 0.8], 0, 0)] };
+      const ve = variableElimination(chain, "A", { C: true });
+      expect(ve.steps[0].eliminate).toBe("B");
+      expect(ve.steps[0].result.vars).toEqual(["A"]);
+      expect(ve.steps[0].result.values[1]).toBeCloseTo(ans("bayesian-13"), 9);
+      expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
+      expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
+    });
+    it("mdp-9/10 and reinforcement-9: policy evaluation, policy iteration and a Q-learning trace", () => {
+      const cor = parseGrid(["..G"], { G: 10 }, { gamma: 0.9, pIntended: 1, stepReward: 0 });
+      const ev = policyEvaluation(cor, [["E", "E", null]], 1e-12);
+      expect(ev.V[0][1]).toBeCloseTo(10, 9);
+      expect(ev.V[0][0]).toBeCloseTo(ans("mdp-9"), 9);
+      const pi = policyIteration(cor);
+      expect(pi[0].policy[0]).toEqual(["N", "N", null]);
+      expect(pi.filter((it) => it.changed > 0).length).toBe(ans("mdp-10"));
+      expect(pi.at(-1)!.policy[0]).toEqual(["E", "E", null]);
+      const Q = emptyQ(cor);
+      for (let ep = 0; ep < 2; ep++) {
+        qUpdate(Q, [0, 0], "E", 0, [0, 1], false, 0.5, 0.9);
+        qUpdate(Q, [0, 1], "E", 10, [0, 2], true, 0.5, 0.9);
+      }
+      expect(Q["0,0"].E).toBeCloseTo(ans("reinforcement-9"), 12);
+      expect(Q["0,1"].E).toBeCloseTo(7.5, 12);
+    });
   });
 });

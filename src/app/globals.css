@@ -36,7 +36,7 @@
   --frontier: #3466a8;
   --current: #b9831e;
   --explored: #9bb7a5;
-  --solution: #1d8f4e;
+  --solution: #157a40;
   --unvisited: #d9dfda;
   --grid-line: rgba(47, 107, 74, 0.06);
   color-scheme: light;
@@ -86,34 +86,37 @@ a {
   color: inherit;
 }
 
-.prose-lab p {
-  line-height: 1.7;
-  margin: 0.6rem 0;
-}
-.prose-lab ul {
-  list-style: disc;
-  padding-left: 1.25rem;
-  margin: 0.5rem 0;
-}
-.prose-lab ol {
-  list-style: decimal;
-  padding-left: 1.25rem;
-  margin: 0.5rem 0;
-}
-.prose-lab li {
-  margin: 0.25rem 0;
-  line-height: 1.6;
-}
-.prose-lab strong {
-  color: var(--accent);
-  font-weight: 600;
-}
-.prose-lab code {
-  font-family: var(--font-mono);
-  font-size: 0.85em;
-  background: var(--surface-2);
-  padding: 0.05rem 0.3rem;
-  border-radius: 3px;
+/* In a layer so that utility classes (list-none, pl-0, mt-*) on lab elements inside prose sections win. */
+@layer components {
+  .prose-lab p {
+    line-height: 1.7;
+    margin: 0.6rem 0;
+  }
+  .prose-lab ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+    margin: 0.5rem 0;
+  }
+  .prose-lab ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+    margin: 0.5rem 0;
+  }
+  .prose-lab li {
+    margin: 0.25rem 0;
+    line-height: 1.6;
+  }
+  .prose-lab strong {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .prose-lab code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    background: var(--surface-2);
+    padding: 0.05rem 0.3rem;
+    border-radius: 3px;
+  }
 }
 
 input[type="range"] {
@@ -136,11 +139,4 @@ input[type="range"] {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-/* Long display equations scroll inside their block instead of widening the page on phones. */
-.katex-display {
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 0.15rem 0;
 }

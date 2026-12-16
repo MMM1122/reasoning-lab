@@ -79,3 +79,16 @@ test("exam answers are recorded in learning progress", async ({ page }) => {
   const again = await stored(page, "rl-progress");
   expect(Object.keys(again.state.questions).length).toBe(1);
 });
+
+test("adaptive practice puts a confidently wrong answer first and explains why", async ({ page }) => {
+  await page.goto("/exam");
+  // Answer search-3 (numeric, answer 4) wrongly with high confidence.
+  const card = page.locator("fieldset", { hasText: "What path cost does UCS return from S to G?" });
+  await card.getByLabel("Numeric answer").fill("5");
+  await card.getByRole("button", { name: "certain" }).click();
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await page.getByRole("button", { name: /Adaptive/ }).click();
+  const first = page.locator("fieldset").first();
+  await expect(first).toContainText("What path cost does UCS return from S to G?");
+  await expect(first).toContainText("answered wrong with high confidence");
+});
