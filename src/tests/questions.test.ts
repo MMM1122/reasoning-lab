@@ -13,6 +13,8 @@ import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
 import { apply, blocksWorld } from "@/lib/algorithms/planning";
 import { mulberry32 } from "@/lib/random/rng";
+import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
+import { variableElimination } from "@/lib/algorithms/bayes";
 
 const ans = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer as number;
 
@@ -144,6 +146,32 @@ describe("question bank", () => {
       const after = [...apply(new Set(init), act)].sort();
       const q = QUESTIONS.find((x) => x.id === "planning-6")!;
       expect(q.options![q.answer as number].en.split(", ").sort()).toEqual(after);
+    });
+    it("agents-5/6/7: goal-based vs utility-based totals and the reflex agent's detour", () => {
+      const env = (rows: number, cols: number, agent: [number, number], goal: [number, number], hazards: [number, number][], fully: boolean): AgentEnvConfig => {
+        const terrain: Terrain[][] = Array.from({ length: rows }, () => Array(cols).fill("free"));
+        for (const [r, c] of hazards) terrain[r][c] = "hazard";
+        return { rows, cols, terrain, agent, goal, actions: ["N", "E", "S", "W"], radius: 1, fullyObservable: fully, slip: 0, dynamic: false, hazardPenalty: 10, maxSteps: 50, seed: 1 };
+      };
+      const hz = env(3, 5, [1, 0], [1, 4], [[1, 2]], true);
+      expect(runAgent("goal", hz).at(-1)!.totalReward).toBe(ans("agents-5"));
+      expect(runAgent("utility", hz).at(-1)!.totalReward).toBe(ans("agents-6"));
+      const reflex = runAgent("reflex", env(3, 3, [2, 0], [2, 2], [], false));
+      expect(reflex.filter((f) => f.action).map((f) => f.action).join("")).toBe("NNEESS");
+      expect(reflex.filter((f) => f.action).length).toBe(ans("agents-7"));
+      expect(reflex.at(-1)!.pos).toEqual([2, 2]);
+    });
+    it("bayesian-12/13: elimination order and an intermediate factor", () => {
+      const star: BayesNet = { nodes: [makeNode("X", [], [0.3], 0, 0), ...[1, 2, 3, 4].map((i) => makeNode(`Y${i}`, ["X"], [0.2, 0.7], 0, 0))] };
+      expect(variableElimination(star, "Y1", {}, ["X", "Y2", "Y3", "Y4"]).maxFactorSize).toBe(ans("bayesian-12"));
+      expect(variableElimination(star, "Y1", {}, ["Y2", "Y3", "Y4", "X"]).maxFactorSize).toBe(2);
+      const chain: BayesNet = { nodes: [makeNode("A", [], [0.2], 0, 0), makeNode("B", ["A"], [0.1, 0.9], 0, 0), makeNode("C", ["B"], [0.3, 0.8], 0, 0)] };
+      const ve = variableElimination(chain, "A", { C: true });
+      expect(ve.steps[0].eliminate).toBe("B");
+      expect(ve.steps[0].result.vars).toEqual(["A"]);
+      expect(ve.steps[0].result.values[1]).toBeCloseTo(ans("bayesian-13"), 9);
+      expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
+      expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
     });
   });
 });

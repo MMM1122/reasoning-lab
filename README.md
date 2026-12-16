@@ -22,7 +22,7 @@ The Reasoning Lab is an educational website for learning the material of UBC AI 
 | `/reinforcement` | Reinforcement Learning | Greedy / ε-greedy / UCB bandits with regret; tabular Q-learning with learning curves and comparison against value iteration |
 | `/multi-agent` | Multi-Agent Systems | Payoff matrix editor with best responses, dominant strategies, pure Nash equilibria, Pareto efficiency; mixed-strategy equilibria by support enumeration with the indifference derivation; minimax and alpha-beta trees; repeated Prisoner's Dilemma tournament |
 | `/meta-reasoning` | Meta-Reasoning Lab | Exploratory sandbox: fixed, locally adaptive and meta-reasoning agents on identical seeded worlds; batch runs over ≥ 30 seeds with CSV export; one-factor parameter sweeps with charts |
-| `/exam` | Exam Laboratory | 79 original questions (17 of them step-by-step algorithm traces and calculations); topic, mixed, timed, "When does this algorithm fail?", spaced review, incorrect-question notebook; progress panel with export/import/reset |
+| `/exam` | Exam Laboratory | 84 original questions (22 of them step-by-step algorithm traces and calculations); topic, mixed, timed, "When does this algorithm fail?", spaced review, incorrect-question notebook; progress panel with export/import/reset |
 | `/notebook` | Experiment Notebook | Saved experiments with research fields; reopen in the originating lab; JSON import/export, CSV and Markdown export |
 | `/knowledge-map` | Knowledge Map | Dependency view and conceptual-relationship view with per-concept progress |
 | `/resources` | Resources | Verified references and course alignment table |
@@ -119,7 +119,7 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - Flagship labs (Search, CSP, Bayesian Universe, MDP) with editors, presets, algorithm explorers, predictions, failure analysis and practice.
 - Compact but complete labs for Agents, Logic, Planning, Decision Theory, Reinforcement Learning and Multi-Agent Systems.
 - Meta-reasoning sandbox with three agents, explicit overhead accounting, global/local attention view, batch experiments (30–200 seeds), confidence intervals, paired comparison, CSV export and research prompts.
-- Exam Lab (79 questions, ≥ 4 per assessed module, 12 "When does it fail?" questions), Leitner spaced repetition, confidence calibration, misconception tracking; Knowledge Map; Notebook with reopen; progress with Seen / Understood / Practiced / Demonstrated mastery, export, import and reset.
+- Exam Lab (84 questions, ≥ 6 per assessed module, 12 "When does it fail?" questions), Leitner spaced repetition, confidence calibration, misconception tracking; Knowledge Map; Notebook with reopen; progress with Seen / Understood / Practiced / Demonstrated mastery, export, import and reset.
 - Five dismissible, non-blocking easter eggs.
 
 - Algorithm-generated explanations (search, CSP, AC-3, min-conflicts, agent decisions, logic errors, meta-controller reasons) are translated in Chinese mode, with English terms kept visible.
@@ -142,12 +142,12 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - The meta-reasoning controller is a hand-written heuristic; its results are specific to the generated environments and should not be generalised.
 
 ### Tests
-84 Vitest tests covering the acceptance criteria: BFS minimum-edge paths, UCS optimality, A*/UCS agreement, inadmissible heuristics producing suboptimal paths, AC-3 pruning, valid CSP assignments, unsatisfiable CSP detection, Bayesian normalisation and hand-calculated posteriors, cycle rejection, expected utility, value-iteration convergence, Q-learning terminal update, Nash equilibria vs best responses, equivalent meta-reasoning environments with overhead accounting, playback determinism, reopening saved configurations, and numeric verification of question answers against the algorithms. Further unit tests check the samplers against exact inference, min-conflicts on 8-Queens and on an unsatisfiable map, mixed equilibria, regression plan lengths, A* with h_max (plans as short as BFS, h_max ≤ optimal length, unreachable goals give h = ∞), parameter sweeps that match individual batch runs, the 17 tracing questions (each answer recomputed by the algorithm it describes), and that search, CSP, AC-3, min-conflicts, agent and meta-controller messages leave no untranslated English in Chinese mode.
+86 Vitest tests covering the acceptance criteria: BFS minimum-edge paths, UCS optimality, A*/UCS agreement, inadmissible heuristics producing suboptimal paths, AC-3 pruning, valid CSP assignments, unsatisfiable CSP detection, Bayesian normalisation and hand-calculated posteriors, cycle rejection, expected utility, value-iteration convergence, Q-learning terminal update, Nash equilibria vs best responses, equivalent meta-reasoning environments with overhead accounting, playback determinism, reopening saved configurations, and numeric verification of question answers against the algorithms. Further unit tests check the samplers against exact inference, min-conflicts on 8-Queens and on an unsatisfiable map, mixed equilibria, regression plan lengths, A* with h_max (plans as short as BFS, h_max ≤ optimal length, unreachable goals give h = ∞), parameter sweeps that match individual batch runs, the 22 tracing questions (each answer recomputed by the algorithm it describes), and that search, CSP, AC-3, min-conflicts, agent and meta-controller messages leave no untranslated English in Chinese mode.
 
 30 Playwright end-to-end tests check that every route renders without errors, simulation playback (play, step back, reset), save → notebook → reopen with the same configuration, language and theme persistence, exam answers recorded in progress across reloads, no horizontal overflow on a phone viewport, the mobile navigation drawer, editing the search graph (costs, new nodes and edges, deletion) and checking that UCS's answer follows, and the Bayesian network editor rejecting a cycle, accepting a valid edge and updating the posterior when evidence changes. TypeScript, ESLint and the production build pass.
 
 ### Recommended next improvements
-1. Add tracing questions for the agents module and for variable elimination.
+1. Add tracing questions for policy iteration and Q-learning episodes.
 2. Add two-factor sweeps (heatmaps) to the meta-reasoning lab.
 3. Add partial-order planning as a contrast to state-space planning.
 4. Add keyboard controls to the graph editors for accessibility.
