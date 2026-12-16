@@ -41,7 +41,7 @@ interface Cfg {
 const DEFAULT: Cfg = {
   ep: { size: 24, wallDensity: 0.16, reliability: 0.5, globalInfo: 0.7, radius: 2 },
   ap: { budget: 200, metaFrequency: 10, metaCost: 1, switchCost: 5 },
-  seed: 3,
+  seed: 5,
   nSeeds: 30,
 };
 

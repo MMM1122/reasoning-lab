@@ -266,7 +266,7 @@ export function PlanningLab() {
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <Panel title={t(`World state s${step}`, `世界状态 s${step}`)}>
               {isBlocks && <BlocksView state={cur} blocks={blocksUsed} highlight={movedBlock} />}
-              <ul className="mt-2 flex flex-wrap gap-1.5 font-mono text-[12px]">
+              <ul className="mt-2 flex list-none flex-wrap gap-1.5 pl-0 font-mono text-[12px]">
                 {cur.map((f) => {
                   const added = prev && !prev.includes(f);
                   return (
@@ -284,7 +284,7 @@ export function PlanningLab() {
                   ))}
               </ul>
               <div className="mt-3 font-mono text-[11px] text-muted">{t("Goal conditions", "目标条件")}</div>
-              <ul className="mt-1 flex flex-wrap gap-1.5 font-mono text-[12px]">
+              <ul className="mt-1 flex list-none flex-wrap gap-1.5 pl-0 font-mono text-[12px]">
                 {problem.goal.map((g) => (
                   <li key={g} className={cur.includes(g) ? "text-solution" : "text-muted"}>
                     {cur.includes(g) ? "✓" : "○"} {g}
@@ -300,7 +300,7 @@ export function PlanningLab() {
               )}
               {nextAction && <ActionCard a={nextAction} label={t("Next action", "下一个动作")} faded />}
               {res.plan && (
-                <ol className="mt-3 space-y-0.5 font-mono text-[12px]">
+                <ol className="mt-3 list-none space-y-0.5 pl-0 font-mono text-[12px]">
                   {res.plan.map((a, i) => (
                     <li key={i} className={i === step - 1 ? "text-current" : i < step - 1 ? "text-explored" : "text-muted"}>
                       {i + 1}. {a.name}

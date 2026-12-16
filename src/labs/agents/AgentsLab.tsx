@@ -123,11 +123,11 @@ export function AgentsLab() {
                 const known = key in fr.known;
                 const visits = fr.visits[key] ?? 0;
                 const fill = tt === "wall" ? "var(--muted)" : tt === "hazard" ? "var(--error)" : visits ? "var(--explored)" : "var(--surface)";
-                const op = tt === "wall" ? 0.7 : tt === "hazard" ? 0.35 : visits ? Math.min(0.15 + visits * 0.12, 0.8) : 1;
+                const op = tt === "wall" ? 0.7 : tt === "hazard" ? 0.55 : visits ? Math.min(0.15 + visits * 0.12, 0.8) : 1;
                 return (
                   <g key={key} onClick={() => paint(r, c)} className="cursor-pointer">
                     <rect x={c * cell} y={r * cell} width={cell} height={cell} fill={fill} fillOpacity={op} stroke="var(--border)" strokeWidth={0.5} />
-                    {!vis && <rect x={c * cell} y={r * cell} width={cell} height={cell} fill="var(--bg)" fillOpacity={type !== "reflex" && known ? 0.3 : 0.62} pointerEvents="none" />}
+                    {!vis && <rect x={c * cell} y={r * cell} width={cell} height={cell} fill="var(--bg)" fillOpacity={type !== "reflex" && known ? 0.25 : 0.45} pointerEvents="none" />}
                     {planned.has(key) && <circle cx={c * cell + cell / 2} cy={r * cell + cell / 2} r={3} fill="var(--frontier)" pointerEvents="none" />}
                     {visits > 1 && (
                       <text x={c * cell + 3} y={r * cell + 10} className="fill-muted font-mono text-[8px]" pointerEvents="none">

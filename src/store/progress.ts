@@ -65,7 +65,7 @@ export const useProgress = create<ProgressState>()(
             due: Date.now() + LEITNER_INTERVALS[box] * DAY,
             misconception: correct ? prev.misconception : misconception ?? prev.misconception,
           };
-          const mod = qid.split("-")[0];
+          const mod = qid.replace(/-\d+$/, "");
           return { questions: { ...s.questions, [qid]: rec }, concepts: { ...s.concepts, [mod]: raise(s.concepts[mod], "practiced") } };
         }),
       reset: () => set({ concepts: {}, experiments: {}, questions: {}, lastVisited: null }),
