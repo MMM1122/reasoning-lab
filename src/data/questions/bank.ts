@@ -3,8 +3,9 @@
  * Every numerical answer is verified in src/tests/questions.test.ts against the lab's algorithms.
  */
 import { B, type Question } from "./types";
+import { TRACING_QUESTIONS } from "./tracing";
 
-export const QUESTIONS: Question[] = [
+const CORE_QUESTIONS: Question[] = [
   /* ---------------- Search ---------------- */
   {
     id: "search-1",
@@ -799,5 +800,7 @@ export const QUESTIONS: Question[] = [
     misconception: B("Utilities are just goals with numbers attached.", "效用就是附了数字的目标。"),
   },
 ];
+
+export const QUESTIONS: Question[] = [...CORE_QUESTIONS, ...TRACING_QUESTIONS];
 
 export const questionsFor = (module: string) => QUESTIONS.filter((q) => q.module === module);

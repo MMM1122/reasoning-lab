@@ -22,7 +22,7 @@ The Reasoning Lab is an educational website for learning the material of UBC AI 
 | `/reinforcement` | Reinforcement Learning | Greedy / ε-greedy / UCB bandits with regret; tabular Q-learning with learning curves and comparison against value iteration |
 | `/multi-agent` | Multi-Agent Systems | Payoff matrix editor with best responses, dominant strategies, pure Nash equilibria, Pareto efficiency; mixed-strategy equilibria by support enumeration with the indifference derivation; minimax and alpha-beta trees; repeated Prisoner's Dilemma tournament |
 | `/meta-reasoning` | Meta-Reasoning Lab | Exploratory sandbox: fixed, locally adaptive and meta-reasoning agents on identical seeded worlds; batch runs over ≥ 30 seeds with CSV export |
-| `/exam` | Exam Laboratory | 62 original questions; topic, mixed, timed, "When does this algorithm fail?", spaced review, incorrect-question notebook; progress panel with export/import/reset |
+| `/exam` | Exam Laboratory | 79 original questions (17 of them step-by-step algorithm traces and calculations); topic, mixed, timed, "When does this algorithm fail?", spaced review, incorrect-question notebook; progress panel with export/import/reset |
 | `/notebook` | Experiment Notebook | Saved experiments with research fields; reopen in the originating lab; JSON import/export, CSV and Markdown export |
 | `/knowledge-map` | Knowledge Map | Dependency view and conceptual-relationship view with per-concept progress |
 | `/resources` | Resources | Verified references and course alignment table |
@@ -119,7 +119,7 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - Flagship labs (Search, CSP, Bayesian Universe, MDP) with editors, presets, algorithm explorers, predictions, failure analysis and practice.
 - Compact but complete labs for Agents, Logic, Planning, Decision Theory, Reinforcement Learning and Multi-Agent Systems.
 - Meta-reasoning sandbox with three agents, explicit overhead accounting, global/local attention view, batch experiments (30–200 seeds), confidence intervals, paired comparison, CSV export and research prompts.
-- Exam Lab (62 questions, ≥ 4 per assessed module, 11 "When does it fail?" questions), Leitner spaced repetition, confidence calibration, misconception tracking; Knowledge Map; Notebook with reopen; progress with Seen / Understood / Practiced / Demonstrated mastery, export, import and reset.
+- Exam Lab (79 questions, ≥ 4 per assessed module, 12 "When does it fail?" questions), Leitner spaced repetition, confidence calibration, misconception tracking; Knowledge Map; Notebook with reopen; progress with Seen / Understood / Practiced / Demonstrated mastery, export, import and reset.
 - Five dismissible, non-blocking easter eggs.
 
 - Algorithm-generated explanations (search, CSP, AC-3, min-conflicts, agent decisions, logic errors, meta-controller reasons) are translated in Chinese mode, with English terms kept visible.
