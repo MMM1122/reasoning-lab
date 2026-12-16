@@ -13,6 +13,8 @@ import {
   priorMarginals,
   posteriorMarginals,
   rejectionSampling,
+  likelihoodWeighting,
+  gibbsSampling,
   removeEdge,
   variableElimination,
   wouldCreateCycle,
@@ -27,7 +29,7 @@ import { TeX } from "@/components/mathematics/TeX";
 
 const MAX_VARS = 8;
 type Tool = "select" | "add" | "edge" | "delete" | "evidence";
-type Method = "enumeration" | "ve" | "rejection";
+type Method = "enumeration" | "ve" | "rejection" | "likelihood" | "gibbs";
 
 interface Cfg {
   net: BayesNet;
@@ -112,6 +114,9 @@ export function BayesLab() {
   const exact = useMemo(() => enumerationAsk(net, query, evidence), [net, query, evidence]);
   const ve = useMemo(() => variableElimination(net, query, evidence), [net, query, evidence]);
   const rs = useMemo(() => rejectionSampling(net, query, evidence, samples, seed), [net, query, evidence, samples, seed]);
+  const lw = useMemo(() => (method === "likelihood" ? likelihoodWeighting(net, query, evidence, samples, seed) : null), [method, net, query, evidence, samples, seed]);
+  const gibbs = useMemo(() => (method === "gibbs" ? gibbsSampling(net, query, evidence, samples, seed, 100) : null), [method, net, query, evidence, samples, seed]);
+  const approx = method === "rejection" ? rs.estimate : method === "likelihood" ? lw?.estimate : method === "gibbs" ? gibbs?.estimate : undefined;
   const joint = useMemo(() => (net.nodes.length <= 6 ? fullJoint(net, evidence) : null), [net, evidence]);
 
   useEffect(() => {
@@ -307,14 +312,22 @@ export function BayesLab() {
                   ))}
                 </select>
               </label>
-              {(["enumeration", "ve", "rejection"] as Method[]).map((m) => (
+              {(["enumeration", "ve", "rejection", "likelihood", "gibbs"] as Method[]).map((m) => (
                 <button key={m} className={method === m ? btnActive : buttonClass} onClick={() => setMethod(m)}>
-                  {m === "enumeration" ? t("enumeration", "枚举") : m === "ve" ? t("variable elimination", "变量消元") : t("rejection sampling", "拒绝采样")}
+                  {
+                    {
+                      enumeration: t("enumeration", "枚举"),
+                      ve: t("variable elimination", "变量消元"),
+                      rejection: t("rejection sampling", "拒绝采样"),
+                      likelihood: t("likelihood weighting", "似然加权 (likelihood weighting)"),
+                      gibbs: t("Gibbs sampling", "吉布斯采样 (Gibbs sampling)"),
+                    }[m]
+                  }
                 </button>
               ))}
             </div>
             <div className="mt-2">
-              <TeX block>{`P(\\text{${query}} = T \\mid ${queryEv || "\\varnothing"}) = ${p3(method === "rejection" ? rs.estimate : method === "ve" ? ve.posterior : exact.posterior)}`}</TeX>
+              <TeX block>{`P(\\text{${query}} = T \\mid ${queryEv || "\\varnothing"}) = ${p3(approx ?? (method === "ve" ? ve.posterior : exact.posterior))}`}</TeX>
             </div>
             <div className="flex flex-wrap gap-2">
               <Metric label={t("prior", "先验")} value={p3(priors[query])} />
@@ -468,6 +481,70 @@ export function BayesLab() {
         </Panel>
       )}
 
+      {method === "likelihood" && lw && (
+        <Panel title={t("Likelihood weighting: fix the evidence, sample the rest, weight each sample by how well it explains the evidence", "似然加权：固定证据，采样其余变量，并按样本对证据的解释程度加权")}>
+          <TeX block>{`w = \\prod_{E_i \\in \\mathbf{E}} P(e_i \\mid \\mathrm{parents}(E_i)) \\qquad \\hat P(q \\mid \\mathbf{e}) = \\frac{\\sum_{\\text{samples with } q} w}{\\sum_{\\text{all samples}} w}`}</TeX>
+          <SamplerControls samples={samples} setSamples={setSamples} seed={seed} setSeed={setSeed} />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Metric label={t("samples used", "使用样本")} value={samples} />
+            <Metric label={t("rejected", "拒绝")} value={0} />
+            <Metric label={t("effective sample size", "有效样本量 (ESS)")} value={lw.ess.toFixed(0)} tone={lw.ess < samples * 0.05 ? "warn" : undefined} />
+            <Metric label={t("estimate", "估计")} value={p3(lw.estimate)} tone="accent" />
+            <Metric label={t("exact", "精确值")} value={p3(exact.posterior)} />
+          </div>
+          <table className="mt-2 font-mono text-[11px]">
+            <thead>
+              <tr className="text-left text-muted">
+                <th className="pr-3">#</th>
+                {net.nodes.map((n) => (
+                  <th key={n.id} className="pr-2">
+                    {n.id}
+                  </th>
+                ))}
+                <th>w</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lw.examples.map((e, i) => (
+                <tr key={i} className="border-t border-line">
+                  <td className="pr-3 text-muted">{i + 1}</td>
+                  {net.nodes.map((n) => (
+                    <td key={n.id} className={`pr-2 ${n.id in evidence ? "text-current" : ""}`}>
+                      {e.sample[n.id] ? "T" : "F"}
+                    </td>
+                  ))}
+                  <td>{e.weight.toPrecision(3)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <ConvergenceChart trace={lw.trace} exact={exact.posterior} />
+          <p className="text-[12px] text-muted">{t("Amber columns are evidence: fixed, never sampled. No sample is wasted, but when the evidence is unlikely most weight concentrates on a few samples, so the effective sample size can be far smaller than the number drawn. Evidence downstream of the query does not influence how the query is sampled, only how it is weighted.", "琥珀色列是证据：固定、从不采样。没有样本被浪费，但当证据不太可能时，大部分权重集中在少数样本上，因此有效样本量可能远小于抽取数量。位于查询下游的证据不影响查询变量的采样方式，只影响其权重。")}</p>
+        </Panel>
+      )}
+      {method === "gibbs" && gibbs && (
+        <Panel title={t("Gibbs sampling: a Markov chain that resamples one variable at a time given its Markov blanket", "吉布斯采样：给定马尔可夫毯，每次重采样一个变量的马尔可夫链")}>
+          <TeX block>{`P(X_i \\mid \\mathrm{mb}(X_i)) \\;\\propto\\; P(X_i \\mid \\mathrm{parents}(X_i)) \\prod_{Y \\in \\mathrm{children}(X_i)} P(y \\mid \\mathrm{parents}(Y))`}</TeX>
+          <SamplerControls samples={samples} setSamples={setSamples} seed={seed} setSeed={setSeed} />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Metric label={t("burn-in sweeps", "预烧 (burn-in)")} value={gibbs.burnIn} />
+            <Metric label={t("counted sweeps", "计数轮次")} value={samples} />
+            <Metric label={t("estimate", "估计")} value={p3(gibbs.estimate)} tone="accent" />
+            <Metric label={t("exact", "精确值")} value={p3(exact.posterior)} />
+          </div>
+          <div className="mt-2 font-mono text-[11px]">
+            <div className="text-muted">{t("First resampling steps", "最初的重采样步骤")}</div>
+            {gibbs.steps.map((st, i) => (
+              <div key={i}>
+                {i + 1}. P({st.variable} = T | mb) = {st.pTrue.toFixed(3)} → {st.variable} = {st.value ? "T" : "F"}
+              </div>
+            ))}
+          </div>
+          <ConvergenceChart trace={gibbs.trace} exact={exact.posterior} />
+          <p className="text-[12px] text-muted">{t("Evidence variables never change. Consecutive states are correlated, so the chain can need many sweeps to move between regions, especially when CPT entries are close to 0 or 1 (for example, the burglary network).", "证据变量从不改变。相邻状态是相关的，因此链可能需要很多轮才能在不同区域之间移动，尤其是 CPT 项接近 0 或 1 时（例如盗窃网络）。")}</p>
+        </Panel>
+      )}
+
       <Panel title={t("d-separation checker", "d-分离检查器")}>
         <DSepChecker net={net} z={dsepZ} setZ={setDsepZ} />
       </Panel>
@@ -528,6 +605,33 @@ function DSepChecker({ net, z, setZ }: { net: BayesNet; z: string[]; setZ: (z: s
       <div className="text-[11px] text-muted">
         {t("Rules: a chain or fork is blocked by observing its middle node; a collider is blocked unless the collider or one of its descendants is observed.", "规则：链或叉在观察中间节点时被阻断；对撞结构默认阻断，除非观察了对撞节点或其后代。")}
       </div>
+    </div>
+  );
+}
+
+function SamplerControls({ samples, setSamples, seed, setSeed }: { samples: number; setSamples: (n: number) => void; seed: number; setSeed: (n: number) => void }) {
+  const { t } = useT();
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Slider label={t("samples", "样本数")} value={samples} min={100} max={50000} step={100} onChange={setSamples} />
+      <Slider label={t("seed", "种子")} value={seed} min={1} max={100} onChange={setSeed} />
+    </div>
+  );
+}
+
+function ConvergenceChart({ trace, exact }: { trace: { n: number; estimate: number }[]; exact: number }) {
+  return (
+    <div className="mt-2 h-48">
+      <ResponsiveContainer>
+        <LineChart data={trace.filter((x) => Number.isFinite(x.estimate))}>
+          <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
+          <XAxis dataKey="n" stroke="var(--muted)" fontSize={10} />
+          <YAxis domain={[0, 1]} stroke="var(--muted)" fontSize={10} />
+          <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+          <ReferenceLine y={exact} stroke="var(--current)" strokeDasharray="4 3" />
+          <Line dataKey="estimate" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
     </div>
   );
 }

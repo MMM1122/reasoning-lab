@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addEdge, dSeparated, enumerationAsk, fullJoint, makeNode, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
+import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 
 // Classic burglary network (numbers from the widely used textbook example)
 const burglary: BayesNet = {
@@ -58,5 +58,43 @@ describe("Bayesian networks", () => {
     expect(dSeparated(burglary, "B", "E", [])).toBe(true); // collider blocks
     expect(dSeparated(burglary, "B", "E", ["A"])).toBe(false); // conditioning on collider opens
     expect(dSeparated(burglary, "B", "E", ["J"])).toBe(false); // descendant of collider opens
+  });
+});
+
+describe("approximate inference", () => {
+  // a network where the evidence is not rare, so all samplers converge with modest sample sizes
+  const sprinkler: BayesNet = {
+    nodes: [
+      makeNode("C", [], [0.5], 0, 0),
+      makeNode("S", ["C"], [0.5, 0.1], 0, 0),
+      makeNode("R", ["C"], [0.2, 0.8], 0, 0),
+      makeNode("W", ["S", "R"], [0.0, 0.9, 0.9, 0.99], 0, 0),
+    ],
+  };
+  const ev = { W: true };
+  const exact = enumerationAsk(sprinkler, "R", ev).posterior;
+
+  it("likelihood weighting converges to the exact posterior and is reproducible", () => {
+    const lw = likelihoodWeighting(sprinkler, "R", ev, 20000, 3);
+    expect(Math.abs(lw.estimate - exact)).toBeLessThan(0.02);
+    expect(likelihoodWeighting(sprinkler, "R", ev, 2000, 9)).toEqual(likelihoodWeighting(sprinkler, "R", ev, 2000, 9));
+    expect(lw.ess).toBeGreaterThan(0);
+    expect(lw.ess).toBeLessThanOrEqual(20000);
+  });
+  it("likelihood weighting never rejects: it handles rare evidence where rejection sampling starves", () => {
+    const rej = rejectionSampling(burglary, "B", { J: true, M: true }, 5000, 1);
+    const lw = likelihoodWeighting(burglary, "B", { J: true, M: true }, 5000, 1);
+    expect(rej.accepted).toBeLessThan(50);
+    expect(lw.totalWeight).toBeGreaterThan(0);
+  });
+  it("Markov blanket probability matches enumeration given all other variables", () => {
+    const a = { C: true, S: false, W: true };
+    const mb = markovBlanketProbability(sprinkler, "R", { ...a, R: false });
+    expect(mb).toBeCloseTo(enumerationAsk(sprinkler, "R", a).posterior, 12);
+  });
+  it("Gibbs sampling converges to the exact posterior", () => {
+    const g = gibbsSampling(sprinkler, "R", ev, 20000, 5, 200);
+    expect(Math.abs(g.estimate - exact)).toBeLessThan(0.02);
+    expect(g.steps.every((s) => s.variable !== "W")).toBe(true); // evidence is never resampled
   });
 });
