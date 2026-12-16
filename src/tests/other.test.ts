@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest";
+import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi } from "@/lib/algorithms/decision";
+import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
+import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
+import { keyAndDoor, packageDelivery, plan, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
+import { generateMetaEnv, runBatch, runMetaAgent } from "@/lib/algorithms/metareasoning";
+import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
+
+describe("decision theory", () => {
+  it("expected utility is computed correctly", () => {
+    const p = DECISION_PRESETS.investment;
+    expect(expectedValue(p, 0)).toBeCloseTo(0.3 * 120 + 0.5 * 30 + 0.2 * -80);
+    expect(expectedUtility(p, 1, "neutral")).toBeCloseTo(0.3 * 40 + 0.5 * 25 + 0.2 * 10);
+    expect(bestAction(p, "neutral").index).toBe(0);
+  });
+  it("risk aversion can change the optimal action", () => {
+    const p = DECISION_PRESETS.investment;
+    expect(bestAction(p, "averse", 30).index).not.toBe(0);
+  });
+  it("EVPI is non-negative and matches hand calculation", () => {
+    const p = DECISION_PRESETS.information; // launch: 0.5*60 + 0.5*-40 = 10 ; perfect info: 0.5*60 + 0.5*0 = 30
+    const r = evpi(p);
+    expect(r.withoutInfo).toBeCloseTo(10);
+    expect(r.withInfo).toBeCloseTo(30);
+    expect(r.evpi).toBeCloseTo(20);
+  });
+});
+
+describe("games", () => {
+  it("Nash equilibria match best-response analysis", () => {
+    expect(pureNash(GAMES.prisoners)).toEqual([[1, 1]]);
+    expect(pureNash(GAMES.coordination)).toEqual([[0, 0], [1, 1]]);
+    expect(pureNash(GAMES.pennies)).toEqual([]);
+    expect(pureNash(GAMES.stag)).toEqual([[0, 0], [1, 1]]);
+    for (const g of Object.values(GAMES))
+      for (const [i, j] of pureNash(g)) {
+        expect(rowBestResponses(g, j)).toContain(i);
+        expect(colBestResponses(g, i)).toContain(j);
+      }
+  });
+  it("dominance and Pareto efficiency", () => {
+    expect(dominantStrategy(GAMES.prisoners, "row")).toBe(1);
+    expect(dominantStrategy(GAMES.coordination, "row")).toBeNull();
+    expect(paretoEfficient(GAMES.prisoners)).toContainEqual([0, 0]);
+    expect(paretoEfficient(GAMES.prisoners)).not.toContainEqual([1, 1]);
+  });
+  it("alpha-beta returns the minimax value and prunes", () => {
+    const t = buildTree([3, 12, 8, 2, 4, 6, 14, 5, 2], 3);
+    expect(minimax(t, true).value).toBe(3);
+    const ab = alphaBeta(t, true);
+    expect(ab.value).toBe(3);
+    expect(ab.trace.pruned.length).toBeGreaterThan(0);
+  });
+  it("tit-for-tat vs always defect", () => {
+    const r = repeatedPD("titForTat", "alwaysD", 10, 1);
+    expect(r.scoreA).toBe(0 + 9 * 1);
+    expect(r.scoreB).toBe(5 + 9 * 1);
+  });
+});
+
+describe("logic", () => {
+  it("parses and evaluates with precedence", () => {
+    expect(valid(parse("P | !P"))).toBe(true);
+    expect(satisfiable(parse("P & !P"))).toBeNull();
+    expect(equivalent(parse("P -> Q"), parse("!P | Q")).equivalent).toBe(true);
+    expect(equivalent(parse("P -> Q"), parse("Q -> P")).equivalent).toBe(false); // converse
+    expect(equivalent(parse("P -> Q"), parse("!Q -> !P")).equivalent).toBe(true); // contrapositive
+    expect(truthTable(parse("A & B")).rows.length).toBe(4);
+  });
+  it("entailment", () => {
+    expect(entails([parse("P -> Q"), parse("P")], parse("Q")).entails).toBe(true);
+    expect(entails([parse("P -> Q"), parse("Q")], parse("P")).entails).toBe(false); // affirming the consequent
+  });
+  it("forward chaining derives conclusions with justifications", () => {
+    const kb = parseHornKB("Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nA & B -> C");
+    const fc = forwardChain(kb.facts, kb.rules);
+    expect([...fc.inferred].sort()).toEqual(["Rain", "SlipperyRoad", "WetGround"]);
+    expect(fc.justification.SlipperyRoad.premises).toEqual(["WetGround"]);
+    expect(fc.inferred.has("C")).toBe(false);
+  });
+});
+
+describe("planning", () => {
+  it("BFS plans are valid and shortest", () => {
+    for (const p of [sussmanAnomaly(), robotNavigation(), keyAndDoor(), packageDelivery()]) {
+      const r = plan(p);
+      expect(r.plan).not.toBeNull();
+      const states = simulatePlan(p.init, r.plan!);
+      expect(satisfiesGoal(new Set(states.at(-1)!), p.goal)).toBe(true);
+    }
+    expect(plan(sussmanAnomaly()).plan!.length).toBe(3);
+    expect(plan(keyAndDoor()).plan!.length).toBe(6);
+  });
+});
+
+describe("meta-reasoning sandbox", () => {
+  const ep = { size: 21, wallDensity: 0.18, reliability: 0.5, globalInfo: 0.7, radius: 2 };
+  const ap = { budget: 400, metaFrequency: 15, metaCost: 2, switchCost: 10 };
+  it("uses identical environments for all agents and charges overhead", () => {
+    const env = generateMetaEnv(5, ep);
+    const env2 = generateMetaEnv(5, ep);
+    expect(env.goal).toEqual(env2.goal);
+    const m = runMetaAgent(env, "meta", ap, 2);
+    expect(m.totalCost).toBe(m.expansions + m.metaOverhead + m.switchOverhead);
+    const f = runMetaAgent(env, "fixed", ap, 2);
+    expect(f.metaOverhead).toBe(0);
+    expect(f.totalCost).toBe(f.expansions);
+  });
+  it("batch runs are reproducible across 30 seeds", () => {
+    const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+    const a = runBatch(seeds, ep, ap);
+    const b = runBatch(seeds, ep, ap);
+    expect(a).toEqual(b);
+    expect(a.length).toBe(90);
+  });
+  it("meta-reasoning can perform worse when overhead is high", () => {
+    const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+    const rows = runBatch(seeds, { ...ep, reliability: 1 }, { ...ap, metaFrequency: 2, metaCost: 6, switchCost: 40 });
+    const cost = (k: string) => rows.filter((r) => r.agent === k).reduce((s, r) => s + r.totalCost, 0);
+    expect(cost("meta")).toBeGreaterThan(cost("fixed"));
+  });
+});
+
+describe("agents", () => {
+  it("goal-based agent reaches the goal in a static deterministic world", () => {
+    const f = runAgent("goal", defaultAgentEnv());
+    expect(f.at(-1)!.done).toBe(true);
+    expect(f.at(-1)!.pos).toEqual(defaultAgentEnv().goal);
+  });
+  it("runs are deterministic given a seed", () => {
+    const cfg = { ...defaultAgentEnv(), slip: 0.2 };
+    expect(runAgent("utility", cfg)).toEqual(runAgent("utility", cfg));
+  });
+});

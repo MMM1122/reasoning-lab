@@ -1,0 +1,120 @@
+"use client";
+import { useState } from "react";
+import type { Question } from "@/data/questions/types";
+import { useT } from "@/hooks/useT";
+import { useProgress } from "@/store/progress";
+
+export function isCorrect(q: Question, response: number | boolean | null): boolean {
+  if (response === null) return false;
+  if (q.kind === "numeric") return Math.abs((response as number) - (q.answer as number)) <= (q.tolerance ?? 1e-6) + 1e-9;
+  return response === q.answer;
+}
+
+const TAG: Record<string, { en: string; zh: string }> = {
+  concept: { en: "concept", zh: "概念" },
+  calculation: { en: "calculation", zh: "计算" },
+  tracing: { en: "algorithm tracing", zh: "算法追踪" },
+  prediction: { en: "next-step prediction", zh: "下一步预测" },
+  counterexample: { en: "counterexample", zh: "反例" },
+  comparison: { en: "comparison", zh: "算法比较" },
+  assumption: { en: "assumption", zh: "假设识别" },
+  failure: { en: "when does it fail?", zh: "何时失效？" },
+};
+
+export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered?: (correct: boolean) => void; index?: number }) {
+  const { tb, t } = useT();
+  const record = useProgress((s) => s.recordAnswer);
+  const [resp, setResp] = useState<number | boolean | null>(null);
+  const [numText, setNumText] = useState("");
+  const [confidence, setConfidence] = useState(2);
+  const [submitted, setSubmitted] = useState(false);
+  const correct = submitted && isCorrect(q, resp);
+
+  const submit = () => {
+    if (resp === null) return;
+    setSubmitted(true);
+    const ok = isCorrect(q, resp);
+    record(q.id, ok, confidence, ok ? undefined : q.misconception.en);
+    onAnswered?.(ok);
+  };
+
+  const optionBtn = (label: string, value: number | boolean, i: number) => {
+    let cls = "border-line";
+    if (submitted) {
+      if (value === q.answer) cls = "border-solution text-solution";
+      else if (value === resp) cls = "border-err text-err";
+      else cls = "border-line text-muted";
+    } else if (value === resp) cls = "border-accent text-accent";
+    return (
+      <button key={i} disabled={submitted} onClick={() => setResp(value)} className={`block w-full rounded border px-3 py-1.5 text-left text-sm ${cls}`}>
+        {label}
+      </button>
+    );
+  };
+
+  return (
+    <div className="border border-line bg-surface/70 p-4">
+      <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted">
+        {index !== undefined && <span>Q{index + 1}</span>}
+        <span className="text-accent-2">{q.module}</span>
+        {q.tags.map((tag) => (
+          <span key={tag} className={tag === "failure" ? "text-warn" : ""}>
+            · {tb(TAG[tag])}
+          </span>
+        ))}
+      </div>
+      <p className="mt-2 font-medium leading-relaxed">{tb(q.prompt)}</p>
+      <div className="mt-3 space-y-1.5">
+        {q.kind === "mcq" && q.options!.map((o, i) => optionBtn(tb(o), i, i))}
+        {q.kind === "tf" && [optionBtn(t("True", "正确"), true, 0), optionBtn(t("False", "错误"), false, 1)]}
+        {q.kind === "numeric" && (
+          <input
+            type="number"
+            step="any"
+            disabled={submitted}
+            value={numText}
+            onChange={(e) => {
+              setNumText(e.target.value);
+              setResp(e.target.value === "" ? null : Number(e.target.value));
+            }}
+            className="w-40 rounded border border-line bg-bg px-2 py-1 font-mono text-sm"
+            aria-label={t("Numeric answer", "数值答案")}
+          />
+        )}
+      </div>
+      {!submitted && (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <span className="font-mono text-[11px] text-muted">{t("confidence", "信心")}</span>
+          {[1, 2, 3].map((c) => (
+            <button key={c} onClick={() => setConfidence(c)} className={`rounded border px-2 py-0.5 font-mono text-[11px] ${confidence === c ? "border-accent text-accent" : "border-line text-muted"}`}>
+              {[t("guess", "猜测"), t("fairly sure", "比较确定"), t("certain", "确定")][c - 1]}
+            </button>
+          ))}
+          <button disabled={resp === null} onClick={submit} className="ml-auto rounded border border-accent px-3 py-1 font-mono text-xs text-accent disabled:opacity-40">
+            {t("Check answer", "检查答案")}
+          </button>
+        </div>
+      )}
+      {submitted && (
+        <div className="mt-3 space-y-2 border-t border-line pt-3 text-[14px]">
+          <div className={correct ? "text-solution" : "text-err"}>
+            {correct ? t("Correct.", "正确。") : t("Incorrect.", "错误。")} {q.kind === "numeric" && <span className="font-mono">{t("Answer", "答案")}: {Number((q.answer as number).toFixed(4))}</span>}
+            {!correct && confidence === 3 && <span className="ml-2 text-warn">{t("High-confidence error: worth revisiting.", "高信心错误：值得重点复习。")}</span>}
+          </div>
+          <p>
+            <b className="font-mono text-[11px] uppercase text-accent-2">1 · {t("Why it is correct", "为何正确")}</b> {tb(q.why)}
+          </p>
+          <p>
+            <b className="font-mono text-[11px] uppercase text-accent-2">2 · {t("Why the alternatives fail", "为何其他选项错误")}</b> {tb(q.whyNot)}
+          </p>
+          <p>
+            <b className="font-mono text-[11px] uppercase text-accent-2">3 · {t("Assumption that matters", "关键假设")}</b> {tb(q.assumption)}
+          </p>
+          <p>
+            <b className="font-mono text-[11px] uppercase text-accent-2">4 · {t("Misconception targeted", "针对的误解")}</b> {tb(q.misconception)}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
