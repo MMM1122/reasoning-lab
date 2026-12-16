@@ -116,7 +116,7 @@ export function ResourcesPage() {
         </table>
       </div>
       <div className="mt-4 space-y-3">
-        <Callout kind="warning" title={t("What “Official course description” means here", "此处“官方课程描述”的含义")}>
+        <Callout kind="note" title={t("What “Official course description” means here", "此处“官方课程描述”的含义")}>
           {t("Only that the topic area is named in the calendar description. It does not confirm that any specific algorithm, notation or question style on this site is examination material for the upcoming AI 322 offering. Check your instructor's syllabus.", "仅表示该主题领域在日历描述中被提及。它并不确认本站的任何具体算法、记号或题型是即将开设的 AI 322 的考试内容。请以任课教师的教学大纲为准。")}
         </Callout>
         <Callout kind="derived" title={t("How content on this site is labelled", "本站内容的标注方式")}>

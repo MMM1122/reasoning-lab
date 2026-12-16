@@ -288,7 +288,7 @@ export function HomePage() {
           </div>
         </section>
 
-        <Callout kind="warning" title={t("About this site", "关于本站")}>{t("This is an independent learning resource. Practice questions are original and are not official UBC examination questions; topic coverage for the current AI 322 offering is pending instructor syllabus confirmation (see Resources).", "这是一个独立的学习资源。练习题为原创，并非 UBC 官方考题；当前 AI 322 开课的主题覆盖范围有待教师教学大纲确认（参见资源页）。")}</Callout>
+        <Callout kind="note" title={t("About this site", "关于本站")}>{t("This is an independent learning resource. Practice questions are original and are not official UBC examination questions; topic coverage for the current AI 322 offering is pending instructor syllabus confirmation (see Resources).", "这是一个独立的学习资源。练习题为原创，并非 UBC 官方考题；当前 AI 322 开课的主题覆盖范围有待教师教学大纲确认（参见资源页）。")}</Callout>
       </div>
     </div>
   );

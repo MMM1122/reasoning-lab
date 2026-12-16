@@ -14,7 +14,10 @@ export function useLab(moduleId: string) {
   const toast = useToast((s) => s.show);
   const { t } = useT();
   useEffect(() => {
-    markSeen(moduleId);
+    // Wait for the persisted progress to load; writing earlier would overwrite saved progress.
+    const run = () => markSeen(moduleId);
+    if (useProgress.persist.hasHydrated()) run();
+    else return useProgress.persist.onFinishHydration(run);
   }, [moduleId, markSeen]);
 
   const save = (name: string, configuration: unknown, results: string, resultRows?: Record<string, string | number | boolean>[]) => {

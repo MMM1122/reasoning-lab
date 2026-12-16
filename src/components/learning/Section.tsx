@@ -55,13 +55,14 @@ export function RepresentationTable({ rows }: { rows: { k: string; v: React.Reac
   );
 }
 
-type Kind = "established" | "derived" | "example" | "speculative" | "warning";
+type Kind = "established" | "derived" | "example" | "speculative" | "warning" | "note";
 const KIND: Record<Kind, { en: string; zh: string; cls: string }> = {
   established: { en: "Established textbook knowledge", zh: "已确立的教科书知识", cls: "border-accent" },
   derived: { en: "Derived from established knowledge", zh: "由已知结论推导", cls: "border-accent-2" },
   example: { en: "Educational example", zh: "教学示例", cls: "border-frontier" },
   speculative: { en: "Speculative research extension", zh: "推测性研究延伸", cls: "border-warn" },
   warning: { en: "Common misconception", zh: "常见误解", cls: "border-err" },
+  note: { en: "Note", zh: "说明", cls: "border-warn" },
 };
 
 /** Epistemic status label: every claim block says what kind of knowledge it is. */

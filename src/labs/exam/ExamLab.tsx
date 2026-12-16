@@ -113,7 +113,7 @@ export function ExamLab() {
   return (
     <article>
       <ModuleHeader kicker={t("Practice · Exam Laboratory", "练习 · 练习实验室")} title={t("Exam Laboratory", "练习实验室 (Exam Lab)")} subtitle={t(`${QUESTIONS.length} original questions. Every explanation says why the answer is right, why the others are wrong, which assumption matters, and which misconception is targeted.`, `${QUESTIONS.length} 道原创题。每个解析都说明为何答案正确、其他选项为何错误、哪个假设关键，以及针对哪种误解。`)} />
-      <Callout kind="warning" title={t("Not official examination material", "非官方考试材料")}>
+      <Callout kind="note" title={t("Not official examination material", "非官方考试材料")}>
         {t("These questions were written for this site and checked against the implemented algorithms. They are not UBC examination questions and do not indicate what any AI 322 exam will contain.", "这些题目为本站编写，并用已实现的算法核对过。它们不是 UBC 考题，也不代表任何 AI 322 考试的内容。")}
       </Callout>
 
