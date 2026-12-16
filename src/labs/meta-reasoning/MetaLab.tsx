@@ -166,7 +166,7 @@ export function MetaLab() {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Panel title={t("Environment (identical for all agents)", "环境（所有智能体相同）")}>
           <div className="space-y-2">
             <Slider label={t("seed", "种子")} value={cfg.seed} min={1} max={200} onChange={(v) => setCfg({ ...cfg, seed: v })} />
@@ -192,7 +192,7 @@ export function MetaLab() {
       </div>
 
       <SimControls player={player} onSave={() => lab.save(`Meta-reasoning · seed ${cfg.seed}`, cfg, AGENTS.map((a) => `${tb(AGENT_LABEL[a])}: ${runs[a].success ? "success" : "fail"}, cost ${runs[a].totalCost}`).join("; "), AGENTS.map((a) => ({ agent: a, success: runs[a].success, totalCost: runs[a].totalCost, switches: runs[a].switches, unproductive: runs[a].unproductive })))} onExport={() => lab.exportJSON("single-run", { cfg, results: AGENTS.map((a) => ({ ...runs[a], frames: undefined })) })} />
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {AGENTS.map((a) => (
           <AgentGrid key={a} env={env} run={runs[a]} t={tNow} label={tb(AGENT_LABEL[a])} radius={cfg.ep.radius} />
         ))}
@@ -205,7 +205,7 @@ export function MetaLab() {
         <span className="text-frontier">▢ {t("global attention: coarse goal region (if available)", "全局注意：粗略目标区域（若可得）")}</span>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Panel title={t("Object level vs meta level (agent C)", "对象层 vs 元层（智能体 C）")}>
           <div className="space-y-2 font-mono text-[12px]">
             <div>
@@ -297,7 +297,7 @@ export function MetaLab() {
             </table>
           </div>
           <p className="text-xs text-muted">{t("Means over seeds. Total cost = expansions + meta-evaluation overhead + switching overhead. Solution quality = optimal path length ÷ found path length, averaged over successful runs only. Failed runs use the whole budget.", "对种子取平均。总代价 = 扩展数 + 元评估开销 + 切换开销。解质量 = 最优路径长度 ÷ 找到的路径长度，仅对成功运行取平均。失败的运行耗尽全部预算。")}</p>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <ChartBox title={t("Success rate (95% CI)", "成功率（95% CI）")} data={summary.map((s) => ({ name: s.name, v: round(s.success * 100, 1), e: round(s.successCI * 100, 1) }))} unit="%" />
             <ChartBox title={t("Mean total cost (95% CI)", "平均总代价（95% CI）")} data={summary.map((s) => ({ name: s.name, v: round(s.cost, 1), e: round(s.costCI, 1) }))} />
           </div>
@@ -313,7 +313,7 @@ export function MetaLab() {
       )}
 
       <Panel title={t("Research notebook prompts", "研究笔记提示")}>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {PROMPTS.map((p) => (
             <label key={p.key} className="flex flex-col gap-1 text-xs">
               <span className="font-mono text-muted">{lang === "zh" ? `${p.zh}（${p.en}）` : p.en}</span>

@@ -254,7 +254,7 @@ export function PlanningLab() {
               </button>
             ))}
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <StackEditor label={t("Initial state", "初始状态")} blocks={blocks} on={iOn} setOn={(s) => setInitOn({ ...initOn, ...s })} />
             <StackEditor label={t("Goal state", "目标状态")} blocks={blocks} on={gOn} setOn={(s) => setGoalOn({ ...goalOn, ...s })} />
           </div>
@@ -281,7 +281,7 @@ export function PlanningLab() {
 
           <h3 className="font-mono text-xs uppercase tracking-widest text-muted">{t("Plan execution · one action at a time", "规划执行 · 每次一个动作")}</h3>
           <SimControls player={player} onSave={() => lab.save(`Planning · ${tb(PRESET_NAMES[preset])}`, cfg, summary, res.plan?.map((a, i) => ({ step: i + 1, action: a.name })))} onExport={() => lab.exportJSON("plan", { problem: { init: problem.init, goal: problem.goal }, strategy, plan: res.plan?.map((a) => a.name) ?? null, stats: { expanded: res.expanded, generated: res.generated, maxFrontier: res.maxFrontier } })} />
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <Panel title={t(`World state s${step}`, `世界状态 s${step}`)}>
               {isBlocks && <BlocksView state={cur} blocks={blocksUsed} highlight={movedBlock} />}
               <ul className="mt-2 flex list-none flex-wrap gap-1.5 pl-0 font-mono text-[12px]">
@@ -333,7 +333,7 @@ export function PlanningLab() {
 
           <h3 className="font-mono text-xs uppercase tracking-widest text-muted">{isReg ? t("Algorithm explorer · regression over subgoals", "算法浏览器 · 子目标上的回归搜索") : t("Algorithm explorer · forward state-space search", "算法浏览器 · 前向状态空间搜索")}</h3>
           <SimControls player={searchPlayer} />
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <Pseudocode lines={isReg ? REGRESSION_PSEUDOCODE : PLAN_PSEUDOCODE} active={searchLine} title={isReg ? "REGRESSION-PLAN · BFS" : strategy === "bfs" ? "FORWARD-PLAN · BFS" : "FORWARD-PLAN · greedy"} />
             <Panel title={t(`Expansion #${searchIdx + 1} of ${res.expansionOrder.length}`, `第 ${searchIdx + 1} / ${res.expansionOrder.length} 次扩展`)}>
               {sNode && (
@@ -409,7 +409,7 @@ function ManualPlanner({ problem, blocks }: { problem: PlanningProblem; blocks: 
   const total = rem === null ? null : history.length + rem;
   return (
     <Panel title={t("Try it yourself · choose actions by hand", "亲自尝试 · 手动选择动作")}>
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           {blocks && <BlocksView state={[...state].sort()} blocks={blocks} />}
           <div className="font-mono text-[11px] leading-relaxed">{[...state].sort().join(" ∧ ")}</div>

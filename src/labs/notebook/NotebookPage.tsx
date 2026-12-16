@@ -110,7 +110,7 @@ export function NotebookPage() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <ul className="max-h-[70vh] list-none space-y-1 overflow-auto pl-0">
             {entries.map((e) => (
               <li key={e.id}>
@@ -160,7 +160,7 @@ export function NotebookPage() {
                   </>
                 )}
               </div>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {FIELDS.map((f) => (
                   <label key={f.key} className={`flex flex-col gap-1 ${f.key === "results" ? "md:col-span-2" : ""}`}>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-muted">{lang === "zh" ? `${f.zh} (${f.en})` : f.en}</span>

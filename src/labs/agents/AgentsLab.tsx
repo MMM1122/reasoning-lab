@@ -106,7 +106,7 @@ export function AgentsLab() {
           </button>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted">
             {t("edit:", "编辑：")}

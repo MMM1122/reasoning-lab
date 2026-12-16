@@ -29,12 +29,12 @@ export function BaseRate() {
   const COL = { tp: "var(--error)", fn: "color-mix(in srgb, var(--error) 45%, var(--surface))", fp: "var(--current)", tn: "var(--unvisited)" };
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Slider label={t("prevalence P(D)", "患病率 P(D)")} value={prev} min={0.001} max={0.5} step={0.001} onChange={setPrev} format={(v) => `${(v * 100).toFixed(1)}%`} />
         <Slider label={t("sensitivity P(+|D)", "灵敏度 P(+|D)")} value={sens} min={0.5} max={1} step={0.005} onChange={setSens} format={(v) => `${(v * 100).toFixed(1)}%`} />
         <Slider label={t("false-positive rate P(+|¬D)", "假阳性率 P(+|¬D)")} value={fpr} min={0} max={0.3} step={0.005} onChange={setFpr} format={(v) => `${(v * 100).toFixed(1)}%`} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <svg viewBox="0 0 400 250" className="w-full border border-line bg-bg/60" role="img" aria-label="1000 individuals">
           {people.map((p, i) => (
             <rect key={i} x={(i % 40) * 10 + 1.5} y={Math.floor(i / 40) * 10 + 1.5} width={7} height={7} rx={3.5} fill={COL[p]} />

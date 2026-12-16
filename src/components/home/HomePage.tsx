@@ -109,7 +109,7 @@ function Architecture() {
     </button>
   );
   return (
-    <div className="grid gap-4 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
       <div className="relative">
         <div className="space-y-0">
           {ARCH.map((x, i) => (
@@ -126,7 +126,7 @@ function Architecture() {
         <div className="font-serif text-xl text-fg">{tb(s.label)}</div>
         <p className="mt-1 text-sm text-fg/90">{tb(s.note)}</p>
         <div className="mt-3 font-mono text-[10px] uppercase tracking-widest text-muted">{t("laboratories", "实验室")}</div>
-        <div className="mt-1 grid gap-2 sm:grid-cols-2">
+        <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {s.modules.map((m) => {
             const mod = moduleById(m)!;
             return (
@@ -213,7 +213,7 @@ export function HomePage() {
           <Architecture />
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-3">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card title={t("Continue learning", "继续学习")}>
             {last ? (
               <Link href={last.href} className="block hover:text-accent">
@@ -252,7 +252,7 @@ export function HomePage() {
               </Link>
             </div>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
             {assessed.map((m) => {
               const lvl = mastery(m.id);
               const idx = ["none", "seen", "understood", "practiced", "mastered"].indexOf(lvl);
@@ -272,7 +272,7 @@ export function HomePage() {
           <p className="mt-2 text-xs text-muted">{t("Seen → Understood (ran an experiment) → Practiced (answered questions) → Demonstrated mastery (≥ 3 correct, ≥ 80% accuracy). Time spent is never counted as mastery.", "已浏览 → 已理解（运行实验）→ 已练习（答题）→ 已掌握（≥ 3 题答对且准确率 ≥ 80%）。花费的时间从不计为掌握。")}</p>
         </section>
 
-        <section className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <div>
             <h2 className="mb-2 font-serif text-2xl">{t("Daily challenge", "每日挑战")}</h2>
             {day ? <QuestionCard key={challenge.id} q={challenge} /> : <div className="h-40 border border-line" />}

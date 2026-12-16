@@ -201,7 +201,7 @@ export function BayesLab() {
       {presetId && <p className="border-l-2 border-frontier pl-3 text-sm text-fg/85">{tb(BN_PRESETS.find((p) => p.id === presetId)!.lesson)}</p>}
       {message && <p className="border-l-2 border-err pl-3 font-mono text-xs text-err">{message}</p>}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div>
           <svg
             ref={svg}
@@ -454,7 +454,7 @@ export function BayesLab() {
       )}
       {method === "rejection" && (
         <Panel title={t("Rejection sampling: sample from the prior, discard samples inconsistent with the evidence", "拒绝采样：从先验采样，丢弃与证据不一致的样本")}>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Slider label={t("samples", "样本数")} value={samples} min={100} max={50000} step={100} onChange={setSamples} />
             <Slider label="seed" value={seed} min={1} max={100} onChange={setSeed} />
           </div>
@@ -612,7 +612,7 @@ function DSepChecker({ net, z, setZ }: { net: BayesNet; z: string[]; setZ: (z: s
 function SamplerControls({ samples, setSamples, seed, setSeed }: { samples: number; setSamples: (n: number) => void; seed: number; setSeed: (n: number) => void }) {
   const { t } = useT();
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <Slider label={t("samples", "样本数")} value={samples} min={100} max={50000} step={100} onChange={setSamples} />
       <Slider label={t("seed", "种子")} value={seed} min={1} max={100} onChange={setSeed} />
     </div>

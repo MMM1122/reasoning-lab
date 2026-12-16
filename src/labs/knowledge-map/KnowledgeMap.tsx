@@ -74,7 +74,7 @@ export function KnowledgeMapPage() {
           {t("Conceptual relationship view", "概念关系视图")}
         </button>
       </div>
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="overflow-x-auto border border-line bg-surface">
           <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[640px] w-full" role="img" aria-label={t("Concept graph", "概念图")}>
             <defs>

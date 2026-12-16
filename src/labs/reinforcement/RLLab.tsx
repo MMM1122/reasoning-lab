@@ -60,7 +60,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 border border-line bg-surface/50 p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 border border-line bg-surface/50 p-3 sm:grid-cols-2 lg:grid-cols-4">
         {means.map((m, i) => (
           <Slider key={i} label={t(`arm ${i + 1} true mean μ`, `臂 ${i + 1} 真实均值 μ`)} value={m} min={-1} max={2} step={0.05} onChange={(v) => setMeans(means.map((x, k) => (k === i ? v : x)))} />
         ))}
@@ -80,7 +80,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
           </button>
         </div>
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Panel title={t(`Average cumulative regret over ${runs} runs (lower is better)`, `${runs} 次运行的平均累计遗憾（越低越好）`)}>
           <div className="h-60">
             <ResponsiveContainer>
@@ -222,7 +222,7 @@ export function QLearningLab({ init }: { init?: QCfg } = {}) {
         <div className="w-28"><Slider label="seed" value={seed} min={1} max={50} onChange={setSeed} /></div>
       </div>
       <Slider label={t(`replay: Q-table after episode ${snap.episode + 1}`, `回放：第 ${snap.episode + 1} 回合后的 Q 表`)} value={si} min={0} max={res.snapshots.length - 1} onChange={setSnapIdx} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div>
           <svg viewBox={`0 0 ${m.cols * S} ${m.rows * S}`} className="w-full border border-line" role="img" aria-label="Q-learning grid">
             {m.cells.map((row, r) =>

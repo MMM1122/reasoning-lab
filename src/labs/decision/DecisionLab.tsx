@@ -120,7 +120,7 @@ export function DecisionLab() {
         <div className="mt-1 text-[11px] text-muted">{t("Probabilities are normalised automatically so they sum to 1.", "概率会自动归一化，使总和为 1。")}</div>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Panel title={t("Optimal action under the selected objective", "所选目标下的最优动作")}>
           <TeX block>{`EU(\\text{${p.actions[best.index]}}) = ${bestFormula} = ${best.value.toFixed(3)}`}</TeX>
           <div className="flex flex-wrap gap-2">

@@ -6,3 +6,5 @@ next-env.d.ts
 .vercel
 .env*
 coverage
+test-results
+playwright-report

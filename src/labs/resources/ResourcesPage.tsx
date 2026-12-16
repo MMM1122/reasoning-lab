@@ -50,7 +50,7 @@ export function ResourcesPage() {
     <article>
       <ModuleHeader kicker={t("Practice · Resources", "练习 · 资源")} title={t("Resources & Course Alignment", "参考资料与课程对应")} subtitle={t("Where the content of this laboratory comes from, and how it relates to the official course.", "本实验室内容的来源，以及它与官方课程的关系。")} />
       <h2 className="mb-2 font-serif text-2xl">{t("Primary references", "主要参考资料")}</h2>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {REFS.map((r) => (
           <a key={r.url} href={r.url} target="_blank" rel="noopener noreferrer" className="block border border-line bg-surface p-3 hover:border-accent">
             <div className="font-serif text-lg text-fg">{r.title} ↗</div>

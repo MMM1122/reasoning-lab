@@ -308,7 +308,7 @@ export function CSPLab() {
             }
             onExport={exportCSV}
           />
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div className="space-y-3">
               {cfg.problem === "australia" && <AustraliaView csp={csp} assignment={assignment} highlight={highlight} arc={acState?.arc} />}
               {cfg.problem === "queens" && <QueensView n={cfg.n} assignment={assignment} domains={(btState ?? acState)!.domains} highlight={highlight} />}
@@ -441,7 +441,7 @@ export function CSPLab() {
       )}
 
       <Panel title={t("Constraints (toggle to deactivate / reactivate)", "约束（勾选以停用/启用）")}>
-        <div className="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 max-h-48 gap-1 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
           {csp.constraints.map((c) => (
             <Toggle key={c.id} label={c.label} checked={c.active} onChange={() => toggleConstraint(c)} />
           ))}
@@ -467,13 +467,13 @@ function LocalSearchView({ csp, cfg }: { csp: CSP; cfg: Cfg }) {
   const curve = run.frames.map((x) => ({ step: x.step, violated: x.state.violated }));
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Slider label={t("random seed", "随机种子")} value={seed} min={1} max={100} onChange={setSeed} />
         <Slider label={t("random-walk probability", "随机游走概率")} value={walk} min={0} max={0.5} step={0.05} onChange={setWalk} format={(v) => v.toFixed(2)} />
         <Slider label={t("max steps", "最大步数")} value={maxSteps} min={50} max={3000} step={50} onChange={setMaxSteps} />
       </div>
       <SimControls player={player} onRandomize={() => setSeed((s) => (s % 100) + 1)} onSave={() => lab.save(`${cfg.problem} min-conflicts`, cfg, `${run.solution ? `solved in ${run.steps} steps` : `no solution within ${maxSteps} steps`} (seed ${seed}, walk ${walk})`, curve)} />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-3">
           {cfg.problem === "australia" && <AustraliaView csp={csp} assignment={st.assignment} highlight={st.variable} />}
           {cfg.problem === "queens" && <QueensView n={cfg.n} assignment={st.assignment} domains={csp.domains} highlight={st.variable} />}

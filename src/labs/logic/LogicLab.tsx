@@ -84,7 +84,7 @@ export function ExpressionLab() {
       <div className="font-mono text-[11px] text-muted">{t("Syntax: ! ¬ not · & ∧ and · | ∨ or · -> → implies · <-> ↔ iff · parentheses. Precedence: ¬ > ∧ > ∨ > → (right-assoc.) > ↔.", "语法：! ¬ not · & ∧ and · | ∨ or · -> → implies · <-> ↔ iff · 括号。优先级：¬ > ∧ > ∨ > →（右结合）> ↔。")}</div>
       {err && <div className="font-mono text-xs text-err">{explainIn(lang, err)}</div>}
       {e && (
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <div className="space-y-2">
             <div className="font-mono text-sm text-accent">{show(e)}</div>
             <ExprTree e={e} />
@@ -155,7 +155,7 @@ export function EquivalenceLab() {
   const Q = tryParse(q);
   const ent = kbParsed.every((x) => x.e) && Q.e ? entails(kbParsed.map((x) => x.e!), Q.e) : null;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Panel title={t("Logical equivalence: α ≡ β iff they agree in every model", "逻辑等价：α ≡ β 当且仅当它们在所有模型中一致")}>
         <div className="space-y-2">
           <input value={a} onChange={(e) => setA(e.target.value)} className="w-full rounded border border-line bg-bg px-2 py-1 font-mono text-sm" aria-label="α" />
@@ -227,7 +227,7 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
   const last = shown[shown.length - 1];
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} className="w-full rounded border border-line bg-bg px-2 py-1 font-mono text-[13px]" aria-label="Horn knowledge base" />
           <div className="font-mono text-[11px] text-muted">{t("One fact (Atom) or definite clause (A & B -> C) per line.", "每行一个事实（原子）或确定子句（A & B -> C）。")}</div>
@@ -264,7 +264,7 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
             : t("Agenda starts with the given facts. Each step pops an atom, marks it inferred, and fires any rule whose premises are now all inferred.", "议程 (agenda) 从已知事实开始。每一步弹出一个原子，标记为已推出，并触发所有前提均已推出的规则。")
         }
       />
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Panel title={t("Inferred atoms with justification", "已推出的原子及其依据")}>
           <ul className="font-mono text-[12px]">
             {shown.map((s) => (

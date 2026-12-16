@@ -169,7 +169,7 @@ export function ExamLab() {
           {mode === "review" ? t("Nothing is due for review. Questions you answer are scheduled with a Leitner system: a wrong answer returns to box 1 (review today); a confident correct answer moves up one box (1, 2, 4, 8, 16 days).", "没有到期需复习的题目。你回答的题目用 Leitner 系统安排：答错回到第 1 盒（今天复习）；有把握的正确回答升一盒（1、2、4、8、16 天）。") : mode === "incorrect" ? t("No incorrect questions yet. Questions whose latest answer was wrong appear here until you answer them correctly.", "还没有错题。最近一次答错的题目会出现在这里，直到你答对为止。") : t("No questions match this filter.", "没有符合筛选条件的题目。")}
         </p>
       ) : (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {list.map((q, i) => (
             <fieldset key={`${session}-${q.id}`} disabled={timeUp && mode === "timed"} className="min-w-0">
               <QuestionCard q={q} index={i} onAnswered={(ok) => setScore((s) => ({ answered: s.answered + 1, correct: s.correct + (ok ? 1 : 0) }))} />
@@ -227,7 +227,7 @@ function ProgressPanel() {
         <Metric label={t("accuracy", "准确率")} value={attempts ? `${Math.round((correct / attempts) * 100)}%` : "—"} tone="accent" />
         <Metric label={t("confident but wrong", "自信却答错")} value={overconfident.length} tone={overconfident.length ? "warn" : undefined} />
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Panel title={t("By module", "按模块")}>
           <table className="w-full font-mono text-[12px]">
             <thead>

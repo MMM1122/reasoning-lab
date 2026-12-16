@@ -263,7 +263,7 @@ export function MDPLab() {
         }
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div>
           <svg viewBox={`0 0 ${m.cols * S} ${m.rows * S}`} className="w-full border border-line" role="img" aria-label="Gridworld values and policy">
             {m.cells.map((row, r) =>

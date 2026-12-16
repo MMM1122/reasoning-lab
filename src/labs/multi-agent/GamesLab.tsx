@@ -33,7 +33,7 @@ export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
           </button>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <table className="border border-line font-mono text-[12px]">
           <thead>
             <tr className="bg-surface text-muted">
@@ -302,7 +302,7 @@ export function RepeatedPDLab() {
         <div className="w-40"><Slider label={t("rounds", "轮数")} value={rounds} min={5} max={200} onChange={setRounds} /></div>
         <div className="w-28"><Slider label="seed" value={seed} min={1} max={50} onChange={setSeed} /></div>
       </div>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <Panel title={t("Cumulative payoffs", "累计收益")}>
           <div className="h-52">
             <ResponsiveContainer>
