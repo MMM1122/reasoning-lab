@@ -361,3 +361,50 @@ export function runBatch(seeds: number[], ep: MetaEnvParams, ap: MetaAgentParams
 }
 
 export const unkeyCell = unkey;
+
+/* ---------------- Parameter sweep ---------------- */
+
+export type SweepParam = "reliability" | "globalInfo" | "radius" | "budget" | "metaFrequency" | "metaCost" | "switchCost";
+
+export const SWEEP_VALUES: Record<SweepParam, number[]> = {
+  reliability: [0.1, 0.3, 0.5, 0.7, 0.9],
+  globalInfo: [0, 0.25, 0.5, 0.75, 1],
+  radius: [1, 2, 3, 4],
+  budget: [100, 150, 200, 300, 400],
+  metaFrequency: [3, 5, 10, 20, 40],
+  metaCost: [0, 1, 2, 4, 8],
+  switchCost: [0, 5, 10, 20, 40],
+};
+
+export interface SweepPoint {
+  value: number;
+  agent: AgentKind;
+  successRate: number;
+  meanCost: number;
+  meanOverhead: number;
+  n: number;
+}
+
+/** Apply one parameter value on top of a base configuration (environment and agent parameters are kept separate). */
+export function withParam(ep: MetaEnvParams, ap: MetaAgentParams, param: SweepParam, value: number): { ep: MetaEnvParams; ap: MetaAgentParams } {
+  if (param === "reliability" || param === "globalInfo" || param === "radius") return { ep: { ...ep, [param]: value }, ap };
+  return { ep, ap: { ...ap, [param]: value } };
+}
+
+/**
+ * Vary one parameter while holding everything else fixed. Every value is run on the same seeds,
+ * so differences between points come from the parameter (and its interaction with these environments), not from new random worlds.
+ */
+export function runSweep(param: SweepParam, values: number[], seeds: number[], ep: MetaEnvParams, ap: MetaAgentParams): SweepPoint[] {
+  const out: SweepPoint[] = [];
+  for (const value of values) {
+    const cfg = withParam(ep, ap, param, value);
+    const rows = runBatch(seeds, cfg.ep, cfg.ap);
+    for (const agent of ["fixed", "local", "meta"] as AgentKind[]) {
+      const rs = rows.filter((r) => r.agent === agent);
+      const avg = (f: (r: BatchRow) => number) => rs.reduce((a, r) => a + f(r), 0) / rs.length;
+      out.push({ value, agent, successRate: avg((r) => (r.success ? 1 : 0)), meanCost: avg((r) => r.totalCost), meanOverhead: avg((r) => r.metaOverhead), n: rs.length });
+    }
+  }
+  return out;
+}

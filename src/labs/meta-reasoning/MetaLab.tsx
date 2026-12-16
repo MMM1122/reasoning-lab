@@ -13,6 +13,7 @@ import { Explanation, Panel, Slider } from "@/components/simulation/StatePanel";
 import { takeReopen, useNotebook } from "@/store/notebook";
 import { useEasterEggs } from "@/store/eastereggs";
 import { useToast } from "@/store/toast";
+import { SweepPanel } from "./SweepPanel";
 
 const AGENTS: AgentKind[] = ["fixed", "local", "meta"];
 const AGENT_LABEL: Record<AgentKind, { en: string; zh: string }> = {
@@ -311,6 +312,8 @@ export function MetaLab() {
           )}
         </>
       )}
+
+      <SweepPanel ep={cfg.ep} ap={cfg.ap} nSeeds={cfg.nSeeds} onDone={() => lab.completeExperiment("sweep")} />
 
       <Panel title={t("Research notebook prompts", "研究笔记提示")}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

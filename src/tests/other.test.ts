@@ -3,7 +3,7 @@ import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi } fr
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
-import { generateMetaEnv, runBatch, runMetaAgent } from "@/lib/algorithms/metareasoning";
+import { generateMetaEnv, runBatch, runMetaAgent, runSweep, withParam } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
 
 describe("decision theory", () => {
@@ -178,5 +178,32 @@ describe("regression planning", () => {
       const states = simulatePlan(p.init, r.plan!);
       expect(p.goal.every((g) => states.at(-1)!.includes(g))).toBe(true);
     }
+  });
+});
+
+describe("meta-reasoning parameter sweep", () => {
+  const ep = { size: 24, wallDensity: 0.16, reliability: 0.5, globalInfo: 0.7, radius: 2 };
+  const ap = { budget: 200, metaFrequency: 10, metaCost: 1, switchCost: 5 };
+  const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+  it("each sweep point equals a batch run at that configuration", () => {
+    const pts = runSweep("metaCost", [0, 4], seeds, ep, ap);
+    for (const v of [0, 4]) {
+      const c = withParam(ep, ap, "metaCost", v);
+      expect(c.ap.metaCost).toBe(v);
+      const rows = runBatch(seeds, c.ep, c.ap).filter((r) => r.agent === "meta");
+      const p = pts.find((x) => x.value === v && x.agent === "meta")!;
+      expect(p.n).toBe(30);
+      expect(p.successRate).toBeCloseTo(rows.filter((r) => r.success).length / 30, 12);
+      expect(p.meanCost).toBeCloseTo(rows.reduce((a, r) => a + r.totalCost, 0) / 30, 12);
+    }
+  });
+  it("environment parameters do not change the fixed agent's overhead, and meta overhead grows with its price", () => {
+    const pts = runSweep("metaCost", [0, 8], seeds, ep, ap);
+    const fixed = pts.filter((p) => p.agent === "fixed");
+    expect(fixed[0].meanCost).toBeCloseTo(fixed[1].meanCost, 12);
+    expect(fixed.every((p) => p.meanOverhead === 0)).toBe(true);
+    const meta = pts.filter((p) => p.agent === "meta");
+    expect(meta[0].meanOverhead).toBe(0);
+    expect(meta[1].meanOverhead).toBeGreaterThan(0);
   });
 });
