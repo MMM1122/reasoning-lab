@@ -2,10 +2,10 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
-import { runSweep, SWEEP_VALUES, type AgentKind, type MetaAgentParams, type MetaEnvParams, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
+import { runSweep, runSweep2, SWEEP_VALUES, type Sweep2Cell, type AgentKind, type MetaAgentParams, type MetaEnvParams, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
-import { buttonClass, selectClass } from "@/components/simulation/Controls";
+import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
 import { Explanation, Panel } from "@/components/simulation/StatePanel";
 import { useNotebook } from "@/store/notebook";
 import { useToast } from "@/store/toast";
@@ -31,10 +31,19 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
   const addEntry = useNotebook((s) => s.add);
   const toast = useToast((s) => s.show);
   const [param, setParam] = useState<SweepParam>("metaCost");
+  const [mode, setMode] = useState<"one" | "two">("one");
+  const [param2, setParam2] = useState<SweepParam>("reliability");
+  const [grid, setGrid] = useState<{ a: SweepParam; b: SweepParam; cells: Sweep2Cell[]; nSeeds: number } | null>(null);
   const [result, setResult] = useState<{ param: SweepParam; points: SweepPoint[]; ep: MetaEnvParams; ap: MetaAgentParams; nSeeds: number } | null>(null);
 
   const run = () => {
     const seeds = Array.from({ length: nSeeds }, (_, i) => i + 1);
+    if (mode === "two") {
+      if (param2 === param) return;
+      setGrid({ a: param2, b: param, cells: runSweep2(param2, SWEEP_VALUES[param2], param, SWEEP_VALUES[param], seeds, ep, ap), nSeeds });
+      onDone?.();
+      return;
+    }
     setResult({ param, points: runSweep(param, SWEEP_VALUES[param], seeds, ep, ap), ep, ap, nSeeds });
     onDone?.();
   };
@@ -60,6 +69,13 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
   }, [result]);
 
   const rows = () => result!.points.map((p) => ({ parameter: result!.param, value: p.value, agent: p.agent, seeds: p.n, successRate: round(p.successRate, 4), meanCost: round(p.meanCost, 2), meanMetaOverhead: round(p.meanOverhead, 2) }));
+  const exportGridCSV = () =>
+    grid &&
+    download(
+      `meta-reasoning-sweep-${grid.a}-x-${grid.b}.csv`,
+      toCSV(grid.cells.flatMap((c) => c.points.map((p) => ({ [grid.a]: c.a, [grid.b]: c.b, agent: p.agent, seeds: p.n, successRate: round(p.successRate, 4), meanCost: round(p.meanCost, 2), meanMetaOverhead: round(p.meanOverhead, 2) })))),
+      "text/csv",
+    );
   const exportCSV = () => result && download(`meta-reasoning-sweep-${result.param}.csv`, toCSV(rows()), "text/csv");
   const save = () => {
     if (!result || !reading) return;
@@ -75,10 +91,30 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
   };
 
   return (
-    <Panel title={t("Parameter sweep · one factor at a time", "参数扫描 · 一次一个因素")}>
+    <Panel title={t("Parameter sweep · same seeds for every setting", "参数扫描 · 每个设置使用相同种子")}>
+      <div className="mb-2 flex flex-wrap gap-2">
+        <button className={mode === "one" ? btnActive : buttonClass} onClick={() => setMode("one")}>
+          {t("One factor (lines)", "单因素（折线）")}
+        </button>
+        <button className={mode === "two" ? btnActive : buttonClass} onClick={() => setMode("two")}>
+          {t("Two factors (heatmap)", "双因素（热图）")}
+        </button>
+      </div>
       <div className="flex flex-wrap items-end gap-3">
+        {mode === "two" && (
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+            {t("rows", "行")}
+            <select className={selectClass} value={param2} onChange={(e) => setParam2(e.target.value as SweepParam)} aria-label={t("Second sweep parameter", "第二个扫描参数")}>
+              {(Object.keys(PARAM_LABEL) as SweepParam[]).map((k) => (
+                <option key={k} value={k}>
+                  {tb(PARAM_LABEL[k])}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
-          {t("independent variable", "自变量")}
+          {mode === "two" ? t("columns", "列") : t("independent variable", "自变量")}
           <select className={selectClass} value={param} onChange={(e) => setParam(e.target.value as SweepParam)} aria-label={t("Sweep parameter", "扫描参数")}>
             {(Object.keys(PARAM_LABEL) as SweepParam[]).map((k) => (
               <option key={k} value={k}>
@@ -88,19 +124,29 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
           </select>
         </label>
         <span className="font-mono text-[11px] text-muted">
-          {t("values", "取值")}: {SWEEP_VALUES[param].join(", ")} · {t(`seeds 1–${nSeeds}`, `种子 1–${nSeeds}`)} · {t(`${SWEEP_VALUES[param].length * nSeeds * 3} runs`, `共 ${SWEEP_VALUES[param].length * nSeeds * 3} 次运行`)}
+          {mode === "one" ? `${t("values", "取值")}: ${SWEEP_VALUES[param].join(", ")} · ` : ""}
+          {t(`seeds 1–${nSeeds}`, `种子 1–${nSeeds}`)} · {t(`${(mode === "two" ? SWEEP_VALUES[param2].length : 1) * SWEEP_VALUES[param].length * nSeeds * 3} runs`, `共 ${(mode === "two" ? SWEEP_VALUES[param2].length : 1) * SWEEP_VALUES[param].length * nSeeds * 3} 次运行`)}
+          {mode === "two" && param2 === param && <span className="ml-2 text-warn">{t("choose two different parameters", "请选择两个不同的参数")}</span>}
         </span>
         <button className={buttonClass} onClick={run}>
           ▶ {t("Run sweep", "运行扫描")}
         </button>
-        <button className={buttonClass} onClick={exportCSV} disabled={!result}>
-          ⤓ CSV
-        </button>
-        <button className={buttonClass} onClick={save} disabled={!result}>
+        {mode === "one" && (
+          <button className={buttonClass} onClick={exportCSV} disabled={!result}>
+            ⤓ CSV
+          </button>
+        )}
+        {mode === "two" && (
+          <button className={buttonClass} onClick={exportGridCSV} disabled={!grid}>
+            ⤓ CSV
+          </button>
+        )}
+        <button className={buttonClass} onClick={save} disabled={!result} hidden={mode === "two"}>
           ✎ {t("Save sweep to notebook", "保存扫描到笔记本")}
         </button>
       </div>
-      {result && chart && reading && (
+      {mode === "two" && grid && <Heatmaps grid={grid} />}
+      {mode === "one" && result && chart && reading && (
         <>
           <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
             {(["success", "cost"] as const).map((m) => (
@@ -134,5 +180,69 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
         </>
       )}
     </Panel>
+  );
+}
+
+/** Two heatmaps of meta − fixed: success-rate gap and mean-cost gap. Green favours meta-reasoning, red favours the fixed strategy. */
+function Heatmaps({ grid }: { grid: { a: SweepParam; b: SweepParam; cells: Sweep2Cell[]; nSeeds: number } }) {
+  const { t, tb } = useT();
+  const rowsV = SWEEP_VALUES[grid.a];
+  const colsV = SWEEP_VALUES[grid.b];
+  const maxCost = Math.max(1, ...grid.cells.map((c) => Math.abs(c.costGap)));
+  const maxSucc = Math.max(0.01, ...grid.cells.map((c) => Math.abs(c.successGap)));
+  const signed = (x: number) => (x > 0 ? `+${x}` : `${x === 0 ? 0 : x}`);
+  const cell = (a: number, b: number) => grid.cells.find((c) => c.a === a && c.b === b)!;
+  const shade = (good: number) => {
+    const pct = Math.round(Math.min(1, Math.abs(good)) * 70);
+    return good >= 0 ? `color-mix(in srgb, var(--accent) ${pct}%, transparent)` : `color-mix(in srgb, var(--error) ${pct}%, transparent)`;
+  };
+  const metaBetter = grid.cells.filter((c) => c.successGap > 0 || (c.successGap === 0 && c.costGap < 0)).length;
+  const panels = [
+    { title: t("Success rate: meta − fixed (percentage points)", "成功率：元推理 − 固定（百分点）"), good: (c: Sweep2Cell) => c.successGap / maxSucc, fmt: (c: Sweep2Cell) => signed(Math.round(c.successGap * 100)) },
+    { title: t("Mean total cost: meta − fixed (lower is better for meta)", "平均总代价：元推理 − 固定（越低对元推理越有利）"), good: (c: Sweep2Cell) => -c.costGap / maxCost, fmt: (c: Sweep2Cell) => signed(Math.round(c.costGap)) },
+  ];
+  return (
+    <div className="mt-3 space-y-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {panels.map((p) => (
+          <div key={p.title} className="overflow-x-auto border border-line bg-bg/40 p-2">
+            <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-muted">{p.title}</div>
+            <table className="font-mono text-[11px]">
+              <thead>
+                <tr>
+                  <th className="px-1 text-left text-muted">{tb(PARAM_LABEL[grid.a])} ↓ / {tb(PARAM_LABEL[grid.b])} →</th>
+                  {colsV.map((b) => (
+                    <th key={b} className="px-2 text-muted">
+                      {b}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rowsV.map((a) => (
+                  <tr key={a}>
+                    <th className="px-1 text-left text-muted">{a}</th>
+                    {colsV.map((b) => {
+                      const c = cell(a, b);
+                      return (
+                        <td key={b} className="h-8 min-w-12 border border-line/50 px-2 text-center" style={{ background: shade(p.good(c)) }} title={`${grid.a}=${a}, ${grid.b}=${b}`}>
+                          {p.fmt(c)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+      <Explanation
+        text={t(
+          `Meta-reasoning beat the fixed strategy (higher success, or equal success at lower cost) in ${metaBetter} of ${grid.cells.length} cells. Green cells favour meta-reasoning, red cells favour the fixed strategy. Each cell averages ${grid.nSeeds} identical seeds. Look for where the sign flips: that boundary is the condition under which reconsidering the strategy pays for its overhead.`,
+          `元推理在 ${grid.cells.length} 个格子中的 ${metaBetter} 个上优于固定策略（成功率更高，或成功率相同而代价更低）。绿色格子对元推理有利，红色格子对固定策略有利。每个格子是 ${grid.nSeeds} 个相同种子的平均。注意符号翻转的位置：那条边界就是“重新考虑策略”值得付出开销的条件。`,
+        )}
+      />
+    </div>
   );
 }

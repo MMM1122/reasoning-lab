@@ -408,3 +408,29 @@ export function runSweep(param: SweepParam, values: number[], seeds: number[], e
   }
   return out;
 }
+
+export interface Sweep2Cell {
+  a: number;
+  b: number;
+  points: SweepPoint[];
+  /** meta success rate − fixed success rate */
+  successGap: number;
+  /** meta mean total cost − fixed mean total cost (negative = meta cheaper) */
+  costGap: number;
+}
+
+/** Two-factor sweep: every (a, b) pair runs on the same seeds. paramA and paramB must differ. */
+export function runSweep2(paramA: SweepParam, valuesA: number[], paramB: SweepParam, valuesB: number[], seeds: number[], ep: MetaEnvParams, ap: MetaAgentParams): Sweep2Cell[] {
+  if (paramA === paramB) throw new Error("A two-factor sweep needs two different parameters");
+  const cells: Sweep2Cell[] = [];
+  for (const a of valuesA) {
+    const base = withParam(ep, ap, paramA, a);
+    const pts = runSweep(paramB, valuesB, seeds, base.ep, base.ap);
+    for (const b of valuesB) {
+      const points = pts.filter((p) => p.value === b);
+      const get = (k: AgentKind) => points.find((p) => p.agent === k)!;
+      cells.push({ a, b, points, successGap: get("meta").successRate - get("fixed").successRate, costGap: get("meta").meanCost - get("fixed").meanCost });
+    }
+  }
+  return cells;
+}

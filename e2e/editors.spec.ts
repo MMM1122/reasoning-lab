@@ -75,3 +75,14 @@ test("Bayesian network editor: rejects cycles, accepts valid edges and updates p
   const p = Number(/P=([0-9.]+)/.exec(text ?? "")![1]);
   expect(p).toBeLessThan(0.284);
 });
+
+test("meta-reasoning sweeps run on identical seeds and report both directions", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.getByLabel("Sweep parameter", { exact: true }).selectOption("reliability");
+  await page.getByRole("button", { name: /Run sweep/ }).click();
+  await expect(page.getByText(/Meta-reasoning beat the fixed strategy .* at \d of 5 values/)).toBeVisible();
+  await page.getByRole("button", { name: /Two factors/ }).click();
+  await page.getByLabel("Second sweep parameter").selectOption("switchCost");
+  await page.getByRole("button", { name: /Run sweep/ }).click();
+  await expect(page.getByText(/in \d+ of 25 cells/)).toBeVisible();
+});
