@@ -132,3 +132,14 @@ describe("agents", () => {
     expect(runAgent("utility", cfg)).toEqual(runAgent("utility", cfg));
   });
 });
+
+describe("agents · utility vs goal", () => {
+  it("utility-based agent detours around a hazard that the goal-based agent walks through", () => {
+    const cfg = { ...defaultAgentEnv(), fullyObservable: true };
+    const g = runAgent("goal", cfg).at(-1)!;
+    const u = runAgent("utility", cfg).at(-1)!;
+    expect(g.pos).toEqual(cfg.goal);
+    expect(u.pos).toEqual(cfg.goal);
+    expect(u.totalReward).toBeGreaterThan(g.totalReward);
+  });
+});
