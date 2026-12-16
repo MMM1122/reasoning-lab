@@ -356,4 +356,56 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("A factor is not a probability distribution; τ(A) need not sum to 1 until the final normalisation.", "因子不是概率分布；τ(A) 在最后归一化之前不必和为 1。"),
     misconception: B("Every intermediate factor must sum to 1.", "每个中间因子都必须和为 1。"),
   },
+
+  /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */
+  {
+    id: "mdp-9",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    tolerance: 0.001,
+    prompt: B("A deterministic 1 × 3 corridor: L, M and terminal G (reward +10 on entering). γ = 0.9, step reward 0. Evaluate the policy “always move East”. What is V^π(L)?", "确定性的 1 × 3 走廊：L、M 和终止格 G（进入时奖励 +10）。γ = 0.9，步奖励 0。评估策略“总是向东”。V^π(L) 是多少？"),
+    answer: 9,
+    why: B("Policy evaluation solves V^π(s) = R + γ V^π(next). From M, East enters G: V^π(M) = 10 + 0.9 · 0 = 10 (terminal states have value 0). From L, East reaches M: V^π(L) = 0 + 0.9 · 10 = 9.", "策略评估求解 V^π(s) = R + γ V^π(下一状态)。从 M 向东进入 G：V^π(M) = 10 + 0.9 · 0 = 10（终止状态的值为 0）。从 L 向东到 M：V^π(L) = 0 + 0.9 · 10 = 9。"),
+    whyNot: B("10 forgets to discount the extra step. 8.1 discounts twice, as if the reward arrived two steps after L.", "10 忘了对多出的一步折扣。8.1 折扣了两次，好像奖励在离开 L 两步之后才到。"),
+    assumption: B("The reward is received on entering G, and V(G) = 0 because nothing follows a terminal state.", "奖励在进入 G 时获得；V(G) = 0，因为终止状态之后没有后续。"),
+    misconception: B("A terminal state's value equals its reward. Here the reward belongs to the transition into G.", "终止状态的值等于其奖励。这里奖励属于进入 G 的转移。"),
+  },
+  {
+    id: "mdp-10",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["tracing", "prediction"],
+    prompt: B(
+      "Same deterministic corridor (L, M, terminal G, +10 on entering G, γ = 0.9). Policy iteration starts with every state choosing North, which bumps into the wall. An action only changes if another is strictly better. How many improvement steps change at least one action before the policy is stable?",
+      "同一确定性走廊（L、M、终止格 G，进入 G 奖励 +10，γ = 0.9）。策略迭代从每个状态都选择“向北”（撞墙）开始。只有当另一动作严格更好时才改变动作。在策略稳定之前，有多少次改进步骤至少改变了一个动作？",
+    ),
+    answer: 2,
+    why: B(
+      "Iteration 1: under “North” every value is 0. At M, East is worth 10, so M switches; at L every action is still worth 0, so L keeps North. Iteration 2: now V(M) = 10, so East from L is worth 9 and L switches. Iteration 3: nothing improves, so the policy is stable. Two steps changed something.",
+      "第 1 次迭代：在“向北”策略下所有值为 0。在 M，向东值 10，所以 M 改变；在 L 所有动作仍为 0，L 保持向北。第 2 次迭代：此时 V(M) = 10，从 L 向东值 9，L 改变。第 3 次迭代：没有改进，策略稳定。共有两步发生了改变。",
+    ),
+    whyNot: B("1 assumes L can see the goal's value before M's value has been evaluated. 3 counts the final check, which changes nothing.", "1 假设 L 在 M 的值被评估之前就能看到目标的价值。3 把最后一次检查也算上了，而它没有改变任何东西。"),
+    assumption: B("Policy improvement uses the values of the current policy only; ties keep the current action.", "策略改进只使用当前策略的值；平局时保持当前动作。"),
+    misconception: B("Policy iteration fixes every state in one improvement step.", "策略迭代一次改进就能修正所有状态。"),
+  },
+  {
+    id: "reinforcement-9",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Q-learning with α = 0.5, γ = 0.9 and all Q-values starting at 0. Each episode is L → M (reward 0) then M → G (reward +10, G terminal), always moving East. What is Q(L, East) after the second episode?",
+      "Q 学习，α = 0.5，γ = 0.9，所有 Q 值初始为 0。每个回合都是 L → M（奖励 0），然后 M → G（奖励 +10，G 为终止），始终向东。第二个回合结束后 Q(L, 东) 是多少？",
+    ),
+    answer: 2.25,
+    why: B(
+      "Episode 1: Q(L,E) ← 0 + 0.5 · (0 + 0.9 · max Q(M,·) − 0) = 0, because Q(M,·) is still 0. Then Q(M,E) ← 0 + 0.5 · (10 − 0) = 5 (terminal: no bootstrap). Episode 2: Q(L,E) ← 0 + 0.5 · (0 + 0.9 · 5 − 0) = 2.25. Then Q(M,E) becomes 7.5.",
+      "第 1 回合：Q(L,E) ← 0 + 0.5 · (0 + 0.9 · max Q(M,·) − 0) = 0，因为 Q(M,·) 仍为 0。然后 Q(M,E) ← 0 + 0.5 · (10 − 0) = 5（终止：不自举）。第 2 回合：Q(L,E) ← 0 + 0.5 · (0 + 0.9 · 5 − 0) = 2.25。之后 Q(M,E) 变为 7.5。",
+    ),
+    whyNot: B("4.5 forgets the learning rate. 3.375 uses Q(M,E) = 7.5, which is only updated later in episode 2. 9 is the converged value.", "4.5 忘了学习率。3.375 用了 Q(M,E) = 7.5，但它在第 2 回合中更晚才更新。9 是收敛后的值。"),
+    assumption: B("Updates happen in the order the transitions occur, and the target at a terminal transition is just r.", "更新按转移发生的顺序进行；终止转移的目标值就是 r。"),
+    misconception: B("Reward propagates to every earlier state within one episode. One-step Q-learning moves it back one step per visit.", "奖励在一个回合内就会传播到所有更早的状态。一步 Q 学习每次访问只把它向后传播一步。"),
+  },
 ];

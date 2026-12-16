@@ -5,7 +5,7 @@ import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
-import { parseGrid, valueIteration } from "@/lib/algorithms/mdp";
+import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
 import { emptyQ, qUpdate, selectArm } from "@/lib/algorithms/rl";
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
@@ -172,6 +172,23 @@ describe("question bank", () => {
       expect(ve.steps[0].result.values[1]).toBeCloseTo(ans("bayesian-13"), 9);
       expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
       expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
+    });
+    it("mdp-9/10 and reinforcement-9: policy evaluation, policy iteration and a Q-learning trace", () => {
+      const cor = parseGrid(["..G"], { G: 10 }, { gamma: 0.9, pIntended: 1, stepReward: 0 });
+      const ev = policyEvaluation(cor, [["E", "E", null]], 1e-12);
+      expect(ev.V[0][1]).toBeCloseTo(10, 9);
+      expect(ev.V[0][0]).toBeCloseTo(ans("mdp-9"), 9);
+      const pi = policyIteration(cor);
+      expect(pi[0].policy[0]).toEqual(["N", "N", null]);
+      expect(pi.filter((it) => it.changed > 0).length).toBe(ans("mdp-10"));
+      expect(pi.at(-1)!.policy[0]).toEqual(["E", "E", null]);
+      const Q = emptyQ(cor);
+      for (let ep = 0; ep < 2; ep++) {
+        qUpdate(Q, [0, 0], "E", 0, [0, 1], false, 0.5, 0.9);
+        qUpdate(Q, [0, 1], "E", 10, [0, 2], true, 0.5, 0.9);
+      }
+      expect(Q["0,0"].E).toBeCloseTo(ans("reinforcement-9"), 12);
+      expect(Q["0,1"].E).toBeCloseTo(7.5, 12);
     });
   });
 });
