@@ -76,7 +76,7 @@ export function KnowledgeMapPage() {
       </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="overflow-x-auto border border-line bg-surface">
-          <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[640px] w-full" role="img" aria-label={t("Concept graph", "概念图")}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="min-w-[640px] w-full" role="group" aria-label={t("Concept graph", "概念图")}>
             <defs>
               <marker id="km-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)" />

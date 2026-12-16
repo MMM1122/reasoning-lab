@@ -378,7 +378,7 @@ export function PlanningLab() {
 function ActionCard({ a, label, faded }: { a: StripsAction; label: string; faded?: boolean }) {
   const { t } = useT();
   return (
-    <div className={`mb-2 border border-line p-2 font-mono text-[12px] ${faded ? "opacity-60" : ""}`}>
+    <div className={`mb-2 border border-line p-2 font-mono text-[12px] ${faded ? "border-dashed bg-transparent" : ""}`}>
       <div className="text-[10px] uppercase tracking-wider text-muted">{label}</div>
       <div className="text-accent">{a.name}</div>
       <div>

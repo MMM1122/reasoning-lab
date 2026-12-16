@@ -172,7 +172,7 @@ function DomainTable({ csp, state }: { csp: CSP; state: { domains: Record<string
                 return (
                   <span
                     key={val}
-                    className={`mr-1.5 inline-block ${assigned ? "font-bold text-accent" : justPruned ? "text-err line-through" : live ? "text-fg" : "text-muted/40 line-through"}`}
+                    className={`mr-1.5 inline-block ${assigned ? "font-bold text-accent" : justPruned ? "text-err line-through" : live ? "text-fg" : "text-muted line-through opacity-80"}`}
                   >
                     {val}
                   </span>
