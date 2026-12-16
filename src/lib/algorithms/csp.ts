@@ -2,6 +2,7 @@
  * Binary constraint satisfaction: backtracking, forward checking, MRV, degree, LCV, AC-3.
  */
 import type { SimulationFrame } from "@/lib/simulation/types";
+import { mulberry32 } from "@/lib/random/rng";
 
 export type Relation =
   | { kind: "neq" }
@@ -504,4 +505,81 @@ export function courseScheduling(slots = 4): CSP {
       C("Logic", "Stats", { kind: "neq" }, "Logic ≠ Stats (shared students)"),
     ],
   };
+}
+
+/* ---------------- Stochastic local search: min-conflicts ---------------- */
+
+export interface MinConflictsState {
+  assignment: Record<string, string>;
+  conflicted: string[];
+  variable: string | null;
+  /** number of violated constraints for each candidate value of `variable` */
+  valueConflicts: Record<string, number> | null;
+  chosen: string | null;
+  violated: number;
+}
+
+export const MINCONFLICTS_PSEUDOCODE = [
+  "MIN-CONFLICTS(csp, max_steps):",
+  "  current ← a random complete assignment",
+  "  for step = 1 … max_steps:",
+  "    if current satisfies every constraint: return current",
+  "    X ← a random variable involved in a violated constraint",
+  "    v ← the value of X that violates the fewest constraints (ties: random)",
+  "    current[X] ← v",
+  "  return failure",
+];
+
+/** Number of active constraints involving x that x = v would violate, given the other values in `a`. */
+export function conflictsOf(csp: CSP, a: Record<string, string>, x: string, v: string): number {
+  let n = 0;
+  for (const c of activeConstraints(csp)) {
+    const [p, q] = c.scope;
+    const other = p === x ? q : q === x ? p : null;
+    if (other === null || !(other in a)) continue;
+    if (!check(c, x, v, other, a[other])) n++;
+  }
+  return n;
+}
+
+/**
+ * Min-conflicts local search. Incomplete: it can wander on plateaus and can never prove that a CSP
+ * has no solution. With a random walk probability it sometimes picks a random value to escape plateaus.
+ */
+export function minConflicts(csp: CSP, opts: { maxSteps: number; seed: number; walk?: number; initial?: Record<string, string> }): { frames: SimulationFrame<MinConflictsState>[]; solution: Record<string, string> | null; steps: number } {
+  const rng = mulberry32(opts.seed);
+  const pick = <T,>(xs: T[]) => xs[Math.floor(rng() * xs.length)];
+  const a: Record<string, string> = {};
+  for (const x of csp.variables) a[x] = opts.initial?.[x] ?? pick(csp.domains[x]);
+  const frames: SimulationFrame<MinConflictsState>[] = [];
+  const conflictedVars = () => csp.variables.filter((x) => conflictsOf(csp, a, x, a[x]) > 0);
+  const emit = (line: number, s: Partial<MinConflictsState>, explanation: string) => {
+    const conflicted = conflictedVars();
+    const violated = violations(csp, a).length;
+    frames.push({ step: frames.length, state: { assignment: { ...a }, conflicted, variable: null, valueConflicts: null, chosen: null, violated, ...s }, activeLine: line, explanation, metrics: { violated, conflicted: conflicted.length } });
+  };
+  emit(1, {}, `Start from a random complete assignment with ${violations(csp, a).length} violated constraints.`);
+  for (let step = 1; step <= opts.maxSteps; step++) {
+    const conflicted = conflictedVars();
+    if (!conflicted.length) {
+      emit(3, {}, `No constraint is violated after ${step - 1} steps: solution found.`);
+      return { frames, solution: { ...a }, steps: step - 1 };
+    }
+    const x = pick(conflicted);
+    const vc: Record<string, number> = {};
+    for (const v of csp.domains[x]) vc[v] = conflictsOf(csp, a, x, v);
+    const best = Math.min(...Object.values(vc));
+    const walk = opts.walk && rng() < opts.walk;
+    const v = walk ? pick(csp.domains[x]) : pick(csp.domains[x].filter((u) => vc[u] === best));
+    const old = a[x];
+    a[x] = v;
+    emit(
+      walk ? 5 : 6,
+      { variable: x, valueConflicts: vc, chosen: v },
+      walk ? `Random walk: set ${x} = ${v} (was ${old}) to escape a plateau.` : `${x} is in conflict. Value conflicts: ${Object.entries(vc).map(([k, n]) => `${k}:${n}`).join(", ")}. Set ${x} = ${v} (was ${old}).`,
+    );
+    if (frames.length > 3000) frames.splice(1, 1); // keep memory bounded on long runs
+  }
+  emit(7, {}, `Step budget of ${opts.maxSteps} exhausted with ${violations(csp, a).length} violated constraints. Local search cannot tell whether a solution exists.`);
+  return { frames: frames.map((f, i) => ({ ...f, step: i })), solution: null, steps: opts.maxSteps };
 }

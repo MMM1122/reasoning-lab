@@ -46,6 +46,12 @@ const RULES: Rule[] = [
   [/Search budget exhausted\./g, "搜索预算耗尽。"],
   [/Every branch failed: the CSP has no solution\./g, "所有分支都失败了：该 CSP 无解。"],
 
+  [/Start from a random complete assignment with (\d+) violated constraints\./g, "从随机的完整赋值开始，有 $1 个约束被违反。"],
+  [/No constraint is violated after (\d+) steps: solution found\./g, "经过 $1 步后没有约束被违反：找到解。"],
+  [/Random walk: set (\S+) = (\S+) \(was (\S+?)\) to escape a plateau\./g, "随机游走 (random walk)：设 $1 = $2（原为 $3）以逃离平台区。"],
+  [/(\S+) is in conflict\. Value conflicts: (.+?)\. Set (\S+) = (\S+) \(was (\S+?)\)\./g, "$1 处于冲突中。各取值的冲突数：$2。设 $3 = $4（原为 $5）。"],
+  [/Step budget of (\d+) exhausted with (\d+) violated constraints\. Local search cannot tell whether a solution exists\./g, "$1 步预算耗尽，仍有 $2 个约束被违反。局部搜索无法判断是否存在解。"],
+
   // ---------- agents ----------
   [/(\d+) cells visible; goal seen at \((\d+),(\d+)\)/g, "可见 $1 个格子；看到目标位于 ($2,$3)"],
   [/(\d+) cells visible; goal not visible/g, "可见 $1 个格子；目标不可见"],

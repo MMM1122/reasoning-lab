@@ -1,10 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { usePlayer } from "@/hooks/usePlayer";
 import { useT } from "@/hooks/useT";
+import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import {
+  minConflicts,
+  MINCONFLICTS_PSEUDOCODE,
   AC3_PSEUDOCODE,
   BACKTRACK_PSEUDOCODE,
   australia,
@@ -28,7 +31,7 @@ import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 
 type ProblemKind = "australia" | "queens" | "schedule";
-type View = "backtrack" | "ac3" | "resources";
+type View = "backtrack" | "ac3" | "resources" | "local";
 
 interface Cfg {
   problem: ProblemKind;
@@ -184,7 +187,7 @@ function DomainTable({ csp, state }: { csp: CSP; state: { domains: Record<string
 }
 
 export function CSPLab() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const lab = useLab("constraints");
   const trigger = useEasterEggs((s) => s.trigger);
   const [cfg, setCfg] = useState<Cfg>(INITIAL);
@@ -281,12 +284,16 @@ export function CSPLab() {
         <button className={view === "ac3" ? btnActive : buttonClass} onClick={() => setView("ac3")}>
           {t("AC-3 explorer", "AC-3 探索器")}
         </button>
+        <button className={view === "local" ? btnActive : buttonClass} onClick={() => setView("local")}>
+          {t("Local search: min-conflicts", "局部搜索：最小冲突 (min-conflicts)")}
+        </button>
         <button className={view === "resources" ? btnActive : buttonClass} onClick={() => setView("resources")}>
           {t("Experiment: constraints as computational resources", "实验：约束作为计算资源")}
         </button>
       </div>
 
-      {view !== "resources" && (
+      {view === "local" && <LocalSearchView csp={csp} cfg={cfg} />}
+      {view !== "resources" && view !== "local" && (
         <>
           <SimControls
             player={player}
@@ -349,7 +356,7 @@ export function CSPLab() {
                   <ol className="max-h-40 space-y-0.5 overflow-y-auto font-mono text-[11px]">
                     {btState!.log.map((l, i) => (
                       <li key={i} className={l.startsWith("Backtrack") ? "text-warn" : l.includes("violates") || l.includes("empty") ? "text-err" : "text-fg/80"}>
-                        {l}
+                        {explainIn(lang, l)}
                       </li>
                     ))}
                   </ol>
@@ -443,6 +450,70 @@ export function CSPLab() {
           {t("search space", "搜索空间")} = {searchSpaceSize(csp).toLocaleString()} · {t("active constraints", "启用约束")} = {csp.constraints.filter((c) => c.active).length}/{csp.constraints.length}
         </div>
       </Panel>
+    </div>
+  );
+}
+
+function LocalSearchView({ csp, cfg }: { csp: CSP; cfg: Cfg }) {
+  const { t } = useT();
+  const lab = useLab("constraints");
+  const [seed, setSeed] = useState(1);
+  const [walk, setWalk] = useState(0.1);
+  const [maxSteps, setMaxSteps] = useState(500);
+  const run = useMemo(() => minConflicts(csp, { maxSteps, seed, walk }), [csp, maxSteps, seed, walk]);
+  const player = usePlayer(run.frames.length, { initialSpeed: 6, resetKey: `${seed}|${walk}|${maxSteps}|${JSON.stringify(cfg)}` });
+  const f = run.frames[Math.min(player.index, run.frames.length - 1)];
+  const st = f.state;
+  const curve = run.frames.map((x) => ({ step: x.step, violated: x.state.violated }));
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Slider label={t("random seed", "随机种子")} value={seed} min={1} max={100} onChange={setSeed} />
+        <Slider label={t("random-walk probability", "随机游走概率")} value={walk} min={0} max={0.5} step={0.05} onChange={setWalk} format={(v) => v.toFixed(2)} />
+        <Slider label={t("max steps", "最大步数")} value={maxSteps} min={50} max={3000} step={50} onChange={setMaxSteps} />
+      </div>
+      <SimControls player={player} onRandomize={() => setSeed((s) => (s % 100) + 1)} onSave={() => lab.save(`${cfg.problem} min-conflicts`, cfg, `${run.solution ? `solved in ${run.steps} steps` : `no solution within ${maxSteps} steps`} (seed ${seed}, walk ${walk})`, curve)} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="space-y-3">
+          {cfg.problem === "australia" && <AustraliaView csp={csp} assignment={st.assignment} highlight={st.variable} />}
+          {cfg.problem === "queens" && <QueensView n={cfg.n} assignment={st.assignment} domains={csp.domains} highlight={st.variable} />}
+          {cfg.problem === "schedule" && <ScheduleView csp={csp} assignment={st.assignment} slots={cfg.slots} highlight={st.variable} />}
+          <Explanation text={f.explanation} />
+          <div className="flex flex-wrap gap-2">
+            <Metric label={t("violated constraints", "违反的约束")} value={st.violated} tone={st.violated ? "warn" : "accent"} />
+            <Metric label={t("conflicted variables", "冲突变量")} value={st.conflicted.length} />
+            <Metric label={t("result", "结果")} value={run.solution ? t(`solved in ${run.steps} steps`, `${run.steps} 步解出`) : t("not found", "未找到")} tone={run.solution ? "accent" : "err"} />
+          </div>
+        </div>
+        <div className="space-y-3">
+          <Pseudocode lines={MINCONFLICTS_PSEUDOCODE} active={f.activeLine} title="MIN-CONFLICTS" />
+          {st.variable && st.valueConflicts && (
+            <Panel title={t(`Conflicts for each value of ${st.variable}`, `${st.variable} 各取值的冲突数`)}>
+              <div className="flex flex-wrap gap-1.5 font-mono text-[12px]">
+                {Object.entries(st.valueConflicts).map(([v, n]) => (
+                  <span key={v} className={`border px-1.5 py-0.5 ${v === st.chosen ? "border-accent text-accent" : "border-line"}`}>
+                    {v}: {n}
+                  </span>
+                ))}
+              </div>
+            </Panel>
+          )}
+          <Panel title={t("Violated constraints over time", "违反约束数随时间变化")}>
+            <div className="h-40">
+              <ResponsiveContainer>
+                <LineChart data={curve}>
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
+                  <XAxis dataKey="step" stroke="var(--muted)" fontSize={10} />
+                  <YAxis allowDecimals={false} stroke="var(--muted)" fontSize={10} />
+                  <ReferenceLine x={f.step} stroke="var(--current)" />
+                  <Line dataKey="violated" stroke="var(--accent)" dot={false} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Panel>
+        </div>
+      </div>
+      <p className="text-[12.5px] text-muted">{t("Min-conflicts is incomplete: on N-Queens it is remarkably fast even for large N, but when the CSP has no solution (try 2 colours on the Australia map) it can only run out of steps. Unlike backtracking with AC-3, it can never prove unsatisfiability. Without random walk it can stall on plateaus where every move keeps the same number of conflicts.", "最小冲突是不完备的：在 N 皇后问题上即使 N 很大也非常快，但当 CSP 无解时（试试澳大利亚地图只用 2 种颜色）它只能耗尽步数。与带 AC-3 的回溯不同，它永远无法证明不可满足。没有随机游走时，它可能停滞在每步冲突数都不变的平台区。")}</p>
     </div>
   );
 }

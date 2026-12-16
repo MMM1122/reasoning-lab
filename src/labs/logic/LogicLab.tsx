@@ -65,7 +65,7 @@ const TV = ({ v }: { v: boolean }) => <span className={v ? "text-accent" : "text
 export function ExpressionLab() {
   const { t, lang } = useT();
   const [src, setSrc] = useState("(P -> Q) & P -> Q");
-  const { e, err } = tryParse(src);
+  const { e, err } = useMemo(() => tryParse(src), [src]);
   const tt = useMemo(() => (e && variables(e).length <= 6 ? truthTable(e) : null), [e]);
   const sat = e ? satisfiable(e) : null;
   const isValid = e ? valid(e) : false;

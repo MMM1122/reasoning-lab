@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { zhExplain } from "@/lib/i18n/explain";
 import { euclidHeuristic, runSearch, type SearchAlgorithm } from "@/lib/algorithms/search";
 import { GRAPH_PRESETS } from "@/data/presets/search";
-import { australia, courseScheduling, nQueens, runAC3, solveCSP } from "@/lib/algorithms/csp";
+import { australia, courseScheduling, minConflicts, nQueens, runAC3, solveCSP } from "@/lib/algorithms/csp";
 import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
 import { generateMetaEnv, runMetaAgent } from "@/lib/algorithms/metareasoning";
 
@@ -27,6 +27,7 @@ describe("Chinese explanations", () => {
     const texts: string[] = [];
     for (const csp of [australia(), australia(["red", "green"]), nQueens(5), courseScheduling(3)]) {
       texts.push(...runAC3(csp).map((f) => f.explanation));
+      texts.push(...minConflicts(csp, { maxSteps: 60, seed: 2, walk: 0.2 }).frames.map((f) => f.explanation));
       for (const fc of [false, true]) for (const ac3First of [false, true]) texts.push(...solveCSP(csp, { forwardChecking: fc, mrv: fc, degree: false, lcv: fc, ac3First, maxFrames: 400 }).frames.map((f) => f.explanation));
     }
     check(texts);
