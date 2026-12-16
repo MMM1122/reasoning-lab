@@ -167,3 +167,16 @@ describe("mixed-strategy equilibria", () => {
       }
   });
 });
+
+describe("regression planning", () => {
+  it("finds valid plans of the same (optimal) length as forward BFS", () => {
+    for (const p of [sussmanAnomaly(), keyAndDoor(), robotNavigation(), packageDelivery()]) {
+      const f = plan(p, "bfs");
+      const r = plan(p, "regression");
+      expect(r.plan).not.toBeNull();
+      expect(r.plan!.length).toBe(f.plan!.length);
+      const states = simulatePlan(p.init, r.plan!);
+      expect(p.goal.every((g) => states.at(-1)!.includes(g))).toBe(true);
+    }
+  });
+});

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
-import { applicable, apply, blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, robotNavigation, satisfiesGoal, simulatePlan, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
+import { applicable, apply, type PlanStrategy, blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, robotNavigation, satisfiesGoal, simulatePlan, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { Pseudocode } from "@/components/simulation/Pseudocode";
@@ -20,6 +20,18 @@ const PRESET_NAMES: Record<PresetId, { en: string; zh: string }> = {
 
 const BLOCK_NAMES = ["A", "B", "C", "D"];
 type Stacks = Record<string, string>; // block -> what it sits on
+
+export const REGRESSION_PSEUDOCODE = [
+  "function REGRESSION-PLAN(init, goal, actions):",
+  "  frontier ← queue[(goal, [])]; seen ← {goal}",
+  "  while frontier not empty:",
+  "    (G, π) ← pop(frontier)              # G = atoms still to achieve",
+  "    if G ⊆ init: return π",
+  "    for a with add(a) ∩ G ≠ ∅ and del(a) ∩ G = ∅:",
+  "      G' ← (G − add(a)) ∪ pre(a)",
+  "      if G' ∉ seen: seen.add(G'); push(frontier, (G', [a] + π))",
+  "  return failure",
+];
 
 export const PLAN_PSEUDOCODE = [
   "function FORWARD-PLAN(init, goal, actions):",
@@ -132,7 +144,7 @@ interface Cfg {
   nBlocks: number;
   init: Stacks;
   goal: Stacks;
-  strategy: "bfs" | "greedy";
+  strategy: PlanStrategy;
 }
 
 const defaultInit: Stacks = { A: "Table", B: "Table", C: "A", D: "Table" };
@@ -151,7 +163,7 @@ export function PlanningLab() {
   const [nBlocks, setNBlocks] = useState(3);
   const [initOn, setInitOn] = useState<Stacks>(defaultInit);
   const [goalOn, setGoalOn] = useState<Stacks>(defaultGoal);
-  const [strategy, setStrategy] = useState<"bfs" | "greedy">("bfs");
+  const [strategy, setStrategy] = useState<PlanStrategy>("bfs");
 
   useEffect(() => {
     const re = takeReopen<Cfg>("planning");
@@ -194,6 +206,7 @@ export function PlanningLab() {
 
   const res = useMemo(() => (problem ? plan(problem, strategy) : null), [problem, strategy]);
   const other = useMemo(() => (problem ? plan(problem, strategy === "bfs" ? "greedy" : "bfs") : null), [problem, strategy]);
+  const isReg = strategy === "regression";
   const states = useMemo(() => (problem && res?.plan ? simulatePlan(problem.init, res.plan) : problem ? [[...problem.init].sort()] : []), [problem, res]);
   const player = usePlayer(states.length, { initialSpeed: 2, resetKey: `${preset}|${strategy}|${JSON.stringify(problem?.init)}|${JSON.stringify(problem?.goal)}` });
   const searchPlayer = usePlayer(res?.expansionOrder.length ?? 0, { initialSpeed: 8, resetKey: `${preset}|${strategy}|${JSON.stringify(problem?.goal)}|${JSON.stringify(problem?.init)}` });
@@ -224,9 +237,9 @@ export function PlanningLab() {
             </option>
           ))}
         </select>
-        {(["bfs", "greedy"] as const).map((s) => (
+        {(["bfs", "greedy", "regression"] as const).map((s) => (
           <button key={s} className={strategy === s ? btnActive : buttonClass} onClick={() => setStrategy(s)}>
-            {s === "bfs" ? t("BFS (shortest plan)", "BFS（最短规划）") : t("Greedy goal-count", "贪心 (goal-count)")}
+            {s === "bfs" ? t("Forward BFS (shortest plan)", "前向 BFS（最短规划）") : s === "greedy" ? t("Forward greedy goal-count", "前向贪心 (goal-count)") : t("Regression (backward BFS)", "回归规划（后向 BFS）")}
           </button>
         ))}
       </div>
@@ -262,6 +275,7 @@ export function PlanningLab() {
             <p className="font-mono text-xs text-muted">
               {t("Same problem with", "同一问题用")} {strategy === "bfs" ? t("greedy", "贪心") : "BFS"}: {other.plan ? `${t("plan length", "规划长度")} ${other.plan.length}` : t("no plan", "无规划")}, {t("expanded", "扩展")} {other.expanded}.{" "}
               {other.plan && res.plan && other.plan.length !== res.plan.length && t("The plans differ in length: greedy is not guaranteed to find the shortest plan.", "两者规划长度不同：贪心不能保证找到最短规划。")}
+              {isReg && other.plan && res.plan && ` ${t(`Regression and forward BFS both find shortest plans, but regression expanded ${res.expanded} subgoals versus ${other.expanded} states.`, `回归规划与前向 BFS 都能找到最短规划，但回归扩展了 ${res.expanded} 个子目标，而前向扩展了 ${other.expanded} 个状态。`)}`}
             </p>
           )}
 
@@ -317,21 +331,28 @@ export function PlanningLab() {
             </Panel>
           </div>
 
-          <h3 className="font-mono text-xs uppercase tracking-widest text-muted">{t("Algorithm explorer · forward state-space search", "算法浏览器 · 前向状态空间搜索")}</h3>
+          <h3 className="font-mono text-xs uppercase tracking-widest text-muted">{isReg ? t("Algorithm explorer · regression over subgoals", "算法浏览器 · 子目标上的回归搜索") : t("Algorithm explorer · forward state-space search", "算法浏览器 · 前向状态空间搜索")}</h3>
           <SimControls player={searchPlayer} />
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <Pseudocode lines={PLAN_PSEUDOCODE} active={searchLine} title={strategy === "bfs" ? "FORWARD-PLAN · BFS" : "FORWARD-PLAN · greedy"} />
+            <Pseudocode lines={isReg ? REGRESSION_PSEUDOCODE : PLAN_PSEUDOCODE} active={searchLine} title={isReg ? "REGRESSION-PLAN · BFS" : strategy === "bfs" ? "FORWARD-PLAN · BFS" : "FORWARD-PLAN · greedy"} />
             <Panel title={t(`Expansion #${searchIdx + 1} of ${res.expansionOrder.length}`, `第 ${searchIdx + 1} / ${res.expansionOrder.length} 次扩展`)}>
               {sNode && (
                 <>
                   <div className="font-mono text-xs text-muted">
-                    {t("depth", "深度")} = {sNode.depth} · {t("reached via", "经由")} {sNode.via ?? "—"} · {t("unmet goals", "未满足目标")} = {problem.goal.filter((g) => !sNode.state.includes(g)).length}
+                    {t("depth", "深度")} = {sNode.depth} · {isReg ? t("first action", "第一个动作") : t("reached via", "经由")} {sNode.via ?? "—"} · {isReg ? t(`subgoal atoms not true initially = ${sNode.state.filter((x) => !problem.init.includes(x)).length}`, `初始不成立的子目标原子 = ${sNode.state.filter((x) => !problem.init.includes(x)).length}`) : `${t("unmet goals", "未满足目标")} = ${problem.goal.filter((g) => !sNode.state.includes(g)).length}`}
                   </div>
-                  {isBlocks && <BlocksView state={sNode.state} blocks={blocksUsed} />}
-                  <div className="mt-1 font-mono text-[11px] leading-relaxed">{sNode.state.join(" ∧ ")}</div>
+                  {isBlocks && !isReg && <BlocksView state={sNode.state} blocks={blocksUsed} />}
+                  <div className="mt-1 font-mono text-[11px] leading-relaxed">
+                    {isReg && <span className="text-muted">{t("subgoal: ", "子目标：")}</span>}
+                    {sNode.state.join(" ∧ ")}
+                  </div>
                   <Explanation
                     text={
-                      searchLine === 4
+                      isReg
+                        ? searchLine === 4
+                          ? t("Every atom of this subgoal is true in the initial state, so the actions collected on the way back from the goal form the plan.", "这个子目标的每个原子在初始状态中都成立，因此从目标回溯时收集到的动作构成规划。")
+                          : t("Pop this subgoal. For every action that achieves at least one of its atoms and deletes none, regress: remove what the action adds, then add its preconditions. Subgoals may describe impossible states (e.g. one block on two others), which wastes effort in Blocks World.", "弹出这个子目标。对每个至少达成其中一个原子且不删除任何原子的动作进行回归：去掉动作添加的原子，再加入其前提条件。子目标可能描述不可能的状态（例如一个积木同时在两个积木上），这在积木世界中会浪费计算。")
+                        : searchLine === 4
                         ? t("This state satisfies every goal condition, so the path that reached it is returned as the plan.", "该状态满足所有目标条件，因此到达它的路径作为规划返回。")
                         : t(
                             `Pop this state, test the goal (fails), then generate successors from every action whose preconditions hold. ${strategy === "bfs" ? "BFS pops states in order of depth, so the first goal state found has the fewest actions." : "Greedy pops the state with the fewest unmet goals; it may commit to a misleading direction."}`,
