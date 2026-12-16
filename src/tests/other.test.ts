@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
-import { keyAndDoor, packageDelivery, plan, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
+import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, withParam } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
 
@@ -205,5 +205,38 @@ describe("meta-reasoning parameter sweep", () => {
     const meta = pts.filter((p) => p.agent === "meta");
     expect(meta[0].meanOverhead).toBe(0);
     expect(meta[1].meanOverhead).toBeGreaterThan(0);
+  });
+});
+
+describe("relaxed planning graph and A* with h_max", () => {
+  const problems = [sussmanAnomaly(), keyAndDoor(), robotNavigation(), packageDelivery()];
+  it("A* with h_max finds plans as short as BFS and never expands more states", () => {
+    for (const p of problems) {
+      const bfs = plan(p, "bfs");
+      const astar = plan(p, "astar-hmax");
+      expect(astar.plan!.length).toBe(bfs.plan!.length);
+      expect(satisfiesGoal(new Set(simulatePlan(p.init, astar.plan!).at(-1)), p.goal)).toBe(true);
+      expect(astar.expanded).toBeLessThanOrEqual(bfs.expanded);
+    }
+  });
+  it("h_max never exceeds the optimal plan length and h_add can", () => {
+    for (const p of problems) {
+      const g = relaxedPlanningGraph(p, p.init);
+      expect(g.goalsReachable).toBe(true);
+      expect(g.hMax).toBeLessThanOrEqual(plan(p, "bfs").plan!.length);
+      expect(g.hAdd).toBeGreaterThanOrEqual(g.hMax);
+    }
+  });
+  it("the relaxed graph ignores delete lists, so facts only accumulate", () => {
+    const p = sussmanAnomaly();
+    const g = relaxedPlanningGraph(p, p.init);
+    for (const f of p.init) expect(g.factLevel[f]).toBe(0);
+    const all = g.levels.flatMap((l) => l.newFacts);
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("an unreachable goal gives h = infinity and no plan", () => {
+    const p = { name: "x", init: ["A"], goal: ["Z"], actions: [{ name: "a", pre: ["A"], add: ["B"], del: [] }] };
+    expect(relaxedPlanningGraph(p, p.init).hMax).toBe(Infinity);
+    expect(plan(p, "astar-hmax").plan).toBeNull();
   });
 });

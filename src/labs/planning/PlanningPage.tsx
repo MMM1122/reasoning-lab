@@ -48,6 +48,19 @@ export function PlanningPage() {
         </p>
         <p>{t("Size of the problem: with n atoms there are up to 2ⁿ states. Blocks World with 4 blocks has 73 legal states; with 10 blocks it has 58,941,091. This is why planners need heuristics.", "问题规模：n 个原子最多有 2ⁿ 个状态。4 块积木的积木世界有 73 个合法状态；10 块时有 58,941,091 个。这就是规划器需要启发式的原因。")}</p>
         <Callout kind="established">{t("Forward BFS planning is complete for finite state spaces and returns a plan with the fewest actions. The goal-count heuristic (number of unsatisfied goal atoms) is not admissible in general, because one action can achieve several goals.", "前向 BFS 规划在有限状态空间中是完备的，并返回动作最少的规划。目标计数启发式（未满足目标原子数）一般不可采纳，因为一个动作可同时达成多个目标。")}</Callout>
+        <Equation
+          tex="h_{\max}(s) = \max_{g \in \text{goal}} \; \mathrm{level}_s(g) \qquad\quad F_{k+1} = F_k \cup \bigcup_{a:\, \mathrm{pre}(a) \subseteq F_k} \mathrm{add}(a), \quad F_0 = s"
+          symbols={[
+            { symbol: "F_k", meaning: t("fact layer k of the relaxed planning graph: every atom reachable in at most k steps if nothing were ever deleted", "松弛规划图的第 k 层事实：若从不删除任何事实，k 步内可达的所有原子") },
+            { symbol: "\\mathrm{level}_s(g)", meaning: t("the first layer that contains goal atom g", "首次包含目标原子 g 的层") },
+            { symbol: "h_{\\max}(s)", meaning: t("the layer by which every goal atom has appeared", "所有目标原子都已出现的层") },
+          ]}
+        />
+        <p>{t("Why it is admissible: ignoring delete lists can only make more atoms true sooner, so any real plan of length n also reaches every goal within n relaxed layers. Each goal therefore appears by layer n, and h_max ≤ n. Summing the goal levels instead (h_add) counts shared work twice, so it can overestimate.", "为何可采纳：忽略删除表只会让更多原子更早成立，因此任何长度为 n 的真实规划也会在 n 个松弛层内达成每个目标。所以每个目标都在第 n 层之前出现，h_max ≤ n。把目标层数相加（h_add）会重复计算共享的工作，因此可能高估。")}</p>
+        <p>
+          <strong>{t("Worked example (Sussman anomaly)", "计算示例（Sussman 异常）")}</strong>{" "}
+          {t("F₀ = {On(C,A), On(A,Table), On(B,Table), Clear(C), Clear(B)}. Move(B, Table, C) is applicable, so On(B,C) is in F₁; Move(C, A, Table) makes Clear(A) true in F₁. On(A,B) needs Clear(A), so it first appears in F₂. h_max = max(2, 1) = 2 and h_add = 2 + 1 = 3, while the shortest real plan has 3 actions. Switch the workbench to “Forward A* with h_max” to watch the graph shrink as the plan executes.", "F₀ = {On(C,A), On(A,Table), On(B,Table), Clear(C), Clear(B)}。Move(B, Table, C) 可执行，所以 On(B,C) 在 F₁；Move(C, A, Table) 使 Clear(A) 在 F₁ 中为真。On(A,B) 需要 Clear(A)，因此首次出现在 F₂。h_max = max(2, 1) = 2，h_add = 2 + 1 = 3，而最短的真实规划有 3 个动作。把工作台切换到“前向 A*（h_max 启发式）”，观察规划执行时图如何缩小。")}
+        </p>
       </Section>
       <Section id="experiment" title={t("D–E · Planning Workbench", "D–E · 规划工作台")}>
         <PlanningLab />
@@ -65,7 +78,7 @@ export function PlanningPage() {
       <Section id="failure">
         <FailureList
           items={[
-            { q: t("When does forward BFS planning become infeasible?", "前向 BFS 规划何时不可行？"), a: t("The state space grows exponentially in the number of objects. BFS stores every generated state, so memory runs out first. Use A* with domain-independent heuristics (e.g. relaxed plans that ignore delete lists).", "状态空间随对象数指数增长。BFS 存储所有生成的状态，因此先耗尽内存。应使用带领域无关启发式（如忽略删除列表的松弛规划）的 A*。") },
+            { q: t("When does forward BFS planning become infeasible?", "前向 BFS 规划何时不可行？"), a: t("The state space grows exponentially in the number of objects. BFS stores every generated state, so memory runs out first. Use A* with domain-independent heuristics such as h_max from the relaxed planning graph (try “Forward A* with h_max” in the workbench).", "状态空间随对象数指数增长。BFS 存储所有生成的状态，因此先耗尽内存。应使用带领域无关启发式的 A*，例如松弛规划图给出的 h_max（可在工作台中试试“前向 A*（h_max 启发式）”）。") },
             { q: t("Which assumptions are necessary?", "哪些假设是必要的？"), a: t("Determinism and full observability: the plan is an open-loop sequence. If actions can fail, a fixed sequence can break and you need contingent plans or an MDP policy.", "确定性与完全可观测：规划是开环序列。若动作可能失败，固定序列会失效，需要条件规划或 MDP 策略。") },
             { q: t("Why can subgoals interfere?", "为什么子目标会相互干扰？"), a: t("Achieving goals one at a time (linear planning) assumes they are independent. The Sussman anomaly shows that no ordering of the two subgoals works without undoing one of them.", "一次达成一个目标（线性规划）假设目标相互独立。Sussman 异常表明两个子目标的任何顺序都需要撤销其中之一。") },
             { q: t("Misconceptions", "常见误解"), a: t("“The action that satisfies the most goals now is best.” Greedy goal-count can lengthen plans or walk into irreversible dead ends. “A plan found means the shortest plan” — only BFS (unit costs) or A* with admissible heuristics guarantee that.", "“当下满足最多目标的动作最好。”贪心目标计数可能使规划变长或走入不可逆的死路。“找到规划就是最短规划”——只有 BFS（单位代价）或带可采纳启发式的 A* 才能保证。") },

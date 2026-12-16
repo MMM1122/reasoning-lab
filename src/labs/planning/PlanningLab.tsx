@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
-import { applicable, apply, type PlanStrategy, blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, robotNavigation, satisfiesGoal, simulatePlan, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
+import { applicable, apply, relaxedPlanningGraph, type PlanStrategy, blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, robotNavigation, satisfiesGoal, simulatePlan, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { Pseudocode } from "@/components/simulation/Pseudocode";
@@ -37,7 +37,7 @@ export const PLAN_PSEUDOCODE = [
   "function FORWARD-PLAN(init, goal, actions):",
   "  frontier ← queue[(init, [])]; seen ← {init}",
   "  while frontier not empty:",
-  "    (s, π) ← pop(frontier)          # FIFO for BFS, fewest unmet goals for greedy",
+  "    (s, π) ← pop(frontier)          # BFS: FIFO · greedy: fewest unmet goals · A*: lowest |π| + h_max(s)",
   "    if goal ⊆ s: return π",
   "    for a in actions with pre(a) ⊆ s:",
   "      s' ← (s − del(a)) ∪ add(a)",
@@ -237,9 +237,9 @@ export function PlanningLab() {
             </option>
           ))}
         </select>
-        {(["bfs", "greedy", "regression"] as const).map((s) => (
+        {(["bfs", "greedy", "regression", "astar-hmax"] as const).map((s) => (
           <button key={s} className={strategy === s ? btnActive : buttonClass} onClick={() => setStrategy(s)}>
-            {s === "bfs" ? t("Forward BFS (shortest plan)", "前向 BFS（最短规划）") : s === "greedy" ? t("Forward greedy goal-count", "前向贪心 (goal-count)") : t("Regression (backward BFS)", "回归规划（后向 BFS）")}
+            {s === "bfs" ? t("Forward BFS (shortest plan)", "前向 BFS（最短规划）") : s === "greedy" ? t("Forward greedy goal-count", "前向贪心 (goal-count)") : s === "regression" ? t("Regression (backward BFS)", "回归规划（后向 BFS）") : t("Forward A* with h_max", "前向 A*（h_max 启发式）")}
           </button>
         ))}
       </div>
@@ -275,6 +275,7 @@ export function PlanningLab() {
             <p className="font-mono text-xs text-muted">
               {t("Same problem with", "同一问题用")} {strategy === "bfs" ? t("greedy", "贪心") : "BFS"}: {other.plan ? `${t("plan length", "规划长度")} ${other.plan.length}` : t("no plan", "无规划")}, {t("expanded", "扩展")} {other.expanded}.{" "}
               {other.plan && res.plan && other.plan.length !== res.plan.length && t("The plans differ in length: greedy is not guaranteed to find the shortest plan.", "两者规划长度不同：贪心不能保证找到最短规划。")}
+              {strategy === "astar-hmax" && other.plan && res.plan && ` ${t(`A* with the planning-graph heuristic h_max found a plan of the same length after expanding ${res.expanded} states; BFS expanded ${other.expanded}.`, `使用规划图启发式 h_max 的 A* 扩展 ${res.expanded} 个状态后找到同样长度的规划；BFS 扩展了 ${other.expanded} 个。`)}`}
               {isReg && other.plan && res.plan && ` ${t(`Regression and forward BFS both find shortest plans, but regression expanded ${res.expanded} subgoals versus ${other.expanded} states.`, `回归规划与前向 BFS 都能找到最短规划，但回归扩展了 ${res.expanded} 个子目标，而前向扩展了 ${other.expanded} 个状态。`)}`}
             </p>
           )}
@@ -331,10 +332,12 @@ export function PlanningLab() {
             </Panel>
           </div>
 
+          <RelaxedGraphPanel problem={problem} state={cur} step={step} />
+
           <h3 className="font-mono text-xs uppercase tracking-widest text-muted">{isReg ? t("Algorithm explorer · regression over subgoals", "算法浏览器 · 子目标上的回归搜索") : t("Algorithm explorer · forward state-space search", "算法浏览器 · 前向状态空间搜索")}</h3>
           <SimControls player={searchPlayer} />
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <Pseudocode lines={isReg ? REGRESSION_PSEUDOCODE : PLAN_PSEUDOCODE} active={searchLine} title={isReg ? "REGRESSION-PLAN · BFS" : strategy === "bfs" ? "FORWARD-PLAN · BFS" : "FORWARD-PLAN · greedy"} />
+            <Pseudocode lines={isReg ? REGRESSION_PSEUDOCODE : PLAN_PSEUDOCODE} active={searchLine} title={isReg ? "REGRESSION-PLAN · BFS" : strategy === "bfs" ? "FORWARD-PLAN · BFS" : strategy === "greedy" ? "FORWARD-PLAN · greedy" : "FORWARD-PLAN · A* (f = |π| + h_max)"} />
             <Panel title={t(`Expansion #${searchIdx + 1} of ${res.expansionOrder.length}`, `第 ${searchIdx + 1} / ${res.expansionOrder.length} 次扩展`)}>
               {sNode && (
                 <>
@@ -355,8 +358,8 @@ export function PlanningLab() {
                         : searchLine === 4
                         ? t("This state satisfies every goal condition, so the path that reached it is returned as the plan.", "该状态满足所有目标条件，因此到达它的路径作为规划返回。")
                         : t(
-                            `Pop this state, test the goal (fails), then generate successors from every action whose preconditions hold. ${strategy === "bfs" ? "BFS pops states in order of depth, so the first goal state found has the fewest actions." : "Greedy pops the state with the fewest unmet goals; it may commit to a misleading direction."}`,
-                            `弹出此状态，检验目标（未满足），然后对所有前提条件成立的动作生成后继。${strategy === "bfs" ? "BFS 按深度顺序弹出状态，所以最先找到的目标状态动作最少。" : "贪心弹出未满足目标最少的状态；它可能朝误导方向前进。"}`,
+                            `Pop this state, test the goal (fails), then generate successors from every action whose preconditions hold. ${strategy === "bfs" ? "BFS pops states in order of depth, so the first goal state found has the fewest actions." : strategy === "greedy" ? "Greedy pops the state with the fewest unmet goals; it may commit to a misleading direction." : "A* pops the state with the lowest plan length so far plus h_max; because h_max never overestimates, the first goal state popped has a shortest plan."}`,
+                            `弹出此状态，检验目标（未满足），然后对所有前提条件成立的动作生成后继。${strategy === "bfs" ? "BFS 按深度顺序弹出状态，所以最先找到的目标状态动作最少。" : strategy === "greedy" ? "贪心弹出未满足目标最少的状态；它可能朝误导方向前进。" : "A* 弹出“当前规划长度 + h_max”最小的状态；由于 h_max 从不高估，最先弹出的目标状态对应最短规划。"}`,
                           )
                     }
                   />
@@ -444,6 +447,56 @@ function ManualPlanner({ problem, blocks }: { problem: PlanningProblem; blocks: 
           {history.length > 0 && <div className="mt-2 font-mono text-[11px] text-muted">{history.map((a) => a.name).join(" → ")}</div>}
         </div>
       </div>
+    </Panel>
+  );
+}
+
+/** Relaxed planning graph (delete lists ignored) from the state currently shown in plan execution. */
+function RelaxedGraphPanel({ problem, state, step }: { problem: PlanningProblem; state: string[]; step: number }) {
+  const { t } = useT();
+  const g = useMemo(() => relaxedPlanningGraph(problem, state), [problem, state]);
+  const goals = new Set(problem.goal);
+  const [showActions, setShowActions] = useState(false);
+  return (
+    <Panel title={t(`Relaxed planning graph from s${step} · delete lists ignored`, `从 s${step} 出发的松弛规划图 · 忽略删除表`)}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Metric label="h_max" value={Number.isFinite(g.hMax) ? g.hMax : "∞"} tone="accent" />
+        <Metric label="h_add" value={Number.isFinite(g.hAdd) ? g.hAdd : "∞"} />
+        <Metric label={t("fact layers", "事实层数")} value={g.levels.length} />
+        <button className={buttonClass} onClick={() => setShowActions((x) => !x)}>
+          {showActions ? t("Hide actions", "隐藏动作") : t("Show actions per layer", "显示每层动作")}
+        </button>
+      </div>
+      <ol className="list-none space-y-1.5 pl-0 font-mono text-[12px]">
+        {g.levels.map((l, k) => (
+          <li key={k} className="border-l-2 border-line pl-2">
+            <span className="text-muted">F{k}</span>{" "}
+            {k === 0 ? (
+              <span className="text-muted">{t(`${l.newFacts.length} facts in s${step}`, `s${step} 中的 ${l.newFacts.length} 个事实`)}{l.newFacts.some((f) => goals.has(f)) && ` · ${t("goals already true", "已成立目标")}: ${l.newFacts.filter((f) => goals.has(f)).join(", ")}`}</span>
+            ) : (
+              l.newFacts.map((f) => (
+                <span key={f} className={`mr-1 inline-block border px-1 ${goals.has(f) ? "border-solution text-solution" : "border-line"}`}>
+                  +{f}
+                </span>
+              ))
+            )}
+            {showActions && l.newActions.length > 0 && (
+              <div className="mt-0.5 text-[11px] text-muted">
+                A{k}: {l.newActions.slice(0, 12).join(" · ")}
+                {l.newActions.length > 12 && t(` … and ${l.newActions.length - 12} more`, ` … 另有 ${l.newActions.length - 12} 个`)}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-xs text-muted">
+        {g.goalsReachable
+          ? t(
+              `Layer F(k+1) adds every effect of the actions applicable in F(k), but nothing is ever deleted, so the relaxed problem is easier than the real one. h_max = the layer by which every goal (green) has appeared = ${g.hMax}; it never overestimates the remaining plan length, so A* with h_max returns shortest plans. h_add = sum of the goals' layers = ${g.hAdd}; it is often more informative but can overestimate.`,
+              `第 F(k+1) 层加入 F(k) 中所有可用动作的效果，但从不删除事实，所以松弛问题比真实问题更容易。h_max = 所有目标（绿色）都出现时的层数 = ${g.hMax}；它从不高估剩余规划长度，因此使用 h_max 的 A* 返回最短规划。h_add = 各目标所在层数之和 = ${g.hAdd}；它通常信息更多，但可能高估。`,
+            )
+          : t("Even with delete lists ignored, some goal never appears: no plan exists from this state (h = ∞), so A* prunes it as a dead end.", "即使忽略删除表，仍有目标永远不出现：从此状态不存在规划（h = ∞），A* 会把它作为死路剪掉。")}
+      </p>
     </Panel>
   );
 }
