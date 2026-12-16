@@ -5,7 +5,8 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
-import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minimax, paretoEfficient, pureNash, repeatedPD, rowBestResponses, tournament, type GameTreeNode, type NormalFormGame, type PDStrategy } from "@/lib/algorithms/games";
+import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, tournament, type GameTreeNode, type MixedEquilibrium, type NormalFormGame, type PDStrategy } from "@/lib/algorithms/games";
+import { TeX } from "@/components/mathematics/TeX";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 
@@ -17,6 +18,7 @@ export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
   const [gid, setGid] = useState(init ? "custom" : "prisoners");
   const [g, setG] = useState<NormalFormGame>(init ?? GAMES.prisoners);
   const nash = pureNash(g);
+  const mixed = mixedNash(g);
   const pareto = paretoEfficient(g);
   const domR = dominantStrategy(g, "row");
   const domC = dominantStrategy(g, "col");
@@ -91,11 +93,64 @@ export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
           {nash.some(([a, b]) => !pareto.some(([c, d]) => c === a && d === b)) && (
             <p className="border-l-2 border-err pl-3">{t("An equilibrium here is not Pareto efficient: individually rational choices lead to an outcome both players would prefer to change together.", "此处的均衡不是帕累托有效的：个体理性的选择导致双方都愿意共同改变的结果。")}</p>
           )}
+          <MixedPanel g={g} eqs={mixed} />
           <button className={buttonClass} onClick={() => lab.save(`game: ${g.name}`, g, `Nash: ${JSON.stringify(nash)}; Pareto: ${JSON.stringify(pareto)}`)}>
             ✎ {t("Save experiment", "保存实验")}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+function MixedPanel({ g, eqs }: { g: NormalFormGame; eqs: MixedEquilibrium[] }) {
+  const { t } = useT();
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const two = g.rowActions.length === 2 && g.colActions.length === 2;
+  const A = (i: number, j: number) => g.payoffs[i][j][0];
+  const B = (i: number, j: number) => g.payoffs[i][j][1];
+  const fmt = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(3));
+  const par = (x: number) => (x < 0 ? `(${x})` : String(x));
+  const fully = eqs.find((e) => !e.pure && e.p.every((x) => x > 1e-9) && e.q.every((x) => x > 1e-9));
+  return (
+    <div className="border border-line bg-surface p-3">
+      <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-muted">{t("All Nash equilibria (support enumeration)", "所有纳什均衡（支撑集枚举）")}</div>
+      <table className="w-full font-mono text-[12px]">
+        <thead>
+          <tr className="text-left text-muted">
+            <th className="pr-2">{t("row mix", "行混合")}</th>
+            <th className="pr-2">{t("column mix", "列混合")}</th>
+            <th className="pr-2">{t("payoffs", "收益")}</th>
+            <th>{t("type", "类型")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {eqs.map((e, k) => (
+            <tr key={k} className="border-t border-line">
+              <td className="pr-2">{e.p.map((x, i) => `${g.rowActions[i]} ${pct(x)}`).join(", ")}</td>
+              <td className="pr-2">{e.q.map((x, j) => `${g.colActions[j]} ${pct(x)}`).join(", ")}</td>
+              <td className="pr-2">
+                ({fmt(e.rowValue)}, {fmt(e.colValue)})
+              </td>
+              <td className={e.pure ? "text-accent" : "text-frontier"}>{e.pure ? t("pure", "纯") : t("mixed", "混合")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {two && fully && (
+        <div className="mt-2 text-[12.5px]">
+          <div className="font-mono text-[11px] text-muted">{t("Derivation (indifference principle)", "推导（无差别原则）")}</div>
+          <TeX block>{`q\\cdot ${par(A(0, 0))} + (1-q)\\cdot ${par(A(0, 1))} = q\\cdot ${par(A(1, 0))} + (1-q)\\cdot ${par(A(1, 1))} \\;\\Rightarrow\\; q = ${fully.q[0].toFixed(3)}`}</TeX>
+          <TeX block>{`p\\cdot ${par(B(0, 0))} + (1-p)\\cdot ${par(B(1, 0))} = p\\cdot ${par(B(0, 1))} + (1-p)\\cdot ${par(B(1, 1))} \\;\\Rightarrow\\; p = ${fully.p[0].toFixed(3)}`}</TeX>
+          <p className="text-muted">
+            {t(
+              `q is the column player's probability of ${g.colActions[0]}: it is chosen so that the ROW player gets the same expected payoff from both rows, so the row player is willing to randomise. Likewise p (probability of ${g.rowActions[0]}) makes the column player indifferent. Each player's mix is determined by the opponent's payoffs, not their own.`,
+              `q 是列玩家选择 ${g.colActions[0]} 的概率：它使行玩家从两行获得相同的期望收益，因此行玩家愿意随机化。同样，p（选择 ${g.rowActions[0]} 的概率）使列玩家无差别。每个玩家的混合由对手的收益决定，而非自己的收益。`,
+            )}
+          </p>
+        </div>
+      )}
+      <p className="mt-1 text-[11px] text-muted">{t("Support enumeration is exact for nondegenerate games; in degenerate games (ties in payoffs) there can be infinitely many equilibria and only some are listed.", "支撑集枚举对非退化博弈是精确的；在退化博弈（收益有并列）中可能有无穷多个均衡，这里只列出部分。")}</p>
     </div>
   );
 }
