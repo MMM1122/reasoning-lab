@@ -8,12 +8,22 @@ import { QuestionCard } from "@/components/assessment/QuestionCard";
 import { buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel } from "@/components/simulation/StatePanel";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
+import { adaptiveSet, type AdaptiveReason } from "@/lib/assessment/adaptive";
 import { useProgress, moduleMastery, LEITNER_INTERVALS } from "@/store/progress";
 import { mulberry32, shuffle } from "@/lib/random/rng";
 import { downloadJSON } from "@/lib/persistence/download";
 import { useMastery, MASTERY_LABEL } from "@/labs/knowledge-map/KnowledgeMap";
 
-type Mode = "topic" | "mixed" | "timed" | "failure" | "review" | "incorrect";
+type Mode = "topic" | "mixed" | "timed" | "failure" | "review" | "incorrect" | "adaptive";
+const REASON_LABEL: Record<AdaptiveReason, { en: string; zh: string }> = {
+  "wrong-confident": { en: "answered wrong with high confidence", zh: "高信心却答错" },
+  wrong: { en: "latest answer was wrong", zh: "最近一次答错" },
+  "weak-module": { en: "lower accuracy in this module", zh: "本模块准确率较低" },
+  "weak-type": { en: "same question type as a current mistake", zh: "与当前错题题型相同" },
+  "new-module": { en: "module not practised yet", zh: "尚未练习的模块" },
+  unseen: { en: "not attempted yet", zh: "尚未作答" },
+  review: { en: "answered correctly before (lower priority)", zh: "曾答对（优先级较低）" },
+};
 const TAG_LABEL: Record<QuestionTag, { en: string; zh: string }> = {
   concept: { en: "conceptual", zh: "概念" },
   calculation: { en: "calculation", zh: "计算" },
@@ -50,6 +60,7 @@ export function ExamLab() {
 
   // snapshot the review / incorrect lists when the mode starts, so answering does not reshuffle the page
   const snapshot = useRef<Record<string, string[]>>({});
+  const reasons = useRef<Record<string, AdaptiveReason[]>>({});
   const list: Question[] = useMemo(() => {
     const rng = mulberry32(seed);
     let qs: Question[];
@@ -66,6 +77,16 @@ export function ExamLab() {
       case "failure":
         qs = QUESTIONS.filter((q) => q.tags.includes("failure"));
         break;
+      case "adaptive": {
+        const key = `adaptive-${session}`;
+        if (!snapshot.current[key]) {
+          const picks = adaptiveSet(QUESTIONS, useProgress.getState().questions, 12, rng);
+          snapshot.current[key] = picks.map((p) => p.question.id);
+          for (const p of picks) reasons.current[p.question.id] = p.reasons;
+        }
+        qs = snapshot.current[key].map((id) => QUESTIONS.find((q) => q.id === id)!);
+        break;
+      }
       case "review":
       case "incorrect": {
         const key = `${mode}-${session}`;
@@ -106,6 +127,7 @@ export function ExamLab() {
     { id: "mixed", label: t("Mixed practice (12)", "混合练习（12）") },
     { id: "timed", label: t(`Timed (${TIMED_N} in 15 min)`, `限时（15 分钟 ${TIMED_N} 题）`) },
     { id: "failure", label: t("When does this algorithm fail?", "这个算法何时失效？") },
+    { id: "adaptive", label: t("Adaptive (weakest areas first)", "自适应（先练薄弱处）") },
     { id: "review", label: t("Spaced review (due)", "间隔复习（到期）"), count: due },
     { id: "incorrect", label: t("Incorrect-question notebook", "错题本"), count: wrong },
   ];
@@ -143,7 +165,7 @@ export function ExamLab() {
             </option>
           ))}
         </select>
-        {(mode === "mixed" || mode === "timed") && (
+        {(mode === "mixed" || mode === "timed" || mode === "adaptive") && (
           <button className={buttonClass} onClick={() => start(mode)}>
             ↻ {t("New set", "换一组")}
           </button>
@@ -173,6 +195,11 @@ export function ExamLab() {
           {list.map((q, i) => (
             <fieldset key={`${session}-${q.id}`} disabled={timeUp && mode === "timed"} className="min-w-0">
               <QuestionCard q={q} index={i} onAnswered={(ok) => setScore((s) => ({ answered: s.answered + 1, correct: s.correct + (ok ? 1 : 0) }))} />
+              {mode === "adaptive" && reasons.current[q.id] && (
+                <div className="mt-0.5 font-mono text-[10px] text-accent-2">
+                  {t("why this question", "为何选这题")}: {reasons.current[q.id].map((r) => tb(REASON_LABEL[r])).join(" · ")}
+                </div>
+              )}
               {records[q.id] && (
                 <div className="mt-0.5 font-mono text-[10px] text-muted">
                   {t("history", "记录")}: {records[q.id].correct}/{records[q.id].attempts} · {t("box", "盒")} {records[q.id].box} · {t("next review in", "下次复习")} {LEITNER_INTERVALS[records[q.id].box]} {t("day(s)", "天")}
