@@ -1,4 +1,6 @@
 "use client";
+import { useT } from "@/hooks/useT";
+import { explainIn } from "@/lib/i18n/explain";
 export function Metric({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "accent" | "warn" | "err" }) {
   const c = tone === "warn" ? "text-warn" : tone === "err" ? "text-err" : tone === "accent" ? "text-accent" : "text-fg";
   return (
@@ -19,7 +21,8 @@ export function Panel({ title, children, className = "" }: { title: string; chil
 }
 
 export function Explanation({ text }: { text: string }) {
-  return <div className="border-l-2 border-current bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed text-fg">{text}</div>;
+  const { lang } = useT();
+  return <div className="border-l-2 border-current bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed text-fg">{explainIn(lang, text)}</div>;
 }
 
 export function Slider({ label, value, min, max, step = 1, onChange, format }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; format?: (v: number) => string }) {

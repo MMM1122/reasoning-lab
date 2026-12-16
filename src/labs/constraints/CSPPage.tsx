@@ -1,0 +1,147 @@
+"use client";
+import { useMemo } from "react";
+import { useT } from "@/hooks/useT";
+import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
+import { Equation } from "@/components/mathematics/Equation";
+import { Predict } from "@/components/learning/Predict";
+import { Practice } from "@/components/assessment/Practice";
+import { CSPLab } from "./CSPLab";
+import { australia, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
+
+export function CSPPage() {
+  const { t } = useT();
+  const pred = useMemo(() => {
+    // Triangle with two colours: arc consistent, yet unsatisfiable.
+    const tri: CSP = {
+      variables: ["X", "Y", "Z"],
+      domains: { X: ["r", "g"], Y: ["r", "g"], Z: ["r", "g"] },
+      constraints: [
+        ["X", "Y"],
+        ["Y", "Z"],
+        ["X", "Z"],
+      ].map(([a, b]) => ({ id: a + b, scope: [a, b] as [string, string], relation: { kind: "neq" as const }, label: "", active: true })),
+    };
+    const acStatus = runAC3(tri).at(-1)!.state.status;
+    const sol = solveCSP(tri, { forwardChecking: false, mrv: false, degree: false, lcv: false, ac3First: false, recordFrames: false }).solution;
+    const two = solveCSP(australia(["red", "green"]), { forwardChecking: true, mrv: true, degree: true, lcv: false, ac3First: false, recordFrames: false });
+    return { acStatus, triSolvable: !!sol, twoSolvable: !!two.solution };
+  }, []);
+
+  return (
+    <article>
+      <ModuleHeader
+        kicker={t("I · Representation · Laboratory 03", "I · 表示 · 实验室 03")}
+        title={t("Constraint Satisfaction Laboratory", "约束满足实验室 (CSP)")}
+        subtitle={t(
+          "When states have internal structure (variables with values), we can reason about partial assignments and prune whole families of candidates without trying them.",
+          "当状态有内部结构（变量与取值）时，我们可以对部分赋值进行推理，在不尝试的情况下剪掉整族候选。",
+        )}
+      />
+      <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
+      <Section id="motivation">
+        <p>
+          {t(
+            "Generic search treats a state as a black box: it can only test whether a complete state is a goal. Many problems — colouring maps, placing queens, building timetables — are about choosing values for variables subject to constraints. If we can see the variables, we can detect a violation as soon as two variables conflict, long before the assignment is complete.",
+            "通用搜索把状态当作黑箱：它只能测试完整状态是否为目标。许多问题——地图着色、放置皇后、排课——是在约束下为变量选值。如果能看到变量，就能在两个变量冲突时立即发现违规，而不必等到赋值完整。",
+          )}
+        </p>
+        <p>
+          {t(
+            "Generate-and-test over 8-Queens examines up to 8⁸ ≈ 16.7 million boards. Backtracking with consistency checks explores a few thousand nodes; with forward checking and MRV, a few dozen. The difference is not a faster computer but better use of the problem's structure.",
+            "对 8 皇后进行生成-测试最多要检查 8⁸ ≈ 1670 万个棋盘。带一致性检查的回溯只探索几千个节点；加上前向检查与 MRV 只需几十个。差别不在于更快的计算机，而在于更好地利用问题结构。",
+          )}
+        </p>
+      </Section>
+      <Section id="representation">
+        <RepresentationTable
+          rows={[
+            { k: t("Input", "输入"), v: t("Variables X₁…Xₙ, a finite domain Dᵢ for each, and constraints restricting combinations of values.", "变量 X₁…Xₙ、每个变量的有限域 Dᵢ，以及限制取值组合的约束。") },
+            { k: t("Output", "输出"), v: t("A complete assignment satisfying every constraint, or a proof that none exists.", "满足所有约束的完整赋值，或不存在解的证明。") },
+            { k: t("State", "状态"), v: t("A partial assignment plus the current (pruned) domains.", "部分赋值加当前（剪枝后的）域。") },
+            { k: t("Assumptions", "假设"), v: t("Finite domains; constraints here are binary (between two variables).", "有限域；此处约束为二元（两个变量之间）。") },
+            { k: t("Constraints", "约束"), v: t("Australia: neighbouring regions differ. Queens: no shared row or diagonal. Scheduling: shared students → different slots; prerequisites → earlier slot.", "澳大利亚：相邻区域颜色不同。皇后：不同行、不在同一对角线。排课：有共同学生 → 不同时间段；先修 → 更早时间段。") },
+            { k: t("Objective", "目标"), v: t("Feasibility, not optimisation: any solution is as good as any other.", "可行性而非最优化：任何解都一样好。") },
+          ]}
+        />
+      </Section>
+      <Section id="math">
+        <Equation
+          tex="|\text{search space}| = \prod_{i=1}^{n} |D_i| \qquad \text{e.g. Australia: } 3^7 = 2187"
+          symbols={[
+            { symbol: "n", meaning: t("number of variables", "变量数") },
+            { symbol: "|D_i|", meaning: t("number of values variable i may take", "变量 i 可取值的个数") },
+          ]}
+        />
+        <p>{t("A constraint C between Xᵢ and Xⱼ is a relation: the set of allowed value pairs.", "Xᵢ 与 Xⱼ 之间的约束 C 是一个关系：允许的取值对集合。")}</p>
+        <Equation
+          tex="\text{arc } (X_i, X_j) \text{ is consistent} \iff \forall x \in D_i\;\; \exists y \in D_j : (x, y) \in C_{ij}"
+          symbols={[
+            { symbol: "C_{ij}", meaning: t("set of value pairs allowed by the constraint between Xᵢ and Xⱼ", "Xᵢ 与 Xⱼ 之间约束允许的取值对集合") },
+            { symbol: "x, y", meaning: t("candidate values; y is called a support for x", "候选值；y 称为 x 的支持") },
+          ]}
+        />
+        <p>
+          <strong>{t("Worked example", "算例")}</strong>{" "}
+          {t(
+            "X, Y ∈ {1, 2, 3} with X < Y. Revise(X, Y): x = 1 has support y = 2; x = 2 has support y = 3; x = 3 has none, so remove it: D(X) = {1, 2}. Revise(Y, X): y = 1 has no x < 1, remove it: D(Y) = {2, 3}. Both arcs are now consistent, but the CSP still has 3 solutions — AC-3 narrows, search decides.",
+            "X, Y ∈ {1, 2, 3}，约束 X < Y。Revise(X, Y)：x = 1 有支持 y = 2；x = 2 有支持 y = 3；x = 3 没有，删去：D(X) = {1, 2}。Revise(Y, X)：y = 1 没有 x < 1，删去：D(Y) = {2, 3}。两条弧现已一致，但 CSP 仍有 3 个解——AC-3 负责缩小，搜索负责决定。",
+          )}
+        </p>
+        <Callout kind="established">
+          {t(
+            "AC-3 runs in O(c·d³) time for c binary constraints and domain size d: each arc re-enters the queue at most d times (once per value removed from its target's domain), and each revision costs O(d²) checks.",
+            "对 c 个二元约束、域大小 d，AC-3 运行时间为 O(c·d³)：每条弧最多重新入队 d 次（其目标域每删一个值一次），每次修订需 O(d²) 次检查。",
+          )}
+        </Callout>
+        <Callout kind="derived">
+          {t(
+            "Heuristics do not change which solutions exist; they change the order of exploration. MRV (choose the variable with fewest legal values) fails early on dead ends; the degree heuristic breaks ties by most constraints on unassigned variables; LCV (try the value that rules out the fewest neighbour values) succeeds early when a solution exists.",
+            "启发式不改变解的存在，只改变探索顺序。MRV（选合法值最少的变量）在死路上尽早失败；度启发式以“对未赋值变量约束最多”打破平局；LCV（尝试排除邻居取值最少的值）在有解时尽早成功。",
+          )}
+        </Callout>
+      </Section>
+      <Section id="experiment" title={t("D–E · Interactive Experiment & Algorithm Explorer", "D–E · 交互实验与算法探索器")}>
+        <CSPLab />
+      </Section>
+      <Section id="predict">
+        <Predict
+          question={{ en: "Three variables, all pairwise different, each with domain {r, g}. What does AC-3 report?", zh: "三个两两不同的变量，域都是 {r, g}。AC-3 报告什么？" }}
+          options={[{ en: "A domain is wiped out", zh: "某个域被清空" }, { en: "Arc consistent", zh: "弧一致" }]}
+          answer={pred.acStatus === "wipeout" ? 0 : 1}
+          explanation={{
+            en: `AC-3 says “${pred.acStatus}”: every r has a supporting g and vice versa. Yet backtracking finds ${pred.triSolvable ? "a" : "no"} solution. Arc consistency is a local property.`,
+            zh: `AC-3 结果为“${pred.acStatus}”：每个 r 都有支持值 g，反之亦然。但回溯${pred.triSolvable ? "找到了" : "找不到"}解。弧一致性是局部性质。`,
+          }}
+        />
+        <Predict
+          question={{ en: "Can mainland Australia be coloured with only two colours?", zh: "澳大利亚大陆能否只用两种颜色着色？" }}
+          options={[{ en: "Yes", zh: "能" }, { en: "No", zh: "不能" }]}
+          answer={pred.twoSolvable ? 0 : 1}
+          explanation={{ en: "No: WA, NT and SA are mutually adjacent (a triangle), which needs three colours. Set colours = 2 in the lab and watch backtracking exhaust every branch.", zh: "不能：WA、NT、SA 两两相邻（三角形），需要三种颜色。在实验中把颜色数设为 2，观察回溯穷尽所有分支。" }}
+        />
+      </Section>
+      <Section id="failure">
+        <FailureList
+          items={[
+            { q: t("When does backtracking blow up?", "回溯何时爆炸？"), a: t("When failures are detected late: with static variable order and no propagation, a conflict between the first and last variable is rediscovered in every branch (thrashing).", "当失败被发现得太晚：静态变量顺序且无传播时，首尾变量之间的冲突会在每个分支中被重新发现（颠簸）。") },
+            { q: t("What does AC-3 guarantee — and not guarantee?", "AC-3 保证什么、不保证什么？"), a: t("If it empties a domain, no solution exists (sound). If it does not, a solution may or may not exist (incomplete) — except on tree-structured constraint graphs.", "若清空某个域则必无解（可靠）。若没有，解可能存在也可能不存在（不完备）——树结构约束图除外。") },
+            { q: t("Necessary assumptions", "必要假设"), a: t("Finite domains for termination; binary constraints for AC-3 as written (higher-order constraints need generalised arc consistency).", "有限域保证终止；所写 AC-3 需要二元约束（高阶约束需要广义弧一致性）。") },
+            { q: t("Common misconception", "常见误解"), a: t("“More constraints always make a problem harder.” Constraints are also information: with propagation they prune the search. But contradictory constraints make the problem unsatisfiable.", "“约束越多问题越难。”约束也是信息：配合传播能剪枝。但矛盾的约束使问题无解。") },
+            { q: t("Alternatives", "替代方法"), a: t("Local search (min-conflicts) for very large satisfiable problems such as million-queens; conflict-directed backjumping; SAT solvers.", "局部搜索（最小冲突）用于超大可满足问题，如百万皇后；冲突导向回跳；SAT 求解器。") },
+          ]}
+        />
+      </Section>
+      <Section id="practice">
+        <Practice module="constraints" limit={6} />
+      </Section>
+      <Section id="research">
+        <Callout kind="speculative">
+          {t(
+            "Constraints can be viewed as a computational resource: each one trades expressive freedom for tractability. An open design question for reasoning systems is how to choose which constraints to impose (or relax) when the problem statement itself is uncertain — e.g. a planner deciding which soft preferences to treat as hard constraints to make search feasible.",
+            "约束可以看作一种计算资源：每个约束都以表达自由换取可处理性。推理系统的一个开放设计问题是：当问题陈述本身不确定时，应施加（或放松）哪些约束——例如规划器决定把哪些软偏好当作硬约束以使搜索可行。",
+          )}
+        </Callout>
+      </Section>
+    </article>
+  );
+}

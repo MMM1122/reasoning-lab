@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { australia, countSolutions, courseScheduling, isSolution, nQueens, revise, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
+import { australia, countSolutions, courseScheduling, isSolution, minConflicts, nQueens, revise, runAC3, solveCSP, violations, type CSP } from "@/lib/algorithms/csp";
 
 const opts = { forwardChecking: false, mrv: false, degree: false, lcv: false, ac3First: false };
 
@@ -46,5 +46,20 @@ describe("CSP", () => {
   });
   it("Australia with 3 colours has 18 solutions", () => {
     expect(countSolutions(australia()).count).toBe(18);
+  });
+});
+
+describe("min-conflicts local search", () => {
+  it("solves 8-queens and returns a valid assignment", () => {
+    const csp = nQueens(8);
+    const r = minConflicts(csp, { maxSteps: 2000, seed: 4 });
+    expect(r.solution).not.toBeNull();
+    expect(violations(csp, r.solution!)).toHaveLength(0);
+    expect(minConflicts(csp, { maxSteps: 200, seed: 4 }).frames.length).toBe(minConflicts(csp, { maxSteps: 200, seed: 4 }).frames.length);
+  });
+  it("cannot prove unsatisfiability: it simply runs out of steps on a contradictory CSP", () => {
+    const r = minConflicts(australia(["red", "green"]), { maxSteps: 300, seed: 1, walk: 0.1 });
+    expect(r.solution).toBeNull();
+    expect(r.frames.at(-1)!.state.violated).toBeGreaterThan(0);
   });
 });

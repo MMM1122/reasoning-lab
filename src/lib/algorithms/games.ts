@@ -256,3 +256,82 @@ export function tournament(strategies: PDStrategy[], rounds: number, seed: numbe
   );
   return total;
 }
+
+/* ---------------- Mixed-strategy Nash equilibria (support enumeration) ---------------- */
+
+export interface MixedEquilibrium {
+  /** probability of each row action */
+  p: number[];
+  /** probability of each column action */
+  q: number[];
+  rowValue: number;
+  colValue: number;
+  pure: boolean;
+}
+
+/** Solve a small linear system by Gaussian elimination with partial pivoting; null if singular. */
+function solveLinear(A: number[][], b: number[]): number[] | null {
+  const n = b.length;
+  const M = A.map((r, i) => [...r, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    if (Math.abs(M[piv][c]) < 1e-12) return null;
+    [M[c], M[piv]] = [M[piv], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((r, i) => r[n] / r[i]);
+}
+
+function subsets(n: number, k: number): number[][] {
+  const out: number[][] = [];
+  const rec = (start: number, cur: number[]) => {
+    if (cur.length === k) return void out.push(cur.slice());
+    for (let i = start; i < n; i++) rec(i + 1, [...cur, i]);
+  };
+  rec(0, []);
+  return out;
+}
+
+/**
+ * All Nash equilibria found by support enumeration over equal-size supports (exact for nondegenerate
+ * games; degenerate games may have extra equilibria not listed). In an equilibrium each player mixes only
+ * over actions that are best responses, which makes the OTHER player indifferent among their support.
+ */
+export function mixedNash(g: NormalFormGame): MixedEquilibrium[] {
+  const m = g.rowActions.length,
+    n = g.colActions.length;
+  const A = (i: number, j: number) => g.payoffs[i][j][0];
+  const B = (i: number, j: number) => g.payoffs[i][j][1];
+  const eps = 1e-9;
+  const found: MixedEquilibrium[] = [];
+  for (let k = 1; k <= Math.min(m, n); k++)
+    for (const I of subsets(m, k))
+      for (const J of subsets(n, k)) {
+        // column mix q on J makes the row player indifferent over I (value u)
+        const qSol = solveLinear([...I.map((i) => [...J.map((j) => A(i, j)), -1]), [...J.map(() => 1), 0]], [...I.map(() => 0), 1]);
+        // row mix p on I makes the column player indifferent over J (value v)
+        const pSol = solveLinear([...J.map((j) => [...I.map((i) => B(i, j)), -1]), [...I.map(() => 1), 0]], [...J.map(() => 0), 1]);
+        if (!qSol || !pSol) continue;
+        const qv = qSol.slice(0, k),
+          u = qSol[k];
+        const pv = pSol.slice(0, k),
+          v = pSol[k];
+        if (qv.some((x) => x < -eps) || pv.some((x) => x < -eps)) continue;
+        const p = Array(m).fill(0),
+          q = Array(n).fill(0);
+        I.forEach((i, t) => (p[i] = Math.max(0, pv[t])));
+        J.forEach((j, t) => (q[j] = Math.max(0, qv[t])));
+        // no profitable deviation to an action outside the support
+        const rowPay = (i: number) => q.reduce((s, qj, j) => s + qj * A(i, j), 0);
+        const colPay = (j: number) => p.reduce((s, pi, i) => s + pi * B(i, j), 0);
+        if (g.rowActions.some((_, i) => rowPay(i) > u + eps) || g.colActions.some((_, j) => colPay(j) > v + eps)) continue;
+        if (found.some((e) => e.p.every((x, i) => Math.abs(x - p[i]) < 1e-7) && e.q.every((x, j) => Math.abs(x - q[j]) < 1e-7))) continue;
+        found.push({ p, q, rowValue: u, colValue: v, pure: k === 1 });
+      }
+  return found;
+}

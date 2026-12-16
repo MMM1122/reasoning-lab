@@ -474,7 +474,7 @@ export function SearchLab() {
       <div className="flex flex-wrap items-end gap-3 border border-line bg-surface/50 p-3">
         <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
           {t("algorithm", "算法")}
-          <select className={selectClass} value={cfg.algorithm} onChange={(e) => set({ algorithm: e.target.value as SearchAlgorithm })}>
+          <select className={selectClass} value={cfg.algorithm} aria-label={t("Algorithm", "算法")} onChange={(e) => set({ algorithm: e.target.value as SearchAlgorithm })}>
             {ALGOS.map((a) => (
               <option key={a} value={a}>
                 {tb(ALGO_NAMES[a])}
@@ -484,7 +484,7 @@ export function SearchLab() {
         </label>
         <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
           {t("compare with", "对比算法")}
-          <select className={selectClass} value={cfg.compareWith ?? ""} onChange={(e) => set({ compareWith: (e.target.value || null) as SearchAlgorithm | null })}>
+          <select className={selectClass} value={cfg.compareWith ?? ""} aria-label={t("Compare with", "对比算法")} onChange={(e) => set({ compareWith: (e.target.value || null) as SearchAlgorithm | null })}>
             <option value="">{t("— none —", "— 无 —")}</option>
             {ALGOS.map((a) => (
               <option key={a} value={a}>
@@ -664,7 +664,7 @@ export function SearchLab() {
         <Metric label={t("optimal cost", "最优代价")} value={optimal === Infinity ? "∞" : fmt(optimal)} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Pseudocode lines={SEARCH_PSEUDOCODE} active={f.activeLine} title={t("Generic search (goal test on pop)", "通用搜索（弹出时目标测试）")} />
         <Panel title={t(`Frontier — next pop first (${cfg.algorithm === "bfs" ? "FIFO queue" : cfg.algorithm === "dfs" ? "LIFO stack" : "priority queue"})`, `前沿 — 最先弹出者在前（${cfg.algorithm === "bfs" ? "FIFO 队列" : cfg.algorithm === "dfs" ? "LIFO 栈" : "优先队列"}）`)}>
           <div className="max-h-60 overflow-y-auto">

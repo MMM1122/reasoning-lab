@@ -301,6 +301,109 @@ export function rejectionSampling(bn: BayesNet, query: string, evidence: Assignm
   return { estimate: acc ? hits / acc : NaN, accepted: acc, rejected: n - acc, trace };
 }
 
+/* ---------------- Likelihood weighting ---------------- */
+
+export interface WeightedResult {
+  estimate: number;
+  /** effective sample size (Σw)² / Σw² — how many unweighted samples the weighted set is worth */
+  ess: number;
+  totalWeight: number;
+  trace: { n: number; estimate: number }[];
+  /** the first few samples with their weights, for display */
+  examples: { sample: Assignment; weight: number }[];
+}
+
+/**
+ * Likelihood weighting: evidence variables are fixed to their observed values instead of sampled,
+ * and each sample is weighted by Π P(e_i | parents(E_i)). Every sample is used; none is rejected.
+ */
+export function likelihoodWeighting(bn: BayesNet, query: string, evidence: Assignment, n: number, seed: number): WeightedResult {
+  validate(bn);
+  const rng = mulberry32(seed);
+  const order = topologicalOrder(bn)!;
+  let wTrue = 0,
+    wAll = 0,
+    wSq = 0;
+  const trace: { n: number; estimate: number }[] = [];
+  const examples: { sample: Assignment; weight: number }[] = [];
+  const every = Math.max(1, Math.floor(n / 100));
+  for (let i = 1; i <= n; i++) {
+    const a: Assignment = {};
+    let w = 1;
+    for (const id of order) {
+      const node = getNode(bn, id);
+      if (id in evidence) {
+        a[id] = evidence[id];
+        w *= probOf(node, evidence[id], a);
+      } else a[id] = rng() < node.cpt[parentIndex(node, a)];
+    }
+    wAll += w;
+    wSq += w * w;
+    if (a[query]) wTrue += w;
+    if (examples.length < 8) examples.push({ sample: a, weight: w });
+    if (i % every === 0) trace.push({ n: i, estimate: wAll ? wTrue / wAll : NaN });
+  }
+  return { estimate: wAll ? wTrue / wAll : NaN, ess: wSq ? (wAll * wAll) / wSq : 0, totalWeight: wAll, trace, examples };
+}
+
+/* ---------------- Gibbs sampling (MCMC) ---------------- */
+
+export interface GibbsResult {
+  estimate: number;
+  burnIn: number;
+  trace: { n: number; estimate: number }[];
+  /** the first few resampling steps, for display */
+  steps: { variable: string; pTrue: number; value: boolean }[];
+}
+
+/** P(X = true | Markov blanket of X), from the CPTs of X and of X's children. */
+export function markovBlanketProbability(bn: BayesNet, x: string, a: Assignment): number {
+  const node = getNode(bn, x);
+  const children = bn.nodes.filter((c) => c.parents.includes(x));
+  const score = (v: boolean) => {
+    const b = { ...a, [x]: v };
+    let p = probOf(node, v, b);
+    for (const c of children) p *= probOf(c, b[c.id], b);
+    return p;
+  };
+  const t = score(true),
+    f = score(false);
+  return t + f === 0 ? 0.5 : t / (t + f);
+}
+
+/**
+ * Gibbs sampling: start from a state consistent with the evidence, then repeatedly resample each
+ * non-evidence variable from P(X | Markov blanket). After burn-in, the fraction of states with
+ * query = true estimates the posterior. Samples are correlated, so convergence can be slow when
+ * CPT entries are near 0 or 1.
+ */
+export function gibbsSampling(bn: BayesNet, query: string, evidence: Assignment, n: number, seed: number, burnIn = 100): GibbsResult {
+  validate(bn);
+  const rng = mulberry32(seed);
+  const order = topologicalOrder(bn)!;
+  const free = order.filter((id) => !(id in evidence));
+  const a: Assignment = { ...evidence };
+  for (const id of free) a[id] = rng() < 0.5;
+  let hits = 0,
+    counted = 0;
+  const trace: { n: number; estimate: number }[] = [];
+  const steps: GibbsResult["steps"] = [];
+  const every = Math.max(1, Math.floor(n / 100));
+  for (let i = 1; i <= n + burnIn; i++) {
+    for (const x of free) {
+      const pt = markovBlanketProbability(bn, x, a);
+      a[x] = rng() < pt;
+      if (steps.length < 12) steps.push({ variable: x, pTrue: pt, value: a[x] });
+    }
+    if (i > burnIn) {
+      counted++;
+      if (a[query]) hits++;
+      if (counted % every === 0) trace.push({ n: counted, estimate: hits / counted });
+    }
+  }
+  return { estimate: counted ? hits / counted : NaN, burnIn, trace, steps };
+}
+
 /* ---------------- d-separation (reachability / Bayes-ball) ---------------- */
 
 /** Are X and Y d-separated given Z? */

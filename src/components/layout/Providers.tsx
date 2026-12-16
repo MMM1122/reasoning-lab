@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { MotionConfig } from "motion/react";
 import { useSettings } from "@/store/settings";
 import { useProgress } from "@/store/progress";
 import { useNotebook } from "@/store/notebook";
@@ -17,5 +18,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     el.classList.toggle("dark", theme === "dark");
     el.lang = lang === "zh" ? "zh-CN" : "en";
   }, [theme, lang]);
-  return <div data-ready={ready ? "1" : "0"}>{children}</div>;
+  return (
+    <MotionConfig reducedMotion="user">
+      <div data-ready={ready ? "1" : "0"}>{children}</div>
+    </MotionConfig>
+  );
 }

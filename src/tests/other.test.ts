@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi } from "@/lib/algorithms/decision";
-import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
+import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent } from "@/lib/algorithms/metareasoning";
@@ -130,5 +130,53 @@ describe("agents", () => {
   it("runs are deterministic given a seed", () => {
     const cfg = { ...defaultAgentEnv(), slip: 0.2 };
     expect(runAgent("utility", cfg)).toEqual(runAgent("utility", cfg));
+  });
+});
+
+describe("agents · utility vs goal", () => {
+  it("utility-based agent detours around a hazard that the goal-based agent walks through", () => {
+    const cfg = { ...defaultAgentEnv(), fullyObservable: true };
+    const g = runAgent("goal", cfg).at(-1)!;
+    const u = runAgent("utility", cfg).at(-1)!;
+    expect(g.pos).toEqual(cfg.goal);
+    expect(u.pos).toEqual(cfg.goal);
+    expect(u.totalReward).toBeGreaterThan(g.totalReward);
+  });
+});
+
+describe("mixed-strategy equilibria", () => {
+  it("matching pennies has exactly one equilibrium, (1/2, 1/2), with value 0", () => {
+    const eqs = mixedNash(GAMES.pennies);
+    expect(eqs).toHaveLength(1);
+    expect(eqs[0].p[0]).toBeCloseTo(0.5, 9);
+    expect(eqs[0].q[0]).toBeCloseTo(0.5, 9);
+    expect(eqs[0].rowValue).toBeCloseTo(0, 9);
+    expect(pureNash(GAMES.pennies)).toHaveLength(0);
+  });
+  it("pure equilibria found by support enumeration agree with best-response analysis", () => {
+    for (const g of Object.values(GAMES)) {
+      const pure = mixedNash(g).filter((e) => e.pure).map((e) => [e.p.indexOf(1), e.q.indexOf(1)]);
+      expect(pure.sort()).toEqual(pureNash(g).map(([i, j]) => [i, j]).sort());
+    }
+  });
+  it("each mixed equilibrium makes the opponent indifferent across their support", () => {
+    for (const g of Object.values(GAMES))
+      for (const e of mixedNash(g).filter((x) => !x.pure)) {
+        const rowPays = g.rowActions.map((_, i) => e.q.reduce((s, qj, j) => s + qj * g.payoffs[i][j][0], 0));
+        e.p.forEach((pi, i) => pi > 1e-9 && expect(rowPays[i]).toBeCloseTo(e.rowValue, 9));
+      }
+  });
+});
+
+describe("regression planning", () => {
+  it("finds valid plans of the same (optimal) length as forward BFS", () => {
+    for (const p of [sussmanAnomaly(), keyAndDoor(), robotNavigation(), packageDelivery()]) {
+      const f = plan(p, "bfs");
+      const r = plan(p, "regression");
+      expect(r.plan).not.toBeNull();
+      expect(r.plan!.length).toBe(f.plan!.length);
+      const states = simulatePlan(p.init, r.plan!);
+      expect(p.goal.every((g) => states.at(-1)!.includes(g))).toBe(true);
+    }
   });
 });

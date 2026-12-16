@@ -12,7 +12,7 @@ export function Practice({ module, limit = 4 }: { module: string; limit?: number
       <p className="text-sm text-muted">
         {t("Original practice questions (not official exam questions). Answers update your progress and spaced-repetition schedule.", "原创练习题（非官方考题）。作答会更新你的进度与间隔重复计划。")}
       </p>
-      <div className="grid gap-3 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
         {qs.map((q, i) => (
           <QuestionCard key={q.id} q={q} index={i} />
         ))}

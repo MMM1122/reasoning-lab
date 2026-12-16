@@ -37,7 +37,10 @@ export interface PlanResult {
   truncated: boolean;
 }
 
-export function plan(problem: PlanningProblem, strategy: "bfs" | "greedy" = "bfs", maxExpanded = 20000): PlanResult {
+export type PlanStrategy = "bfs" | "greedy" | "regression";
+
+export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000): PlanResult {
+  if (strategy === "regression") return regressionPlan(problem, maxExpanded);
   const start = new Set(problem.init);
   type Node = { s: Set<string>; path: StripsAction[]; order: number };
   let order = 0;
@@ -64,6 +67,42 @@ export function plan(problem: PlanningProblem, strategy: "bfs" | "greedy" = "bfs
       seen.add(k);
       generated++;
       frontier.push({ s: n, path: [...node.path, a], order: order++ });
+    }
+    maxFrontier = Math.max(maxFrontier, frontier.length);
+  }
+  return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: false };
+}
+
+/**
+ * Regression (backward) planning with BFS over subgoals.
+ * An action a is relevant to subgoal G if it achieves part of G (add(a) ∩ G ≠ ∅) and destroys none of it
+ * (del(a) ∩ G = ∅). The regressed subgoal is (G − add(a)) ∪ pre(a). Search stops when G ⊆ init.
+ * In expansionOrder, `state` holds the subgoal (the atoms that must still be achieved).
+ */
+export function regressionPlan(problem: PlanningProblem, maxExpanded = 20000): PlanResult {
+  const init = new Set(problem.init);
+  type Node = { g: Set<string>; path: StripsAction[] };
+  const frontier: Node[] = [{ g: new Set(problem.goal), path: [] }];
+  const seen = new Set([stateKey(problem.goal)]);
+  let expanded = 0,
+    generated = 1,
+    maxFrontier = 1;
+  const expansionOrder: PlanResult["expansionOrder"] = [];
+  while (frontier.length) {
+    const node = frontier.shift()!;
+    expansionOrder.push({ state: [...node.g].sort(), depth: node.path.length, via: node.path[0]?.name ?? null });
+    if ([...node.g].every((x) => init.has(x))) return { plan: node.path, expanded, generated, maxFrontier, expansionOrder, truncated: false };
+    if (expanded >= maxExpanded) return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: true };
+    expanded++;
+    for (const a of problem.actions) {
+      if (!a.add.some((x) => node.g.has(x)) || a.del.some((x) => node.g.has(x))) continue;
+      const g = new Set([...node.g].filter((x) => !a.add.includes(x)));
+      for (const p of a.pre) g.add(p);
+      const k = stateKey(g);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      generated++;
+      frontier.push({ g, path: [a, ...node.path] });
     }
     maxFrontier = Math.max(maxFrontier, frontier.length);
   }

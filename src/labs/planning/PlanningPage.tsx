@@ -1,0 +1,83 @@
+"use client";
+import { useT } from "@/hooks/useT";
+import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
+import { Equation } from "@/components/mathematics/Equation";
+import { Predict } from "@/components/learning/Predict";
+import { Practice } from "@/components/assessment/Practice";
+import { PlanningLab } from "./PlanningLab";
+
+export function PlanningPage() {
+  const { t } = useT();
+  return (
+    <article>
+      <ModuleHeader
+        kicker={t("II · Reasoning · Laboratory 05", "II · 推理 · 实验室 05")}
+        title={t("Planning Laboratory", "规划实验室 (Planning)")}
+        subtitle={t("Search where states are sets of facts and actions are described by what they require and what they change.", "一种搜索：状态是事实的集合，动作由其所需条件与所做改变来描述。")}
+      />
+      <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
+      <Section id="motivation">
+        <p>{t("In the Search Laboratory every state was an opaque node and the successor function was a black box. Real domains have structure: moving block C changes only the facts about C and the blocks it touches. Writing actions as preconditions and effects lets a planner reason about which facts an action affects, describe millions of states with a handful of operator schemas, and compute heuristics from the action descriptions themselves.", "在搜索实验室中，每个状态是不透明的节点，后继函数是黑箱。真实领域有结构：移动积木 C 只改变与 C 及其接触积木相关的事实。用前提条件与效果描述动作，使规划器能推理一个动作影响哪些事实，用少量算子模式描述数百万个状态，并从动作描述本身计算启发式。")}</p>
+        <p>{t("Planning is search: a forward planner is exactly BFS (or A*, or greedy search) over the space of world states. What changes is the representation of states and actions.", "规划就是搜索：前向规划器正是在世界状态空间上的 BFS（或 A*、贪心搜索）。改变的是状态与动作的表示。")}</p>
+      </Section>
+      <Section id="representation">
+        <RepresentationTable
+          rows={[
+            { k: t("Input", "输入"), v: t("An initial state (set of true ground atoms), a goal (set of atoms that must hold), and STRIPS actions ⟨pre, add, del⟩.", "初始状态（为真的基原子集合）、目标（必须成立的原子集合）以及 STRIPS 动作 ⟨pre, add, del⟩。") },
+            { k: t("Output", "输出"), v: t("A plan: a sequence of actions a₁…aₙ whose execution from the initial state reaches a state containing the goal.", "规划：动作序列 a₁…aₙ，从初始状态执行后到达包含目标的状态。") },
+            { k: t("State", "状态"), v: t("A set of atoms such as On(A,B), Clear(C). Atoms not in the set are false (closed-world assumption).", "原子集合，如 On(A,B)、Clear(C)。不在集合中的原子为假（封闭世界假设 closed-world assumption）。") },
+            { k: t("Assumptions", "假设"), v: t("Deterministic actions, fully observable state, a single agent, instantaneous actions, and nothing changes unless an action changes it (the STRIPS assumption).", "确定性动作、完全可观测、单智能体、瞬时动作，并且除非动作改变否则一切不变（STRIPS 假设）。") },
+            { k: t("Objective", "目标"), v: t("Find any plan, or the plan with the fewest actions (BFS) when all actions cost the same.", "找到任一规划，或在所有动作代价相同时找到动作最少的规划（BFS）。") },
+          ]}
+        />
+      </Section>
+      <Section id="math">
+        <Equation
+          tex="a \text{ applicable in } s \iff \mathrm{pre}(a) \subseteq s \qquad\quad \mathrm{result}(s,a) = \big(s \setminus \mathrm{del}(a)\big) \cup \mathrm{add}(a)"
+          symbols={[
+            { symbol: "s", meaning: t("current state: the set of true atoms", "当前状态：为真的原子集合") },
+            { symbol: "\\mathrm{pre}(a)", meaning: t("atoms that must be true before a", "执行 a 之前必须为真的原子") },
+            { symbol: "\\mathrm{del}(a)", meaning: t("atoms a makes false", "a 使其变为假的原子") },
+            { symbol: "\\mathrm{add}(a)", meaning: t("atoms a makes true", "a 使其变为真的原子") },
+          ]}
+        />
+        <p>{t("Why delete before add: if an atom is in both lists, the action should leave it true. Order matters only in that edge case, but stating it makes the semantics unambiguous.", "为何先删后加：若一个原子同时在两个列表中，动作应使其为真。顺序只在这一边界情况下有影响，但写明它可使语义无歧义。")}</p>
+        <p>
+          <strong>{t("Worked example", "计算示例")}</strong>{" "}
+          {t("s = {On(C,A), On(A,Table), On(B,Table), Clear(C), Clear(B)}. Action Move(C, A, Table) has pre = {On(C,A), Clear(C)} ⊆ s, so it is applicable. del = {On(C,A)}, add = {On(C,Table), Clear(A)}. Result: {On(A,Table), On(B,Table), Clear(C), Clear(B), On(C,Table), Clear(A)}.", "s = {On(C,A), On(A,Table), On(B,Table), Clear(C), Clear(B)}。动作 Move(C, A, Table) 的 pre = {On(C,A), Clear(C)} ⊆ s，因此可执行。del = {On(C,A)}，add = {On(C,Table), Clear(A)}。结果：{On(A,Table), On(B,Table), Clear(C), Clear(B), On(C,Table), Clear(A)}。")}
+        </p>
+        <p>{t("Size of the problem: with n atoms there are up to 2ⁿ states. Blocks World with 4 blocks has 73 legal states; with 10 blocks it has 58,941,091. This is why planners need heuristics.", "问题规模：n 个原子最多有 2ⁿ 个状态。4 块积木的积木世界有 73 个合法状态；10 块时有 58,941,091 个。这就是规划器需要启发式的原因。")}</p>
+        <Callout kind="established">{t("Forward BFS planning is complete for finite state spaces and returns a plan with the fewest actions. The goal-count heuristic (number of unsatisfied goal atoms) is not admissible in general, because one action can achieve several goals.", "前向 BFS 规划在有限状态空间中是完备的，并返回动作最少的规划。目标计数启发式（未满足目标原子数）一般不可采纳，因为一个动作可同时达成多个目标。")}</Callout>
+      </Section>
+      <Section id="experiment" title={t("D–E · Planning Workbench", "D–E · 规划工作台")}>
+        <PlanningLab />
+        <Callout kind="example">{t("Try Package Delivery: BFS finds a 6-action plan, while greedy goal-count search delivers P1 first (a locally satisfying move) and needs 7 actions. In Key and Door, use the manual planner: DropKeyInWell is applicable and looks harmless, but it makes the goal unreachable.", "试试包裹配送：BFS 找到 6 步规划，而贪心目标计数搜索先送 P1（局部看来令人满意的动作），需要 7 步。在钥匙与门中使用手动规划器：DropKeyInWell 可以执行且看似无害，但它让目标不可达。")}</Callout>
+      </Section>
+      <Section id="predict">
+        <Predict
+          question={{ en: "Sussman anomaly: C is on A; A and B are on the table. Goal: On(A,B) ∧ On(B,C). If you first achieve On(B,C) by moving B onto C, how long is the shortest complete plan from there (including that first move)?", zh: "Sussman 异常：C 在 A 上；A、B 在桌上。目标：On(A,B) ∧ On(B,C)。若先把 B 移到 C 上达成 On(B,C)，那么从开始算（包括这一步）最短的完整规划有多长？" }}
+          options={[{ en: "3 actions", zh: "3 步" }, { en: "4 actions", zh: "4 步" }, { en: "5 actions", zh: "5 步" }]}
+          answer={2}
+          explanation={{ en: "After Move(B, Table, C), A is buried under C which is under B. You must undo: B to table, C to table, then B onto C and A onto B — 5 actions in total versus the optimal 3. Achieving one subgoal can destroy the possibility of achieving the other cheaply.", zh: "执行 Move(B, Table, C) 后，A 被压在 C 下，C 又在 B 下。必须撤销：B 到桌上、C 到桌上，再 B 放到 C 上、A 放到 B 上——共 5 步，而最优为 3 步。达成一个子目标可能破坏廉价达成另一个子目标的可能性。" }}
+        />
+        <p className="mt-2 text-xs text-muted">{t("Verify it in the manual planner above with the Sussman preset.", "在上面的手动规划器中选择 Sussman 预设进行验证。")}</p>
+      </Section>
+      <Section id="failure">
+        <FailureList
+          items={[
+            { q: t("When does forward BFS planning become infeasible?", "前向 BFS 规划何时不可行？"), a: t("The state space grows exponentially in the number of objects. BFS stores every generated state, so memory runs out first. Use A* with domain-independent heuristics (e.g. relaxed plans that ignore delete lists).", "状态空间随对象数指数增长。BFS 存储所有生成的状态，因此先耗尽内存。应使用带领域无关启发式（如忽略删除列表的松弛规划）的 A*。") },
+            { q: t("Which assumptions are necessary?", "哪些假设是必要的？"), a: t("Determinism and full observability: the plan is an open-loop sequence. If actions can fail, a fixed sequence can break and you need contingent plans or an MDP policy.", "确定性与完全可观测：规划是开环序列。若动作可能失败，固定序列会失效，需要条件规划或 MDP 策略。") },
+            { q: t("Why can subgoals interfere?", "为什么子目标会相互干扰？"), a: t("Achieving goals one at a time (linear planning) assumes they are independent. The Sussman anomaly shows that no ordering of the two subgoals works without undoing one of them.", "一次达成一个目标（线性规划）假设目标相互独立。Sussman 异常表明两个子目标的任何顺序都需要撤销其中之一。") },
+            { q: t("Misconceptions", "常见误解"), a: t("“The action that satisfies the most goals now is best.” Greedy goal-count can lengthen plans or walk into irreversible dead ends. “A plan found means the shortest plan” — only BFS (unit costs) or A* with admissible heuristics guarantee that.", "“当下满足最多目标的动作最好。”贪心目标计数可能使规划变长或走入不可逆的死路。“找到规划就是最短规划”——只有 BFS（单位代价）或带可采纳启发式的 A* 才能保证。") },
+          ]}
+        />
+      </Section>
+      <Section id="practice">
+        <Practice module="planning" limit={5} />
+      </Section>
+      <Section id="research">
+        <Callout kind="speculative">{t("Open question: can an agent learn which subgoal orderings are dangerous from a few failed plans, and transfer that knowledge to new domains? This connects planning to meta-reasoning: deciding how much to plan before acting.", "开放问题：智能体能否从少数失败的规划中学到哪些子目标顺序是危险的，并把这种知识迁移到新领域？这把规划与元推理联系起来：决定行动之前要规划多少。")}</Callout>
+      </Section>
+    </article>
+  );
+}

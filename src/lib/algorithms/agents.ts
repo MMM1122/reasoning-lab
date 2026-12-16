@@ -254,6 +254,7 @@ export function defaultAgentEnv(): AgentEnvConfig {
   terrain[2][7] = "hazard";
   terrain[3][7] = "hazard";
   terrain[6][5] = "hazard";
+  terrain[0][4] = "hazard"; // the short northern route passes through a hazard
   return {
     rows,
     cols,
