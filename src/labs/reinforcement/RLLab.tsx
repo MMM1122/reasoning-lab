@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { takeReopen } from "@/store/notebook";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
@@ -18,16 +19,17 @@ const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = 
 ];
 const tip = { background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 };
 
-export function BanditLab() {
+type BanditCfg = { means: number[]; sd: number; steps: number; eps: number; c: number; runs: number; seed: number };
+export function BanditLab({ init }: { init?: BanditCfg } = {}) {
   const { t } = useT();
   const lab = useLab("reinforcement");
-  const [means, setMeans] = useState([0.2, 0.5, 0.9, 0.4]);
-  const [sd, setSd] = useState(1);
-  const [steps, setSteps] = useState(1000);
-  const [eps, setEps] = useState(0.1);
-  const [c, setC] = useState(2);
-  const [runs, setRuns] = useState(20);
-  const [seed, setSeed] = useState(1);
+  const [means, setMeans] = useState(init?.means ?? [0.2, 0.5, 0.9, 0.4]);
+  const [sd, setSd] = useState(init?.sd ?? 1);
+  const [steps, setSteps] = useState(init?.steps ?? 1000);
+  const [eps, setEps] = useState(init?.eps ?? 0.1);
+  const [c, setC] = useState(init?.c ?? 2);
+  const [runs, setRuns] = useState(init?.runs ?? 20);
+  const [seed, setSeed] = useState(init?.seed ?? 1);
   const [tView, setTView] = useState(1000);
 
   const results = useMemo(() => {
@@ -157,15 +159,16 @@ export function BanditLab() {
   );
 }
 
-export function QLearningLab() {
+type QCfg = { preset: string; alpha: number; gamma: number; epsilon: number; episodes: number; seed: number };
+export function QLearningLab({ init }: { init?: QCfg } = {}) {
   const { t } = useT();
   const lab = useLab("reinforcement");
-  const [preset, setPreset] = useState("classic");
-  const [alpha, setAlpha] = useState(0.3);
-  const [gamma, setGamma] = useState(0.9);
-  const [epsilon, setEpsilon] = useState(0.2);
-  const [episodes, setEpisodes] = useState(300);
-  const [seed, setSeed] = useState(1);
+  const [preset, setPreset] = useState(init?.preset ?? "classic");
+  const [alpha, setAlpha] = useState(init?.alpha ?? 0.3);
+  const [gamma, setGamma] = useState(init?.gamma ?? 0.9);
+  const [epsilon, setEpsilon] = useState(init?.epsilon ?? 0.2);
+  const [episodes, setEpisodes] = useState(init?.episodes ?? 300);
+  const [seed, setSeed] = useState(init?.seed ?? 1);
   const [snapIdx, setSnapIdx] = useState(-1);
   const p = MDP_PRESETS[preset];
   const m = useMemo(() => parseGrid(p.layout, p.rewards, { gamma, pIntended: p.pIntended, stepReward: p.stepReward }), [p, gamma]);
@@ -342,6 +345,17 @@ export function QLearningLab() {
 export function RLTabs() {
   const { t } = useT();
   const [tab, setTab] = useState<"bandit" | "q">("bandit");
+  const [init, setInit] = useState<{ k: number; b?: BanditCfg; q?: QCfg }>({ k: 0 });
+  useEffect(() => {
+    const re = takeReopen<BanditCfg & QCfg>("reinforcement");
+    if (re && "means" in re) {
+      setTab("bandit");
+      setInit({ k: 1, b: re });
+    } else if (re && "alpha" in re) {
+      setTab("q");
+      setInit({ k: 1, q: re });
+    }
+  }, []);
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
@@ -352,7 +366,7 @@ export function RLTabs() {
           {t("Gridworld Q-learning", "网格世界 Q-learning")}
         </button>
       </div>
-      {tab === "bandit" ? <BanditLab /> : <QLearningLab />}
+      {tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : <QLearningLab key={init.k} init={init.q} />}
     </div>
   );
 }

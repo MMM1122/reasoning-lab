@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { takeReopen } from "@/store/notebook";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
@@ -23,6 +24,15 @@ export function DecisionLab() {
   const [p, setP] = useState<DecisionProblem>(DECISION_PRESETS.investment);
   const [attitude, setAttitude] = useState<RiskAttitude>("neutral");
   const [scale, setScale] = useState(60);
+  useEffect(() => {
+    const re = takeReopen<{ p: DecisionProblem; attitude: RiskAttitude; scale: number }>("decision");
+    if (re?.p) {
+      setPreset("custom");
+      setP(re.p);
+      setAttitude(re.attitude);
+      setScale(re.scale);
+    }
+  }, []);
   const P = normalise(p.probs);
   const best = bestAction(p, attitude, scale);
   const info = evpi(p, attitude, scale);
@@ -48,6 +58,7 @@ export function DecisionLab() {
                 {tb(NAMES[k])}
               </option>
             ))}
+            {preset === "custom" && <option value="custom">{t("Reopened experiment", "重新打开的实验")}</option>}
           </select>
         </label>
         <div className="flex gap-1">

@@ -170,7 +170,12 @@ export function PlanningLab() {
     gOn = sub(goalOn, blocks);
   const valid = preset !== "blocks" || (validStacks(iOn) && validStacks(gOn));
 
+  const iKey = JSON.stringify(iOn),
+    gKey = JSON.stringify(gOn);
   const problem: PlanningProblem | null = useMemo(() => {
+    const blocks = BLOCK_NAMES.slice(0, nBlocks);
+    const iOn = JSON.parse(iKey) as Stacks,
+      gOn = JSON.parse(gKey) as Stacks;
     if (!valid) return null;
     switch (preset) {
       case "blocks":
@@ -184,8 +189,7 @@ export function PlanningLab() {
       case "delivery":
         return packageDelivery();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preset, valid, JSON.stringify(iOn), JSON.stringify(gOn), nBlocks]);
+  }, [preset, valid, iKey, gKey, nBlocks]);
   const blocksUsed = preset === "sussman" ? ["A", "B", "C"] : blocks;
 
   const res = useMemo(() => (problem ? plan(problem, strategy) : null), [problem, strategy]);

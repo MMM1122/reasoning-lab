@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { takeReopen } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
@@ -202,10 +203,10 @@ export function EquivalenceLab() {
   );
 }
 
-export function ForwardChainingLab() {
+export function ForwardChainingLab({ init }: { init?: string } = {}) {
   const { t } = useT();
   const lab = useLab("logic");
-  const [text, setText] = useState("Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice");
+  const [text, setText] = useState(init ?? "Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice");
   const kb = useMemo(() => parseHornKB(text), [text]);
   const fc = useMemo(() => forwardChain(kb.facts, kb.rules), [kb]);
   const player = usePlayer(fc.steps.length + 1, { initialSpeed: 1.5, resetKey: text });
@@ -285,6 +286,14 @@ export function ForwardChainingLab() {
 export function LogicTabs() {
   const { t } = useT();
   const [tab, setTab] = useState<"expr" | "eq" | "fc">("expr");
+  const [init, setInit] = useState<{ k: number; text?: string }>({ k: 0 });
+  useEffect(() => {
+    const re = takeReopen<{ text: string }>("logic");
+    if (re && typeof re.text === "string") {
+      setTab("fc");
+      setInit({ k: 1, text: re.text });
+    }
+  }, []);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -298,7 +307,7 @@ export function LogicTabs() {
           {t("Horn KB forward chaining", "Horn 知识库前向链接")}
         </button>
       </div>
-      {tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : <ForwardChainingLab />}
+      {tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : <ForwardChainingLab key={init.k} init={init.text} />}
     </div>
   );
 }

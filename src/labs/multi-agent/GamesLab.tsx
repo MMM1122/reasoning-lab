@@ -1,5 +1,6 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { takeReopen } from "@/store/notebook";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
@@ -10,11 +11,11 @@ import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 
 const tip = { background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 };
 
-export function NormalFormLab() {
+export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
   const { t } = useT();
   const lab = useLab("multi-agent");
-  const [gid, setGid] = useState("prisoners");
-  const [g, setG] = useState<NormalFormGame>(GAMES.prisoners);
+  const [gid, setGid] = useState(init ? "custom" : "prisoners");
+  const [g, setG] = useState<NormalFormGame>(init ?? GAMES.prisoners);
   const nash = pureNash(g);
   const pareto = paretoEfficient(g);
   const domR = dominantStrategy(g, "row");
@@ -288,6 +289,14 @@ export function RepeatedPDLab() {
 export function GamesTabs() {
   const { t } = useT();
   const [tab, setTab] = useState<"nf" | "tree" | "pd">("nf");
+  const [init, setInit] = useState<{ k: number; g?: NormalFormGame }>({ k: 0 });
+  useEffect(() => {
+    const re = takeReopen<NormalFormGame>("multi-agent");
+    if (re && "payoffs" in re) {
+      setTab("nf");
+      setInit({ k: 1, g: re });
+    }
+  }, []);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -301,7 +310,7 @@ export function GamesTabs() {
           {t("Repeated Prisoner's Dilemma", "重复囚徒困境")}
         </button>
       </div>
-      {tab === "nf" ? <NormalFormLab /> : tab === "tree" ? <GameTreeLab /> : <RepeatedPDLab />}
+      {tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? <GameTreeLab /> : <RepeatedPDLab />}
     </div>
   );
 }

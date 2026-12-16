@@ -246,7 +246,7 @@ export function HomePage() {
             <h2 className="font-serif text-2xl">{t("Learning progress", "学习进度")}</h2>
             <div className="font-mono text-xs text-muted">
               {t("questions answered", "已答题")} {attempted} · {t("accuracy", "准确率")} {attempted ? `${Math.round((correct / attempted) * 100)}%` : "—"} · {t("due for review", "待复习")} {due} ·{" "}
-              <Link href="/exam" className="text-accent underline">
+              <Link href="/exam#progress" className="text-accent underline">
                 {t("progress details & export", "进度详情与导出")}
               </Link>
             </div>

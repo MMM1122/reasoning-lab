@@ -1,0 +1,31 @@
+{
+  "$comment": "Alignment of site topics with UBC AI_V 322. 'Official course description' means the topic is named in the UBC Vancouver Academic Calendar entry for AI_V 322 (checked 2026-12-16). It does not mean the topic, or any specific algorithm here, is confirmed examination material for a given offering: that requires the instructor's syllabus.",
+  "officialDescription": {
+    "course": "AI_V 322 (3 credits): Foundations of Artificial Intelligence",
+    "text": "Introduction to representation and reasoning via topics such as Search, problem-solving and planning, logic, probabilistic graphical models, preference models, Markov decision processes and reinforcement learning, as well as multi-agent decision making [3-0-0]",
+    "equivalency": "CPSC_V 322",
+    "url": "https://vancouver.calendar.ubc.ca/course-descriptions/subject/aiv"
+  },
+  "categories": [
+    "Official course description",
+    "Historical CPSC 322 coverage",
+    "Recommended supplementary material",
+    "Research extension",
+    "Pending instructor syllabus confirmation"
+  ],
+  "topics": [
+    { "topic": "Intelligent agents and agent architectures", "module": "agents", "source": "Poole & Mackworth 3e, Ch. 1–2; CPSC 322 (2020) 'Agents, knowledge representation, big picture'", "alignment": ["Historical CPSC 322 coverage", "Pending instructor syllabus confirmation"], "prerequisites": [], "relatedModules": ["search", "mdp", "meta-reasoning"] },
+    { "topic": "Search (uninformed, heuristic, A*)", "module": "search", "source": "UBC Calendar AI_V 322 ('Search'); Poole & Mackworth 3e, Ch. 3; AISpace2 search notebooks", "alignment": ["Official course description"], "prerequisites": ["agents"], "relatedModules": ["constraints", "planning", "meta-reasoning"] },
+    { "topic": "Constraint satisfaction (backtracking, arc consistency, heuristics)", "module": "constraints", "source": "Poole & Mackworth 3e, Ch. 4; CPSC 322 (2020) 'Constraint satisfaction problems'; AISpace2 CSP notebooks", "alignment": ["Historical CPSC 322 coverage", "Pending instructor syllabus confirmation"], "prerequisites": ["search"], "relatedModules": ["logic", "search"] },
+    { "topic": "Propositional logic and forward chaining", "module": "logic", "source": "UBC Calendar AI_V 322 ('logic'); Poole & Mackworth 3e, Ch. 5", "alignment": ["Official course description"], "prerequisites": [], "relatedModules": ["planning", "constraints"] },
+    { "topic": "Deterministic planning (STRIPS, forward planning)", "module": "planning", "source": "UBC Calendar AI_V 322 ('problem-solving and planning'); Poole & Mackworth 3e, Ch. 6; AISpace2 planning notebooks", "alignment": ["Official course description"], "prerequisites": ["search", "logic"], "relatedModules": ["search", "mdp"] },
+    { "topic": "Bayesian networks and probabilistic inference", "module": "bayesian", "source": "UBC Calendar AI_V 322 ('probabilistic graphical models'); Poole & Mackworth 3e, Ch. 9; AISpace2 Bayesian network notebooks", "alignment": ["Official course description"], "prerequisites": [], "relatedModules": ["decision"] },
+    { "topic": "Rejection sampling (approximate inference)", "module": "bayesian", "source": "Poole & Mackworth 3e, Ch. 9", "alignment": ["Recommended supplementary material", "Pending instructor syllabus confirmation"], "prerequisites": ["bayesian"], "relatedModules": ["reinforcement"] },
+    { "topic": "Decision theory, utility and value of information", "module": "decision", "source": "UBC Calendar AI_V 322 ('preference models'); Poole & Mackworth 3e, Ch. 12; CPSC 322 (2020) 'Decision making under uncertainty'", "alignment": ["Official course description"], "prerequisites": ["bayesian"], "relatedModules": ["mdp", "multi-agent"] },
+    { "topic": "Markov decision processes (value and policy iteration)", "module": "mdp", "source": "UBC Calendar AI_V 322 ('Markov decision processes'); Poole & Mackworth 3e, Ch. 12", "alignment": ["Official course description"], "prerequisites": ["decision", "search"], "relatedModules": ["reinforcement", "planning"] },
+    { "topic": "Reinforcement learning (bandits, Q-learning)", "module": "reinforcement", "source": "UBC Calendar AI_V 322 ('reinforcement learning'); Poole & Mackworth 3e, Ch. 13", "alignment": ["Official course description"], "prerequisites": ["mdp"], "relatedModules": ["multi-agent"] },
+    { "topic": "Multi-agent decision making (normal-form games, Nash equilibria, minimax, alpha-beta)", "module": "multi-agent", "source": "UBC Calendar AI_V 322 ('multi-agent decision making'); Poole & Mackworth 3e, Ch. 14", "alignment": ["Official course description"], "prerequisites": ["decision", "search"], "relatedModules": ["reinforcement"] },
+    { "topic": "Repeated Prisoner's Dilemma strategies", "module": "multi-agent", "source": "Original educational example", "alignment": ["Recommended supplementary material"], "prerequisites": ["multi-agent"], "relatedModules": ["reinforcement"] },
+    { "topic": "Meta-reasoning and strategy reconsideration", "module": "meta-reasoning", "source": "Original exploratory sandbox; background: bounded rationality and computational limits (Poole & Mackworth 3e, Ch. 1)", "alignment": ["Research extension"], "prerequisites": ["search", "decision"], "relatedModules": ["search", "agents"] }
+  ]
+}
