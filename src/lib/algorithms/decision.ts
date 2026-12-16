@@ -72,7 +72,9 @@ export function sensitivity(p: DecisionProblem, attitude: RiskAttitude, scale = 
   const rows: { p: number; [action: string]: number }[] = [];
   for (let i = 0; i < points; i++) {
     const q = i / (points - 1);
-    const probs = p.states.length === 2 ? [q, 1 - q] : p.probs;
+    // two states: P(s0) = q. More states: P(s0) = q, remaining mass split in the original proportions.
+    const rest = p.probs.slice(1).reduce((a, b) => a + b, 0);
+    const probs = p.states.length === 2 ? [q, 1 - q] : [q, ...p.probs.slice(1).map((x) => (rest > 0 ? ((1 - q) * x) / rest : (1 - q) / (p.probs.length - 1)))];
     const row: { p: number; [action: string]: number } = { p: Math.round(q * 100) / 100 };
     p.actions.forEach((a, k) => (row[a] = Math.round(expectedUtility({ ...p, probs }, k, attitude, scale) * 1000) / 1000));
     rows.push(row);

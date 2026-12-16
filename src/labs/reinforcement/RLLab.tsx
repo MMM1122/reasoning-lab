@@ -1,0 +1,358 @@
+"use client";
+import { useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useT } from "@/hooks/useT";
+import { useLab } from "@/hooks/useLab";
+import { runBandit, qLearning, argmaxQ, maxQ, type BanditStrategy } from "@/lib/algorithms/rl";
+import { ACTIONS, ARROW, MDP_PRESETS, parseGrid, valueIteration } from "@/lib/algorithms/mdp";
+import { buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
+import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
+import { toCSV } from "@/lib/statistics/stats";
+import { mulberry32 } from "@/lib/random/rng";
+import { download } from "@/lib/persistence/download";
+
+const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
+  { id: "greedy", en: "Greedy", zh: "贪婪", color: "var(--error)" },
+  { id: "epsilon", en: "ε-greedy", zh: "ε-贪婪", color: "var(--frontier)" },
+  { id: "ucb", en: "UCB1", zh: "UCB1", color: "var(--accent)" },
+];
+const tip = { background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 };
+
+export function BanditLab() {
+  const { t } = useT();
+  const lab = useLab("reinforcement");
+  const [means, setMeans] = useState([0.2, 0.5, 0.9, 0.4]);
+  const [sd, setSd] = useState(1);
+  const [steps, setSteps] = useState(1000);
+  const [eps, setEps] = useState(0.1);
+  const [c, setC] = useState(2);
+  const [runs, setRuns] = useState(20);
+  const [seed, setSeed] = useState(1);
+  const [tView, setTView] = useState(1000);
+
+  const results = useMemo(() => {
+    const out: Record<BanditStrategy, ReturnType<typeof runBandit>[]> = { greedy: [], epsilon: [], ucb: [] };
+    for (const s of STRATS) for (let r = 0; r < runs; r++) out[s.id].push(runBandit({ means, sd, steps, strategy: s.id, epsilon: eps, c, initialQ: 0, seed: seed * 1000 + r }));
+    return out;
+  }, [means, sd, steps, eps, c, runs, seed]);
+
+  const curve = useMemo(() => {
+    const every = Math.max(1, Math.floor(steps / 100));
+    const rows: Record<string, number>[] = [];
+    for (let i = every - 1; i < steps; i += every) {
+      const row: Record<string, number> = { t: i + 1 };
+      for (const s of STRATS) row[s.id] = results[s.id].reduce((a, r) => a + r[i].cumulativeRegret, 0) / runs;
+      rows.push(row);
+    }
+    return rows;
+  }, [results, steps, runs]);
+
+  const T = Math.min(tView, steps) - 1;
+  const first = (s: BanditStrategy) => results[s][0][T];
+  const freq = means.map((m, a) => {
+    const row: Record<string, number | string> = { arm: `arm ${a + 1} (μ=${m})` };
+    for (const s of STRATS) row[s.id] = Math.round((results[s.id].reduce((acc, r) => acc + r[T].N[a], 0) / runs / (T + 1)) * 1000) / 10;
+    return row;
+  });
+
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 border border-line bg-surface/50 p-3 sm:grid-cols-2 lg:grid-cols-4">
+        {means.map((m, i) => (
+          <Slider key={i} label={t(`arm ${i + 1} true mean μ`, `臂 ${i + 1} 真实均值 μ`)} value={m} min={-1} max={2} step={0.05} onChange={(v) => setMeans(means.map((x, k) => (k === i ? v : x)))} />
+        ))}
+        <Slider label={t("reward noise σ", "奖励噪声 σ")} value={sd} min={0} max={3} step={0.1} onChange={setSd} />
+        <Slider label={t("steps", "步数")} value={steps} min={100} max={3000} step={100} onChange={(v) => (setSteps(v), setTView(v))} />
+        <Slider label="ε" value={eps} min={0} max={0.5} step={0.01} onChange={setEps} />
+        <Slider label={t("UCB c", "UCB 系数 c")} value={c} min={0} max={4} step={0.1} onChange={setC} />
+        <Slider label={t("independent runs averaged", "平均的独立运行次数")} value={runs} min={1} max={50} onChange={setRuns} />
+        <Slider label="seed" value={seed} min={1} max={50} onChange={setSeed} />
+        <Slider label={t("inspect time t", "查看时刻 t")} value={Math.min(tView, steps)} min={1} max={steps} onChange={setTView} />
+        <div className="flex items-end gap-2">
+          <button className={buttonClass} onClick={() => {
+            const rng = mulberry32(seed * 7919 + Math.round(means.reduce((a, b) => a + b, 0) * 100));
+            setMeans(means.map(() => Math.round((rng() * 2 - 0.5) * 20) / 20));
+          }}>
+            ⚄ {t("Randomize means", "随机均值")}
+          </button>
+        </div>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Panel title={t(`Average cumulative regret over ${runs} runs (lower is better)`, `${runs} 次运行的平均累计遗憾（越低越好）`)}>
+          <div className="h-60">
+            <ResponsiveContainer>
+              <LineChart data={curve}>
+                <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
+                <XAxis dataKey="t" stroke="var(--muted)" fontSize={10} />
+                <YAxis stroke="var(--muted)" fontSize={10} />
+                <Tooltip contentStyle={tip} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                {STRATS.map((s) => (
+                  <Line key={s.id} dataKey={s.id} name={t(s.en, s.zh)} stroke={s.color} dot={false} strokeWidth={2} isAnimationActive={false} />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </Panel>
+        <Panel title={t(`Action selection frequency up to t = ${T + 1} (%)`, `截至 t = ${T + 1} 的动作选择频率 (%)`)}>
+          <div className="h-60">
+            <ResponsiveContainer>
+              <BarChart data={freq}>
+                <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
+                <XAxis dataKey="arm" stroke="var(--muted)" fontSize={10} />
+                <YAxis stroke="var(--muted)" fontSize={10} />
+                <Tooltip contentStyle={tip} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                {STRATS.map((s) => (
+                  <Bar key={s.id} dataKey={s.id} name={t(s.en, s.zh)} fill={s.color} isAnimationActive={false} />
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Panel>
+      </div>
+      <Panel title={t(`Run #1 at t = ${T + 1}: estimated Q(a) vs true μ`, `第 1 次运行 t = ${T + 1}：估计 Q(a) 与真实 μ`)}>
+        <table className="w-full font-mono text-[12px]">
+          <thead className="text-muted">
+            <tr>
+              <th className="text-left font-normal">{t("strategy", "策略")}</th>
+              {means.map((m, i) => (
+                <th key={i} className="text-right font-normal">
+                  arm {i + 1} (μ={m})
+                </th>
+              ))}
+              <th className="text-right font-normal">{t("cum. reward", "累计奖励")}</th>
+              <th className="text-right font-normal">{t("cum. regret", "累计遗憾")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {STRATS.map((s) => {
+              const st = first(s.id);
+              return (
+                <tr key={s.id} className="border-t border-line/60">
+                  <td style={{ color: s.color }}>{t(s.en, s.zh)}</td>
+                  {st.Q.map((q, i) => (
+                    <td key={i} className="text-right">
+                      {q.toFixed(2)} <span className="text-muted">({st.N[i]})</span>
+                    </td>
+                  ))}
+                  <td className="text-right">{st.cumulativeReward.toFixed(1)}</td>
+                  <td className="text-right">{st.cumulativeRegret.toFixed(1)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <div className="mt-1 text-[11px] text-muted">{t("Numbers in parentheses: N(a), times the arm was pulled. Regret here is expected (pseudo-)regret: Σ (μ* − μ_{aₜ}).", "括号内：N(a)，该臂被拉动次数。此处遗憾为期望（伪）遗憾：Σ (μ* − μ_{aₜ})。")}</div>
+      </Panel>
+      <div className="flex gap-2">
+        <button className={buttonClass} onClick={() => lab.save("bandit comparison", { means, sd, steps, eps, c, runs, seed }, STRATS.map((s) => `${s.en}: avg regret ${curve.at(-1)?.[s.id].toFixed(1)}`).join("; "), curve)}>
+          ✎ {t("Save experiment", "保存实验")}
+        </button>
+        <button className={buttonClass} onClick={() => download("bandit-regret.csv", toCSV(curve), "text/csv")}>
+          ⤓ {t("Export CSV", "导出 CSV")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function QLearningLab() {
+  const { t } = useT();
+  const lab = useLab("reinforcement");
+  const [preset, setPreset] = useState("classic");
+  const [alpha, setAlpha] = useState(0.3);
+  const [gamma, setGamma] = useState(0.9);
+  const [epsilon, setEpsilon] = useState(0.2);
+  const [episodes, setEpisodes] = useState(300);
+  const [seed, setSeed] = useState(1);
+  const [snapIdx, setSnapIdx] = useState(-1);
+  const p = MDP_PRESETS[preset];
+  const m = useMemo(() => parseGrid(p.layout, p.rewards, { gamma, pIntended: p.pIntended, stepReward: p.stepReward }), [p, gamma]);
+  const res = useMemo(() => qLearning(m, { alpha, gamma, epsilon, episodes, maxStepsPerEpisode: 200, start: p.start, seed }), [m, alpha, gamma, epsilon, episodes, p.start, seed]);
+  const vi = useMemo(() => valueIteration(m, 1e-8, 2000).at(-1)!, [m]);
+  const si = snapIdx < 0 || snapIdx >= res.snapshots.length ? res.snapshots.length - 1 : snapIdx;
+  const snap = res.snapshots[si];
+  const Q = snap.Q;
+  const ep = res.episodes[snap.episode];
+  const curve = useMemo(() => {
+    const w = Math.max(1, Math.floor(episodes / 30));
+    return res.episodes.map((e, i) => {
+      const lo = Math.max(0, i - w + 1);
+      const win = res.episodes.slice(lo, i + 1);
+      return { episode: i + 1, ret: Math.round(e.totalReward * 1000) / 1000, avg: Math.round((win.reduce((a, x) => a + x.totalReward, 0) / win.length) * 1000) / 1000 };
+    });
+  }, [res, episodes]);
+  let agree = 0,
+    total = 0;
+  for (let r = 0; r < m.rows; r++)
+    for (let c = 0; c < m.cols; c++) {
+      const cell = m.cells[r][c];
+      if (cell.wall || cell.terminal) continue;
+      total++;
+      const a = argmaxQ(Q[`${r},${c}`]);
+      const qa = vi.policy[r][c];
+      if (a === qa) agree++;
+    }
+  const S = 56;
+  let lo = 0,
+    hi = 0;
+  for (const k in Q) ((lo = Math.min(lo, maxQ(Q[k]))), (hi = Math.max(hi, maxQ(Q[k]))));
+  const span = Math.max(Math.abs(lo), Math.abs(hi), 1e-9);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3 border border-line bg-surface/50 p-3">
+        <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+          {t("world", "世界")}
+          <select className={selectClass} value={preset} onChange={(e) => (setPreset(e.target.value), setSnapIdx(-1))}>
+            <option value="classic">{t("Classic 4×3", "经典 4×3")}</option>
+            <option value="riskyShortcut">{t("Cliff (risky shortcut)", "悬崖（危险捷径）")}</option>
+            <option value="stochastic">{t("Stochastic actions", "随机动作")}</option>
+            <option value="shortVsLong">{t("Short vs long reward", "短期与长期奖励")}</option>
+          </select>
+        </label>
+        <div className="w-32"><Slider label="α" value={alpha} min={0.01} max={1} step={0.01} onChange={setAlpha} /></div>
+        <div className="w-32"><Slider label="γ" value={gamma} min={0} max={0.99} step={0.01} onChange={setGamma} /></div>
+        <div className="w-32"><Slider label="ε" value={epsilon} min={0} max={1} step={0.01} onChange={setEpsilon} /></div>
+        <div className="w-40"><Slider label={t("episodes", "回合数")} value={episodes} min={10} max={2000} step={10} onChange={(v) => (setEpisodes(v), setSnapIdx(-1))} /></div>
+        <div className="w-28"><Slider label="seed" value={seed} min={1} max={50} onChange={setSeed} /></div>
+      </div>
+      <Slider label={t(`replay: Q-table after episode ${snap.episode + 1}`, `回放：第 ${snap.episode + 1} 回合后的 Q 表`)} value={si} min={0} max={res.snapshots.length - 1} onChange={setSnapIdx} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div>
+          <svg viewBox={`0 0 ${m.cols * S} ${m.rows * S}`} className="w-full border border-line" role="img" aria-label="Q-learning grid">
+            {m.cells.map((row, r) =>
+              row.map((cell, c) => {
+                const q = Q[`${r},${c}`];
+                const v = q ? maxQ(q) : 0;
+                const x = v / span;
+                const fill = cell.wall ? "var(--text)" : cell.terminal ? (cell.reward >= 0 ? "color-mix(in srgb, var(--accent) 55%, var(--surface))" : "color-mix(in srgb, var(--error) 55%, var(--surface))") : x >= 0 ? `color-mix(in srgb, var(--accent) ${Math.round(x * 65)}%, var(--surface))` : `color-mix(in srgb, var(--error) ${Math.round(-x * 65)}%, var(--surface))`;
+                const a = q && !cell.terminal && !cell.wall ? argmaxQ(q) : null;
+                return (
+                  <g key={`${r}-${c}`}>
+                    <rect x={c * S + 1} y={r * S + 1} width={S - 2} height={S - 2} fill={fill} opacity={cell.wall ? 0.7 : 1} stroke="var(--border)" strokeWidth={0.6} />
+                    {cell.terminal && (
+                      <text x={c * S + S / 2} y={r * S + S / 2 + 5} fontSize={13} textAnchor="middle" fill="var(--text)" fontFamily="var(--font-mono)">
+                        {cell.reward}
+                      </text>
+                    )}
+                    {a && (
+                      <>
+                        <text x={c * S + S / 2} y={r * S + 20} fontSize={9.5} textAnchor="middle" fill="var(--text)" fontFamily="var(--font-mono)">
+                          {v.toFixed(2)}
+                        </text>
+                        <text x={c * S + S / 2} y={r * S + 44} fontSize={17} textAnchor="middle" fill={vi.policy[r][c] === a ? "var(--text)" : "var(--warning)"}>
+                          {ARROW[a]}
+                        </text>
+                      </>
+                    )}
+                  </g>
+                );
+              }),
+            )}
+            <polyline points={ep.trajectory.map(([r, c], i) => `${c * S + S / 2 + ((i % 3) - 1) * 3},${r * S + S / 2 + ((i % 3) - 1) * 3}`).join(" ")} fill="none" stroke="var(--frontier)" strokeWidth={1.8} strokeDasharray="4 2" />
+          </svg>
+          <div className="mt-1 font-mono text-[11px] text-muted">
+            {t("Cell: max_a Q(s,a) and greedy action (amber arrow = disagrees with value iteration's optimal policy). Dashed: trajectory of that episode.", "格子：max_a Q(s,a) 与贪婪动作（琥珀色箭头=与值迭代最优策略不一致）。虚线：该回合的轨迹。")}
+          </div>
+        </div>
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Metric label={t("episode", "回合")} value={snap.episode + 1} />
+            <Metric label={t("steps", "步数")} value={ep.steps} />
+            <Metric label={t("discounted return", "折扣回报")} value={ep.totalReward.toFixed(3)} />
+            <Metric label={t("agrees with VI policy", "与值迭代策略一致")} value={`${agree}/${total}`} tone={agree === total ? "accent" : "warn"} />
+          </div>
+          <Panel title={t("Episode returns (thin) and moving average (thick)", "回合回报（细线）与移动平均（粗线）")}>
+            <div className="h-48">
+              <ResponsiveContainer>
+                <LineChart data={curve}>
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
+                  <XAxis dataKey="episode" stroke="var(--muted)" fontSize={10} />
+                  <YAxis stroke="var(--muted)" fontSize={10} />
+                  <Tooltip contentStyle={tip} />
+                  <Line dataKey="ret" stroke="var(--muted)" dot={false} strokeWidth={0.6} isAnimationActive={false} />
+                  <Line dataKey="avg" stroke="var(--accent)" dot={false} strokeWidth={2} isAnimationActive={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Panel>
+          <Panel title={t("Last updates of the final episode", "最后一回合的最后几次更新")}>
+            <div className="max-h-40 overflow-y-auto font-mono text-[11px]">
+              {res.lastTransitions.slice(-8).map((tr, i) => (
+                <div key={i} className={tr.terminal ? "text-warn" : ""}>
+                  Q({tr.s.join(",")},{tr.a}) ← {tr.oldQ.toFixed(3)} + {alpha}·[{tr.terminal ? `${tr.r.toFixed(2)} (terminal: no bootstrap)` : `${tr.r.toFixed(2)} + ${gamma}·${((tr.target - tr.r) / (gamma || 1)).toFixed(3)}`} − {tr.oldQ.toFixed(3)}] = {tr.newQ.toFixed(3)}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
+      </div>
+      <Panel title={t("Q-table (selected snapshot)", "Q 表（当前快照）")}>
+        <div className="max-h-56 overflow-auto">
+          <table className="w-full font-mono text-[11px]">
+            <thead className="sticky top-0 bg-surface text-muted">
+              <tr>
+                <th className="text-left font-normal">s</th>
+                {ACTIONS.map((a) => (
+                  <th key={a} className="text-right font-normal">
+                    Q(s,{a})
+                  </th>
+                ))}
+                <th className="text-right font-normal">V*(s) {t("from VI", "（值迭代）")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(Q)
+                .filter(([k]) => {
+                  const [r, c] = k.split(",").map(Number);
+                  return !m.cells[r][c].terminal;
+                })
+                .map(([k, q]) => {
+                  const [r, c] = k.split(",").map(Number);
+                  const best = argmaxQ(q);
+                  return (
+                    <tr key={k} className="border-t border-line/40">
+                      <td>({k})</td>
+                      {ACTIONS.map((a) => (
+                        <td key={a} className={`text-right ${a === best ? "text-accent" : ""}`}>
+                          {q[a].toFixed(3)}
+                        </td>
+                      ))}
+                      <td className="text-right text-muted">{vi.V[r][c].toFixed(3)}</td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <div className="flex gap-2">
+        <button className={buttonClass} onClick={() => lab.save(`Q-learning on ${preset}`, { preset, alpha, gamma, epsilon, episodes, seed }, `policy agreement with VI ${agree}/${total}; last-30 avg return ${curve.at(-1)?.avg}`, curve)}>
+          ✎ {t("Save experiment", "保存实验")}
+        </button>
+        <button className={buttonClass} onClick={() => download("qlearning-episodes.csv", toCSV(curve), "text/csv")}>
+          ⤓ {t("Export CSV", "导出 CSV")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function RLTabs() {
+  const { t } = useT();
+  const [tab, setTab] = useState<"bandit" | "q">("bandit");
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-2">
+        <button className={tab === "bandit" ? btnActive : buttonClass} onClick={() => setTab("bandit")}>
+          {t("Multi-armed bandit", "多臂老虎机")}
+        </button>
+        <button className={tab === "q" ? btnActive : buttonClass} onClick={() => setTab("q")}>
+          {t("Gridworld Q-learning", "网格世界 Q-learning")}
+        </button>
+      </div>
+      {tab === "bandit" ? <BanditLab /> : <QLearningLab />}
+    </div>
+  );
+}
