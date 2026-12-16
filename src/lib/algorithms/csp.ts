@@ -422,8 +422,9 @@ export function solveCSP(csp: CSP, opts: BacktrackOptions): BacktrackResult {
 }
 
 /** Count all solutions (brute-force backtracking with consistency checks). Capped. */
-export function countSolutions(csp: CSP, cap = 100000): { count: number; capped: boolean } {
+export function countSolutions(csp: CSP, cap = 100000): { count: number; capped: boolean; nodes: number } {
   let count = 0;
+  let nodes = 0;
   const vars = csp.variables;
   const rec = (i: number, a: Record<string, string>): boolean => {
     if (i === vars.length) {
@@ -432,6 +433,7 @@ export function countSolutions(csp: CSP, cap = 100000): { count: number; capped:
     }
     const x = vars[i];
     for (const v of csp.domains[x]) {
+      nodes++;
       if (!consistentWith(csp, a, x, v).ok) continue;
       a[x] = v;
       if (rec(i + 1, a)) return true;
@@ -440,7 +442,7 @@ export function countSolutions(csp: CSP, cap = 100000): { count: number; capped:
     return false;
   };
   const capped = rec(0, {});
-  return { count, capped };
+  return { count, capped, nodes };
 }
 
 export const searchSpaceSize = (csp: CSP) => csp.variables.reduce((p, v) => p * csp.domains[v].length, 1);
