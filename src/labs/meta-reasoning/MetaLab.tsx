@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ErrorBar, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
+import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
 import { generateMetaEnv, runBatch, runMetaAgent, type AgentKind, type MetaAgentParams, type MetaEnv, type MetaEnvParams, type MetaRunResult, type BatchRow } from "@/lib/algorithms/metareasoning";
@@ -218,7 +219,7 @@ export function MetaLab() {
                   <div className="text-accent">
                     t={metaEvent.at}: {lang === "zh" ? DECISION_ZH[metaEvent.decision] : metaEvent.decision}
                   </div>
-                  <div>{metaEvent.reason}</div>
+                  <div>{explainIn(lang, metaEvent.reason)}</div>
                   <div className="text-muted">
                     stagnation={metaEvent.features.stagnation} · deadEnds={metaEvent.features.deadEnds} · remaining={metaEvent.features.remaining} · altValue={metaEvent.features.altValue}
                   </div>

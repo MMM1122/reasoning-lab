@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
+import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
 import { DIRS, defaultAgentEnv, runAgent, type AgentEnvConfig, type AgentType, type Dir, type Terrain } from "@/lib/algorithms/agents";
@@ -231,10 +232,11 @@ export function AgentsLab() {
 }
 
 function Row({ k, v }: { k: string; v: string }) {
+  const { lang } = useT();
   return (
     <div className="grid grid-cols-[8.5rem_minmax(0,1fr)] gap-2">
       <dt className="text-muted">{k}</dt>
-      <dd className="break-words">{v}</dd>
+      <dd className="break-words">{explainIn(lang, v)}</dd>
     </div>
   );
 }

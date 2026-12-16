@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { takeReopen } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
+import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, show, truthTable, valid, models, variables, evaluate, type Expr } from "@/lib/algorithms/logic";
@@ -62,7 +63,7 @@ function ExprTree({ e }: { e: Expr }) {
 const TV = ({ v }: { v: boolean }) => <span className={v ? "text-accent" : "text-muted"}>{v ? "T" : "F"}</span>;
 
 export function ExpressionLab() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [src, setSrc] = useState("(P -> Q) & P -> Q");
   const { e, err } = tryParse(src);
   const tt = useMemo(() => (e && variables(e).length <= 6 ? truthTable(e) : null), [e]);
@@ -80,7 +81,7 @@ export function ExpressionLab() {
         ))}
       </div>
       <div className="font-mono text-[11px] text-muted">{t("Syntax: ! ¬ not · & ∧ and · | ∨ or · -> → implies · <-> ↔ iff · parentheses. Precedence: ¬ > ∧ > ∨ > → (right-assoc.) > ↔.", "语法：! ¬ not · & ∧ and · | ∨ or · -> → implies · <-> ↔ iff · 括号。优先级：¬ > ∧ > ∨ > →（右结合）> ↔。")}</div>
-      {err && <div className="font-mono text-xs text-err">{err}</div>}
+      {err && <div className="font-mono text-xs text-err">{explainIn(lang, err)}</div>}
       {e && (
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
           <div className="space-y-2">
@@ -204,7 +205,7 @@ export function EquivalenceLab() {
 }
 
 export function ForwardChainingLab({ init }: { init?: string } = {}) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const lab = useLab("logic");
   const [text, setText] = useState(init ?? "Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice");
   const kb = useMemo(() => parseHornKB(text), [text]);
@@ -231,7 +232,7 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
           <div className="font-mono text-[11px] text-muted">{t("One fact (Atom) or definite clause (A & B -> C) per line.", "每行一个事实（原子）或确定子句（A & B -> C）。")}</div>
           {kb.errors.map((e) => (
             <div key={e} className="font-mono text-[11px] text-err">
-              {e}
+              {explainIn(lang, e)}
             </div>
           ))}
         </div>
@@ -257,9 +258,9 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
         text={
           last
             ? last.rule
-              ? `Derive ${last.derived} using ${last.rule.body.join(" ∧ ")} → ${last.rule.head}; all premises already known.`
-              : `${last.derived} is a given fact.`
-            : "Agenda starts with the given facts. Each step pops an atom, marks it inferred, and fires any rule whose premises are now all inferred."
+              ? t(`Derive ${last.derived} using ${last.rule.body.join(" ∧ ")} → ${last.rule.head}; all premises already known.`, `由 ${last.rule.body.join(" ∧ ")} → ${last.rule.head} 推出 ${last.derived}；所有前提均已知。`)
+              : t(`${last.derived} is a given fact.`, `${last.derived} 是已知事实。`)
+            : t("Agenda starts with the given facts. Each step pops an atom, marks it inferred, and fires any rule whose premises are now all inferred.", "议程 (agenda) 从已知事实开始。每一步弹出一个原子，标记为已推出，并触发所有前提均已推出的规则。")
         }
       />
       <div className="grid gap-3 lg:grid-cols-2">
