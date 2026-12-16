@@ -13,14 +13,14 @@ The Reasoning Lab is an educational website for learning the material of UBC AI 
 | `/` | Home | Agent architecture diagram, progress, daily challenge, live A* search in the background |
 | `/agents` | Intelligent Agents | Simple reflex, model-based, goal-based and utility-based agents in an editable grid; observability, stochasticity and dynamics toggles |
 | `/search` | Search | BFS, DFS, UCS, Greedy, A* on an editable graph and grid; tree vs graph search; A* reopening; heuristic admissibility/consistency checks; side-by-side comparison; 7 presets |
-| `/constraints` | Constraint Satisfaction | Backtracking, forward checking, AC-3, MRV, degree, LCV on map colouring, N-Queens and course scheduling; constraint toggles; "Constraints as Computational Resources" |
+| `/constraints` | Constraint Satisfaction | Backtracking, forward checking, AC-3, MRV, degree, LCV on map colouring, N-Queens and course scheduling; min-conflicts local search with random walk; constraint toggles; "Constraints as Computational Resources" |
 | `/logic` | Logic | Expression parser, expression trees, truth tables, satisfiability, validity, equivalence, entailment, Horn-clause forward chaining with justifications |
-| `/planning` | Planning | STRIPS Blocks World editor, forward BFS and greedy planning, plan playback, manual planner showing plan-length penalties and dead ends |
-| `/bayesian` | Bayesian Universe | Network editor with cycle rejection, CPT editing, enumeration, variable elimination (factors shown), rejection sampling, d-separation, base-rate visualisation with 1,000 individuals |
+| `/planning` | Planning | STRIPS Blocks World editor, forward BFS, greedy and regression (backward) planning, plan playback, manual planner showing plan-length penalties and dead ends |
+| `/bayesian` | Bayesian Universe | Network editor with cycle rejection, CPT editing, enumeration, variable elimination (factors shown), rejection sampling, likelihood weighting, Gibbs sampling with convergence charts, d-separation, base-rate visualisation with 1,000 individuals |
 | `/decision` | Decision Theory | Decision tables, expected value / utility, risk attitudes, certainty equivalents, decision trees, EVPI, sensitivity analysis |
 | `/mdp` | Markov Decision Processes | Gridworld editor, value iteration, policy evaluation, policy iteration, Bellman update detail, convergence curves |
 | `/reinforcement` | Reinforcement Learning | Greedy / ε-greedy / UCB bandits with regret; tabular Q-learning with learning curves and comparison against value iteration |
-| `/multi-agent` | Multi-Agent Systems | Payoff matrix editor with best responses, dominant strategies, pure Nash equilibria, Pareto efficiency; minimax and alpha-beta trees; repeated Prisoner's Dilemma tournament |
+| `/multi-agent` | Multi-Agent Systems | Payoff matrix editor with best responses, dominant strategies, pure Nash equilibria, Pareto efficiency; mixed-strategy equilibria by support enumeration with the indifference derivation; minimax and alpha-beta trees; repeated Prisoner's Dilemma tournament |
 | `/meta-reasoning` | Meta-Reasoning Lab | Exploratory sandbox: fixed, locally adaptive and meta-reasoning agents on identical seeded worlds; batch runs over ≥ 30 seeds with CSV export |
 | `/exam` | Exam Laboratory | 62 original questions; topic, mixed, timed, "When does this algorithm fail?", spaced review, incorrect-question notebook; progress panel with export/import/reset |
 | `/notebook` | Experiment Notebook | Saved experiments with research fields; reopen in the originating lab; JSON import/export, CSV and Markdown export |
@@ -35,7 +35,8 @@ Every module page follows the same structure: Motivation, Representation, Mathem
 - Tailwind CSS 4 (design tokens in `src/app/globals.css`; dark and light themes)
 - SVG for all visualisations, KaTeX for mathematics, Recharts for experimental results
 - Zustand with LocalStorage persistence (settings, progress, notebook)
-- Vitest for algorithm tests
+- Motion for small transitions (toasts, prediction reveals, view switches); reduced-motion settings are respected
+- Vitest for algorithm tests, Playwright for end-to-end browser tests
 - No backend, no database, no authentication, no paid APIs. All randomness is seeded (`src/lib/random/rng.ts`, mulberry32) so experiments are reproducible.
 
 ## Getting started
@@ -52,7 +53,10 @@ npm test           # Vitest: algorithm and content tests
 npm run typecheck  # tsc --noEmit
 npm run lint       # ESLint (eslint-config-next)
 npm run build      # production build
+npm run e2e        # Playwright end-to-end tests against the production build (run after npm run build)
 ```
+
+The end-to-end tests start `next start` on port 3100. If Chromium is not installed, run `npx playwright install chromium` first, or set `PW_CHROMIUM_PATH` to an existing Chromium binary.
 
 ## Deploying to Vercel
 
@@ -118,16 +122,19 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - Exam Lab (62 questions, ≥ 4 per assessed module, 11 "When does it fail?" questions), Leitner spaced repetition, confidence calibration, misconception tracking; Knowledge Map; Notebook with reopen; progress with Seen / Understood / Practiced / Demonstrated mastery, export, import and reset.
 - Five dismissible, non-blocking easter eggs.
 
+- Algorithm-generated explanations (search, CSP, AC-3, min-conflicts, agent decisions, logic errors, meta-controller reasons) are translated in Chinese mode, with English terms kept visible.
+- Optional extensions: likelihood weighting and Gibbs sampling, min-conflicts local search, mixed-strategy Nash equilibria, regression planning.
+- Motion transitions for toasts, prediction reveals and view switches.
+
 ### Simplified
-- Transitions use CSS rather than Framer Motion; no animation library is bundled.
-- Some lab-generated explanation strings (agent decision rules, meta-controller reasons, CSP/AC-3 frame explanations) are English in both languages; all page content and controls are bilingual.
+- Motion is used only for small, non-essential transitions; algorithm animation is driven by the simulation player, not by animation timelines.
 - Exact Bayesian inference is limited to 8 binary variables with at most 3 parents each; joint tables are shown for up to 6 variables.
 - The Blocks World editor supports 2–4 blocks; other planning domains are presets.
 - Mastery is evidence-based but simple (≥ 3 correct latest answers and ≥ 80% accuracy in a module).
 
 ### Not implemented (optional)
-- Stochastic local search for CSPs, regression planning, likelihood weighting / Gibbs sampling.
-- Mixed-strategy equilibrium computation (the lab explains when no pure equilibrium exists).
+- Planning-graph heuristics (GraphPlan) and partial-order planning.
+- Mixed equilibria for games larger than a few actions per player (support enumeration is exponential; the lab's games are 2×2 and 3×3).
 - Syncing progress between devices (by design: no backend).
 
 ### Known limitations
@@ -135,11 +142,12 @@ Links were checked on 16 December 2026. All explanations, examples and questions
 - The meta-reasoning controller is a hand-written heuristic; its results are specific to the generated environments and should not be generalised.
 
 ### Tests
-54 Vitest tests covering the acceptance criteria: BFS minimum-edge paths, UCS optimality, A*/UCS agreement, inadmissible heuristics producing suboptimal paths, AC-3 pruning, valid CSP assignments, unsatisfiable CSP detection, Bayesian normalisation and hand-calculated posteriors, cycle rejection, expected utility, value-iteration convergence, Q-learning terminal update, Nash equilibria vs best responses, equivalent meta-reasoning environments with overhead accounting, playback determinism, reopening saved configurations, and numeric verification of question answers against the algorithms. TypeScript, ESLint and the production build pass.
+68 Vitest tests covering the acceptance criteria: BFS minimum-edge paths, UCS optimality, A*/UCS agreement, inadmissible heuristics producing suboptimal paths, AC-3 pruning, valid CSP assignments, unsatisfiable CSP detection, Bayesian normalisation and hand-calculated posteriors, cycle rejection, expected utility, value-iteration convergence, Q-learning terminal update, Nash equilibria vs best responses, equivalent meta-reasoning environments with overhead accounting, playback determinism, reopening saved configurations, and numeric verification of question answers against the algorithms. Further unit tests check the samplers against exact inference, min-conflicts on 8-Queens and on an unsatisfiable map, mixed equilibria, regression plan lengths and that search, CSP, AC-3, min-conflicts, agent and meta-controller messages leave no untranslated English in Chinese mode.
+
+28 Playwright end-to-end tests check that every route renders without errors, simulation playback (play, step back, reset), save → notebook → reopen with the same configuration, language and theme persistence, exam answers recorded in progress across reloads, no horizontal overflow on a phone viewport, and the mobile navigation drawer. TypeScript, ESLint and the production build pass.
 
 ### Recommended next improvements
-1. Translate algorithm-generated trace strings.
-2. Add likelihood weighting and Gibbs sampling to the Bayesian lab.
-3. Add regression planning and planning-graph heuristics.
-4. Add end-to-end browser tests (Playwright) for the main interactions.
-5. Expand the question bank with more algorithm-tracing items per module.
+1. Add planning-graph heuristics and compare them with the forward and regression planners.
+2. Expand the question bank with more algorithm-tracing items per module.
+3. Add end-to-end tests for the graph editors (adding nodes and edges by pointer).
+4. Let the meta-reasoning lab sweep one parameter across a range and plot the result.
