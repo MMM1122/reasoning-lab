@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #101713;
+  --surface: #18231d;
+  --surface-2: #1f2c25;
+  --border: #2a3a31;
+  --accent: #a8d5ba;
+  --accent-2: #749783;
+  --text: #e4eee8;
+  --muted: #8c9e93;
+  --warning: #d4b06a;
+  --error: #d08a80;
+  --frontier: #7fa7d9;
+  --current: #e0b25c;
+  --explored: #5d7d69;
+  --solution: #8ff0b0;
+  --unvisited: #3a463f;
+  --grid-line: rgba(168, 213, 186, 0.045);
+  color-scheme: dark;
+}
+
+.light {
+  --bg: #f7f8f5;
+  --surface: #ffffff;
+  --surface-2: #eef2ee;
+  --border: #d5ddd7;
+  --accent: #2f6b4a;
+  --accent-2: #5d7d69;
+  --text: #17201b;
+  --muted: #5f6f66;
+  --warning: #9a6b12;
+  --error: #a3443a;
+  --frontier: #3466a8;
+  --current: #b9831e;
+  --explored: #9bb7a5;
+  --solution: #1d8f4e;
+  --unvisited: #d9dfda;
+  --grid-line: rgba(47, 107, 74, 0.06);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-warn: var(--warning);
+  --color-err: var(--error);
+  --color-frontier: var(--frontier);
+  --color-current: var(--current);
+  --color-explored: var(--explored);
+  --color-solution: var(--solution);
+  --color-unvisited: var(--unvisited);
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Songti SC", "Noto Serif SC", serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-sans);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+a {
+  color: inherit;
+}
+
+.prose-lab p {
+  line-height: 1.7;
+  margin: 0.6rem 0;
+}
+.prose-lab ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+}
+.prose-lab ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+}
+.prose-lab li {
+  margin: 0.25rem 0;
+  line-height: 1.6;
+}
+.prose-lab strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+.prose-lab code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--surface-2);
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+.katex {
+  font-size: 1.05em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
