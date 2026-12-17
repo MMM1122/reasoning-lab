@@ -11,7 +11,9 @@ import { emptyQ, qUpdate, selectArm } from "@/lib/algorithms/rl";
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
-import { apply, blocksWorld } from "@/lib/algorithms/planning";
+import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
+import { graphPlan, pairKey } from "@/lib/algorithms/graphplan";
+import { partialOrderPlan } from "@/lib/algorithms/pop";
 import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
@@ -146,6 +148,19 @@ describe("question bank", () => {
       const after = [...apply(new Set(init), act)].sort();
       const q = QUESTIONS.find((x) => x.id === "planning-6")!;
       expect(q.options![q.answer as number].en.split(", ").sort()).toEqual(after);
+    });
+    it("planning-7/8/9/10: GraphPlan mutex levels, extraction failure and partial-order linearizations", () => {
+      const g = graphPlan(sussmanAnomaly());
+      expect(g.goalLevel).toBe(ans("planning-7"));
+      expect(relaxedPlanningGraph(sussmanAnomaly(), sussmanAnomaly().init).hMax).toBe(2);
+      const pd = graphPlan(packageDelivery());
+      expect(QUESTIONS.find((x) => x.id === "planning-8")!.answer).toBe(false);
+      expect(pd.attempts[0]).toEqual({ level: 4, success: false });
+      const q9 = QUESTIONS.find((x) => x.id === "planning-9")!;
+      const pairs = q9.options!.map((o) => o.en.split(" and ") as [string, string]);
+      pairs.forEach(([a, b], i) => expect(g.levels[1].factMutex.has(pairKey(a, b))).toBe(i === q9.answer));
+      const four = blocksWorld(["A", "B", "C", "D"], blocksState({ A: "Table", B: "Table", C: "Table", D: "Table" }), ["On(A,B)", "On(C,D)"]);
+      expect(partialOrderPlan(four).linearizations).toBe(ans("planning-10"));
     });
     it("agents-5/6/7: goal-based vs utility-based totals and the reflex agent's detour", () => {
       const env = (rows: number, cols: number, agent: [number, number], goal: [number, number], hazards: [number, number][], fully: boolean): AgentEnvConfig => {
