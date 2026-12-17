@@ -279,7 +279,7 @@ test("a saved experiment can be shared as a link and added to another browser's 
   await page.goto("/notebook");
   await page.getByRole("button", { name: "⧉ Share link" }).click();
   const url = await page.getByLabel("Share link").inputValue();
-  expect(url).toMatch(/\/notebook#share=[A-Za-z0-9_-]+$/);
+  expect(url).toMatch(/\/notebook#share=(z\.)?[A-Za-z0-9_-]+$/);
 
   // a different person: a fresh browser context with an empty notebook
   const other = await browser.newContext();
