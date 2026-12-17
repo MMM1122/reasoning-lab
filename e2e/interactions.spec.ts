@@ -688,6 +688,12 @@ test("CDCL restarts and deletion: predict, solve one formula four ways, then a 3
   await expect(c.locator("[data-cdclrs-verdict]")).toContainText("plain CDCL needed 1397 conflicts and restarts 823");
   await expect(c.locator('[data-cdclrs-row="deletion"]')).toHaveAttribute("data-conflicts", "1303");
   await expect(c.locator("[data-cdclrs-result] .recharts-line")).toHaveCount(4);
+  await expect(c.locator('[data-cdclrs-row="plain"] [data-cdclrs-reads]')).toHaveText("3,142,670");
+  await c.getByLabel("Propagation scheme").selectOption("watched");
+  await go.click();
+  await expect(c.locator("[data-cdclrs-verdict]")).toContainText("plain CDCL needed 1085 conflicts and restarts 783");
+  await expect(c.locator('[data-cdclrs-row="plain"] [data-cdclrs-reads]')).toHaveText("586,620");
+  await c.getByLabel("Propagation scheme").selectOption("occurrence");
   await c.getByLabel("variables (restarts)").fill("80");
   await c.getByRole("button", { name: "▶ Batch: 30 random formulas, 80 variables" }).click();
   await expect(c.locator("[data-cdclrs-batch-row]")).toHaveCount(4, { timeout: 30000 });

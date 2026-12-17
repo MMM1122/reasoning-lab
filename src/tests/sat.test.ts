@@ -292,3 +292,50 @@ describe("CDCL restarts and clause deletion", () => {
     expect(r.rows.every((x) => !x.sat)).toBe(true);
   });
 });
+
+describe("two watched literals", () => {
+  it("agree with brute force, alone and with frequent restarts and aggressive deletion", () => {
+    for (let k = 0; k < 300; k++) {
+      const n = 4 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * (3.5 + (k % 5) * 0.4)), 500 + k);
+      for (const o of [{ watched: true }, { watched: true, restarts: true, restartUnit: 1, deletion: true, firstLimit: 2, keepLearned: 50 }]) {
+        const r = cdcl(n, cs, o);
+        expect(r.sat).toBe(brute(n, cs));
+        if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+        for (const c of r.learned) expect(brute(n, [...cs, ...c.map((l) => [-l])])).toBe(false);
+      }
+    }
+  });
+
+  it("120 variables, seed 1: watching reads 586,620 literals where occurrence lists read 3,142,670; deletion cuts reads per conflict", () => {
+    const f = random3Sat(120, 511, 1);
+    const occ = cdcl(120, f);
+    const w = cdcl(120, f, { watched: true });
+    expect([occ.conflicts, occ.reads]).toEqual([1397, 3142670]);
+    expect([w.conflicts, w.reads]).toEqual([1085, 586620]);
+    expect(w.visits).toBeLessThan(occ.visits);
+    const del = cdcl(120, f, { deletion: true });
+    expect(del.reads).toBe(1051450);
+    expect(del.reads / del.conflicts).toBeLessThan(occ.reads / occ.conflicts / 2);
+  });
+
+  it("the robot's hardest horizon: same verdict, about a third of the reads", () => {
+    const e = encode(toProblem(gripperDomain(3), groundReachable(gripperDomain(3))), 6);
+    const occ = cdcl(e.vars, e.clauses);
+    const w = cdcl(e.vars, e.clauses, { watched: true });
+    expect(occ.sat).toBe(false);
+    expect(w.sat).toBe(false);
+    expect([occ.reads, w.reads]).toEqual([575861, 203956]);
+  });
+
+  it("30 formulas with 100 variables: watching cuts mean reads from 412,317 to 166,936; deletion lowers them in both schemes", { timeout: 60000 }, () => {
+    const mean = (rows: ReturnType<typeof cdclBatch>, v: "plain" | "deletion") => Math.round(rows.reduce((a, r) => a + r.reads[v], 0) / rows.length);
+    const seeds = Array.from({ length: 30 }, (_, i) => i + 1);
+    const o = cdclBatch(100, 4.26, seeds);
+    const w = cdclBatch(100, 4.26, seeds, 100000, undefined, true);
+    expect([mean(o, "plain"), mean(w, "plain")]).toEqual([412317, 166936]);
+    expect(mean(o, "deletion")).toBe(249264);
+    expect(mean(w, "deletion")).toBe(135826);
+    for (let i = 0; i < 30; i++) expect(w[i].sat).toBe(o[i].sat);
+  });
+});

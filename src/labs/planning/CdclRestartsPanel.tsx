@@ -18,8 +18,8 @@ const DASH: Partial<Record<CdclVariant, string>> = { deletion: "5 3", both: "1 3
 const RATIO = 4.26;
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 
-type Single = { rows: CdclVariantRow[]; vars: number; clauses: number; ms: number; key: string; prediction: string };
-type Batch = { rows: CdclBatchRow[]; n: number; ms: number };
+type Single = { rows: CdclVariantRow[]; vars: number; clauses: number; ms: number; key: string; prediction: string; watched: boolean };
+type Batch = { rows: CdclBatchRow[]; n: number; ms: number; watched: boolean };
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -37,6 +37,7 @@ export function CdclRestartsPanel() {
   const [source, setSource] = useState("gripper3");
   const [horizon, setHorizon] = useState(6);
   const [prediction, setPrediction] = useState("");
+  const [watched, setWatched] = useState(false);
   const [single, setSingle] = useState<Single | null>(null);
   const [batch, setBatch] = useState<Batch | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,22 +47,24 @@ export function CdclRestartsPanel() {
     deletion: t("+ clause deletion", "+ 子句删除"),
     both: t("+ restarts + deletion", "+ 重启 + 删除"),
   };
-  const key = kind === "random" ? `r:${n}:${seed}` : `p:${source}:${horizon}`;
+  const key = (kind === "random" ? `r:${n}:${seed}` : `p:${source}:${horizon}`) + (watched ? ":w" : ":o");
   const instance: CdclInstance = kind === "random" ? { random: { n, ratio: RATIO, seed } } : { source: PROBLEM_SOURCES[source], horizon };
   const run = () => {
     setError(null);
     const k = key;
     const pred = prediction;
-    jobs.run({ kind: "cdcl", instance }).then(
-      (r) => r.kind === "cdcl" && setSingle({ rows: r.rows, vars: r.vars, clauses: r.clauses, ms: r.ms, key: k, prediction: pred }),
+    const w = watched;
+    jobs.run({ kind: "cdcl", instance, watched: w }).then(
+      (r) => r.kind === "cdcl" && setSingle({ rows: r.rows, vars: r.vars, clauses: r.clauses, ms: r.ms, key: k, prediction: pred, watched: w }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
   const runBatch = () => {
     setError(null);
-    const nn = n;
-    jobs.run({ kind: "cdclbatch", n: nn, ratio: RATIO, seeds: SEEDS }).then(
-      (r) => r.kind === "cdclbatch" && setBatch({ rows: r.rows, n: nn, ms: r.ms }),
+    const nn = n,
+      w = watched;
+    jobs.run({ kind: "cdclbatch", n: nn, ratio: RATIO, seeds: SEEDS, watched: w }).then(
+      (r) => r.kind === "cdclbatch" && setBatch({ rows: r.rows, n: nn, ms: r.ms, watched: w }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
@@ -78,6 +81,7 @@ export function CdclRestartsPanel() {
         wins: batch.rows.filter((r) => r.conflicts[v] < r.conflicts.plain).length,
         losses: batch.rows.filter((r) => r.conflicts[v] > r.conflicts.plain).length,
         live: batch.rows.reduce((a, r) => a + r.live[v], 0) / batch.rows.length,
+        reads: batch.rows.reduce((a, r) => a + r.reads[v], 0) / batch.rows.length,
       }))
     : null;
   return (
@@ -85,8 +89,8 @@ export function CdclRestartsPanel() {
       <div className="space-y-3 text-[13px]" data-cdclrs>
         <p className="max-w-3xl text-xs text-muted">
           {t(
-            "Two habits of practical CDCL solvers. A restart undoes every decision but keeps every learned clause, so the solver can start again from the top with what it has learned; here restarts happen after 32·luby(k) conflicts, where luby is 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, … Clause deletion keeps the memory bounded: when the learned clauses outnumber a limit, the less active half is dropped (never two-literal clauses, and never a clause that is the reason for a current assignment), and the limit grows by 10%. Every learned clause is implied by the input, so neither habit can change the answer, only how long it takes and how much is held.",
-            "实用 CDCL 求解器的两个习惯。重启撤销所有决策但保留所有学到的子句，让求解器带着已学到的东西从头再来；这里在 32·luby(k) 次冲突后重启，luby 序列为 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, …。子句删除让内存有界：当学到的子句超过上限时，丢掉不活跃的一半（从不删除两文字子句，也不删除当前赋值的原因子句），上限再增长 10%。每个学到的子句都被输入蕴含，所以两个习惯都不会改变答案，只改变所需时间和保存的子句数。",
+            "Two habits of practical CDCL solvers. A restart undoes every decision but keeps every learned clause, so the solver can start again from the top with what it has learned; here restarts happen after 32·luby(k) conflicts, where luby is 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, … Clause deletion keeps the memory bounded: when the learned clauses outnumber a limit, the less active half is dropped (never two-literal clauses, and never a clause that is the reason for a current assignment), and the limit grows by 10%. Every learned clause is implied by the input, so neither habit can change the answer, only how long it takes and how much is held. Both are measured in literals read by unit propagation, the solver's real inner loop: with occurrence lists, making p true examines every clause containing ¬p; with two watched literals, a clause is examined only when one of its two watched literals becomes false, and the watches need no repair on backtracking.",
+            "实用 CDCL 求解器的两个习惯。重启撤销所有决策但保留所有学到的子句，让求解器带着已学到的东西从头再来；这里在 32·luby(k) 次冲突后重启，luby 序列为 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, …。子句删除让内存有界：当学到的子句超过上限时，丢掉不活跃的一半（从不删除两文字子句，也不删除当前赋值的原因子句），上限再增长 10%。每个学到的子句都被输入蕴含，所以两个习惯都不会改变答案，只改变所需时间和保存的子句数。两者都用单元传播读取的文字数来衡量，这才是求解器真正的内循环：用出现列表时，让 p 为真要检查每个含 ¬p 的子句；用双观察文字（two watched literals）时，只有子句的两个被观察文字之一变假时才检查它，回溯时观察也不需要修复。",
           )}
         </p>
         <div className="flex flex-wrap items-end gap-4">
@@ -95,6 +99,13 @@ export function CdclRestartsPanel() {
             <select className={selectClass} value={kind} onChange={(e) => setKind(e.target.value as "random" | "planning")} aria-label={t("CDCL formula", "CDCL 公式")}>
               <option value="random">{t("random 3-SAT, clauses = 4.26 × variables", "随机 3-SAT，子句数 = 4.26 × 变量数")}</option>
               <option value="planning">{t("a planning problem at one horizon", "某一步数下的规划问题")}</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+            {t("Unit propagation", "单元传播")}
+            <select className={selectClass} value={watched ? "watched" : "occurrence"} onChange={(e) => setWatched(e.target.value === "watched")} aria-label={t("Propagation scheme", "传播方式")}>
+              <option value="occurrence">{t("occurrence lists (every clause with ¬p)", "出现列表（所有含 ¬p 的子句）")}</option>
+              <option value="watched">{t("two watched literals", "双观察文字")}</option>
             </select>
           </label>
           {kind === "random" ? (
@@ -160,7 +171,7 @@ export function CdclRestartsPanel() {
         {shown && plain && restarts && (
           <div className="space-y-2" data-cdclrs-result>
             <p className="font-mono text-[11px] text-muted">
-              {t(`${shown.vars} variables, ${shown.clauses} clauses: ${plain.sat ? "satisfiable" : "unsatisfiable"} (all four agree).`, `${shown.vars} 个变量、${shown.clauses} 个子句：${plain.sat ? "可满足" : "不可满足"}（四种变体一致）。`)}
+              {t(`${shown.vars} variables, ${shown.clauses} clauses: ${plain.sat ? "satisfiable" : "unsatisfiable"} (all four agree). Propagation: ${shown.watched ? "two watched literals" : "occurrence lists"}.`, `${shown.vars} 个变量、${shown.clauses} 个子句：${plain.sat ? "可满足" : "不可满足"}（四种变体一致）。传播方式：${shown.watched ? "双观察文字" : "出现列表"}。`)}
             </p>
             {shown.prediction && outcome && (
               <p className={shown.prediction === outcome ? "text-solution" : "text-warn"} data-cdclrs-verdict={outcome}>
@@ -195,6 +206,8 @@ export function CdclRestartsPanel() {
                     <th className="py-1 pr-3 font-normal">{t("deleted", "删除")}</th>
                     <th className="py-1 pr-3 font-normal">{t("held at the end", "最终保存")}</th>
                     <th className="py-1 pr-3 font-normal">{t("restarts", "重启")}</th>
+                    <th className="py-1 pr-3 font-normal">{t("literals read", "读取文字")}</th>
+                    <th className="py-1 pr-3 font-normal">{t("read per conflict", "每次冲突读取")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -210,6 +223,8 @@ export function CdclRestartsPanel() {
                       <td className="py-1 pr-3">{r.deleted}</td>
                       <td className="py-1 pr-3">{r.live}</td>
                       <td className="py-1 pr-3">{r.restarts}</td>
+                      <td className="py-1 pr-3" data-cdclrs-reads>{r.reads.toLocaleString()}</td>
+                      <td className="py-1 pr-3">{r.conflicts ? Math.round(r.reads / r.conflicts).toLocaleString() : "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -221,7 +236,7 @@ export function CdclRestartsPanel() {
                 onClick={() =>
                   lab.save(
                     `Planning · CDCL restarts and deletion · ${kind === "random" ? `3-SAT n=${n} seed ${seed}` : `${source} T=${horizon}`}`,
-                    { experiment: "cdcl-restarts", instance },
+                    { experiment: "cdcl-restarts", instance, watched: shown.watched },
                     `Conflicts: ${shown.rows.map((r) => `${r.variant} ${r.conflicts}`).join(", ")}. Learned clauses held at the end: ${shown.rows.map((r) => `${r.variant} ${r.live}`).join(", ")}.`,
                     shown.rows.map(({ history: _h, ...r }) => r),
                   )
@@ -249,6 +264,7 @@ export function CdclRestartsPanel() {
                     <th className="py-1 pr-3 font-normal">{t("median", "中位数")}</th>
                     <th className="py-1 pr-3 font-normal">{t("fewer / more than plain", "少于 / 多于普通")}</th>
                     <th className="py-1 pr-3 font-normal">{t("mean held at the end", "平均最终保存")}</th>
+                    <th className="py-1 pr-3 font-normal">{t("mean literals read", "平均读取文字")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -259,6 +275,7 @@ export function CdclRestartsPanel() {
                       <td className="py-1 pr-3">{s.median}</td>
                       <td className="py-1 pr-3">{s.variant === "plain" ? "—" : `${s.wins} / ${s.losses}`}</td>
                       <td className="py-1 pr-3">{round(s.live, 1)}</td>
+                      <td className="py-1 pr-3">{Math.round(s.reads).toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -266,11 +283,11 @@ export function CdclRestartsPanel() {
             </div>
             <p className="max-w-3xl text-xs text-muted">
               {t(
-                "Read the mean and the counts together: a variant can win on most formulas and still lose on average because of a few long runs, or the other way round. Clause deletion is not meant to save conflicts; it is meant to hold far fewer clauses for a similar number of conflicts, which makes each propagation cheaper in a real solver.",
-                "把平均值和计数放在一起看：一个变体可能在多数公式上获胜，却因为少数长运行而平均更差，反之亦然。子句删除的目的不是减少冲突，而是在冲突数相近时保存少得多的子句，这让真实求解器中的每次传播更便宜。",
+                "Read the mean and the counts together: a variant can win on most formulas and still lose on average because of a few long runs, or the other way round. Clause deletion is not meant to save conflicts; it is meant to hold far fewer clauses for a similar number of conflicts, which makes each propagation cheaper: compare the literals read.",
+                "把平均值和计数放在一起看：一个变体可能在多数公式上获胜，却因为少数长运行而平均更差，反之亦然。子句删除的目的不是减少冲突，而是在冲突数相近时保存少得多的子句，这让每次传播更便宜：比较读取的文字数。",
               )}
             </p>
-            <button className={buttonClass} onClick={() => download(`cdcl-restarts-n${batch.n}.csv`, toCSV(batch.rows.map((r) => ({ seed: r.seed, satisfiable: r.sat, ...Object.fromEntries(CDCL_VARIANTS.flatMap((v) => [[`conflicts_${v}`, r.conflicts[v]], [`held_${v}`, r.live[v]]])) }))), "text/csv")}>
+            <button className={buttonClass} onClick={() => download(`cdcl-restarts-n${batch.n}${batch.watched ? "-watched" : ""}.csv`, toCSV(batch.rows.map((r) => ({ seed: r.seed, satisfiable: r.sat, ...Object.fromEntries(CDCL_VARIANTS.flatMap((v) => [[`conflicts_${v}`, r.conflicts[v]], [`held_${v}`, r.live[v]], [`reads_${v}`, r.reads[v]]])) }))), "text/csv")}>
               {t("Export CSV", "导出 CSV")}
             </button>
           </div>

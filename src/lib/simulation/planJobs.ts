@@ -41,8 +41,8 @@ export type PlanJob =
   | { kind: "satplan"; source: SatSource; maxHorizon: number; compare?: boolean }
   | { kind: "mas"; source: SatSource; bounds: number[]; options?: MasOptions }
   | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
-  | { kind: "cdcl"; instance: CdclInstance }
-  | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[] }
+  | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
+  | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -111,9 +111,9 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   const t0 = now();
   if (job.kind === "cdcl") {
     const f = cdclFormula(job.instance);
-    return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
+    return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses, 100000, 10, !!job.watched), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
   }
-  if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress), ms: now() - t0 };
+  if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "satplan") {
     const p = satProblem(job.source);
     const result = satPlan(p, job.maxHorizon, 200000, onProgress);

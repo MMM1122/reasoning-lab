@@ -224,6 +224,10 @@ export interface CdclResult extends DpllResult {
   learnedLive: number;
   /** sampled after conflicts: conflicts so far and learned clauses held at that moment */
   history: { conflicts: number; learnedLive: number; restart?: boolean; reduce?: boolean }[];
+  /** clauses examined by unit propagation (each time one is looked at after a literal became false) */
+  visits: number;
+  /** literals read while examining them: the real cost of propagation */
+  reads: number;
 }
 
 /** The Luby sequence 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8, … (i from 1). */
@@ -246,6 +250,12 @@ export interface CdclOptions {
   firstLimit?: number;
   /** keep one history point every this many conflicts */
   sampleEvery?: number;
+  /**
+   * Propagation scheme. Off: occurrence lists, so every clause containing ¬p is examined when p becomes true.
+   * On: two watched literals, so a clause is examined only when one of its two watched literals becomes false,
+   * and nothing is undone on backtracking.
+   */
+  watched?: boolean;
 }
 
 /**
@@ -272,6 +282,9 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     sinceRestart = 0;
   const every = opts.sampleEvery ?? 1;
   const history: CdclResult["history"] = [];
+  const watchedMode = !!opts.watched;
+  let visits = 0,
+    reads = 0;
   const value = new Int8Array(nVars + 1);
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
@@ -279,8 +292,15 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   let inc = 1;
   const occ: number[][] = Array.from({ length: 2 * nVars + 2 }, () => []);
   const li = (l: number) => 2 * Math.abs(l) + (l < 0 ? 1 : 0);
+  // occurrence lists: every literal of every clause; watch lists: the first two literals of each clause
   const addOcc = (ci: number) => {
-    for (const l of clauses[ci]) occ[li(l)].push(ci);
+    const c = clauses[ci];
+    if (watchedMode) {
+      if (c.length >= 2) {
+        occ[li(c[0])].push(ci);
+        occ[li(c[1])].push(ci);
+      }
+    } else for (const l of c) occ[li(l)].push(ci);
   };
   clauses.forEach((_, i) => addOcc(i));
   const trail: number[] = [];
@@ -318,6 +338,8 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     deleted,
     learnedLive: live,
     history,
+    visits,
+    reads,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -331,9 +353,11 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   }
   const check = (ci: number): number | null | "conflict" => {
     if (removed[ci]) return null;
+    visits++;
     let open = 0,
       last = 0;
     for (const l of clauses[ci]) {
+      reads++;
       const v = litVal(l);
       if (v === 1) return null;
       if (v === 0) {
@@ -344,7 +368,53 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     }
     return open === 0 ? "conflict" : last;
   };
+  /** watched: -p has just become false; move each clause watching it to another literal, or propagate, or fail */
+  const propagateWatched = (): number => {
+    while (qhead < trail.length) {
+      const p = trail[qhead++];
+      const fl = -p;
+      const ws = occ[li(fl)];
+      let i = 0,
+        j = 0;
+      let confl = -1;
+      while (i < ws.length) {
+        const ci = ws[i++];
+        if (removed[ci]) continue; // deleted: drop the watch
+        visits++;
+        const c = clauses[ci];
+        if (c[0] === fl) [c[0], c[1]] = [c[1], c[0]];
+        reads += 2;
+        if (litVal(c[0]) === 1) {
+          ws[j++] = ci;
+          continue;
+        }
+        let moved = false;
+        for (let k = 2; k < c.length; k++) {
+          reads++;
+          if (litVal(c[k]) !== -1) {
+            [c[1], c[k]] = [c[k], c[1]];
+            occ[li(c[1])].push(ci);
+            moved = true;
+            break;
+          }
+        }
+        if (moved) continue;
+        ws[j++] = ci;
+        if (litVal(c[0]) === -1) {
+          confl = ci;
+          while (i < ws.length) ws[j++] = ws[i++];
+          break;
+        }
+        assign(c[0], ci);
+        propagations++;
+      }
+      ws.length = j;
+      if (confl >= 0) return confl;
+    }
+    return -1;
+  };
   const propagate = (): number => {
+    if (watchedMode) return propagateWatched();
     while (qhead < trail.length) {
       const p = trail[qhead++];
       for (const ci of occ[li(-p)]) {
@@ -430,6 +500,12 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       let restarted = false,
         reduced = false;
       if (learned.length < keep) learned.push(clause);
+      if (watchedMode && clause.length > 2) {
+        // watch the asserting literal and a literal of the level we jump to, so the watches stay valid
+        let w = 1;
+        for (let k = 2; k < clause.length; k++) if (level[Math.abs(clause[k])] > level[Math.abs(clause[w])]) w = k;
+        [clause[1], clause[w]] = [clause[w], clause[1]];
+      }
       addOcc(clauses.length - 1);
       assign(clause[0], clauses.length - 1);
       if (opts.deletion && live > limit) {
@@ -444,6 +520,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
           live--;
           deleted++;
         }
+        if (!watchedMode) for (let k = 0; k < occ.length; k++) occ[k] = occ[k].filter((ci) => !removed[ci]);
         limit = Math.floor(limit * 1.1);
         reduced = true;
       }
@@ -492,16 +569,19 @@ export interface CdclVariantRow {
   live: number;
   deleted: number;
   restarts: number;
+  /** clauses examined and literals read by unit propagation */
+  visits: number;
+  reads: number;
   /** learned clauses held, sampled every few conflicts (plus every restart and reduction) */
   history: CdclResult["history"];
 }
 
 /** Solve one formula four times: plain CDCL, with Luby restarts, with clause deletion, with both. */
-export function cdclVariants(nVars: number, clauses: Clause[], maxConflicts = 100000, sampleEvery = 10): CdclVariantRow[] {
+export function cdclVariants(nVars: number, clauses: Clause[], maxConflicts = 100000, sampleEvery = 10, watched = false): CdclVariantRow[] {
   return CDCL_VARIANTS.map((variant) => {
-    const r = cdcl(nVars, clauses, { maxConflicts, keepLearned: 0, restarts: variant === "restarts" || variant === "both", deletion: variant === "deletion" || variant === "both", sampleEvery });
+    const r = cdcl(nVars, clauses, { maxConflicts, keepLearned: 0, restarts: variant === "restarts" || variant === "both", deletion: variant === "deletion" || variant === "both", sampleEvery, watched });
     if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
-    return { variant, sat: r.sat, capped: r.capped, conflicts: r.conflicts, decisions: r.decisions, learned: r.learnedCount, live: r.learnedLive, deleted: r.deleted, restarts: r.restarts, history: r.history };
+    return { variant, sat: r.sat, capped: r.capped, conflicts: r.conflicts, decisions: r.decisions, learned: r.learnedCount, live: r.learnedLive, deleted: r.deleted, restarts: r.restarts, visits: r.visits, reads: r.reads, history: r.history };
   });
 }
 
@@ -510,14 +590,15 @@ export interface CdclBatchRow {
   sat: boolean;
   conflicts: Record<CdclVariant, number>;
   live: Record<CdclVariant, number>;
+  reads: Record<CdclVariant, number>;
 }
 
 /** The four variants on `seeds` random 3-SAT formulas with n variables and round(ratio·n) clauses. */
-export function cdclBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000, onRow?: (done: number, total: number) => void): CdclBatchRow[] {
+export function cdclBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000, onRow?: (done: number, total: number) => void, watched = false): CdclBatchRow[] {
   return seeds.map((seed, i) => {
-    const rows = cdclVariants(n, random3Sat(n, Math.round(ratio * n), seed), maxConflicts, maxConflicts);
+    const rows = cdclVariants(n, random3Sat(n, Math.round(ratio * n), seed), maxConflicts, maxConflicts, watched);
     onRow?.(i + 1, seeds.length);
-    const pick = (k: "conflicts" | "live") => Object.fromEntries(rows.map((r) => [r.variant, r[k]])) as Record<CdclVariant, number>;
-    return { seed, sat: rows[0].sat, conflicts: pick("conflicts"), live: pick("live") };
+    const pick = (k: "conflicts" | "live" | "reads") => Object.fromEntries(rows.map((r) => [r.variant, r[k]])) as Record<CdclVariant, number>;
+    return { seed, sat: rows[0].sat, conflicts: pick("conflicts"), live: pick("live"), reads: pick("reads") };
   });
 }
