@@ -172,7 +172,31 @@ describe("merge strategies and label reduction", () => {
     expect(sw.labelReduction).toBe(true);
     const j = runPlanJob({ kind: "mascompare", source: { preset: "key" }, bound: 16, seed: 1 });
     if (j.kind !== "mascompare") throw new Error("kind");
-    expect(j.rows).toHaveLength(6);
+    expect(j.rows).toHaveLength(8);
     expect(j.hStar).toBe(6);
+  });
+
+  it("look-ahead: on road delivery it lifts h(start) above goal-first (5 vs 4 at N = 16; 7 = h* vs 6 at N = 256)", { timeout: 30000 }, () => {
+    const p = satProblem({ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } });
+    const at = (bound: number) => {
+      const r = masCompare(p, bound, 20000, 1);
+      return (s: string) => r.rows.find((x) => x.strategy === s && !x.labelReduction)!;
+    };
+    const a = at(16);
+    expect([a("linear-goal").hInit, a("lookahead").hInit]).toEqual([4, 5]);
+    expect([a("linear-goal").expanded, a("lookahead").expanded]).toEqual([19, 16]);
+    expect(a("lookahead").trials).toBe(194);
+    expect(a("linear-goal").trials).toBe(0);
+    const b = at(256);
+    expect([b("linear-goal").hInit, b("lookahead").hInit]).toEqual([6, 7]);
+    // a higher h(start) is not fewer expansions: A* meets the heuristic at every other state too
+    expect([b("linear-goal").expanded, b("lookahead").expanded]).toEqual([10, 16]);
+  });
+
+  it("look-ahead is greedy, one step deep: on Key and Door at N = 16 it ends lower than goal-first (5 vs 6 = h*)", () => {
+    const r = masCompare(satProblem({ preset: "key" }), 16, 20000, 1);
+    const get = (s: string) => r.rows.find((x) => x.strategy === s && !x.labelReduction)!;
+    expect(get("linear-goal").hInit).toBe(6);
+    expect(get("lookahead").hInit).toBe(5);
   });
 });

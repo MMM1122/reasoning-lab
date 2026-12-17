@@ -57,10 +57,14 @@ export interface MasStep {
 /**
  * Merge strategies: linear-goal (goal facts first, then the fact sharing the most actions with those merged),
  * linear-random (a seeded random order of the relevant facts) and shared-labels (non-linear: repeatedly merge
- * the two systems that share the most actions that matter to both, a simplified version of the DFP idea).
+ * the two systems that share the most actions that matter to both, a simplified version of the DFP idea) and
+ * lookahead (non-linear: among the pairs sharing the most actions, try each merge on copies, shrink it as the real
+ * merge would, and keep the pair whose product gives the start state the highest h; greedy, one step deep).
  */
-export type MergeStrategy = "linear-goal" | "linear-random" | "shared-labels";
-export const MERGE_STRATEGIES: MergeStrategy[] = ["linear-goal", "linear-random", "shared-labels"];
+export type MergeStrategy = "linear-goal" | "linear-random" | "shared-labels" | "lookahead";
+export const MERGE_STRATEGIES: MergeStrategy[] = ["linear-goal", "linear-random", "shared-labels", "lookahead"];
+/** lookahead: how many candidate pairs (those sharing the most actions) are tried at each merge */
+export const LOOKAHEAD_CANDIDATES = 8;
 
 export interface MasOptions {
   strategy?: MergeStrategy;
@@ -97,6 +101,8 @@ export interface MasAbstraction {
   irrelevant: string[];
   /** labels left at the end (all actions when label reduction is off) */
   labels: number;
+  /** lookahead: candidate merges tried on copies (each one a product and a shortest-path pass) */
+  trials: number;
 }
 
 function atomic(problem: PlanningProblem, f: string, initSet: Set<string>, goalSet: Set<string>): TS {
@@ -319,7 +325,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const alive = new Uint8Array(L).fill(1);
   const steps: MasStep[] = [];
   const base = { bound, strategy, labelReduction, irrelevant };
-  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L };
+  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0 };
 
   type Sys = { ts: TS; node: MergeNode; name: string };
   const leaf = (f: string): Sys => ({ ts: atomic(problem, f, initSet, goalSet), node: { fact: f, nRight: 0, table: Int32Array.of(0, 1) }, name: f });
@@ -377,7 +383,30 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   };
   const countAlive = () => alive.reduce((a, b) => a + b, 0);
   let peak = 2,
-    lossy = false;
+    lossy = false,
+    trials = 0;
+  /** balanced shrink limits: both to √N when both are large, otherwise the larger to N / smaller */
+  const limits = (na: number, nb: number): [number, number] => {
+    const root = Math.max(1, Math.floor(Math.sqrt(bound)));
+    if (na > root && nb > root) return [root, root];
+    if (na >= nb) return [Math.max(1, Math.floor(bound / nb)), nb];
+    return [na, Math.max(1, Math.floor(bound / na))];
+  };
+  /** lookahead: h(start) of the product of A and B after the same shrinking the real merge would do (∞ = dead) */
+  const trial = (A: TS, B: TS): number => {
+    trials++;
+    let a = A,
+      b = B;
+    if (a.n * b.n > bound) {
+      const [la, lb] = limits(a.n, b.n);
+      if (a.n > la) a = shrink(a, costs, la).ts;
+      if (b.n > lb) b = shrink(b, costs, lb).ts;
+    }
+    if (a.n * b.n > MAX_PRODUCT) return -1;
+    const P = product(a, b);
+    if (P.init < 0) return Infinity;
+    return distances(P, costs).h[P.init];
+  };
   const mergeTwo = (A: Sys, B: Sys, others: Sys[], describe: string): Sys => {
     if (labelReduction) {
       reduceLabels(A, [B, ...others]);
@@ -389,17 +418,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       if (rank[x] > rank[how]) how = x;
     };
     if (A.ts.n * B.ts.n > bound) {
-      // balanced limits: both to √N when both are large, otherwise the larger to N / smaller
-      const root = Math.max(1, Math.floor(Math.sqrt(bound)));
-      let la: number, lb: number;
-      if (A.ts.n > root && B.ts.n > root) la = lb = root;
-      else if (A.ts.n >= B.ts.n) {
-        lb = B.ts.n;
-        la = Math.max(1, Math.floor(bound / B.ts.n));
-      } else {
-        la = A.ts.n;
-        lb = Math.max(1, Math.floor(bound / A.ts.n));
-      }
+      const [la, lb] = limits(A.ts.n, B.ts.n);
       if (A.ts.n > la) worse(doShrink(A, la));
       if (B.ts.n > lb) worse(doShrink(B, lb));
     }
@@ -414,26 +433,33 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   };
 
   let result: Sys;
-  if (strategy === "shared-labels") {
+  if (strategy === "shared-labels" || strategy === "lookahead") {
     let live: Sys[] = order.map(leaf);
     while (live.length > 1) {
-      // the pair sharing the most labels that are not self-loops in both
+      // candidate pairs ranked by labels that are not self-loops in both, then by smaller product
       const relevant = live.map((sy) => {
         const set: number[] = [];
         sy.ts.labels.forEach((tr, l) => alive[l] && tr !== null && set.push(l));
         return new Set(set);
       });
-      let bi = 0,
-        bj = 1,
-        best = -1,
-        bestSize = Infinity;
+      const pairs: { i: number; j: number; shared: number; size: number }[] = [];
       for (let i = 0; i < live.length; i++)
         for (let j = i + 1; j < live.length; j++) {
           let shared = 0;
           for (const l of relevant[i]) if (relevant[j].has(l)) shared++;
-          const size = live[i].ts.n * live[j].ts.n;
-          if (shared > best || (shared === best && size < bestSize)) [bi, bj, best, bestSize] = [i, j, shared, size];
+          pairs.push({ i, j, shared, size: live[i].ts.n * live[j].ts.n });
         }
+      pairs.sort((p, q) => q.shared - p.shared || p.size - q.size || p.i - q.i || p.j - q.j);
+      let { i: bi, j: bj } = pairs[0];
+      if (strategy === "lookahead") {
+        let bestH = -2,
+          bestSize = Infinity;
+        for (const p of pairs.slice(0, LOOKAHEAD_CANDIDATES)) {
+          const hv = trial(live[p.i].ts, live[p.j].ts);
+          if (hv > bestH || (hv === bestH && p.size < bestSize)) [bi, bj, bestH, bestSize] = [p.i, p.j, hv, p.size];
+          if (hv === Infinity) break;
+        }
+      }
       const A = live[bi],
         B = live[bj];
       const others = live.filter((_, k) => k !== bi && k !== bj);
@@ -457,7 +483,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   }
   const T = result.ts;
   const h = T.init >= 0 ? distances(T, costs).h : Float64Array.of();
-  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelReduction ? countAlive() : L };
+  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelReduction ? countAlive() : L, trials };
 }
 
 function evalNode(n: MergeNode, s: Set<string>): number {
@@ -507,6 +533,8 @@ export interface MasRow {
   truncated: boolean;
   /** labels left after label reduction (all actions when it is off) */
   labels: number;
+  /** lookahead only: candidate merges tried on copies */
+  trials: number;
 }
 
 export interface MasSweep {
@@ -537,9 +565,9 @@ export function masSweep(problem: PlanningProblem, bounds: number[], cap = 20000
       order = m.order;
       const buildMs = now() - t0;
       const r = astarPlan(problem, cap, (_, s) => masValue(m, s), 1, 1);
-      row = { bound, steps: m.steps, hInit: m.hInit, peak: m.peak, lossy: m.lossy, buildMs, expanded: r.expanded, cost: cost(r.plan), truncated: r.truncated, labels: m.labels };
+      row = { bound, steps: m.steps, hInit: m.hInit, peak: m.peak, lossy: m.lossy, buildMs, expanded: r.expanded, cost: cost(r.plan), truncated: r.truncated, labels: m.labels, trials: m.trials };
     } catch (e) {
-      row = { bound, error: (e as Error).message, steps: [], hInit: 0, peak: 0, lossy: false, buildMs: now() - t0, expanded: 0, cost: null, truncated: false, labels: problem.actions.length };
+      row = { bound, error: (e as Error).message, steps: [], hInit: 0, peak: 0, lossy: false, buildMs: now() - t0, expanded: 0, cost: null, truncated: false, labels: problem.actions.length, trials: 0 };
     }
     onRow?.(i + 1, bounds.length);
     return row;

@@ -740,17 +740,19 @@ test("heuristic portfolio: predict, run three controllers on 30 seeds, and inspe
   await expect(p.locator('[data-portfolio-trace="meta"]').getByRole("list", { name: "Meta-level decisions" })).toBeVisible();
 });
 
-test("merge strategies: compare goal-first, random and shared-action merging, with and without label reduction", async ({ page }) => {
+test("merge strategies: compare goal-first, random, shared-action and look-ahead merging, with and without label reduction", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const m = page.locator("[data-mas]");
   await m.getByLabel("Merge-and-shrink problem").selectOption("road");
   await m.getByLabel("Comparison bound").selectOption("64");
-  await m.getByRole("button", { name: "▶ Compare 3 strategies × label reduction" }).click();
+  await m.getByRole("button", { name: "▶ Compare 4 strategies × label reduction" }).click();
   const c = m.locator("[data-mas-compare]");
   await expect(c.locator('[data-mas-compare-row="linear-goal"]')).toContainText("30610");
   await expect(c.locator('[data-mas-compare-row="linear-random"]')).toContainText("304");
   await expect(c.locator('[data-mas-compare-row="linear-random+lr"]')).toContainText("5");
+  await expect(c.locator('[data-mas-compare-row="lookahead"] [data-mas-trials]')).toHaveText("194");
+  await expect(c.locator("[data-mas-compare-row]")).toHaveCount(8);
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {

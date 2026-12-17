@@ -37,6 +37,7 @@ export function MergeShrinkPanel() {
     "linear-goal": t("linear, goal facts first", "线性，目标事实优先"),
     "linear-random": t("linear, random order (seed 1)", "线性，随机顺序（种子 1）"),
     "shared-labels": t("non-linear, most shared actions", "非线性，共享动作最多"),
+    lookahead: t("non-linear, look-ahead on h(start)", "非线性，按 h(start) 前瞻"),
   };
   const runCompare = () => {
     setError(null);
@@ -276,7 +277,7 @@ export function MergeShrinkPanel() {
               </select>
             </label>
             <button className={buttonClass} onClick={runCompare} disabled={comparing || running}>
-              {comparing ? t("Comparing…", "比较中…") : t("▶ Compare 3 strategies × label reduction", "▶ 比较 3 种策略 × 标签约简")}
+              {comparing ? t("Comparing…", "比较中…") : t("▶ Compare 4 strategies × label reduction", "▶ 比较 4 种策略 × 标签约简")}
             </button>
           </div>
           {shownCmp && (
@@ -289,6 +290,7 @@ export function MergeShrinkPanel() {
                     <th className="px-2 py-1 font-normal">{t("labels", "标签")}</th>
                     <th className="px-2 py-1 font-normal">h(start)</th>
                     <th className="px-2 py-1 font-normal">{t("A* expanded", "A* 扩展")}</th>
+                    <th className="px-2 py-1 font-normal">{t("trial merges", "试合并")}</th>
                     <th className="px-2 py-1 font-normal">{t("build ms", "构建 ms")}</th>
                   </tr>
                 </thead>
@@ -298,7 +300,7 @@ export function MergeShrinkPanel() {
                       <td className="px-2 py-0.5">{strategyName[x.strategy]}</td>
                       <td className="px-2 py-0.5">{x.labelReduction ? t("on", "开") : t("off", "关")}</td>
                       {x.error ? (
-                        <td className="px-2 py-0.5 text-warn" colSpan={4}>
+                        <td className="px-2 py-0.5 text-warn" colSpan={5}>
                           {t("too large to build here", "太大，无法在此构建")}
                         </td>
                       ) : (
@@ -306,6 +308,7 @@ export function MergeShrinkPanel() {
                           <td className="px-2 py-0.5">{x.labels}</td>
                           <td className="px-2 py-0.5">{num(x.hInit)}</td>
                           <td className="px-2 py-0.5">{x.expanded.toLocaleString()}</td>
+                          <td className="px-2 py-0.5" data-mas-trials>{x.trials || "—"}</td>
                           <td className="px-2 py-0.5 text-muted">{Math.round(x.buildMs)}</td>
                         </>
                       )}
@@ -314,6 +317,12 @@ export function MergeShrinkPanel() {
                 </tbody>
               </table>
               <p className="mt-1 text-[11px] text-muted">{t(`h* = ${shownCmp.hStar ?? "—"}. Same bound, same problem: only the order of merging and the labels differ.`, `h* = ${shownCmp.hStar ?? "—"}。同样的界限、同样的问题：只有合并顺序和标签不同。`)}</p>
+              <p className="mt-1 max-w-3xl text-[11px] text-muted" data-mas-lookahead-note>
+                {t(
+                  "The look-ahead strategy tries up to 8 candidate merges on copies at every step (the “trial merges” column), shrinks each as the real merge would, and keeps the one whose product gives the start state the highest h. It is greedy and one step deep: a merge that looks best now can leave worse merges for later, so it can end with a lower h(start) than a fixed order, and a higher h(start) does not guarantee fewer A* expansions, because A* also meets the heuristic at every other state. Each trial costs a product and a shortest-path pass, which the build time shows.",
+                  "前瞻策略在每一步都在副本上试最多 8 个候选合并（“试合并”一列），像真实合并那样收缩每个副本，并保留让起始状态 h 最高的那个。它是贪心的、只看一步：现在看起来最好的合并可能把更差的合并留到后面，所以最终的 h(start) 可能低于固定顺序；而且更高的 h(start) 并不保证更少的 A* 扩展，因为 A* 还会在所有其他状态上用到启发式。每次试合并都要一次乘积和一次最短路计算，构建时间会体现出来。",
+                )}
+              </p>
             </div>
           )}
         </div>
