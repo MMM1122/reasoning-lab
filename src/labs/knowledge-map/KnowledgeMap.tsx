@@ -7,6 +7,7 @@ import { buttonClass, btnActive } from "@/components/simulation/Controls";
 import { Panel } from "@/components/simulation/StatePanel";
 import { useProgress, moduleMastery, type MasteryLevel } from "@/store/progress";
 import { ModuleHeader, Callout } from "@/components/learning/Section";
+import { LearningPaths } from "@/components/learning/LearningPaths";
 
 export const MASTERY_LABEL: Record<MasteryLevel, { en: string; zh: string }> = {
   none: { en: "Not started", zh: "未开始" },
@@ -181,6 +182,7 @@ export function KnowledgeMapPage() {
       <div className="mt-4">
         <Callout kind="derived">{t("The prerequisite structure is an educational design choice derived from the course topics, not an official UBC dependency list. Mastery levels come only from evidence: visiting (seen), running an experiment (understood), answering questions (practiced), and answering ≥ 3 questions correctly with ≥ 80% accuracy (demonstrated mastery). Time spent is never counted.", "先修结构是根据课程主题推导出的教学设计选择，而非 UBC 官方依赖列表。掌握程度只来自证据：浏览（已浏览）、运行实验（已理解）、答题（已练习）、以及答对 ≥ 3 题且准确率 ≥ 80%（已掌握）。从不计算花费的时间。")}</Callout>
       </div>
+      <LearningPaths />
     </article>
   );
 }
