@@ -1,4 +1,4 @@
-import type { AnswerSource, Question, QuestionKind, QuestionTag } from "@/data/questions/types";
+import type { AnswerSource, CompareOp, Question, QuestionKind, QuestionTag } from "@/data/questions/types";
 
 /** What the learner types into the question editor. Everything is text until it is validated. */
 export interface QuestionDraft {
@@ -18,7 +18,7 @@ export interface QuestionDraft {
   misconception: string;
   /** id of a saved notebook experiment the question is about ("" for none) */
   experimentId: string;
-  /** numeric questions: where the answer was computed from in that experiment */
+  /** where the answer was computed from in that experiment (numeric: column/text; mcq: argbest; tf: compare) */
   answerSource: AnswerSource | null;
 }
 
@@ -100,7 +100,7 @@ export function draftToQuestion(d: QuestionDraft, id: string, validModules: stri
       misconception: same(d.misconception || fallback),
       learner: true,
       ...(d.experimentId ? { experimentId: d.experimentId } : {}),
-      ...(d.experimentId && d.kind === "numeric" && d.answerSource ? { answerSource: d.answerSource } : {}),
+      ...(d.experimentId && d.answerSource && sourceFits(d.kind, d.answerSource) ? { answerSource: d.answerSource } : {}),
     },
   };
 }
@@ -135,13 +135,41 @@ export function isLearnerQuestion(x: unknown): x is Question {
   if (typeof q.id !== "string" || !/-my-[a-z0-9]+$/.test(q.id) || typeof q.module !== "string") return false;
   if (!["mcq", "tf", "numeric"].includes(q.kind) || !Array.isArray(q.tags) || !bi(q.prompt) || !bi(q.why) || !bi(q.whyNot) || !bi(q.assumption) || !bi(q.misconception)) return false;
   if (q.experimentId !== undefined && typeof q.experimentId !== "string") return false;
-  if (q.answerSource !== undefined && !(typeof q.answerSource === "object" && q.answerSource && (q.answerSource.kind === "text" ? Number.isInteger(q.answerSource.index) : q.answerSource.kind === "column" && typeof q.answerSource.column === "string"))) return false;
+  if (q.answerSource !== undefined && !(isAnswerSource(q.answerSource) && sourceFits(q.kind, q.answerSource))) return false;
   if (q.kind === "mcq") return Array.isArray(q.options) && q.options.length >= 2 && q.options.every(bi) && typeof q.answer === "number" && q.answer >= 0 && q.answer < q.options.length;
   if (q.kind === "tf") return typeof q.answer === "boolean";
   return typeof q.answer === "number" && Number.isFinite(q.answer);
 }
 
 /* ---------------- Answers computed from a saved experiment ---------------- */
+
+const REDUCES = ["mean", "sum", "min", "max", "first", "last"];
+const OPS: CompareOp[] = ["<", "<=", ">", ">=", "="];
+
+/** Which question kind each source answers. */
+export function sourceFits(kind: QuestionKind, s: AnswerSource): boolean {
+  if (kind === "numeric") return s.kind === "column" || s.kind === "text";
+  if (kind === "mcq") return s.kind === "argbest";
+  return s.kind === "compare";
+}
+
+function isAnswerSource(x: unknown): x is AnswerSource {
+  if (typeof x !== "object" || x === null) return false;
+  const s = x as AnswerSource;
+  const filterOk = (f: unknown) => f === undefined || (typeof f === "object" && f !== null && typeof (f as { column: unknown }).column === "string" && typeof (f as { value: unknown }).value === "string");
+  switch (s.kind) {
+    case "text":
+      return Number.isInteger(s.index) && s.index >= 0;
+    case "column":
+      return typeof s.column === "string" && REDUCES.includes(s.reduce) && filterOk(s.filter);
+    case "argbest":
+      return typeof s.column === "string" && typeof s.label === "string" && (s.best === "min" || s.best === "max");
+    case "compare":
+      return typeof s.column === "string" && REDUCES.includes(s.reduce) && filterOk(s.filter) && OPS.includes(s.op) && Number.isFinite(s.value);
+    default:
+      return false;
+  }
+}
 
 type Row = Record<string, string | number | boolean>;
 
@@ -172,21 +200,86 @@ export function numbersInText(text: string): { value: number; context: string }[
   return out;
 }
 
-/** Recompute an answer from an experiment's stored results. Returns null if the source no longer applies. */
-export function computeAnswer(source: AnswerSource, entry: { results: string; resultRows?: Row[] }): number | null {
+type Entry = { results: string; resultRows?: Row[] };
+
+function reduceColumn(rows: Row[], column: string, reduce: string, filter?: { column: string; value: string }): number | null {
+  if (filter) rows = rows.filter((r) => String(r[filter.column]) === filter.value);
+  const xs = rows.map((r) => r[column]).filter((v) => v !== "" && v !== undefined).map((v) => (typeof v === "boolean" ? (v ? 1 : 0) : Number(v)));
+  if (!xs.length || xs.some((x) => !Number.isFinite(x))) return null;
+  const v = reduce === "mean" ? xs.reduce((a, b) => a + b, 0) / xs.length : reduce === "sum" ? xs.reduce((a, b) => a + b, 0) : reduce === "min" ? Math.min(...xs) : reduce === "max" ? Math.max(...xs) : reduce === "first" ? xs[0] : xs[xs.length - 1];
+  return Math.round(v * 1e6) / 1e6;
+}
+
+/** Columns whose values are all text: candidates for naming a row (e.g. algorithm, agent, schema). */
+export function labelColumns(rows: Row[]): string[] {
+  if (!rows.length) return [];
+  return Object.keys(rows[0]).filter((k) => rows.every((r) => typeof r[k] === "string" && r[k] !== ""));
+}
+
+/**
+ * Recompute a linked answer from an experiment's stored results. Numeric sources give a number, "argbest" the
+ * label of the best row, "compare" a boolean. Returns null if the source no longer applies, and for "argbest"
+ * also when two rows tie for best, because then no single option is right.
+ */
+export function computeLinked(source: AnswerSource, entry: Entry): number | string | boolean | null {
   if (source.kind === "text") {
     const ns = numbersInText(entry.results);
     return source.index < ns.length ? ns[source.index].value : null;
   }
-  let rows = entry.resultRows ?? [];
-  if (source.filter) rows = rows.filter((r) => String(r[source.filter!.column]) === source.filter!.value);
-  const xs = rows.map((r) => r[source.column]).filter((v) => v !== "" && v !== undefined).map((v) => (typeof v === "boolean" ? (v ? 1 : 0) : Number(v)));
-  if (!xs.length || xs.some((x) => !Number.isFinite(x))) return null;
-  const v = source.reduce === "mean" ? xs.reduce((a, b) => a + b, 0) / xs.length : source.reduce === "sum" ? xs.reduce((a, b) => a + b, 0) : source.reduce === "min" ? Math.min(...xs) : source.reduce === "max" ? Math.max(...xs) : source.reduce === "first" ? xs[0] : xs[xs.length - 1];
-  return Math.round(v * 1e6) / 1e6;
+  const rows = entry.resultRows ?? [];
+  if (source.kind === "column") return reduceColumn(rows, source.column, source.reduce, source.filter);
+  if (source.kind === "compare") {
+    const v = reduceColumn(rows, source.column, source.reduce, source.filter);
+    if (v === null) return null;
+    const x = source.value;
+    return source.op === "<" ? v < x : source.op === "<=" ? v <= x : source.op === ">" ? v > x : source.op === ">=" ? v >= x : Math.abs(v - x) <= 1e-9;
+  }
+  const scored = rows
+    .map((r) => ({ label: r[source.label], v: typeof r[source.column] === "boolean" ? (r[source.column] ? 1 : 0) : r[source.column] === "" ? NaN : Number(r[source.column]) }))
+    .filter((x) => typeof x.label === "string" && Number.isFinite(x.v));
+  if (!scored.length) return null;
+  const target = source.best === "min" ? Math.min(...scored.map((x) => x.v)) : Math.max(...scored.map((x) => x.v));
+  const winners = [...new Set(scored.filter((x) => x.v === target).map((x) => x.label as string))];
+  return winners.length === 1 ? winners[0] : null;
+}
+
+/** Numeric linked answer (column or text source); null for other sources or when it no longer applies. */
+export function computeAnswer(source: AnswerSource, entry: Entry): number | null {
+  const v = computeLinked(source, entry);
+  return typeof v === "number" ? v : null;
+}
+
+const norm = (s: string) => s.trim().toLowerCase();
+
+/** Index of the option whose text is the label (ignoring case and surrounding spaces), or -1. */
+export function optionForLabel(options: string[], label: string): number {
+  return options.findIndex((o) => o.trim() !== "" && norm(o) === norm(label));
+}
+
+/**
+ * Does the stored answer still agree with the experiment? null when it cannot be recomputed.
+ * For multiple choice, the option at the stored index must name the best row.
+ */
+export function linkedAnswerHolds(q: Pick<Question, "kind" | "answer" | "options" | "answerSource">, entry: Entry): boolean | null {
+  if (!q.answerSource) return null;
+  const v = computeLinked(q.answerSource, entry);
+  if (v === null) return null;
+  if (q.kind === "numeric") return typeof v === "number" && Math.abs(v - (q.answer as number)) <= 1e-9;
+  if (q.kind === "tf") return v === q.answer;
+  const opt = q.options?.[q.answer as number];
+  return typeof v === "string" && !!opt && norm(opt.en) === norm(v);
 }
 
 export function describeSource(source: AnswerSource): string {
-  if (source.kind === "text") return `number #${source.index + 1} in the results text`;
-  return `${source.reduce} of ${source.column}${source.filter ? ` where ${source.filter.column} = ${source.filter.value}` : ""}`;
+  const where = (f?: { column: string; value: string }) => (f ? ` where ${f.column} = ${f.value}` : "");
+  switch (source.kind) {
+    case "text":
+      return `number #${source.index + 1} in the results text`;
+    case "column":
+      return `${source.reduce} of ${source.column}${where(source.filter)}`;
+    case "argbest":
+      return `${source.label} of the row with the ${source.best === "min" ? "lowest" : "highest"} ${source.column}`;
+    case "compare":
+      return `truth of “${source.reduce} of ${source.column}${where(source.filter)} ${source.op} ${source.value}”`;
+  }
 }

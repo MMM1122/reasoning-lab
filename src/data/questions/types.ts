@@ -22,13 +22,22 @@ export interface Question {
   learner?: boolean;
   /** learner questions: the saved notebook experiment this question is about */
   experimentId?: string;
-  /** learner numeric questions: how the answer is computed from that experiment's stored results */
+  /** learner questions: how the answer is computed from that experiment's stored results */
   answerSource?: AnswerSource;
 }
 
+export type Reduce = "mean" | "sum" | "min" | "max" | "first" | "last";
+export type CompareOp = "<" | "<=" | ">" | ">=" | "=";
+
 export type AnswerSource =
-  | { kind: "column"; column: string; reduce: "mean" | "sum" | "min" | "max" | "first" | "last"; filter?: { column: string; value: string } }
-  | { kind: "text"; index: number };
+  /** numeric: a column of the result rows, combined over (optionally filtered) rows */
+  | { kind: "column"; column: string; reduce: Reduce; filter?: { column: string; value: string } }
+  /** numeric: the index-th number written in the results text */
+  | { kind: "text"; index: number }
+  /** multiple choice: the label of the row with the lowest or highest value of a column (the correct option names it) */
+  | { kind: "argbest"; column: string; best: "min" | "max"; label: string }
+  /** true / false: whether a combined column value compares to a threshold */
+  | { kind: "compare"; column: string; reduce: Reduce; filter?: { column: string; value: string }; op: CompareOp; value: number };
 
 /** Module id of a question id: `search-3` → `search`, `multi-agent-my-k3j2` → `multi-agent`. */
 export const moduleOfQuestion = (qid: string) => qid.replace(/-my-[a-z0-9]+$/, "").replace(/-\d+$/, "");

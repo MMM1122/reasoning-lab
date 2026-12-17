@@ -161,6 +161,11 @@ test("schema grounding prunes Drive to the roads and plans over the reachable gr
   await page.getByLabel("Schema planner").selectOption("bfs");
   await page.getByRole("button", { name: "▶ Ground and plan" }).click();
   await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
+  // the same search without grounding: same plan length, and it reports how many ground actions it ever built
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
+  await expect(page.locator("[data-schema-result]")).toContainText("ground actions ever built");
 });
 
 test("a question can take its answer from a saved experiment and reopen it", async ({ page }) => {
@@ -186,6 +191,60 @@ test("a question can take its answer from a saved experiment and reopen it", asy
   await expect(card.locator("[data-linked-experiment]")).toContainText("number #1 in the results text");
   await card.getByRole("button", { name: "↗ Reopen the experiment" }).click();
   await expect(page).toHaveURL(/\/bayesian/);
+});
+
+test("a multiple-choice question is answered by the row of a saved search comparison", async ({ page }) => {
+  await page.goto("/search");
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("astar");
+  await page.getByLabel("Compare with").selectOption("bfs");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.goto("/notebook#my-questions");
+  const editor = page.locator("#my-questions");
+  await editor.getByLabel("Question format").selectOption("mcq");
+  await editor.locator("textarea").first().fill("On the saved graph, which algorithm expanded more nodes?");
+  await editor.getByLabel("Linked experiment").selectOption({ index: 1 });
+  await editor.getByLabel("Lowest or highest").selectOption("max");
+  await editor.getByLabel("Result column").selectOption("expanded");
+  // the expected winner, read from the rows the search lab saved (not hard-coded)
+  const rows: { algorithm: string; expanded: number }[] = await page.evaluate(() => JSON.parse(localStorage.getItem("rl-notebook")!).state.entries[0].resultRows);
+  expect(rows.map((r) => r.algorithm).sort()).toEqual(["A*", "BFS"]);
+  expect(rows[0].expanded).not.toBe(rows[1].expanded);
+  const winner = rows[0].expanded > rows[1].expanded ? rows[0].algorithm : rows[1].algorithm;
+  const loser = winner === "A*" ? "BFS" : "A*";
+  const preview = editor.locator("[data-linked-preview]");
+  await expect(preview).toContainText(`= ${winner}`);
+  await preview.getByRole("button", { name: `Write “${winner}” into option 1 and mark it correct` }).click();
+  await expect(editor.getByLabel("Option 1", { exact: true })).toHaveValue(winner);
+  await expect(editor.getByText("answer computed from this experiment")).toBeVisible();
+  await editor.getByLabel("Option 2", { exact: true }).fill(loser);
+  await expect(editor.getByText("answer computed from this experiment")).toBeHidden(); // editing options unlinks the answer
+  await preview.getByRole("button", { name: "Mark option 1 correct" }).click();
+  await expect(editor.getByText("answer computed from this experiment")).toBeVisible();
+  await editor.locator("label", { hasText: "1 · Why it is correct" }).locator("textarea").fill("Read it off the saved comparison.");
+  await editor.getByRole("button", { name: "Save question" }).click();
+
+  await page.goto("/exam?mode=mine");
+  const card = page.locator("fieldset").filter({ hasText: "which algorithm expanded more nodes" });
+  await card.getByRole("button", { name: winner, exact: true }).click();
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await expect(card.getByText("Correct.")).toBeVisible();
+  await expect(card.locator("[data-linked-experiment]")).toContainText("algorithm of the row with the highest expanded");
+});
+
+test("a wrong answer points back to the experiment that revisits the idea", async ({ page }) => {
+  await page.goto("/exam?topic=search");
+  // search-7: greedy best-first is not optimal even with an admissible heuristic (answer: false)
+  const card = page.locator("fieldset").filter({ hasText: "Greedy best-first search returns an optimal path whenever its heuristic is admissible." });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "certain" }).click();
+  await card.getByRole("button", { name: "True", exact: true }).click();
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await expect(card.locator('[data-remedy="search-heuristic"]')).toContainText("Break a heuristic");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-progress") ?? "")).toContain("search-7");
+  await page.goto("/knowledge-map#paths");
+  await expect(page.locator('[data-review-step="search-heuristic"]')).toContainText("1 missed: search-7");
+  await page.goto("/");
+  await expect(page.locator('[data-review-step="search-heuristic"]')).toContainText("Revisit · Break a heuristic");
 });
 
 test("learning paths tick steps from evidence and point to the next one", async ({ page }) => {
