@@ -26,6 +26,7 @@ import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { useEasterEggs } from "@/store/eastereggs";
 import { takeReopen } from "@/store/notebook";
 import { TeX } from "@/components/mathematics/TeX";
+import { clamp, freeSpot, keyAction } from "@/components/visualization/keyboard";
 
 const MAX_VARS = 8;
 type Tool = "select" | "add" | "edge" | "delete" | "evidence";
@@ -88,6 +89,7 @@ export function BayesLab() {
   const [seed, setSeed] = useState(1);
   const [drag, setDrag] = useState<string | null>(null);
   const [dsepZ, setDsepZ] = useState<string[]>([]);
+  const [focused, setFocused] = useState<string | null>(null);
   const svg = useRef<SVGSVGElement>(null);
   const { net, query, evidence } = cfg;
   const set = (p: Partial<Cfg>) => setCfg((c) => ({ ...c, ...p }));
@@ -129,6 +131,17 @@ export function BayesLab() {
     return { x: ((ev.clientX - r.left) / r.width) * 100, y: ((ev.clientY - r.top) / r.height) * 64 };
   };
 
+  const deleteNode = (id: string) => {
+    if (net.nodes.length <= 1) return;
+    let n2: BayesNet = net;
+    for (const c of net.nodes) if (c.parents.includes(id)) n2 = removeEdge(n2, id, c.id);
+    n2 = { nodes: n2.nodes.filter((n) => n.id !== id) };
+    const ev = { ...evidence };
+    delete ev[id];
+    set({ net: n2, evidence: ev, query: query === id ? n2.nodes[0].id : query });
+    setPresetId("");
+  };
+
   const clickNode = (id: string) => {
     setMessage(null);
     if (tool === "edge") {
@@ -143,14 +156,7 @@ export function BayesLab() {
       }
       setEdgeFrom(null);
     } else if (tool === "delete") {
-      if (net.nodes.length <= 1) return;
-      let n2: BayesNet = net;
-      for (const c of net.nodes) if (c.parents.includes(id)) n2 = removeEdge(n2, id, c.id);
-      n2 = { nodes: n2.nodes.filter((n) => n.id !== id) };
-      const ev = { ...evidence };
-      delete ev[id];
-      set({ net: n2, evidence: ev, query: query === id ? n2.nodes[0].id : query });
-      setPresetId("");
+      deleteNode(id);
     } else if (tool === "evidence") {
       const ev = { ...evidence };
       if (!(id in ev)) ev[id] = true;
@@ -158,6 +164,25 @@ export function BayesLab() {
       else delete ev[id];
       set({ evidence: ev });
     } else setSelected(id);
+  };
+
+  const addVariable = (x: number, y: number) => {
+    if (net.nodes.length >= MAX_VARS) return setMessage(t(`Exact inference here is limited to ${MAX_VARS} binary variables.`, `此处精确推断限于 ${MAX_VARS} 个二值变量。`));
+    let k = 1;
+    while (net.nodes.some((n) => n.id === `V${k}`)) k++;
+    set({ net: { nodes: [...net.nodes, { id: `V${k}`, name: `V${k}`, parents: [], cpt: [0.5], x: Math.round(x), y: Math.round(y) }] } });
+    setPresetId("");
+  };
+  const nodeKey = (ev: React.KeyboardEvent, id: string) => {
+    const a = keyAction(ev.key, ev.shiftKey);
+    if (!a || a.kind === "adjust") return;
+    ev.preventDefault();
+    if (a.kind === "activate") clickNode(id);
+    else if (a.kind === "cancel") {
+      setEdgeFrom(null);
+      setMessage(null);
+    } else if (a.kind === "move") set({ net: { nodes: net.nodes.map((n) => (n.id === id ? { ...n, x: clamp(n.x + a.dx, 8, 92), y: clamp(n.y + a.dy, 5, 59) } : n)) } });
+    else if (a.kind === "delete") deleteNode(id);
   };
 
   const setCPT = (i: number, v: number) => {
@@ -194,6 +219,17 @@ export function BayesLab() {
             {l}
           </button>
         ))}
+        {tool === "add" && (
+          <button
+            className={buttonClass}
+            onClick={() => {
+              const p = freeSpot(net.nodes, 100, 64, 10);
+              addVariable(p.x, p.y);
+            }}
+          >
+            + {t("variable at a free spot", "在空位添加变量")}
+          </button>
+        )}
         <button className={buttonClass} onClick={() => set({ evidence: {} })}>
           {t("clear evidence", "清除证据")}
         </button>
@@ -209,12 +245,8 @@ export function BayesLab() {
             className="w-full touch-none border border-line bg-bg/60"
             onPointerDown={(ev) => {
               if (ev.target !== svg.current || tool !== "add") return;
-              if (net.nodes.length >= MAX_VARS) return setMessage(t(`Exact inference here is limited to ${MAX_VARS} binary variables.`, `此处精确推断限于 ${MAX_VARS} 个二值变量。`));
               const p = pos(ev);
-              let k = 1;
-              while (net.nodes.some((n) => n.id === `V${k}`)) k++;
-              set({ net: { nodes: [...net.nodes, { id: `V${k}`, name: `V${k}`, parents: [], cpt: [0.5], x: Math.round(p.x), y: Math.round(p.y) }] } });
-              setPresetId("");
+              addVariable(p.x, p.y);
             }}
             onPointerMove={(ev) => {
               if (!drag) return;
@@ -223,8 +255,8 @@ export function BayesLab() {
             }}
             onPointerUp={() => setDrag(null)}
             onPointerLeave={() => setDrag(null)}
-            role="img"
-            aria-label="Bayesian network editor"
+            role="group"
+            aria-label="Bayesian network editor. Tab to a variable or edge. Enter applies the current tool, arrow keys move a variable (Shift for larger steps), Delete removes, Escape cancels an edge in progress."
           >
             <defs>
               <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto">
@@ -249,7 +281,21 @@ export function BayesLab() {
                     stroke="var(--accent-2)"
                     strokeWidth={0.45}
                     markerEnd="url(#arrow)"
-                    className={tool === "delete" ? "cursor-pointer" : ""}
+                    className={`outline-none ${tool === "delete" ? "cursor-pointer" : ""}`}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Edge ${pid} → ${c.id}. Press Delete to remove.`}
+                    onFocus={() => setFocused(`${pid}>${c.id}`)}
+                    onBlur={() => setFocused(null)}
+                    onKeyDown={(ev) => {
+                      const a = keyAction(ev.key);
+                      if (a?.kind === "delete" || (a?.kind === "activate" && tool === "delete")) {
+                        ev.preventDefault();
+                        set({ net: removeEdge(net, pid, c.id) });
+                        setPresetId("");
+                      }
+                    }}
+                    style={focused === `${pid}>${c.id}` ? { stroke: "var(--current)", strokeWidth: 0.9 } : undefined}
                     onPointerDown={(ev) => {
                       if (tool !== "delete") return;
                       ev.stopPropagation();
@@ -271,8 +317,15 @@ export function BayesLab() {
                     if (tool === "select") setDrag(n.id);
                     clickNode(n.id);
                   }}
-                  className="cursor-pointer"
+                  className="cursor-pointer outline-none"
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${n.id}: ${ev !== undefined ? `observed ${ev ? "true" : "false"}` : `P(true | evidence) = ${post.toFixed(3)}`}${isQ ? ", query" : ""}`}
+                  onKeyDown={(e) => nodeKey(e, n.id)}
+                  onFocus={() => setFocused(n.id)}
+                  onBlur={() => setFocused(null)}
                 >
+                  {focused === n.id && <rect x={n.x - 10.2} y={n.y - 6.2} width={20.4} height={12.4} rx={1.6} fill="none" stroke="var(--current)" strokeWidth={0.5} strokeDasharray="1 0.6" />}
                   <rect
                     x={n.x - 9}
                     y={n.y - 5}
@@ -297,7 +350,7 @@ export function BayesLab() {
             })}
           </svg>
           <p className="mt-1 font-mono text-[10.5px] text-muted">
-            {t("Bar: posterior P(true | evidence). Tick: prior P(true). Green box = observed true, red = observed false, amber outline = query.", "条：后验 P(真 | 证据)。刻度：先验 P(真)。绿框=观察为真，红框=观察为假，琥珀色边框=查询变量。")}
+            {t("Bar: posterior P(true | evidence). Tick: prior P(true). Green box = observed true, red = observed false, amber outline = query.", "条：后验 P(真 | 证据)。刻度：先验 P(真)。绿框=观察为真，红框=观察为假，琥珀色边框=查询变量。")} {t("Keyboard: Tab to a variable or edge · Enter applies the tool · arrows move (Shift = faster) · Delete removes · Esc cancels.", "键盘：Tab 选中变量或边 · Enter 执行当前工具 · 方向键移动（Shift 更快）· Delete 删除 · Esc 取消。")}
           </p>
         </div>
 

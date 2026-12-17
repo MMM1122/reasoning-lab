@@ -32,6 +32,7 @@ import { useEasterEggs } from "@/store/eastereggs";
 import { takeReopen } from "@/store/notebook";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
+import { clamp, freeSpot, keyAction, moveCursor } from "@/components/visualization/keyboard";
 
 export const ALGO_NAMES: Record<SearchAlgorithm, { en: string; zh: string }> = {
   bfs: { en: "Breadth-First (BFS)", zh: "广度优先 (BFS)" },
@@ -117,9 +118,35 @@ function GraphView({
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [edgeFrom, setEdgeFrom] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
   const pos = (ev: React.PointerEvent) => {
     const r = svg.current!.getBoundingClientRect();
     return { x: ((ev.clientX - r.left) / r.width) * 100, y: ((ev.clientY - r.top) / r.height) * 60 };
+  };
+  const deleteNode = (id: string) => {
+    if (!onChange || id === start || id === goal) return;
+    onChange({ ...graph, nodes: graph.nodes.filter((n) => n.id !== id), edges: graph.edges.filter((e) => e.from !== id && e.to !== id) });
+  };
+  const nodeKey = (ev: React.KeyboardEvent, id: string) => {
+    const a = keyAction(ev.key, ev.shiftKey);
+    if (!a || !editable || !onChange) return;
+    ev.preventDefault();
+    if (a.kind === "activate") clickNode(id);
+    else if (a.kind === "delete") deleteNode(id);
+    else if (a.kind === "cancel") {
+      setEdgeFrom(null);
+      setSelected?.(null);
+    } else if (a.kind === "move") onChange({ ...graph, nodes: graph.nodes.map((n) => (n.id === id ? { ...n, x: clamp(n.x + a.dx, 3, 97), y: clamp(n.y + a.dy, 3, 57) } : n)) });
+  };
+  const edgeKey = (ev: React.KeyboardEvent, e: SearchGraph["edges"][number]) => {
+    const a = keyAction(ev.key, ev.shiftKey);
+    if (!a || !editable || !onChange || a.kind === "move") return;
+    ev.preventDefault();
+    const eid = `${e.from}|${e.to}`;
+    if (a.kind === "delete" || (a.kind === "activate" && tool === "delete")) onChange({ ...graph, edges: graph.edges.filter((x) => x !== e) });
+    else if (a.kind === "activate") setSelected?.({ kind: "edge", id: eid });
+    else if (a.kind === "cancel") setSelected?.(null);
+    else if (a.kind === "adjust") onChange({ ...graph, edges: graph.edges.map((x) => (x === e ? { ...x, cost: Math.max(0, x.cost + a.delta) } : x)) });
   };
   const nodeAt = (id: string) => graph.nodes.find((n) => n.id === id)!;
   const sol = state?.solution ?? [];
@@ -134,10 +161,8 @@ function GraphView({
   };
   const clickNode = (id: string) => {
     if (!editable || !onChange) return;
-    if (tool === "delete") {
-      if (id === start || id === goal) return;
-      onChange({ ...graph, nodes: graph.nodes.filter((n) => n.id !== id), edges: graph.edges.filter((e) => e.from !== id && e.to !== id) });
-    } else if (tool === "edge") {
+    if (tool === "delete") deleteNode(id);
+    else if (tool === "edge") {
       if (!edgeFrom) setEdgeFrom(id);
       else {
         if (edgeFrom !== id && !graph.edges.some((e) => (e.from === edgeFrom && e.to === id) || (e.from === id && e.to === edgeFrom))) {
@@ -169,8 +194,8 @@ function GraphView({
       }}
       onPointerUp={() => setDrag(null)}
       onPointerLeave={() => setDrag(null)}
-      role="img"
-      aria-label="Search graph"
+      role={editable ? "group" : "img"}
+      aria-label={editable ? "Search graph editor. Tab to a node or edge. Enter applies the current tool, arrow keys move a node (Shift for larger steps), Delete removes, + and − change an edge cost, Escape cancels." : "Search graph"}
     >
       {graph.edges.map((e) => {
         const a = graph.nodes.find((n) => n.id === e.from),
@@ -188,8 +213,15 @@ function GraphView({
               if (tool === "delete") onChange({ ...graph, edges: graph.edges.filter((x) => x !== e) });
               else setSelected?.({ kind: "edge", id: eid });
             }}
-            className={editable ? "cursor-pointer" : ""}
+            className={editable ? "cursor-pointer outline-none" : ""}
+            tabIndex={editable ? 0 : undefined}
+            role={editable ? "button" : undefined}
+            aria-label={editable ? `Edge ${e.from}–${e.to}, cost ${e.cost}` : undefined}
+            onKeyDown={(ev) => edgeKey(ev, e)}
+            onFocus={() => setFocused(eid)}
+            onBlur={() => setFocused(null)}
           >
+            {focused === eid && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--current)" strokeWidth={1.6} opacity={0.6} />}
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={3} />
             <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={onSol ? "var(--solution)" : isSel ? "var(--accent)" : "var(--border)"} strokeWidth={onSol ? 0.9 : 0.45} />
             <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 1} fontSize={2.6} textAnchor="middle" fill={isSel ? "var(--accent)" : "var(--muted)"} fontFamily="var(--font-mono)">
@@ -209,8 +241,15 @@ function GraphView({
               if (editable && tool === "move") setDrag(n.id);
               clickNode(n.id);
             }}
-            className={editable ? "cursor-pointer" : ""}
+            className={editable ? "cursor-pointer outline-none" : ""}
+            tabIndex={editable ? 0 : undefined}
+            role={editable ? "button" : undefined}
+            aria-label={editable ? `Node ${n.id}${n.id === start ? " (start)" : ""}${n.id === goal ? " (goal)" : ""}, h = ${fmt(heuristic[n.id] ?? 0)}` : undefined}
+            onKeyDown={(ev) => nodeKey(ev, n.id)}
+            onFocus={() => setFocused(n.id)}
+            onBlur={() => setFocused(null)}
           >
+            {focused === n.id && <circle cx={n.x} cy={n.y} r={4.6} fill="none" stroke="var(--current)" strokeWidth={0.6} />}
             <circle cx={n.x} cy={n.y} r={3.4} fill={fill} stroke={edgeFrom === n.id || isSel ? "var(--accent)" : n.id === goal || n.id === start ? "var(--text)" : "var(--bg)"} strokeWidth={n.id === goal ? 0.7 : 0.4} strokeDasharray={n.id === goal ? "0.8 0.5" : undefined} />
             <text x={n.x} y={n.y + 1} fontSize={2.8} textAnchor="middle" fill="var(--bg)" fontWeight={700} fontFamily="var(--font-mono)" pointerEvents="none">
               {n.id}
@@ -231,6 +270,8 @@ function GraphView({
 
 function GridView({ grid, state, editable, tool, onChange }: { grid: GridWorld; state: SearchState | null; editable: boolean; tool: GridTool; onChange?: (g: GridWorld) => void }) {
   const [painting, setPainting] = useState(false);
+  const [cursor, setCursor] = useState<[number, number] | null>(null);
+  const [hasFocus, setHasFocus] = useState(false);
   const paint = (r: number, c: number) => {
     if (!editable || !onChange) return;
     const isStart = grid.start[0] === r && grid.start[1] === c;
@@ -244,14 +285,32 @@ function GridView({ grid, state, editable, tool, onChange }: { grid: GridWorld; 
   };
   const S = 10;
   const sol = new Set(state?.solution ?? []);
+  const cur = cursor ?? grid.start;
+  const describeCell = ([r, c]: [number, number]) => `row ${r + 1}, column ${c + 1}: ${grid.start[0] === r && grid.start[1] === c ? "start" : grid.goal[0] === r && grid.goal[1] === c ? "goal" : grid.cells[r][c]}`;
+  const onKey = (ev: React.KeyboardEvent) => {
+    const a = keyAction(ev.key, ev.shiftKey, 1, 5);
+    if (!a || !editable) return;
+    if (a.kind === "move") {
+      ev.preventDefault();
+      setCursor(moveCursor(cur, a.dx, a.dy, grid.rows, grid.cols));
+    } else if (a.kind === "activate") {
+      ev.preventDefault();
+      paint(cur[0], cur[1]);
+    }
+  };
   return (
+    <>
     <svg
       viewBox={`0 0 ${grid.cols * S} ${grid.rows * S}`}
-      className="w-full touch-none select-none border border-line bg-bg/60"
+      className="w-full touch-none select-none border border-line bg-bg/60 outline-none focus-visible:border-accent"
       onPointerUp={() => setPainting(false)}
       onPointerLeave={() => setPainting(false)}
-      role="img"
-      aria-label="Search grid"
+      role={editable ? "group" : "img"}
+      tabIndex={editable ? 0 : undefined}
+      onKeyDown={onKey}
+      onFocus={() => setHasFocus(true)}
+      onBlur={() => setHasFocus(false)}
+      aria-label={editable ? "Search grid editor. Arrow keys move the cursor (Shift moves 5 cells), Enter or Space paints the cell with the current tool." : "Search grid"}
     >
       {grid.cells.map((row, r) =>
         row.map((cell, c) => {
@@ -299,7 +358,14 @@ function GridView({ grid, state, editable, tool, onChange }: { grid: GridWorld; 
       ].map(([p, col], i) => (
         <rect key={i} x={(p as number[])[1] * S + 0.4} y={(p as number[])[0] * S + 0.4} width={S - 0.8} height={S - 0.8} fill="none" stroke={col as string} strokeWidth={1.2} pointerEvents="none" />
       ))}
+      {editable && hasFocus && <rect x={cur[1] * S + 0.2} y={cur[0] * S + 0.2} width={S - 0.4} height={S - 0.4} fill="none" stroke="var(--current)" strokeWidth={1.6} strokeDasharray="2 1.2" pointerEvents="none" />}
     </svg>
+    {editable && (
+      <p className="sr-only" aria-live="polite">
+        {hasFocus ? describeCell(cur) : ""}
+      </p>
+    )}
+    </>
   );
 }
 
@@ -535,6 +601,20 @@ export function SearchLab() {
               {l}
             </button>
           ))}
+          {tool === "node" && (
+            <button
+              className={buttonClass}
+              onClick={() => {
+                let k = 1;
+                while (cfg.graph.nodes.some((n) => n.id === `N${k}`)) k++;
+                const p = freeSpot(cfg.graph.nodes, 100, 60, 6);
+                set({ graph: { ...cfg.graph, nodes: [...cfg.graph.nodes, { id: `N${k}`, x: p.x, y: p.y }] } });
+                setPresetId("");
+              }}
+            >
+              + {t("node at a free spot", "在空位添加节点")}
+            </button>
+          )}
           {selNode && (
             <label className="ml-2 flex items-center gap-1 font-mono text-[11px]">
               h({selNode.id}) =
@@ -624,6 +704,11 @@ export function SearchLab() {
           ) : (
             <GridView grid={cfg.grid} state={s} editable tool={gridTool} onChange={(g) => set({ grid: g })} />
           )}
+          <p className="mt-1 font-mono text-[10.5px] text-muted">
+            {cfg.env === "graph"
+              ? t("Keyboard: Tab to a node or edge · Enter applies the tool · arrows move a node (Shift = faster) · Delete removes · + / − change an edge cost · Esc cancels.", "键盘：Tab 选中节点或边 · Enter 执行当前工具 · 方向键移动节点（Shift 更快）· Delete 删除 · + / − 修改边代价 · Esc 取消。")
+              : t("Keyboard: Tab to the grid · arrows move the cursor (Shift = 5 cells) · Enter or Space paints with the current tool.", "键盘：Tab 选中网格 · 方向键移动光标（Shift 一次 5 格）· Enter 或空格用当前工具绘制。")}
+          </p>
         </div>
         {frames2 && f2 && (
           <div>
