@@ -8,6 +8,8 @@ import { buttonClass, btnActive, selectClass } from "@/components/simulation/Con
 import { draftToQuestion, emptyDraft, learnerQuestionId, questionToDraft, type DraftError, type QuestionDraft } from "@/lib/assessment/learnerQuestions";
 import { useMyQuestions } from "@/store/myQuestions";
 import { useNotebook } from "@/store/notebook";
+import { ShareLink } from "@/components/learning/ShareLink";
+import { toSharedEntry } from "@/lib/persistence/share";
 import { computeLinked, filterColumns, labelColumns, numbersInText, numericColumns, optionForLabel, sourceFits } from "@/lib/assessment/learnerQuestions";
 import type { AnswerSource, CompareOp, Reduce } from "@/data/questions/types";
 import { useProgress, LEITNER_INTERVALS } from "@/store/progress";
@@ -40,6 +42,7 @@ export function QuestionEditor() {
   const { t, tb, lang } = useT();
   const { questions, save, remove } = useMyQuestions();
   const records = useProgress((s) => s.questions);
+  const entries = useNotebook((s) => s.entries);
   const [draft, setDraft] = useState<QuestionDraft>(() => emptyDraft());
   const [editing, setEditing] = useState<string | null>(null);
   const [errors, setErrors] = useState<DraftError[]>([]);
@@ -218,6 +221,12 @@ export function QuestionEditor() {
                     >
                       {t("Edit", "编辑")}
                     </button>
+                    {q.experimentId && entries.some((e) => e.id === q.experimentId) && (
+                      <ShareLink
+                        label={t("Share with its experiment", "连同实验一起分享")}
+                        payload={() => ({ v: 1, entry: toSharedEntry(entries.find((e) => e.id === q.experimentId)!), question: q })}
+                      />
+                    )}
                     {confirmDel === q.id ? (
                       <>
                         <button
