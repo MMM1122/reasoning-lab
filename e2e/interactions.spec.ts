@@ -145,3 +145,42 @@ test("GraphPlan explains why the Sussman goals need three steps although h_max i
   await page.getByRole("button", { name: "Forward A* with the GraphPlan level" }).click();
   await expect(page.getByText(/GraphPlan level heuristic expanded 7 states, against 12 with h_max and 37 for BFS/)).toBeVisible();
 });
+
+test("a question can take its answer from a saved experiment and reopen it", async ({ page }) => {
+  // save a Bayesian query: its results text holds the posterior
+  await page.goto("/bayesian");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.goto("/notebook#my-questions");
+  const editor = page.locator("#my-questions");
+  await editor.getByLabel("Question format").selectOption("numeric");
+  await editor.locator("textarea").first().fill("In the saved Burglary query, what is the posterior of the query variable?");
+  await editor.getByLabel("Linked experiment").selectOption({ index: 1 });
+  const pick = editor.getByLabel("Number from the results");
+  await expect(pick.locator("option").first()).toContainText("0.284");
+  await editor.getByRole("button", { name: "Use as the answer" }).click();
+  await expect(editor.getByText("answer computed from this experiment")).toBeVisible();
+  await editor.locator("label", { hasText: "1 · Why it is correct" }).locator("textarea").fill("Exact enumeration in the lab gives this posterior.");
+  await editor.getByRole("button", { name: "Save question" }).click();
+
+  await page.goto("/exam?mode=mine");
+  const card = page.locator("fieldset").filter({ hasText: "posterior of the query variable" });
+  await card.getByLabel("Numeric answer").fill("0.2841");
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await expect(card.locator("[data-linked-experiment]")).toContainText("number #1 in the results text");
+  await card.getByRole("button", { name: "↗ Reopen the experiment" }).click();
+  await expect(page).toHaveURL(/\/bayesian/);
+});
+
+test("learning paths tick steps from evidence and point to the next one", async ({ page }) => {
+  await page.goto("/search");
+  await expect(page.locator('[data-ready="1"]')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-progress") ?? "")).toContain('"search":"seen"');
+  await page.goto("/knowledge-map#paths");
+  const search = page.getByRole("button", { name: /Search: what does a heuristic buy\?/ });
+  await search.click();
+  await expect(search).toContainText("1/5");
+  await expect(page.locator('[data-step="search-read"]')).toHaveAttribute("data-done", "1");
+  await expect(page.locator('[data-step="search-compare"]')).toHaveAttribute("data-done", "0");
+  await page.goto("/");
+  await expect(page.getByText("Compare two algorithms on one graph →")).toBeVisible();
+});

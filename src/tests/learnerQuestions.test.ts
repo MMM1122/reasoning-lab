@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftToQuestion, emptyDraft, isLearnerQuestion, learnerQuestionId, questionToDraft } from "@/lib/assessment/learnerQuestions";
+import { computeAnswer, draftToQuestion, emptyDraft, filterColumns, isLearnerQuestion, learnerQuestionId, numbersInText, numericColumns, questionToDraft } from "@/lib/assessment/learnerQuestions";
 import { moduleOfQuestion, isLearnerQuestionId } from "@/data/questions/types";
 import { moduleMastery, type QuestionRecord } from "@/store/progress";
 import { adaptiveSet } from "@/lib/assessment/adaptive";
@@ -70,5 +70,47 @@ describe("learner-written questions", () => {
     const records = { [q.id]: { attempts: 1, correct: 0, lastCorrect: false, confidence: 3, box: 1, due: 0 } };
     const picks = adaptiveSet([q], records, 1, mulberry32(1));
     expect(picks[0].reasons).toContain("wrong-confident");
+  });
+});
+
+describe("answers computed from a saved experiment", () => {
+  const rows = [
+    { seed: 1, agent: "fixed", success: true, totalCost: 120 },
+    { seed: 1, agent: "meta", success: false, totalCost: 200 },
+    { seed: 2, agent: "fixed", success: false, totalCost: 300 },
+    { seed: 2, agent: "meta", success: true, totalCost: 150 },
+    { seed: 3, agent: "meta", success: true, totalCost: 100 },
+  ];
+  it("finds numeric and filter columns", () => {
+    expect(numericColumns(rows)).toEqual(["seed", "success", "totalCost"]);
+    expect(filterColumns(rows)).toEqual([{ column: "agent", values: ["fixed", "meta"] }]);
+  });
+  it("reduces a column, with an optional filter; booleans count as 0/1", () => {
+    const e = { results: "", resultRows: rows };
+    expect(computeAnswer({ kind: "column", column: "success", reduce: "mean", filter: { column: "agent", value: "meta" } }, e)).toBeCloseTo(2 / 3, 6);
+    expect(computeAnswer({ kind: "column", column: "totalCost", reduce: "sum" }, e)).toBe(870);
+    expect(computeAnswer({ kind: "column", column: "totalCost", reduce: "min", filter: { column: "agent", value: "fixed" } }, e)).toBe(120);
+    expect(computeAnswer({ kind: "column", column: "totalCost", reduce: "last" }, e)).toBe(100);
+    expect(computeAnswer({ kind: "column", column: "nothing", reduce: "mean" }, e)).toBeNull();
+  });
+  it("picks numbers out of a results text, skipping digits inside names", () => {
+    const text = "P(Burglary=T | {\"JohnCalls\":true}) = 0.0163 (prior 0.0010); s1 → s2 cost 12";
+    const ns = numbersInText(text).map((n) => n.value);
+    expect(ns).toEqual([0.0163, 0.001, 12]);
+    expect(computeAnswer({ kind: "text", index: 0 }, { results: text })).toBe(0.0163);
+    expect(computeAnswer({ kind: "text", index: 5 }, { results: text })).toBeNull();
+  });
+  it("keeps the link and source through editing and import", () => {
+    const d = { ...emptyDraft("bayesian"), kind: "numeric" as const, prompt: "P?", why: "enumeration", answer: "0.0163", experimentId: "exp-1", answerSource: { kind: "text" as const, index: 0 } };
+    const q = draftToQuestion(d, "bayesian-my-x", MODS).question!;
+    expect(q.experimentId).toBe("exp-1");
+    expect(q.answerSource).toEqual({ kind: "text", index: 0 });
+    expect(questionToDraft(q).answerSource).toEqual({ kind: "text", index: 0 });
+    expect(isLearnerQuestion(q)).toBe(true);
+    expect(isLearnerQuestion({ ...q, answerSource: { kind: "column" } })).toBe(false);
+    // a non-numeric question keeps the link but has no computed answer
+    const tf = draftToQuestion({ ...d, kind: "tf", answer: "true" }, "bayesian-my-y", MODS).question!;
+    expect(tf.experimentId).toBe("exp-1");
+    expect(tf.answerSource).toBeUndefined();
   });
 });

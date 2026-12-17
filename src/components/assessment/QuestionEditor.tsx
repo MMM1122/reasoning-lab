@@ -7,6 +7,9 @@ import type { QuestionKind, QuestionTag } from "@/data/questions/types";
 import { buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { draftToQuestion, emptyDraft, learnerQuestionId, questionToDraft, type DraftError, type QuestionDraft } from "@/lib/assessment/learnerQuestions";
 import { useMyQuestions } from "@/store/myQuestions";
+import { useNotebook } from "@/store/notebook";
+import { computeAnswer, filterColumns, numbersInText, numericColumns } from "@/lib/assessment/learnerQuestions";
+import type { AnswerSource } from "@/data/questions/types";
 import { useProgress, LEITNER_INTERVALS } from "@/store/progress";
 
 const ASSESSED = MODULES.filter((m) => m.assessed);
@@ -132,7 +135,7 @@ export function QuestionEditor() {
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1">
                 <span className={label}>{t("Answer", "答案")}</span>
-                <input type="number" step="any" className={`${field} w-36`} value={draft.answer} onChange={(e) => set({ answer: e.target.value })} />
+                <input type="number" step="any" className={`${field} w-36`} value={draft.answer} onChange={(e) => set({ answer: e.target.value, answerSource: null })} />
               </label>
               <label className="flex flex-col gap-1">
                 <span className={label}>{t("Tolerance (±)", "容差 (±)")}</span>
@@ -140,6 +143,8 @@ export function QuestionEditor() {
               </label>
             </div>
           )}
+
+          <ExperimentLink draft={draft} set={set} />
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {(
@@ -247,5 +252,97 @@ export function QuestionEditor() {
         </div>
       </div>
     </section>
+  );
+}
+
+type Reduce = Extract<AnswerSource, { kind: "column" }>["reduce"];
+const REDUCES: Reduce[] = ["mean", "sum", "min", "max", "first", "last"];
+
+/** Link the question to a saved experiment, and for numeric questions compute the answer from its stored results. */
+function ExperimentLink({ draft, set }: { draft: QuestionDraft; set: (p: Partial<QuestionDraft>) => void }) {
+  const { t, tb } = useT();
+  const entries = useNotebook((s) => s.entries);
+  const entry = entries.find((e) => e.id === draft.experimentId) ?? null;
+  const rows = entry?.resultRows ?? [];
+  const cols = numericColumns(rows);
+  const filters = filterColumns(rows);
+  const texts = entry ? numbersInText(entry.results) : [];
+  const [column, setColumn] = useState("");
+  const [reduce, setReduce] = useState<Reduce>("mean");
+  const [filter, setFilter] = useState("");
+  const [textIdx, setTextIdx] = useState(0);
+  const col = cols.includes(column) ? column : cols[0] ?? "";
+  const source: AnswerSource | null = !entry ? null : cols.length ? { kind: "column", column: col, reduce, ...(filter ? { filter: { column: filter.split("=")[0], value: filter.split("=").slice(1).join("=") } } : {}) } : texts.length ? { kind: "text", index: Math.min(textIdx, texts.length - 1) } : null;
+  const value = source && entry ? computeAnswer(source, entry) : null;
+
+  return (
+    <fieldset className="space-y-2 border border-line p-3">
+      <legend className={`${label} px-1`}>{t("Linked experiment (optional)", "关联实验（可选）")}</legend>
+      <select className={selectClass} value={draft.experimentId} onChange={(e) => set({ experimentId: e.target.value, answerSource: null })} aria-label={t("Linked experiment", "关联实验")}>
+        <option value="">{entries.length ? t("— none —", "— 无 —") : t("— no saved experiments yet —", "— 还没有保存的实验 —")}</option>
+        {entries.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.name} · {moduleById(e.module) ? tb(moduleById(e.module)!.title) : e.module}
+          </option>
+        ))}
+      </select>
+      {entry && <p className="text-[12px] text-muted">{t("Whoever answers can reopen this experiment in its lab to check the answer for themselves.", "答题者可以在实验室中重新打开这个实验，自己核对答案。")}</p>}
+      {entry && draft.kind === "numeric" && (
+        <div className="space-y-2">
+          {cols.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
+              <select className={selectClass} value={reduce} onChange={(e) => setReduce(e.target.value as Reduce)} aria-label={t("How to combine rows", "如何合并各行")}>
+                {REDUCES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              <span className="text-muted">{t("of", "的")}</span>
+              <select className={selectClass} value={col} onChange={(e) => setColumn(e.target.value)} aria-label={t("Result column", "结果列")}>
+                {cols.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              {filters.length > 0 && (
+                <select className={selectClass} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={t("Only rows where", "仅限满足条件的行")}>
+                  <option value="">{t("all rows", "所有行")}</option>
+                  {filters.flatMap((f) =>
+                    f.values.map((v) => (
+                      <option key={`${f.column}=${v}`} value={`${f.column}=${v}`}>
+                        {f.column} = {v}
+                      </option>
+                    )),
+                  )}
+                </select>
+              )}
+            </div>
+          ) : texts.length > 0 ? (
+            <select className={selectClass} value={Math.min(textIdx, texts.length - 1)} onChange={(e) => setTextIdx(Number(e.target.value))} aria-label={t("Number from the results", "结果中的数字")}>
+              {texts.map((x, i) => (
+                <option key={i} value={i}>
+                  {x.value} · “…{x.context}…”
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="text-[12px] text-muted">{t("This experiment stored no numbers to compute an answer from.", "这个实验没有保存可用于计算答案的数字。")}</p>
+          )}
+          {source && (
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[12px]">
+              <span>
+                = {value === null ? "—" : value}
+              </span>
+              <button type="button" className={buttonClass} disabled={value === null} onClick={() => set({ answer: String(value), answerSource: source })}>
+                {t("Use as the answer", "用作答案")}
+              </button>
+              {draft.answerSource && <span className="text-solution">{t("answer computed from this experiment", "答案由此实验计算")}</span>}
+            </div>
+          )}
+        </div>
+      )}
+    </fieldset>
   );
 }

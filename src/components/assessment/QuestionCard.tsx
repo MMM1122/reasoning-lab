@@ -3,6 +3,10 @@ import { useState } from "react";
 import type { Question } from "@/data/questions/types";
 import { useT } from "@/hooks/useT";
 import { useProgress } from "@/store/progress";
+import { useRouter } from "next/navigation";
+import { stashReopen, useNotebook } from "@/store/notebook";
+import { moduleById } from "@/data/modules";
+import { computeAnswer, describeSource } from "@/lib/assessment/learnerQuestions";
 
 export function isCorrect(q: Question, response: number | boolean | null): boolean {
   if (response === null) return false;
@@ -114,7 +118,41 @@ export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered
           <p>
             <b className="font-mono text-[11px] uppercase text-accent-2">4 · {t("Misconception targeted", "针对的误解")}</b> {tb(q.misconception)}
           </p>
+          {q.experimentId && <LinkedExperiment q={q} />}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** For a learner question linked to a saved experiment: show where the answer came from and reopen the experiment. */
+function LinkedExperiment({ q }: { q: Question }) {
+  const { t } = useT();
+  const router = useRouter();
+  const entry = useNotebook((s) => s.entries.find((e) => e.id === q.experimentId));
+  if (!entry) return <p className="font-mono text-[11.5px] text-warn">{t("The linked experiment is no longer in your notebook.", "关联的实验已不在你的笔记本中。")}</p>;
+  const mod = moduleById(entry.module);
+  const now = q.answerSource ? computeAnswer(q.answerSource, entry) : null;
+  const stale = q.answerSource && (now === null || Math.abs(now - (q.answer as number)) > 1e-9);
+  return (
+    <div className="border-l-2 border-frontier pl-3 text-[13px]" data-linked-experiment>
+      <b className="font-mono text-[11px] uppercase text-accent-2">{t("Check it in the lab", "在实验室中核对")}</b> {entry.name}
+      {q.answerSource && (
+        <span className="block font-mono text-[11.5px] text-muted">
+          {t(`The answer is the ${describeSource(q.answerSource)} of this saved experiment.`, `答案取自该保存实验的 ${describeSource(q.answerSource)}。`)}
+          {stale && <span className="ml-1 text-warn">{t(`Its stored results now give ${now ?? "nothing"}, so the experiment changed after the question was written.`, `其保存结果现在给出 ${now ?? "无"}，说明出题后实验已改变。`)}</span>}
+        </span>
+      )}
+      {mod && entry.configuration !== null && (
+        <button
+          className="mt-1 rounded border border-line px-2 py-0.5 font-mono text-[11px] hover:border-accent"
+          onClick={() => {
+            stashReopen(entry.module, entry.configuration);
+            router.push(mod.href);
+          }}
+        >
+          ↗ {t("Reopen the experiment", "重新打开该实验")}
+        </button>
       )}
     </div>
   );
