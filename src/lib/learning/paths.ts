@@ -116,6 +116,16 @@ export interface RemedyPrefs {
 
 export const NO_PREFS: RemedyPrefs = { byQuestion: {}, byStep: {} };
 
+/** Keep only string-to-string entries of an imported preferences object (anything else becomes empty). */
+export function sanitizePrefs(x: unknown): RemedyPrefs {
+  const table = (v: unknown): Record<string, string> => {
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter(([k, s]) => typeof s === "string" && k.length <= 80 && s.length <= 80)) as Record<string, string>;
+  };
+  const o = typeof x === "object" && x !== null ? (x as Record<string, unknown>) : {};
+  return { byQuestion: table(o.byQuestion), byStep: table(o.byStep) };
+}
+
 const questionText = (q: QuestionText) => `${q.prompt.en} ${q.why.en} ${q.misconception.en}`.toLowerCase();
 const escapeRe = (k: string) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A keyword counts when it starts a word, so "nt" does not match inside "constraint" but "admissib" matches "admissible". */

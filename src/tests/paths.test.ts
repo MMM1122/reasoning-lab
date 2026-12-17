@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PATHS } from "@/data/paths";
-import { choosePreset, forgetPreset, NO_PREFS, pathProgress, presetLabel, remedyFor, reviewSuggestions, stepDone, type LearningPath, type ProgressSnapshot, type QuestionText } from "@/lib/learning/paths";
+import { choosePreset, forgetPreset, NO_PREFS, sanitizePrefs, pathProgress, presetLabel, remedyFor, reviewSuggestions, stepDone, type LearningPath, type ProgressSnapshot, type QuestionText } from "@/lib/learning/paths";
 import { withPreset } from "@/lib/learning/presetParam";
 import { GRAPH_PRESETS } from "@/data/presets/search";
 import { BN_PRESETS } from "@/data/presets/bayes";
@@ -204,6 +204,12 @@ describe("the learner chooses which preset a remedy opens", () => {
     const recs = { "search-91": rec(false), "search-92": rec(false) };
     expect(reviewSuggestions([path], recs, (id) => qs.get(id))[0].href).toBe("/search?preset=a#experiment");
     expect(reviewSuggestions([path], recs, (id) => qs.get(id), 3, { byQuestion: {}, byStep: { s: "c" } })[0].href).toBe("/search?preset=c#experiment");
+  });
+
+  it("keeps only string choices from an imported progress file", () => {
+    expect(sanitizePrefs({ byQuestion: { "search-7": "misleading", bad: 3 }, byStep: ["x"] })).toEqual({ byQuestion: { "search-7": "misleading" }, byStep: {} });
+    expect(sanitizePrefs(null)).toEqual(NO_PREFS);
+    expect(sanitizePrefs({ byStep: { s: "" } })).toEqual({ byQuestion: {}, byStep: { s: "" } });
   });
 
   it("every preset in the real paths has a label in both languages", () => {

@@ -339,3 +339,16 @@ test("lifted partial-order planning separates a variable instead of binding it",
   await page.getByLabel("Lifted POP domain").selectOption("sussman");
   await expect(metrics).toContainText("steps3");
 });
+
+test("lifted GraphPlan builds the same graph as ground GraphPlan and reports both costs", async ({ page }) => {
+  await page.goto("/planning");
+  const status = page.locator("[data-graph-identical]");
+  await expect(status).toHaveAttribute("data-graph-identical", "1");
+  await expect(status).toContainText("Graph identical to ground GraphPlan");
+  await expect(page.locator("[data-lifted-graphplan]")).toContainText("parallel steps3");
+  await expect(page.getByRole("list", { name: "Lifted GraphPlan plan" })).toContainText("ToTable(C, A)");
+  await page.getByLabel("Lifted GraphPlan domain").selectOption("gripper");
+  await expect(status).toHaveAttribute("data-graph-identical", "1");
+  await expect(page.locator("[data-lifted-graphplan]")).toContainText("ground actions18");
+  await expect(page.getByRole("table", { name: "Lifted GraphPlan layers" }).locator("tbody tr")).toHaveCount(4);
+});

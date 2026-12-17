@@ -64,12 +64,26 @@ function actionsMutex(a: GPAction, b: GPAction, factMutex: Set<string>): boolean
   return false;
 }
 
+/**
+ * Where the candidate actions of an action layer come from, given the facts of the fact layer before it.
+ * Ground GraphPlan scans its precomputed action list; lifted GraphPlan matches schemas against the facts.
+ * Either way only actions whose preconditions are all in the layer survive (checked again in expand).
+ */
+export type ActionSource = (facts: string[]) => StripsAction[];
+
+export const groundSource =
+  (problem: PlanningProblem, counter?: { n: number }): ActionSource =>
+  () => {
+    if (counter) counter.n += problem.actions.length;
+    return problem.actions;
+  };
+
 /** Build the next action layer and fact layer from the last fact layer. */
-function expand(levels: GPLevel[], problem: PlanningProblem) {
+function expand(levels: GPLevel[], source: ActionSource) {
   const last = levels[levels.length - 1];
   const facts = new Set(last.facts);
   const acts: GPAction[] = [];
-  for (const a of problem.actions) {
+  for (const a of source(last.facts)) {
     if (!a.pre.every((p) => facts.has(p))) continue;
     let ok = true;
     for (let i = 0; i < a.pre.length && ok; i++) for (let j = i + 1; j < a.pre.length && ok; j++) if (last.factMutex.has(pairKey(a.pre[i], a.pre[j]))) ok = false;
@@ -104,7 +118,7 @@ const goalsReachable = (lv: GPLevel, goals: string[]) => {
 
 const leveled = (a: GPLevel, b: GPLevel) => a.facts.length === b.facts.length && a.factMutex.size === b.factMutex.size;
 
-export function graphPlan(problem: PlanningProblem, maxLevels = 20): GraphPlanResult {
+export function graphPlan(problem: PlanningProblem, maxLevels = 20, source: ActionSource = groundSource(problem)): GraphPlanResult {
   const levels: GPLevel[] = [{ facts: [...new Set(problem.init)].sort(), factMutex: new Set(), actions: [], actionMutex: new Set() }];
   const nogood: Set<string>[] = [new Set()];
   let calls = 0;
@@ -169,7 +183,7 @@ export function graphPlan(problem: PlanningProblem, maxLevels = 20): GraphPlanRe
       return { levels, goalLevel, plan: null, leveledOff: true, extractionCalls: calls, nogoods: total(), attempts };
     }
     if (k === maxLevels) break;
-    expand(levels, problem);
+    expand(levels, source);
     nogood.push(new Set());
   }
   return { levels, goalLevel, plan: null, leveledOff: false, extractionCalls: calls, nogoods: total(), attempts };
@@ -185,7 +199,7 @@ export function mutexLevel(problem: PlanningProblem, state: Iterable<string>, ma
   for (let k = 0; k <= maxLevels; k++) {
     if (goalsReachable(levels[k], problem.goal)) return k;
     if (k > 0 && leveled(levels[k - 1], levels[k])) return Infinity;
-    expand(levels, problem);
+    expand(levels, groundSource(problem));
   }
   return Infinity;
 }
