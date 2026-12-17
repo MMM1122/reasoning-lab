@@ -8,6 +8,7 @@ import { SimControls, buttonClass, btnActive, selectClass } from "@/components/s
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { Pseudocode } from "@/components/simulation/Pseudocode";
 import { takeReopen } from "@/store/notebook";
+import { PopPanel } from "./PopPanel";
 
 type PresetId = "blocks" | "sussman" | "robot" | "keydoor" | "delivery";
 const PRESET_NAMES: Record<PresetId, { en: string; zh: string }> = {
@@ -369,6 +370,8 @@ export function PlanningLab() {
           </div>
         </>
       )}
+
+      {problem && <PopPanel problem={problem} />}
 
       {problem && <ManualPlanner problem={problem} blocks={isBlocks ? blocksUsed : null} />}
     </div>
