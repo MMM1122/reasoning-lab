@@ -94,3 +94,12 @@ describe("lifted partial-order planning", () => {
     expect(r.plan).toBeNull();
   });
 });
+
+describe("planning-13", () => {
+  it("the Cover threat is resolved by separation, not by ordering", async () => {
+    const { separationExample } = await import("@/lib/algorithms/liftedPop");
+    const r = liftedPartialOrderPlan(separationExample());
+    expect(r.plan!.history.some((h) => h.kind === "demote" || h.kind === "promote")).toBe(false);
+    expect(r.separations).toBe(1);
+  });
+});

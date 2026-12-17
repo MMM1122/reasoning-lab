@@ -299,3 +299,14 @@ test("a saved experiment can be shared as a link and added to another browser's 
   await expect(p2.getByText("This share link is damaged or incomplete")).toBeVisible();
   await other.close();
 });
+
+test("lifted partial-order planning separates a variable instead of binding it", async ({ page }) => {
+  await page.goto("/planning");
+  await page.getByLabel("Lifted POP domain").selectOption("separation");
+  const metrics = page.locator("[data-lifted-pop]");
+  await expect(metrics).toContainText("separations used1");
+  await expect(page.getByRole("list", { name: "Lifted refinement history" })).toContainText("require ?z#2 ≠ A");
+  await expect(page.getByText(/Still free when the plan was complete: \?z#2/)).toBeVisible();
+  await page.getByLabel("Lifted POP domain").selectOption("sussman");
+  await expect(metrics).toContainText("steps3");
+});
