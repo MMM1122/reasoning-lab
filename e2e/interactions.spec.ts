@@ -701,3 +701,17 @@ test("merge-and-shrink: predict, build at six bounds, and see h* recovered with 
   await m.locator('[data-mas-row="4"]').getByRole("button", { name: "steps" }).click();
   await expect(m.locator("[data-mas-steps]")).toContainText("different h combined (lossy)");
 });
+
+test("heuristic portfolio: predict, run three controllers on 30 seeds, and inspect the meta-level decisions", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  const go = p.getByRole("button", { name: "▶ Run 3 controllers on 30 seeds" });
+  await expect(go).toBeDisabled();
+  await p.getByLabel("Portfolio prediction").selectOption("round-robin");
+  await go.click();
+  await expect(p.locator("[data-portfolio-verdict]")).toContainText("B · Round-robin came out ahead, as you predicted", { timeout: 30000 });
+  await expect(p.locator('[data-portfolio-row="fixed"]')).toContainText("30 / 30");
+  await expect(p.locator("[data-portfolio-alone]")).toContainText("A* · LM-cut 30/30");
+  await expect(p.locator('[data-portfolio-trace="meta"]').getByRole("list", { name: "Meta-level decisions" })).toBeVisible();
+});

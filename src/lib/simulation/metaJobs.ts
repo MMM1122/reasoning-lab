@@ -3,19 +3,22 @@
  * (so long sweeps do not freeze the page) and on the main thread as a fallback; splitting a job into
  * pieces does not change its result, because every piece runs on the same seeds.
  */
+import { portfolioBatch, type PortfolioParams, type PortfolioReport } from "@/lib/algorithms/portfolio";
+import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { runBatch, runSweep, runSweep2, type BatchRow, type MetaAgentParams, type MetaEnvParams, type Sweep2Cell, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
 
 export type MetaJob =
   | { kind: "batch"; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
   | { kind: "sweep"; param: SweepParam; values: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
-  | { kind: "sweep2"; paramA: SweepParam; valuesA: number[]; paramB: SweepParam; valuesB: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams };
+  | { kind: "sweep2"; paramA: SweepParam; valuesA: number[]; paramB: SweepParam; valuesB: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
+  | { kind: "portfolio"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams };
 
-export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] };
+export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport };
 
 /** Number of agent runs a job performs (3 agents per seed per setting). */
 export function jobRuns(job: MetaJob): number {
   const n = job.seeds.length * 3;
-  if (job.kind === "batch") return n;
+  if (job.kind === "batch" || job.kind === "portfolio") return n;
   if (job.kind === "sweep") return n * job.values.length;
   return n * job.valuesA.length * job.valuesB.length;
 }
@@ -27,6 +30,7 @@ export function runJob(job: MetaJob, onProgress?: (done: number, total: number) 
     done += runs;
     onProgress?.(done, total);
   };
+  if (job.kind === "portfolio") return { kind: "portfolio", report: portfolioBatch(job.cfg, job.seeds, job.params, (d) => onProgress?.(d * 3, total)) };
   if (job.kind === "batch") {
     const rows: BatchRow[] = [];
     for (let i = 0; i < job.seeds.length; i += 10) {

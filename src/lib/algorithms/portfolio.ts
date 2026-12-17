@@ -1,0 +1,301 @@
+import { actionCost, applicable, apply, hFF, planCost, satisfiesGoal, stateKey, type PlanningProblem, type StripsAction } from "./planning";
+import { hLmCut } from "./lmcut";
+import { MinHeap } from "./heap";
+import { groundReachable, toProblem } from "./schemas";
+import { leagueInstance, type LeagueInstanceConfig } from "./league";
+
+/**
+ * A heuristic portfolio under a shared budget: the meta-reasoning question asked of planners.
+ *
+ * Three object-level searches, each resumable one expansion at a time:
+ *   goal-count greedy (cheap and easily misled), h_FF greedy (informed, not optimal), A* with LM-cut (optimal, cautious).
+ * Three controllers decide which search gets the next expansion:
+ *   A · Fixed: one member for the whole budget.
+ *   B · Round-robin: equal slices in turn, no monitoring (a classic portfolio baseline).
+ *   C · Meta: every k expansions it pays c_meta to look at the current member's progress (how far its best h has
+ *       fallen, relative to where it started, over the last window). If the member has stagnated and another
+ *       member's last observed rate is higher (untried members count as promising), it pays c_switch and switches.
+ *       Searches are paused, not restarted, so a switch loses no search work.
+ * Everything is charged to one budget B: expansions + c_meta · evaluations + c_switch · switches ≤ B.
+ * The budget counts expansions, not time: an LM-cut expansion costs the same unit as a goal-count one, which
+ * favours the expensive heuristic. That is a stated simplification, and a reason to doubt any conclusion drawn here.
+ */
+
+export type MemberId = "gc" | "ff" | "lmcut";
+export const MEMBERS: MemberId[] = ["gc", "ff", "lmcut"];
+export type ControllerId = "fixed" | "round-robin" | "meta";
+export const CONTROLLERS: ControllerId[] = ["fixed", "round-robin", "meta"];
+
+const goalCount = (p: PlanningProblem, s: Iterable<string>) => {
+  const set = s instanceof Set ? (s as Set<string>) : new Set(s);
+  return p.goal.filter((g) => !set.has(g)).length;
+};
+
+const SPEC: Record<MemberId, { h: (p: PlanningProblem, s: Iterable<string>) => number; gWeight: number }> = {
+  gc: { h: goalCount, gWeight: 0 },
+  ff: { h: hFF, gWeight: 0 },
+  lmcut: { h: hLmCut, gWeight: 1 },
+};
+
+/** A best-first search that can be paused after any expansion and resumed later. */
+export class ResumableSearch {
+  readonly id: MemberId;
+  private frontier: MinHeap<{ s: Set<string>; path: StripsAction[]; g: number; h: number; order: number }>;
+  private bestG = new Map<string, number>();
+  private order = 0;
+  expanded = 0;
+  h0: number;
+  bestH: number;
+  /** expansions at which bestH last fell */
+  lastImprovement = 0;
+  plan: StripsAction[] | null = null;
+  exhausted = false;
+
+  constructor(
+    readonly problem: PlanningProblem,
+    id: MemberId,
+  ) {
+    this.id = id;
+    const { h, gWeight } = SPEC[id];
+    this.frontier = new MinHeap((a, b) => gWeight * a.g + a.h - (gWeight * b.g + b.h) || a.h - b.h || a.order - b.order);
+    const start = new Set(problem.init);
+    this.h0 = h(problem, start);
+    this.bestH = this.h0;
+    this.bestG.set(stateKey(start), 0);
+    if (Number.isFinite(this.h0)) this.frontier.push({ s: start, path: [], g: 0, h: this.h0, order: this.order++ });
+    else this.exhausted = true;
+  }
+
+  get done() {
+    return this.plan !== null || this.exhausted;
+  }
+
+  /** progress so far: the fraction of the initial h that the best h seen has removed (0 … 1) */
+  get progress() {
+    return this.h0 > 0 && Number.isFinite(this.h0) ? (this.h0 - this.bestH) / this.h0 : 1;
+  }
+
+  /** Expand one node (skipping stale entries). */
+  step(): void {
+    const { h } = SPEC[this.id];
+    for (;;) {
+      const node = this.frontier.pop();
+      if (!node) {
+        this.exhausted = true;
+        return;
+      }
+      if (node.g > (this.bestG.get(stateKey(node.s)) ?? Infinity)) continue;
+      if (satisfiesGoal(node.s, this.problem.goal)) {
+        this.plan = node.path;
+        return;
+      }
+      this.expanded++;
+      for (const a of this.problem.actions) {
+        if (!applicable(node.s, a)) continue;
+        const n = apply(node.s, a);
+        const k = stateKey(n);
+        const g = node.g + actionCost(a);
+        if (g >= (this.bestG.get(k) ?? Infinity)) continue;
+        this.bestG.set(k, g);
+        const hv = h(this.problem, n);
+        if (!Number.isFinite(hv)) continue;
+        if (hv < this.bestH) {
+          this.bestH = hv;
+          this.lastImprovement = this.expanded;
+        }
+        this.frontier.push({ s: n, path: [...node.path, a], g, h: hv, order: this.order++ });
+      }
+      return;
+    }
+  }
+}
+
+export interface PortfolioParams {
+  budget: number;
+  /** the member the fixed controller uses */
+  fixedMember: MemberId;
+  /** round-robin slice, in expansions */
+  slice: number;
+  /** meta-evaluation every k expansions */
+  metaEvery: number;
+  metaCost: number;
+  switchCost: number;
+  /** expansions without a fall in best h before the meta controller considers switching */
+  stagnation: number;
+}
+
+export const DEFAULT_PORTFOLIO: PortfolioParams = { budget: 400, fixedMember: "gc", slice: 20, metaEvery: 10, metaCost: 1, switchCost: 5, stagnation: 20 };
+
+export interface PortfolioEvent {
+  at: number;
+  kind: "evaluate" | "switch" | "solved";
+  member: MemberId;
+  to?: MemberId;
+  note?: string;
+}
+
+export interface PortfolioRun {
+  controller: ControllerId;
+  solved: boolean;
+  /** the member whose search found the plan */
+  solver: MemberId | null;
+  cost: number | null;
+  expansions: number;
+  evaluations: number;
+  switches: number;
+  /** c_meta · evaluations + c_switch · switches */
+  overhead: number;
+  /** expansions + overhead */
+  total: number;
+  /** expansions given to each member */
+  share: Record<MemberId, number>;
+  events: PortfolioEvent[];
+}
+
+/** Run one controller on one problem. */
+export function runPortfolio(problem: PlanningProblem, controller: ControllerId, p: PortfolioParams): PortfolioRun {
+  const searches: Record<MemberId, ResumableSearch> = { gc: new ResumableSearch(problem, "gc"), ff: new ResumableSearch(problem, "ff"), lmcut: new ResumableSearch(problem, "lmcut") };
+  const share: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
+  const events: PortfolioEvent[] = [];
+  let expansions = 0,
+    evaluations = 0,
+    switches = 0;
+  const spent = () => expansions + p.metaCost * evaluations + p.switchCost * switches;
+  const order: MemberId[] = controller === "fixed" ? [p.fixedMember] : MEMBERS;
+  let cur: MemberId = controller === "fixed" ? p.fixedMember : MEMBERS[0];
+  let sliceUsed = 0;
+  // the meta controller's observed rate per member (progress per expansion over its last window); untried = Infinity
+  const rate: Record<MemberId, number> = { gc: Infinity, ff: Infinity, lmcut: Infinity };
+  let windowStart = { at: 0, progress: 0 };
+  const finish = (solver: MemberId | null): PortfolioRun => {
+    const overhead = p.metaCost * evaluations + p.switchCost * switches;
+    return {
+      controller,
+      solved: solver !== null,
+      solver,
+      cost: solver ? planCost(searches[solver].plan!) : null,
+      expansions,
+      evaluations,
+      switches,
+      overhead,
+      total: expansions + overhead,
+      share,
+      events,
+    };
+  };
+  const live = () => order.filter((m) => !searches[m].done);
+  for (;;) {
+    if (searches[cur].plan) {
+      events.push({ at: spent(), kind: "solved", member: cur });
+      return finish(cur);
+    }
+    if (searches[cur].exhausted) {
+      const next = live();
+      if (!next.length) return finish(null);
+      cur = next[0];
+      sliceUsed = 0;
+      windowStart = { at: share[cur], progress: searches[cur].progress };
+    }
+    if (spent() + 1 > p.budget) return finish(null);
+    searches[cur].step();
+    if (searches[cur].plan) continue; // the goal was popped: no expansion was charged
+    if (searches[cur].exhausted) continue;
+    expansions++;
+    share[cur]++;
+    sliceUsed++;
+    if (controller === "round-robin" && sliceUsed >= p.slice) {
+      const ms = live();
+      cur = ms[(ms.indexOf(cur) + 1) % ms.length] ?? cur;
+      sliceUsed = 0;
+    } else if (controller === "meta" && expansions % p.metaEvery === 0) {
+      if (spent() + p.metaCost > p.budget) return finish(null);
+      evaluations++;
+      const s = searches[cur];
+      const window = share[cur] - windowStart.at;
+      if (window > 0) rate[cur] = (s.progress - windowStart.progress) / window;
+      const stagnated = s.expanded - s.lastImprovement >= p.stagnation;
+      let note = stagnated ? `stagnated ${s.expanded - s.lastImprovement}` : "progressing";
+      if (stagnated) {
+        const alt = live()
+          .filter((m) => m !== cur)
+          .sort((a, b) => rate[b] - rate[a] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
+        if (alt && rate[alt] > rate[cur] && spent() + p.switchCost <= p.budget) {
+          switches++;
+          events.push({ at: spent(), kind: "switch", member: cur, to: alt, note });
+          cur = alt;
+          windowStart = { at: share[cur], progress: searches[cur].progress };
+          continue;
+        }
+        note += ", no better alternative";
+      }
+      events.push({ at: spent(), kind: "evaluate", member: cur, note });
+      // start a fresh window for the current member
+      windowStart = { at: share[cur], progress: s.progress };
+    }
+  }
+}
+
+export interface PortfolioRow {
+  seed: number;
+  controller: ControllerId;
+  solved: boolean;
+  solver: MemberId | null;
+  cost: number | null;
+  total: number;
+  expansions: number;
+  overhead: number;
+  switches: number;
+}
+
+export interface PortfolioSummary {
+  controller: ControllerId;
+  solved: number;
+  meanTotalSolved: number | null;
+  /** mean total work on the instances every controller solved */
+  meanTotalCommon: number | null;
+  meanCostCommon: number | null;
+  meanOverhead: number;
+  meanSwitches: number;
+}
+
+export interface PortfolioReport {
+  seeds: number[];
+  rows: PortfolioRow[];
+  summary: PortfolioSummary[];
+  /** instances solved by every controller (for a fair cost comparison) */
+  common: number;
+  /** the members alone with the full budget: how often each would have solved the instance */
+  memberAlone: Record<MemberId, number>;
+}
+
+/** Run all three controllers (and every member alone, as a reference) on identical seeded instances. */
+export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, onProgress?: (done: number, total: number) => void): PortfolioReport {
+  const rows: PortfolioRow[] = [];
+  const memberAlone: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
+  seeds.forEach((seed, i) => {
+    const d = leagueInstance(cfg, seed);
+    const problem = toProblem(d, groundReachable(d));
+    for (const c of CONTROLLERS) {
+      const r = runPortfolio(problem, c, p);
+      rows.push({ seed, controller: c, solved: r.solved, solver: r.solver, cost: r.cost, total: r.total, expansions: r.expansions, overhead: r.overhead, switches: r.switches });
+    }
+    for (const m of MEMBERS) if (runPortfolio(problem, "fixed", { ...p, fixedMember: m }).solved) memberAlone[m]++;
+    onProgress?.(i + 1, seeds.length);
+  });
+  const commonSeeds = seeds.filter((s) => CONTROLLERS.every((c) => rows.find((r) => r.seed === s && r.controller === c)!.solved));
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const summary = CONTROLLERS.map((c) => {
+    const mine = rows.filter((r) => r.controller === c);
+    const solved = mine.filter((r) => r.solved);
+    return {
+      controller: c,
+      solved: solved.length,
+      meanTotalSolved: mean(solved.map((r) => r.total)),
+      meanTotalCommon: mean(mine.filter((r) => commonSeeds.includes(r.seed)).map((r) => r.total)),
+      meanCostCommon: mean(mine.filter((r) => commonSeeds.includes(r.seed)).map((r) => r.cost!)),
+      meanOverhead: mean(mine.map((r) => r.overhead)) ?? 0,
+      meanSwitches: mean(mine.map((r) => r.switches)) ?? 0,
+    };
+  });
+  return { seeds, rows, summary, common: commonSeeds.length, memberAlone };
+}
