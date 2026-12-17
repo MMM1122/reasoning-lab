@@ -14,8 +14,8 @@ type DomainId = SchemaConfig["domain"];
 type Strategy = SchemaStrategy;
 type Mode = SchemaMode;
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, ucs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000 },
-  lifted: { bfs: 10000, ucs: 0, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 500, "astar-lmcut": 1000 },
+  ground: { bfs: 20000, ucs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000, "astar-pdb": 2000 },
+  lifted: { bfs: 10000, ucs: 0, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 500, "astar-lmcut": 1000, "astar-pdb": 0 },
 };
 
 interface RunResult extends PlanRun {
@@ -92,6 +92,7 @@ export function SchemaPanel() {
     "astar-hff": t("Forward A* with h_FF (not admissible)", "前向 A*（h_FF，不可采纳）"),
     "astar-hlm": t("Forward A* with landmarks (optimal cost partitioning)", "前向 A*（地标，最优代价划分）"),
     "astar-lmcut": t("Forward A* with LM-cut", "前向 A*（LM-cut）"),
+    "astar-pdb": t("Forward A* with pattern databases (abstraction)", "前向 A*（模式数据库，抽象）"),
   };
 
   const save = () => {
@@ -130,10 +131,7 @@ export function SchemaPanel() {
               <input
                 type="checkbox"
                 checked={!!cfg.costs}
-                onChange={(e) => {
-                  set({ costs: e.target.checked });
-                  if (e.target.checked) setMode("ground");
-                }}
+                onChange={(e) => set({ costs: e.target.checked })}
               />
               {t("Drive costs the road length (1–5)", "Drive 的代价为道路长度（1–5）")}
             </label>
@@ -231,27 +229,24 @@ export function SchemaPanel() {
         <div className="mt-3 space-y-1 border-t border-line pt-3 text-xs" data-road-costs>
           <p className="max-w-3xl text-muted">
             {t(
-              "With road lengths, a plan's cost is the sum of its actions' costs, and the cheapest plan can have more actions than the shortest. BFS still finds the fewest actions, so it is no longer optimal; uniform-cost search (A* with h = 0) and A* with h_max, landmarks or LM-cut, all computed from the costs, return a cheapest plan. The GraphPlan level counts steps, which stays admissible only because every action costs at least 1. Costs belong to ground actions, so planning is ground-first only, and the unit-cost comparisons (heuristics at the start, accuracy) are hidden until road lengths are off.",
-              "有了道路长度后，规划的代价是其动作代价之和，最便宜的规划可能比最短的规划动作更多。BFS 仍然找动作最少的规划，因此不再最优；一致代价搜索（h = 0 的 A*）以及基于代价计算的 h_max、地标或 LM-cut 的 A* 都返回最便宜的规划。GraphPlan 层数计的是步数，只因为每个动作代价至少为 1 才仍然可采纳。代价属于基动作，所以只能先实例化再规划；单位代价下的比较（初始状态的启发式、准确度）在关闭道路长度前隐藏。",
+              "With road lengths, a plan's cost is the sum of its actions' costs, and the cheapest plan can have more actions than the shortest. BFS still finds the fewest actions, so it is no longer optimal; uniform-cost search (A* with h = 0) and A* with h_max, landmarks or LM-cut, all computed from the costs, return a cheapest plan. The GraphPlan level counts steps, which stays admissible only because every action costs at least 1. The cost sits on the Drive schema as length(?x, ?y), a static function of its parameters, so lifted planning reads it when it instantiates an action; lifted A* with h_max then computes h_max from costs over the actions it instantiates for each state. The accuracy table below measures the cost-aware heuristics against the cheapest remaining cost; the step-counting ones (h⁺, the GraphPlan level, the landmark count and hitting set) are left out.",
+              "有了道路长度后，规划的代价是其动作代价之和，最便宜的规划可能比最短的规划动作更多。BFS 仍然找动作最少的规划，因此不再最优；一致代价搜索（h = 0 的 A*）以及基于代价计算的 h_max、地标或 LM-cut 的 A* 都返回最便宜的规划。GraphPlan 层数计的是步数，只因为每个动作代价至少为 1 才仍然可采纳。代价写在 Drive 模式上，即其参数的静态函数 length(?x, ?y)，所以提升式规划在实例化动作时读取它；提升式 h_max 的 A* 则在为每个状态实例化的动作上按代价计算 h_max。下方的准确度表将考虑代价的启发式与最便宜的剩余代价比较；按步数计的启发式（h⁺、GraphPlan 层数、地标计数与命中集）不参与。",
             )}
           </p>
           <p className="font-mono text-[11px]" aria-label={t("Road lengths", "道路长度")}>
-            {Object.entries(domain.actionCosts ?? {})
-              .filter(([n]) => n.startsWith("Drive(T1,"))
-              .map(([n, c]) => n.replace(/^Drive\(T1, (\w+), (\w+)\)$/, "$1→$2") + ` ${c}`)
-              .filter((x, i, a) => {
-                const [from, to] = x.split(" ")[0].split("→");
-                return from < to || !a.some((y) => y.startsWith(`${to}→${from} `));
+            {Object.entries(domain.functions?.length ?? {})
+              .filter(([k]) => {
+                const [x, y] = k.split(",");
+                return Number(x.slice(1)) < Number(y.slice(1));
               })
+              .map(([k, v]) => `${k.replace(",", "–")} ${v}`)
               .join(" · ")}
           </p>
         </div>
       ) : (
-        <>
-          <HeuristicsAtStart key={key} cfg={cfg} domain={domain} groundActions={g.actions.length} />
-          <HeuristicAccuracyPanel key={`acc-${key}`} cfg={cfg} domainName={domain.name} groundActions={g.actions.length} />
-        </>
+        <HeuristicsAtStart key={key} cfg={cfg} domain={domain} groundActions={g.actions.length} />
       )}
+      <HeuristicAccuracyPanel key={`acc-${key}`} cfg={cfg} domainName={domain.name} groundActions={g.actions.length} />
 
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
         <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
@@ -282,7 +277,7 @@ export function SchemaPanel() {
           {t("Successor generation", "后继生成")}
           <div role="group" aria-label={t("Successor generation", "后继生成")} className="flex gap-1">
             {(["ground", "lifted"] as Mode[]).map((m) => (
-              <button key={m} className={m === mode ? btnActive : buttonClass} aria-pressed={m === mode} onClick={() => setMode(m)} disabled={m === "lifted" && costs}>
+              <button key={m} className={m === mode ? btnActive : buttonClass} aria-pressed={m === mode} onClick={() => setMode(m)}>
                 {m === "ground" ? t("Ground first", "先实例化") : t("Lifted", "提升式 (lifted)")}
               </button>
             ))}
@@ -302,7 +297,9 @@ export function SchemaPanel() {
       </div>
       {mode === "lifted" && groundOnly(strategy) && (
         <p className="mt-1 text-xs text-warn" data-ground-only>
-          {t("Uniform-cost search is offered over ground actions, where action costs live: switch to “Ground first”, or pick another planner.", "一致代价搜索只在基动作上提供（动作代价附在基动作上）：请切换到“先实例化”，或选择别的规划器。")}
+          {strategy === "ucs"
+            ? t("Uniform-cost search is offered over ground actions, where action costs live: switch to “Ground first”, or pick another planner.", "一致代价搜索只在基动作上提供（动作代价附在基动作上）：请切换到“先实例化”，或选择别的规划器。")
+            : t("Pattern databases are tables computed once over the projected ground actions before the search starts: switch to “Ground first”, or pick another planner.", "模式数据库是在搜索开始前于投影后的基动作上一次性算好的表：请切换到“先实例化”，或选择别的规划器。")}
         </p>
       )}
       <p className="mt-1 font-mono text-[11px] text-muted" aria-live="polite">

@@ -51,6 +51,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
     hlmucp: t("landmarks · uniform split", "地标 · 均匀划分"),
     hlmocp: t("landmarks · optimal split (LP)", "地标 · 最优划分（LP）"),
     hlmcut: "LM-cut",
+    hpdb: t("pattern databases", "模式数据库"),
     hadd: "h_add",
     hffFirst: t("h_FF · first found", "h_FF · 最先找到"),
     hffFF: t("h_FF · serves most", "h_FF · 服务最多"),
@@ -113,6 +114,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
         hlmucp: r.hlmucp ?? "",
         hlmocp: r.hlmocp ?? "",
         hlmcut: r.hlmcut ?? "",
+        hpdb: r.hpdb ?? "",
         hadd: r.hadd,
         hffFirst: r.hffFirst,
         hffFF: r.hffFF,
@@ -235,9 +237,17 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
       )}
       {shown && report && hasData && (
         <>
+          {report.costs && (
+            <p className="text-xs text-muted" data-accuracy-costs>
+              {t(
+                "Road lengths are on: h* is the cheapest remaining cost (read off a cheapest plan, or from A* with the cost-aware h_max on sampled states), and every heuristic adds up costs. The explain view works with unit costs only.",
+                "道路长度已开启：h* 是最便宜的剩余代价（从最便宜规划读出，采样状态则用考虑代价的 h_max 的 A* 求得），每个启发式都累加代价。解释视图只支持单位代价。",
+              )}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {shown.mode === "plan" ? (
-              <Metric label={t("optimal plan", "最优规划")} value={t(`${report.plan!.length} actions`, `${report.plan!.length} 个动作`)} tone="accent" />
+              <Metric label={t("optimal plan", "最优规划")} value={report.costs ? t(`cost ${report.rows[0]?.remaining} · ${report.plan!.length} actions`, `代价 ${report.rows[0]?.remaining} · ${report.plan!.length} 个动作`) : t(`${report.plan!.length} actions`, `${report.plan!.length} 个动作`)} tone="accent" />
             ) : (
               <>
                 <Metric label={t("states measured", "测量的状态")} value={report.rows.length} tone="accent" />
@@ -312,9 +322,13 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
                   {report.rows.map((r) => (
                     <tr key={r.step} className="border-b border-line/40">
                       <td className="px-2 py-0.5 text-muted">
-                        <button className={`underline decoration-dotted ${explained === r.step ? "text-accent" : ""}`} onClick={() => setExplained(r.step)} aria-label={t(`Explain the numbers of state ${r.step}`, `解释状态 ${r.step} 的数值`)}>
-                          {r.step}
-                        </button>
+                        {report.costs ? (
+                          r.step
+                        ) : (
+                          <button className={`underline decoration-dotted ${explained === r.step ? "text-accent" : ""}`} onClick={() => setExplained(r.step)} aria-label={t(`Explain the numbers of state ${r.step}`, `解释状态 ${r.step} 的数值`)}>
+                            {r.step}
+                          </button>
+                        )}
                       </td>
                       <td className="px-2 py-0.5">{shown.mode === "plan" ? r.action || t("(goal)", "（目标）") : t(r.action, r.action.replace(/^walk of (\d+)$/, "$1 步游走"))}</td>
                       <td className="px-2 py-0.5">{fmt(r.remaining)}</td>
@@ -424,6 +438,16 @@ function ExplainState({ cfg, row }: { cfg: SchemaConfig; row: AccuracyRow }) {
                 </li>
               ))}
             </ol>
+          </section>
+          <section className="md:col-span-2" data-explain-pdb>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`Pattern databases = ${n(ex.pdbValue)}: the largest abstract distance over the patterns (one per goal: the facts that mention its objects)`, `模式数据库 = ${n(ex.pdbValue)}：各模式中最大的抽象距离（每个目标一个模式：提及其对象的事实）`)}</h4>
+            <ul className="list-none pl-0">
+              {ex.patterns.map((x) => (
+                <li key={x.goal}>
+                  {x.goal}: <span className="text-muted">{t(`${x.facts} facts, ${x.states} abstract states`, `${x.facts} 个事实，${x.states} 个抽象状态`)}</span> → {x.dropped ? t("dropped (too large)", "已舍弃（过大）") : n(x.value)}
+                </li>
+              ))}
+            </ul>
           </section>
           <section className="md:col-span-2">
             <h4 className="mb-1 font-sans text-[12px] text-fg">

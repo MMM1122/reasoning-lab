@@ -503,6 +503,33 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Unit action costs; every guide runs on the same seeded instances, and the means are over the instances all of them solved.", "单位动作代价；所有引导都在相同的带种子实例上运行，平均值只取所有引导都解出的实例。"),
     misconception: B("“Fewer expansions means a better heuristic.” It depends on the goal: for shortest plans the heuristic must be admissible, and expansions also hide the cost per state.", "“扩展越少，启发式越好。”这取决于目标：要求最短规划时启发式必须可采纳，而且扩展次数还掩盖了每个状态的计算代价。"),
   },
+  {
+    id: "planning-20",
+    module: "planning",
+    kind: "mcq",
+    tags: ["comparison", "assumption"],
+    prompt: B(
+      "Pattern databases here use one pattern per goal: every fact that mentions an object of that goal. At the start of the two-handed robot with 3 balls (optimal plan: 9 actions), h_max = 2 and h_PDB = 5. On road delivery with 6 locations, 2 trucks and 3 packages (optimal: 11), h_max = 4 and h_PDB = 3. What explains the reversal?",
+      "这里的模式数据库每个目标用一个模式：所有提及该目标对象的事实。在 3 个球的双手机器人初始状态（最优规划 9 步），h_max = 2，h_PDB = 5。在 6 个地点、2 辆卡车、3 个包裹的道路配送中（最优 11 步），h_max = 4，h_PDB = 3。如何解释这种反转？",
+    ),
+    options: [
+      B("Pattern databases are inadmissible on the robot domain, so 5 overestimates", "模式数据库在机器人领域不可采纳，所以 5 是高估"),
+      B("Every ball goes to the same room, so one ball's pattern also holds the other balls' goal facts and must place all of them; a package's pattern keeps truck positions only at its goal place, so trucks seem to appear anywhere else for free", "所有球都去同一个房间，所以一个球的模式也包含其他球的目标事实，必须把它们全部放好；一个包裹的模式只保留卡车在其目标地点的位置，所以卡车似乎能免费出现在其他任何地方"),
+      B("h_max ignores delete lists and pattern databases do not, so pattern databases are always at least as large", "h_max 忽略删除表而模式数据库不忽略，所以模式数据库总是至少一样大"),
+      B("Road delivery has more ground actions, and pattern databases always lose on larger domains", "道路配送的基动作更多，而模式数据库在更大的领域总是输"),
+    ],
+    answer: 1,
+    why: B(
+      "A projection keeps exactly the facts in its pattern, and its goal is every goal fact inside the pattern. The pattern for the first ball holds the facts that mention that ball or the goal room, which include the other two balls' goal facts and the robot being in the goal room. So the abstract plan picks the first ball, moves to the goal room and drops all three balls (the others' pick-ups fall outside the pattern and are free): 5. h_max only counts the deepest single goal: 2. For a package, TruckAt survives only at the package's goal place, so Load needs no truck and Drive into the goal place needs none either: Load, Drive, Unload = 3, while h_max still sees the truck's distance (4).",
+      "投影只保留模式中的事实，其目标是模式内的所有目标事实。第一个球的模式包含提及该球或目标房间的事实，其中有另外两个球的目标事实，以及机器人在目标房间。所以抽象规划要拿起第一个球、移到目标房间、放下三个球（其他球的拿起不在模式内，是免费的）：5。h_max 只计最深的单个目标：2。对一个包裹，TruckAt 只在包裹的目标地点保留，所以 Load 不需要卡车，驶入目标地点的 Drive 也不需要：Load、Drive、Unload = 3，而 h_max 仍然看到卡车的距离（4）。",
+    ),
+    whyNot: B(
+      "Both values are admissible: every real plan maps to an abstract plan of the same cost, so 5 ≤ 9 and 3 ≤ 11. A projection does keep the deletes inside its pattern, but it can still lose to h_max where the pattern drops the facts that matter, as on the road. Size is not the issue; the choice of pattern is.",
+      "两个值都可采纳：每个真实规划都对应一个代价相同的抽象规划，所以 5 ≤ 9，3 ≤ 11。投影确实保留了模式内的删除效果，但当模式丢掉关键事实时（如道路配送），它仍可能输给 h_max。问题不在规模，而在模式的选择。",
+    ),
+    assumption: B("Unit action costs; one pattern per goal fact, values combined by taking the maximum.", "单位动作代价；每个目标事实一个模式，取最大值组合。"),
+    misconception: B("“Abstractions are always more informed than relaxations” (or the reverse). Each loses different information; which one wins depends on the domain and the pattern.", "“抽象总比松弛更有信息量”（或反之）。两者丢失的信息不同；谁更好取决于领域和模式。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

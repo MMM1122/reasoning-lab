@@ -572,6 +572,7 @@ test("LM-cut plans ground-first and explains its cuts", async ({ page }) => {
   await expect(acc.locator('[data-accuracy-summary="hlmcut"]')).toContainText("0 / 5");
   await acc.getByRole("button", { name: "Explain the numbers of state 0" }).click();
   await expect(acc.locator("[data-explain-state]")).toContainText("LM-cut = 4");
+  await expect(acc.locator("[data-explain-pdb]")).toContainText("Pattern databases = 4");
 });
 
 test("heuristic league: predict first, then every guide on the same seeded instances", async ({ page }) => {
@@ -616,11 +617,18 @@ test("road lengths as costs: BFS finds the fewest actions, uniform-cost search t
   await page.getByRole("slider", { name: "packages", exact: true }).fill("2");
   await page.getByText("Drive costs the road length (1–5)").click();
   await expect(page.locator("[data-road-costs]")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Lifted" })).toBeDisabled();
   await page.getByLabel("Schema planner").selectOption("ucs");
   await page.getByRole("button", { name: "▶ Ground and plan" }).click();
   const res = page.locator("[data-schema-result]");
   await expect(res).toContainText("plan cost17");
+  await page.getByLabel("Schema planner").selectOption("astar-hmax");
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(res).toContainText("plan cost17");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator("[data-accuracy-costs]")).toBeVisible();
+  await expect(acc.locator('[data-accuracy-summary="hpdb"]')).toContainText("0 / 9");
 
   const league = page.locator("[data-league]");
   await league.getByLabel("League domain").selectOption("road");

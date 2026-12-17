@@ -22,10 +22,10 @@ export function buildSchemaDomain(c: SchemaConfig): Domain {
   return roadDeliveryDomain(c.locations, c.trucks, c.packages, !!c.costs);
 }
 
-export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "ucs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut">;
+export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "ucs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut" | "astar-pdb">;
 
 /** Strategies whose heuristic needs the ground actions (landmarks are found by removing a fact's achievers). */
-export const groundOnly = (s: SchemaStrategy) => s === "ucs";
+export const groundOnly = (s: SchemaStrategy) => s === "ucs" || s === "astar-pdb";
 export type SchemaMode = "ground" | "lifted";
 
 export type PlanJob =
@@ -64,7 +64,7 @@ export type PlanJobResult =
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
-export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut";
+export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut" || s === "astar-pdb";
 
 /** w × optimal bounds the length only when h is admissible (h_max, the GraphPlan level), not for h_FF. */
 export const boundHolds = (length: number, optimal: number, weight: number) => length <= weight * optimal + 1e-9;
@@ -101,8 +101,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   const progress = onProgress && ((expanded: number, frontier: number, f: number) => onProgress(expanded, job.cap, { frontier, f }));
   if (job.mode === "lifted") {
     const strategy = job.strategy;
-    if (strategy === "ucs") throw new Error("Uniform-cost search runs over ground actions: use ground-first mode.");
-    if (domain.actionCosts) throw new Error("Action costs are attached to ground actions: use ground-first mode.");
+    if (strategy === "ucs" || strategy === "astar-pdb") throw new Error("This planner runs over ground actions: use ground-first mode.");
     const r = liftedPlan(domain, strategy, job.cap, job.ffRule, weight, progress);
     run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated, ms: now() - t0 };
     base = () => {

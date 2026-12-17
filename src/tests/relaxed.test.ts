@@ -104,6 +104,7 @@ describe("explaining one state's numbers", () => {
       expect(Math.max(0, Math.ceil(ex.optimalValue - 1e-6))).toBe(row.hlmocp);
       expect(ex.lmcutValue).toBe(row.hlmcut);
       expect(ex.lmcut.reduce((s, c) => s + c.cost, 0)).toBe(row.hlmcut);
+      expect(ex.pdbValue).toBe(row.hpdb);
       // the hitting set meets every landmark's achievers
       for (const l of ex.landmarks) expect(l.achievers.some((a) => ex.hittingSet!.includes(a))).toBe(true);
     }

@@ -31,8 +31,9 @@ describe("action costs", () => {
       const b = randomRoad(6, 2, 2, seed, true);
       expect(b.init).toEqual(a.init);
       expect(b.goal).toEqual(a.goal);
-      expect(a.actionCosts).toBeUndefined();
-      expect(Object.keys(b.actionCosts!).length).toBe(2 * 2 * 6);
+      expect(a.functions).toBeUndefined();
+      expect(Object.keys(b.functions!.length).length).toBe(2 * 6);
+      expect(b.schemas.find((s) => s.name === "Drive")!.cost).toEqual({ fn: "length", args: ["?x", "?y"] });
     }
   });
 
@@ -107,12 +108,75 @@ describe("action costs", () => {
     expect(s.bfs.optimalCount).toBe(4);
   });
 
-  it("lifted planning refuses costs; ground planning reports the cost in the weighted baseline", () => {
+  it("lifted planning reads costs from the schema; the weighted baseline reports the cost", () => {
     const cfg = { domain: "road" as const, blocks: 4, balls: 3, locations: 6, trucks: 2, packages: 2, costs: true };
-    expect(() => runPlanJob({ kind: "plan", cfg, mode: "lifted", strategy: "astar-hmax", cap: 500, ffRule: "first" })).toThrow(/ground-first/);
+    for (const strategy of ["astar-hmax", "astar-lmcut", "astar-hlm"] as const) {
+      const l = runPlanJob({ kind: "plan", cfg, mode: "lifted", strategy, cap: 1000, ffRule: "first" });
+      if (l.kind !== "plan") throw new Error();
+      expect(planCost(l.run.plan!)).toBe(17);
+    }
     const r = runPlanJob({ kind: "plan", cfg, mode: "ground", strategy: "astar-hmax", cap: 2000, ffRule: "first", weight: 2 });
     if (r.kind !== "plan") throw new Error();
     expect(r.run.baseline!.plan).toBe(17);
     expect(planCost(r.run.plan!)).toBeLessThanOrEqual(2 * 17);
+  });
+});
+
+import { heuristicAccuracy, sampledAccuracy } from "@/lib/algorithms/heuristicAccuracy";
+
+describe("accuracy with action costs", () => {
+  const d = roadDeliveryDomain(6, 2, 2, true);
+  it("h* is the cheapest remaining cost; the cost-aware admissible heuristics never overestimate", () => {
+    const r = heuristicAccuracy(d, {});
+    expect(r.costs).toBe(true);
+    expect(r.rows[0].remaining).toBe(17);
+    expect(r.rows.at(-1)!.remaining).toBe(0);
+    expect(r.summary.map((s) => s.key)).toEqual(["hmax", "hlmucp", "hlmocp", "hlmcut", "hpdb", "hadd", "hffFirst", "hffFF"]);
+    for (const k of ["hmax", "hlmucp", "hlmocp", "hlmcut", "hpdb"] as const) expect(r.summary.find((s) => s.key === k)!.overestimates).toBe(0);
+    for (const row of r.rows) {
+      expect(row.hlevel).toBeNull();
+      expect(row.hplus).toBeNull();
+      expect(row.hlmcut!).toBeGreaterThanOrEqual(row.hmax);
+    }
+    // costs decrease along the plan by each action's cost
+    for (let i = 1; i < r.rows.length; i++) expect(r.rows[i - 1].remaining - r.rows[i].remaining).toBe(r.plan![i - 1].cost ?? 1);
+  });
+
+  it("sampled states are solved for cost too", () => {
+    const r = sampledAccuracy(d, { samples: 12, walkLength: 8, seed: 2 });
+    expect(r.costs).toBe(true);
+    for (const k of ["hmax", "hlmocp", "hlmcut", "hpdb"] as const) expect(r.summary.find((s) => s.key === k)!.overestimates).toBe(0);
+    for (const row of r.rows) {
+      const p = { ...prob(d), init: row.state };
+      if (Number.isFinite(row.remaining)) expect(row.remaining).toBe(planCost(plan(p, "ucs", 20000).plan!));
+    }
+  });
+});
+
+import { instantiate, liftedPlan, liftedSuccessors } from "@/lib/algorithms/schemas";
+
+describe("costs on schemas", () => {
+  it("instantiate reads a static function of the parameters, and refuses a missing value", () => {
+    const d = roadDeliveryDomain(4, 1, 1, true);
+    const drive = d.schemas.find((s) => s.name === "Drive")!;
+    const a = instantiate(drive, { "?t": "T1", "?x": "L1", "?y": "L2" }, d.functions);
+    expect(a.cost).toBe(d.functions!.length["L1,L2"]);
+    expect(() => instantiate(drive, { "?t": "T1", "?x": "L1", "?y": "L3" }, d.functions)).toThrow(/No value for length\(L1,L3\)/);
+    const load = instantiate(d.schemas.find((s) => s.name === "Load")!, { "?p": "P1", "?t": "T1", "?l": "L1" }, d.functions);
+    expect(load.cost).toBeUndefined();
+  });
+
+  it("lifted successors carry the same costs as the ground actions", () => {
+    const d = randomRoad(6, 2, 2, 3, true);
+    const ground = new Map(prob(d).actions.map((a) => [a.name, a.cost]));
+    for (const a of liftedSuccessors(d, d.init)) expect(a.cost).toBe(ground.get(a.name));
+  });
+
+  it("lifted A* finds plans as cheap as ground A* on random instances with costs", () => {
+    for (const seed of [1, 4, 6]) {
+      const d = randomRoad(6, 2, 2, seed, true);
+      const g = planCost(plan(prob(d), "ucs", 20000).plan!);
+      for (const s of ["astar-hmax", "astar-lmcut"] as const) expect(planCost(liftedPlan(d, s, 3000).plan!)).toBe(g);
+    }
   });
 });

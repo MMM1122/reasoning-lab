@@ -1,5 +1,5 @@
 import { mulberry32, type RNG } from "@/lib/random/rng";
-import { blocksDomain, gripperDomain, roadCosts, roadDeliveryDomain, type Domain } from "./schemas";
+import { blocksDomain, gripperDomain, roadDeliveryDomain, withRoadLengths, type Domain } from "./schemas";
 
 /**
  * Seeded random instances of the schema domains, so that heuristics can be compared on many problems of the same
@@ -83,5 +83,5 @@ export function randomRoad(locations: number, trucks: number, packages: number, 
     const [x, y] = r.slice(5, -1).split(",");
     if (lengths[`${x},${y}`] === undefined) lengths[`${x},${y}`] = lengths[`${y},${x}`] = 1 + Math.floor(lr() * 5);
   }
-  return { ...out, actionCosts: roadCosts(base.objects.truck, lengths) };
+  return withRoadLengths(out, lengths);
 }

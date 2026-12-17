@@ -10,6 +10,7 @@ const COLOR: Record<LeagueGuide, string> = {
   "astar-hlevel": "var(--series-4)",
   "astar-hlm": "var(--series-5)",
   "astar-lmcut": "var(--series-6)",
+  "astar-pdb": "var(--series-8)",
   "astar-hff": "var(--series-7)",
 };
 

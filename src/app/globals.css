@@ -26,6 +26,7 @@
   --series-5: #e24d8b;
   --series-6: #0aac23;
   --series-7: #9887ef;
+  --series-8: #eb6263;
   --grid-line: rgba(168, 213, 186, 0.045);
   color-scheme: dark;
 }
@@ -53,6 +54,7 @@
   --series-5: #ee7fac;
   --series-6: #008a17;
   --series-7: #6a4ce2;
+  --series-8: #ec4647;
   --grid-line: rgba(47, 107, 74, 0.06);
   color-scheme: light;
 }

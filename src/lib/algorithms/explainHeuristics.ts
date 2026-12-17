@@ -2,6 +2,7 @@ import { hAddCosts, relaxedPlanningGraph } from "./planning";
 import { hPlus } from "./relaxedHeuristics";
 import { minHittingSet, optimalCostPartition, relaxedLandmarks, uniformCostPartition } from "./landmarks";
 import { lmCut } from "./lmcut";
+import { patternDatabase, patternValue } from "./pdb";
 import { liftedRelaxedPlan, toProblem, type Domain } from "./schemas";
 
 /** Everything behind the heuristic values of one state, for the "explain this number" view. */
@@ -21,6 +22,9 @@ export interface HeuristicExplanation {
   /** LM-cut's cuts, in the order found, each with the cost it added */
   lmcut: { actions: string[]; cost: number }[];
   lmcutValue: number;
+  /** each pattern (one per goal): its size, abstract states, and its value here; h_PDB is the largest */
+  patterns: { goal: string; facts: number; states: number; dropped: boolean; value: number }[];
+  pdbValue: number;
 }
 
 export function explainState(domain: Domain, state: string[], hPlusCap = 20000): HeuristicExplanation {
@@ -38,6 +42,8 @@ export function explainState(domain: Domain, state: string[], hPlusCap = 20000):
   const u = uniformCostPartition(info);
   const o = optimalCostPartition(info);
   const lc = lmCut(p, state);
+  const db = patternDatabase(p);
+  const patterns = db.patterns.map((x) => ({ goal: x.goal, facts: x.facts.length, states: x.states, dropped: x.dropped, value: patternValue(x, state) }));
   const hs = info.unreachable ? null : minHittingSet(info.landmarks.map((l) => info.achievers[l]));
   return {
     state: [...state].sort(),
@@ -53,5 +59,7 @@ export function explainState(domain: Domain, state: string[], hPlusCap = 20000):
     optimalValue: o.value,
     lmcut: lc.cuts,
     lmcutValue: lc.h,
+    patterns,
+    pdbValue: Math.max(0, ...patterns.map((x) => x.value)),
   };
 }

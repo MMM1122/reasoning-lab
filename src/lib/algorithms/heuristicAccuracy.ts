@@ -1,8 +1,9 @@
-import { apply, hAdd, simulatePlan, stateKey, type AchieverRule, type PlanningProblem, type StripsAction } from "./planning";
+import { apply, hAdd, hMax, plan as groundPlan, planCost, relaxedPlan, simulatePlan, stateKey, type AchieverRule, type PlanningProblem, type StripsAction } from "./planning";
 import { hPlus } from "./relaxedHeuristics";
 import { hLmCut } from "./lmcut";
+import { hPDB } from "./pdb";
 import { minHittingSet, optimalCostPartition, relaxedLandmarks, uniformCostPartition } from "./landmarks";
-import { liftedHmax, liftedHff, liftedMutexLevel, liftedPlan, liftedSuccessors, prepare, toProblem, typeSetsOf, type Domain, type PreparedSchema } from "./schemas";
+import { hasActionCosts, liftedHmax, liftedHff, liftedMutexLevel, liftedPlan, liftedSuccessors, prepare, toProblem, typeSetsOf, type Domain, type PreparedSchema } from "./schemas";
 import { mulberry32 } from "@/lib/random/rng";
 
 /**
@@ -12,12 +13,12 @@ import { mulberry32 } from "@/lib/random/rng";
  * (otherwise the whole plan could be shortened), so with unit action costs h*(s_i) = plan length − i.
  * On sampled states: random walks from the initial state (seeded), each state solved optimally by A* with h_max.
  */
-export type HeuristicKey = "hmax" | "hlevel" | "hlmucp" | "hlmocp" | "hlmhs" | "hlmcut" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
+export type HeuristicKey = "hmax" | "hlevel" | "hlmucp" | "hlmocp" | "hlmhs" | "hlmcut" | "hpdb" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
 
-export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
+export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
 
 /** The heuristics that never overestimate (h_max ≤ GraphPlan level ≤ h*; landmark uniform ≤ optimal partitioning ≤ hitting set ≤ h⁺ ≤ h*). */
-export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hplus"]);
+export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hplus"]);
 
 export type HeuristicValues = Record<HeuristicKey, number | null>;
 
@@ -46,6 +47,8 @@ export interface AccuracyRow extends HeuristicValues {
   hlmocp: number | null;
   /** LM-cut; null when landmarks were switched off */
   hlmcut: number | null;
+  /** pattern databases (one pattern per goal, maximum); an abstraction, not a relaxation */
+  hpdb: number | null;
 }
 
 export interface AccuracySummary {
@@ -85,6 +88,8 @@ export interface AccuracyReport {
   /** states where the h⁺ search hit its cap (their h⁺ is null) */
   hPlusCapped: number;
   truncated: boolean;
+  /** action costs were on: h* is the cheapest remaining cost, and only cost-aware heuristics are measured */
+  costs?: boolean;
 }
 
 export function summarize(rows: AccuracyRow[], key: HeuristicKey): AccuracySummary {
@@ -115,6 +120,8 @@ class Evaluator {
   readonly mutex = { n: 0 };
   hPlusExpanded = 0;
   hPlusCapped = 0;
+  /** the domain has action costs: evaluate the ground, cost-aware heuristics only */
+  readonly costs: boolean;
   constructor(
     readonly domain: Domain,
     readonly opts: Required<Pick<AccuracyOptions, "withLevel" | "withHPlus" | "withLandmarks" | "hPlusCap">>,
@@ -122,12 +129,33 @@ class Evaluator {
     this.prepared = prepare(domain);
     this.typeSets = typeSetsOf(domain);
     this.problem = toProblem(domain);
+    this.costs = hasActionCosts(domain);
   }
   keys(): HeuristicKey[] {
+    // with costs: h⁺, the GraphPlan level, the landmark count and the hitting set count actions, not cost
+    if (this.costs) return HEURISTIC_KEYS.filter((k) => !["hlevel", "hplus", "hlm", "hlmhs"].includes(k) && (!k.startsWith("hlm") || this.opts.withLandmarks));
     return HEURISTIC_KEYS.filter((k) => (k !== "hlevel" || this.opts.withLevel) && (k !== "hplus" || this.opts.withHPlus) && (!k.startsWith("hlm") || this.opts.withLandmarks));
   }
   evaluate(s: Set<string>): Omit<AccuracyRow, "step" | "action" | "remaining" | "state"> {
     const { domain, prepared, typeSets, counter } = this;
+    if (this.costs) {
+      const p = this.problem;
+      const info = this.opts.withLandmarks ? relaxedLandmarks(p, s) : null;
+      return {
+        hmax: hMax(p, s),
+        hadd: hAdd(p, s),
+        hffFirst: relaxedPlan(p, s, "first").h,
+        hffFF: relaxedPlan(p, s, "ff").h,
+        hlevel: null,
+        hplus: null,
+        hlm: null,
+        hlmhs: null,
+        hlmucp: info ? uniformCostPartition(info).h : null,
+        hlmocp: info ? optimalCostPartition(info).h : null,
+        hlmcut: info ? hLmCut(p, s) : null,
+        hpdb: hPDB(p, s),
+      };
+    }
     const ff = (rule: AchieverRule) => liftedHff(domain, s, counter, prepared, typeSets, rule);
     let hplus: number | null = null;
     if (this.opts.withHPlus) {
@@ -155,6 +183,7 @@ class Evaluator {
       hlmucp,
       hlmocp,
       hlmcut,
+      hpdb: hPDB(this.problem, s),
       hmax: liftedHmax(domain, s, counter, prepared, typeSets),
       hlevel: this.opts.withLevel ? liftedMutexLevel(domain, s, counter, prepared, typeSets, 30, this.mutex) : null,
       hplus,
@@ -164,7 +193,7 @@ class Evaluator {
     };
   }
   report(plan: StripsAction[] | null, rows: AccuracyRow[], truncated: boolean): AccuracyReport {
-    return { plan, rows, summary: this.keys().map((k) => summarize(rows, k)), matches: this.counter.n, mutexChecks: this.mutex.n, hPlusExpanded: this.hPlusExpanded, hPlusCapped: this.hPlusCapped, truncated };
+    return { plan, rows, summary: this.keys().map((k) => summarize(rows, k)), matches: this.counter.n, mutexChecks: this.mutex.n, hPlusExpanded: this.hPlusExpanded, hPlusCapped: this.hPlusCapped, truncated, ...(this.costs ? { costs: true } : {}) };
   }
 }
 
@@ -174,13 +203,15 @@ const defaults = (o: AccuracyOptions) => ({ withLevel: o.withLevel ?? true, with
 export function heuristicAccuracy(domain: Domain, opts: AccuracyOptions = {}): AccuracyReport {
   const o = defaults(opts);
   const ev = new Evaluator(domain, o);
-  const found = liftedPlan(domain, "astar-hmax", o.maxExpanded);
+  // with costs, a cheapest plan from ground A* with the cost-aware h_max; every suffix of it is cheapest too
+  const found = ev.costs ? groundPlan(ev.problem, "astar-hmax", o.maxExpanded) : liftedPlan(domain, "astar-hmax", o.maxExpanded);
   if (!found.plan) return ev.report(null, [], found.truncated);
   const plan = found.plan;
+  const total = planCost(plan);
   const rows: AccuracyRow[] = simulatePlan(domain.init, plan).map((st, i) => ({
     step: i,
     action: plan[i]?.name ?? "",
-    remaining: plan.length - i,
+    remaining: total - planCost(plan.slice(0, i)),
     state: [...st].sort(),
     ...ev.evaluate(new Set(st)),
   }));
@@ -235,14 +266,14 @@ export function sampledAccuracy(domain: Domain, opts: SampleOptions = {}, onProg
     unsolved = 0;
   states.forEach(({ s, steps }, i) => {
     const sub: Domain = { ...domain, init: [...s] };
-    const found = liftedPlan(sub, "astar-hmax", o.maxExpanded);
+    const found = ev.costs ? groundPlan({ ...ev.problem, init: [...s] }, "astar-hmax", o.maxExpanded) : liftedPlan(sub, "astar-hmax", o.maxExpanded);
     if (!found.plan) {
       if (found.truncated) unsolved++;
       else {
         deadEnds++;
         rows.push({ step: i, action: `walk of ${steps}`, remaining: Infinity, state: [...s].sort(), ...ev.evaluate(s) });
       }
-    } else rows.push({ step: i, action: `walk of ${steps}`, remaining: found.plan.length, state: [...s].sort(), ...ev.evaluate(s) });
+    } else rows.push({ step: i, action: `walk of ${steps}`, remaining: planCost(found.plan), state: [...s].sort(), ...ev.evaluate(s) });
     onProgress?.(i + 1, states.length);
   });
   rows.sort((a, b) => a.remaining - b.remaining || a.step - b.step);
