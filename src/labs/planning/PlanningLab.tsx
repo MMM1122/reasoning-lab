@@ -8,6 +8,7 @@ import { SimControls, buttonClass, btnActive, selectClass } from "@/components/s
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { Pseudocode } from "@/components/simulation/Pseudocode";
 import { takeReopen } from "@/store/notebook";
+import { LiftedPopPanel } from "./LiftedPopPanel";
 import { readPresetParam } from "@/lib/learning/presetParam";
 import { PopPanel } from "./PopPanel";
 import { GraphPlanPanel } from "./GraphPlanPanel";
@@ -381,6 +382,7 @@ export function PlanningLab() {
       {problem && <GraphPlanPanel key={`${problem.name}|${problem.init.join()}|${problem.goal.join()}`} problem={problem} />}
 
       {problem && <PopPanel problem={problem} />}
+      <LiftedPopPanel />
 
       {problem && <ManualPlanner problem={problem} blocks={isBlocks ? blocksUsed : null} />}
     </div>

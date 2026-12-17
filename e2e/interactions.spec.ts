@@ -287,7 +287,7 @@ test("a saved experiment can be shared as a link and added to another browser's 
   await p2.goto(url);
   const panel = p2.locator("[data-shared-experiment]");
   await expect(panel).toContainText("astar vs bfs");
-  await expect(panel.getByRole("region", { name: "Shared result rows" }).or(panel.getByLabel("Shared result rows"))).toContainText("BFS");
+  await expect(panel.getByLabel("Shared result rows")).toContainText("BFS");
   await panel.getByRole("button", { name: "+ Add a copy to my notebook" }).click();
   await expect(p2.getByText("Added a copy of the shared experiment to your notebook.")).toBeVisible();
   await expect(p2.getByLabel("Experiment name")).toHaveValue(/\(shared\)$/);
