@@ -1,4 +1,4 @@
-import type { Question, QuestionTag } from "@/data/questions/types";
+import { moduleOfQuestion, type Question, type QuestionTag } from "@/data/questions/types";
 import type { QuestionRecord } from "@/store/progress";
 import type { RNG } from "@/lib/random/rng";
 
@@ -10,7 +10,7 @@ export interface AdaptivePick {
   reasons: AdaptiveReason[];
 }
 
-const moduleOf = (qid: string) => qid.replace(/-\d+$/, "");
+const moduleOf = moduleOfQuestion;
 
 /**
  * Choose practice questions from the learner's own evidence, weakest areas first:

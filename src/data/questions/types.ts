@@ -18,6 +18,12 @@ export interface Question {
   whyNot: Bi;
   assumption: Bi;
   misconception: Bi;
+  /** written by the learner in the notebook; not checked against the algorithms and not counted as demonstrated mastery */
+  learner?: boolean;
 }
+
+/** Module id of a question id: `search-3` → `search`, `multi-agent-my-k3j2` → `multi-agent`. */
+export const moduleOfQuestion = (qid: string) => qid.replace(/-my-[a-z0-9]+$/, "").replace(/-\d+$/, "");
+export const isLearnerQuestionId = (qid: string) => /-my-[a-z0-9]+$/.test(qid);
 
 export const B = (en: string, zh: string): Bi => ({ en, zh });

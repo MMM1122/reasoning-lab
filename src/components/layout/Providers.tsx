@@ -4,13 +4,14 @@ import { MotionConfig } from "motion/react";
 import { useSettings } from "@/store/settings";
 import { useProgress } from "@/store/progress";
 import { useNotebook } from "@/store/notebook";
+import { useMyQuestions } from "@/store/myQuestions";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const theme = useSettings((s) => s.theme);
   const lang = useSettings((s) => s.lang);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    Promise.all([useSettings.persist.rehydrate(), useProgress.persist.rehydrate(), useNotebook.persist.rehydrate()]).then(() => setReady(true));
+    Promise.all([useSettings.persist.rehydrate(), useProgress.persist.rehydrate(), useNotebook.persist.rehydrate(), useMyQuestions.persist.rehydrate()]).then(() => setReady(true));
   }, []);
   useEffect(() => {
     const el = document.documentElement;

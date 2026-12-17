@@ -13,8 +13,10 @@ import { useProgress, moduleMastery, LEITNER_INTERVALS } from "@/store/progress"
 import { mulberry32, shuffle } from "@/lib/random/rng";
 import { downloadJSON } from "@/lib/persistence/download";
 import { useMastery, MASTERY_LABEL } from "@/labs/knowledge-map/KnowledgeMap";
+import { useMyQuestions } from "@/store/myQuestions";
+import Link from "next/link";
 
-type Mode = "topic" | "mixed" | "timed" | "failure" | "review" | "incorrect" | "adaptive";
+type Mode = "topic" | "mixed" | "timed" | "failure" | "review" | "incorrect" | "adaptive" | "mine";
 const REASON_LABEL: Record<AdaptiveReason, { en: string; zh: string }> = {
   "wrong-confident": { en: "answered wrong with high confidence", zh: "高信心却答错" },
   wrong: { en: "latest answer was wrong", zh: "最近一次答错" },
@@ -40,6 +42,9 @@ const TIMED_N = 10,
 export function ExamLab() {
   const { t, tb } = useT();
   const records = useProgress((s) => s.questions);
+  const mine = useMyQuestions((s) => s.questions);
+  // the learner's own questions join every practice mode; the built-in bank stays first
+  const all = useMemo(() => [...QUESTIONS, ...mine], [mine]);
   const [mode, setMode] = useState<Mode>("topic");
   const [topic, setTopic] = useState("search");
   const [tag, setTag] = useState<QuestionTag | "all">("all");
@@ -50,11 +55,13 @@ export function ExamLab() {
   const [now] = useState(() => Date.now());
 
   useEffect(() => {
-    const p = new URLSearchParams(window.location.search).get("topic");
+    const params = new URLSearchParams(window.location.search);
+    const p = params.get("topic");
     if (p && moduleById(p)) {
       setTopic(p);
       setMode("topic");
     }
+    if (params.get("mode") === "mine") setMode("mine");
     setSeed(Math.floor(Math.random() * 1e6));
   }, []);
 
@@ -66,25 +73,28 @@ export function ExamLab() {
     let qs: Question[];
     switch (mode) {
       case "topic":
-        qs = QUESTIONS.filter((q) => q.module === topic);
+        qs = all.filter((q) => q.module === topic);
         break;
       case "mixed":
-        qs = shuffle(rng, QUESTIONS.slice()).slice(0, 12);
+        qs = shuffle(rng, all.slice()).slice(0, 12);
         break;
       case "timed":
-        qs = shuffle(rng, QUESTIONS.slice()).slice(0, TIMED_N);
+        qs = shuffle(rng, all.slice()).slice(0, TIMED_N);
         break;
       case "failure":
-        qs = QUESTIONS.filter((q) => q.tags.includes("failure"));
+        qs = all.filter((q) => q.tags.includes("failure"));
+        break;
+      case "mine":
+        qs = mine;
         break;
       case "adaptive": {
         const key = `adaptive-${session}`;
         if (!snapshot.current[key]) {
-          const picks = adaptiveSet(QUESTIONS, useProgress.getState().questions, 12, rng);
+          const picks = adaptiveSet(all, useProgress.getState().questions, 12, rng);
           snapshot.current[key] = picks.map((p) => p.question.id);
           for (const p of picks) reasons.current[p.question.id] = p.reasons;
         }
-        qs = snapshot.current[key].map((id) => QUESTIONS.find((q) => q.id === id)!);
+        qs = snapshot.current[key].map((id) => all.find((q) => q.id === id)).filter((q): q is Question => !!q);
         break;
       }
       case "review":
@@ -97,12 +107,12 @@ export function ExamLab() {
             .map(([k]) => k);
         }
         const ids = new Set(snapshot.current[key]);
-        qs = QUESTIONS.filter((q) => ids.has(q.id));
+        qs = all.filter((q) => ids.has(q.id));
         break;
       }
     }
     return tag === "all" ? qs : qs.filter((q) => q.tags.includes(tag));
-  }, [mode, topic, seed, session, tag]);
+  }, [mode, topic, seed, session, tag, all, mine]);
 
   const start = (m: Mode) => {
     setMode(m);
@@ -119,8 +129,10 @@ export function ExamLab() {
   const remaining = timer ? Math.max(0, TIMED_SECONDS - Math.floor((timer.now - timer.start) / 1000)) : 0;
   const timeUp = mode === "timed" && timer !== null && (remaining === 0 || score.answered >= TIMED_N);
 
-  const due = Object.values(records).filter((r) => r.due <= now).length;
-  const wrong = Object.values(records).filter((r) => !r.lastCorrect).length;
+  // count only records whose question still exists (a deleted learner question leaves its record behind)
+  const live = Object.entries(records).filter(([id]) => all.some((q) => q.id === id)).map(([, r]) => r);
+  const due = live.filter((r) => r.due <= now).length;
+  const wrong = live.filter((r) => !r.lastCorrect).length;
 
   const modes: { id: Mode; label: string; count?: number }[] = [
     { id: "topic", label: t("Topic practice", "专题练习") },
@@ -130,6 +142,7 @@ export function ExamLab() {
     { id: "adaptive", label: t("Adaptive (weakest areas first)", "自适应（先练薄弱处）") },
     { id: "review", label: t("Spaced review (due)", "间隔复习（到期）"), count: due },
     { id: "incorrect", label: t("Incorrect-question notebook", "错题本"), count: wrong },
+    { id: "mine", label: t("My questions", "我写的题目"), count: mine.length },
   ];
 
   return (
@@ -152,7 +165,7 @@ export function ExamLab() {
           <select className={selectClass} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label={t("Topic", "主题")}>
             {MODULES.filter((m) => m.assessed).map((m) => (
               <option key={m.id} value={m.id}>
-                {tb(m.title)} ({QUESTIONS.filter((q) => q.module === m.id).length})
+                {tb(m.title)} ({all.filter((q) => q.module === m.id).length})
               </option>
             ))}
           </select>
@@ -188,7 +201,15 @@ export function ExamLab() {
 
       {list.length === 0 ? (
         <p className="border border-line p-4 text-sm text-muted">
-          {mode === "review" ? t("Nothing is due for review. Questions you answer are scheduled with a Leitner system: a wrong answer returns to box 1 (review today); a confident correct answer moves up one box (1, 2, 4, 8, 16 days).", "没有到期需复习的题目。你回答的题目用 Leitner 系统安排：答错回到第 1 盒（今天复习）；有把握的正确回答升一盒（1、2、4、8、16 天）。") : mode === "incorrect" ? t("No incorrect questions yet. Questions whose latest answer was wrong appear here until you answer them correctly.", "还没有错题。最近一次答错的题目会出现在这里，直到你答对为止。") : t("No questions match this filter.", "没有符合筛选条件的题目。")}
+          {mode === "mine" ? (
+            <>
+              {t("You have not written any questions yet. ", "你还没有写过题目。")}
+              <Link href="/notebook#my-questions" className="text-accent underline">
+                {t("Write one in the Experiment Notebook", "在实验笔记本中写一道")}
+              </Link>
+              .
+            </>
+          ) : mode === "review" ? t("Nothing is due for review. Questions you answer are scheduled with a Leitner system: a wrong answer returns to box 1 (review today); a confident correct answer moves up one box (1, 2, 4, 8, 16 days).", "没有到期需复习的题目。你回答的题目用 Leitner 系统安排：答错回到第 1 盒（今天复习）；有把握的正确回答升一盒（1、2、4、8、16 天）。") : mode === "incorrect" ? t("No incorrect questions yet. Questions whose latest answer was wrong appear here until you answer them correctly.", "还没有错题。最近一次答错的题目会出现在这里，直到你答对为止。") : t("No questions match this filter.", "没有符合筛选条件的题目。")}
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
