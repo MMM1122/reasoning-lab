@@ -5,7 +5,7 @@ import { useT } from "@/hooks/useT";
 import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
-import { generateMetaEnv, runBatch, runMetaAgent, type AgentKind, type MetaAgentParams, type MetaEnv, type MetaEnvParams, type MetaRunResult, type BatchRow } from "@/lib/algorithms/metareasoning";
+import { generateMetaEnv, runMetaAgent, type AgentKind, type MetaAgentParams, type MetaEnv, type MetaEnvParams, type MetaRunResult, type BatchRow } from "@/lib/algorithms/metareasoning";
 import { ci95, mean, round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { SimControls, buttonClass } from "@/components/simulation/Controls";
@@ -13,7 +13,8 @@ import { Explanation, Panel, Slider } from "@/components/simulation/StatePanel";
 import { takeReopen, useNotebook } from "@/store/notebook";
 import { useEasterEggs } from "@/store/eastereggs";
 import { useToast } from "@/store/toast";
-import { SweepPanel } from "./SweepPanel";
+import { SweepPanel, JobProgress } from "./SweepPanel";
+import { useMetaJobs } from "@/hooks/useMetaJobs";
 
 const AGENTS: AgentKind[] = ["fixed", "local", "meta"];
 const AGENT_LABEL: Record<AgentKind, { en: string; zh: string }> = {
@@ -83,10 +84,19 @@ export function MetaLab() {
     if (player.atEnd && runs.fixed.unproductive >= 30 && !runs.fixed.success) trigger("infinite-search");
   }, [player.atEnd, runs, trigger]);
 
-  const runBatchNow = () => {
+  const jobs = useMetaJobs();
+  const runBatchNow = async () => {
     const seeds = Array.from({ length: cfg.nSeeds }, (_, i) => i + 1);
-    const rows = runBatch(seeds, cfg.ep, cfg.ap);
-    setBatch({ rows, cfg });
+    const snapshot = cfg;
+    let rows: BatchRow[];
+    try {
+      const r = await jobs.run({ kind: "batch", seeds, ep: snapshot.ep, ap: snapshot.ap });
+      if (r.kind !== "batch") return;
+      rows = r.rows;
+    } catch {
+      return; // cancelled
+    }
+    setBatch({ rows, cfg: snapshot });
     lab.completeExperiment("batch");
     const sr = (a: AgentKind) => mean(rows.filter((r) => r.agent === a).map((r) => (r.success ? 1 : 0)));
     const mc = (a: AgentKind) => mean(rows.filter((r) => r.agent === a).map((r) => r.totalCost));
@@ -251,9 +261,10 @@ export function MetaLab() {
         <div className="w-56">
           <Slider label={t("number of seeds", "种子数量")} value={cfg.nSeeds} min={30} max={200} step={10} onChange={(v) => setCfg({ ...cfg, nSeeds: v })} />
         </div>
-        <button className={buttonClass} onClick={runBatchNow}>
+        <button className={buttonClass} onClick={runBatchNow} disabled={jobs.busy}>
           ▶ {t(`Run seeds 1–${cfg.nSeeds} for all three agents`, `对三个智能体运行种子 1–${cfg.nSeeds}`)}
         </button>
+        <JobProgress jobs={jobs} kinds={["batch"]} />
         <button className={buttonClass} onClick={exportCSV} disabled={!batch}>
           ⤓ CSV
         </button>
@@ -314,7 +325,7 @@ export function MetaLab() {
         </>
       )}
 
-      <SweepPanel ep={cfg.ep} ap={cfg.ap} nSeeds={cfg.nSeeds} onDone={() => lab.completeExperiment("sweep")} />
+      <SweepPanel ep={cfg.ep} ap={cfg.ap} nSeeds={cfg.nSeeds} jobs={jobs} onDone={() => lab.completeExperiment("sweep")} />
 
       <Panel title={t("Research notebook prompts", "研究笔记提示")}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
