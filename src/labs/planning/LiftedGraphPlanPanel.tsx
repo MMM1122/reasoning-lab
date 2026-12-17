@@ -26,8 +26,9 @@ export function LiftedGraphPlanPanel() {
   const n = spec.size ? (sizes[id] ?? spec.size.def) : 0;
   const domain = useMemo(() => spec.build(n), [spec, n]);
   const lifted = useMemo(() => liftedGraphPlan(domain), [domain]);
+  const naive = useMemo(() => liftedGraphPlan(domain, 20, "naive"), [domain]);
   const ground = useMemo(() => groundGraphPlan(domain), [domain]);
-  const diff = useMemo(() => firstDifference(lifted.levels, ground.levels), [lifted, ground]);
+  const diff = useMemo(() => firstDifference(lifted.levels, ground.levels) ?? firstDifference(naive.levels, ground.levels), [lifted, naive, ground]);
   const graphDepth = Math.min(lifted.levels.length, ground.levels.length);
 
   return (
@@ -65,11 +66,13 @@ export function LiftedGraphPlanPanel() {
         <Metric label={t("mutex-free goal layer", "目标无互斥层")} value={lifted.goalLevel ?? "—"} tone="accent" />
         <Metric label={t("parallel steps", "并行步数")} value={lifted.plan ? lifted.plan.length : "—"} tone={lifted.plan ? "accent" : "err"} />
         <Metric label={t("actions", "动作数")} value={lifted.plan ? lifted.plan.flat().length : "—"} />
-        <Metric label={t("lifted: unifications", "提升式：合一次数")} value={lifted.work.toLocaleString()} />
+        <Metric label={t("lifted: unifications, new facts only", "提升式：合一（只匹配新事实）")} value={lifted.work.toLocaleString()} tone="accent" />
+        <Metric label={t("lifted: unifications, re-match all", "提升式：合一（全部重新匹配）")} value={naive.work.toLocaleString()} />
         <Metric label={t("lifted: actions built", "提升式：构造的动作")} value={lifted.instantiated} />
         <Metric label={t("ground: grounding unifications", "基础版：实例化合一次数")} value={ground.groundingWork.toLocaleString()} />
         <Metric label={t("ground: action checks", "基础版：动作检查次数")} value={(ground.work - ground.groundingWork).toLocaleString()} />
         <Metric label={t("ground actions", "基动作数")} value={ground.groundActions} />
+        <Metric label={t("mutex checks (both)", "互斥检查（两者相同）")} value={lifted.mutexChecks.toLocaleString()} tone="warn" />
       </div>
       <p className={diff ? "mb-2 font-mono text-[12px] text-err" : "mb-2 font-mono text-[12px] text-solution"} role="status" data-graph-identical={diff ? "0" : "1"}>
         {diff
@@ -87,7 +90,8 @@ export function LiftedGraphPlanPanel() {
                 <th className="border-b border-line px-1 py-0.5">{t("fact mutex", "事实互斥")}</th>
                 <th className="border-b border-line px-1 py-0.5">{t("actions", "动作")}</th>
                 <th className="border-b border-line px-1 py-0.5">{t("action mutex", "动作互斥")}</th>
-                <th className="border-b border-line px-1 py-0.5">{t("unifications", "合一")}</th>
+                <th className="border-b border-line px-1 py-0.5">{t("new-fact unifications", "新事实合一")}</th>
+                <th className="border-b border-line px-1 py-0.5">{t("re-match unifications", "重新匹配合一")}</th>
                 <th className="border-b border-line px-1 py-0.5">{t("ground checks", "基础检查")}</th>
               </tr>
             </thead>
@@ -103,6 +107,7 @@ export function LiftedGraphPlanPanel() {
                     <td className="px-1 py-0.5">{hasLayer ? `${real} + ${lv.actions.length - real} no-op` : "—"}</td>
                     <td className="px-1 py-0.5">{hasLayer ? lv.actionMutex.size : "—"}</td>
                     <td className="px-1 py-0.5">{hasLayer ? lifted.layerWork[k] : "—"}</td>
+                    <td className="px-1 py-0.5">{k < naive.layerWork.length ? naive.layerWork[k] : "—"}</td>
                     <td className="px-1 py-0.5">{k < ground.layerWork.length ? ground.layerWork[k] : "—"}</td>
                   </tr>
                 );
@@ -132,8 +137,8 @@ export function LiftedGraphPlanPanel() {
       </div>
       <p className="mt-2 max-w-3xl text-xs text-muted">
         {t(
-          "Reading the counts: a unification tries one schema precondition against one fact; a ground check tests one ground action's preconditions against a layer, so the two units are not the same size. What the lifted version saves is the grounding pass before the first layer and the actions that never become applicable. What it loses is incremental work: it re-matches every schema at every layer, so its per-layer cost grows with the layer while the ground scan stays flat. With 4 balls in the two-handed robot domain, the later lifted layers cost 66 unifications each against 34 ground checks; a planner that builds many graphs over the same domain (as a heuristic does, once per state) pays for grounding once and then scans cheaply.",
-          "如何读这些计数：一次合一是把一个模式前提条件与一个事实比较；一次基础检查是把一个基动作的全部前提条件与一层比较，两者的单位大小不同。提升式版本省下的是第一层之前的实例化过程，以及那些永远不会适用的动作；它失去的是增量性：每一层都要重新匹配所有模式，因此每层成本随层数增长，而基础扫描保持不变。在双手机器人领域放 4 个球时，后面的提升式层每层要 66 次合一，而基础检查只要 34 次；若规划器要在同一领域上构建许多张图（例如作为启发式，每个状态一次），实例化只需付出一次，之后的扫描都很便宜。",
+          "Reading the counts: a unification tries one schema precondition against one fact; a ground check tests one ground action's preconditions against a layer, so the two units are not the same size. Fact layers only grow, so a substitution that matched P_k still matches P_k+1. Re-matching all repeats that work at every layer, and its cost grows with the layer. Matching new facts only (semi-naive matching) keeps the earlier matches and tries only substitutions that use at least one fact new to the layer, so a layer that adds no facts costs nothing. Both give the same graph. Ground GraphPlan's grounding pass is semi-naive too; its per-layer scan of every ground action stays flat.",
+          "如何读这些计数：一次合一是把一个模式前提条件与一个事实比较；一次基础检查是把一个基动作的全部前提条件与一层比较，两者的单位大小不同。事实层只增不减，所以在 P_k 匹配成功的代换在 P_k+1 中仍然匹配。全部重新匹配在每一层重复这些工作，成本随层数增长。只匹配新事实（半朴素匹配，semi-naive）保留之前的匹配，只尝试至少用到一个本层新事实的代换，因此没有新增事实的层不花任何代价。两种方式得到同一张图。基础 GraphPlan 的实例化过程同样是半朴素的；它每层扫描全部基动作的成本保持不变。",
         )}
       </p>
     </Panel>

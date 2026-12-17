@@ -6,15 +6,66 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { stashReopen, useNotebook } from "@/store/notebook";
 import { useMyQuestions } from "@/store/myQuestions";
 import { describeSource } from "@/lib/assessment/learnerQuestions";
-import type { SharePayload } from "@/lib/persistence/share";
+import { useState } from "react";
+import type { Question } from "@/data/questions/types";
+import { QuestionCard } from "@/components/assessment/QuestionCard";
+import { shareItems, type ShareData, type ShareItem } from "@/lib/persistence/share";
 
-/** Read-only view of a shared experiment, with "reopen in the lab" and "add a copy to my notebook". */
-export function SharedPanel({ payload, onDone }: { payload: SharePayload; onDone: (newId: string | null) => void }) {
-  const { t, tb } = useT();
-  const router = useRouter();
+/** Read-only view of shared experiments, with "reopen in the lab" and "add a copy to my notebook" for each. */
+export function SharedPanel({ data, onDone, onAdded }: { data: ShareData; onDone: (newIds: string[]) => void; onAdded: (count: number) => void }) {
+  const { t } = useT();
   const add = useNotebook((s) => s.add);
   const merge = useMyQuestions((s) => s.merge);
-  const { entry, question } = payload;
+  const items = shareItems(data);
+  const [added, setAdded] = useState<Record<number, string>>({});
+  const many = items.length > 1;
+
+  const importItem = (i: number): string => {
+    const { entry, questions } = items[i];
+    const id = add({ ...entry, name: `${entry.name} (shared)` });
+    if (questions.length) merge(questions.map((q) => ({ ...q, experimentId: id })));
+    return id;
+  };
+  const addOne = (i: number) => {
+    const id = importItem(i);
+    if (!many) return onDone([id]);
+    setAdded((a) => ({ ...a, [i]: id }));
+    onAdded(1);
+  };
+  const addAll = () => {
+    const ids = items.map((_, i) => added[i] ?? importItem(i));
+    onDone(ids);
+  };
+  const remaining = items.length - Object.keys(added).length;
+
+  return (
+    <section className="mb-6 border border-frontier bg-surface/70 p-4" data-shared-experiment aria-label={many ? t("Shared experiments", "分享的实验") : t("Shared experiment", "分享的实验")}>
+      <div className="font-mono text-[11px] uppercase tracking-widest text-frontier">
+        {many ? t(`${items.length} experiments shared with you · read-only until you add copies`, `分享给你的 ${items.length} 个实验 · 添加副本之前为只读`) : t("Shared with you · read-only until you add a copy", "分享给你 · 添加副本之前为只读")}
+      </div>
+      {many && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button className={buttonClass} onClick={addAll} disabled={remaining === 0}>
+            + {t(`Add all ${remaining} to my notebook`, `把剩余 ${remaining} 个全部加入我的笔记本`)}
+          </button>
+          <button className={buttonClass} onClick={() => onDone(Object.values(added))}>
+            {t("Dismiss", "关闭")}
+          </button>
+        </div>
+      )}
+      <div className={many ? "mt-3 space-y-4" : ""}>
+        {items.map((it, i) => (
+          <SharedItem key={i} item={it} many={many} added={added[i] !== undefined} onAdd={() => addOne(i)} onDismiss={() => onDone([])} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SharedItem({ item, many, added, onAdd, onDismiss }: { item: ShareItem; many: boolean; added: boolean; onAdd: () => void; onDismiss: () => void }) {
+  const { t, tb } = useT();
+  const router = useRouter();
+  const { entry, questions } = item;
   const mod = moduleById(entry.module);
   const rows = entry.resultRows ?? [];
   const cols = rows.length ? Object.keys(rows[0]) : [];
@@ -29,15 +80,8 @@ export function SharedPanel({ payload, onDone }: { payload: SharePayload; onDone
     ] as const
   ).filter(([k]) => entry[k].trim());
 
-  const importCopy = () => {
-    const id = add({ ...entry, name: `${entry.name} (shared)` });
-    if (question) merge([{ ...question, experimentId: id }]);
-    onDone(id);
-  };
-
   return (
-    <section className="mb-6 border border-frontier bg-surface/70 p-4" data-shared-experiment aria-label={t("Shared experiment", "分享的实验")}>
-      <div className="font-mono text-[11px] uppercase tracking-widest text-frontier">{t("Shared with you · read-only until you add a copy", "分享给你 · 添加副本之前为只读")}</div>
+    <div className={many ? "border-t border-line pt-3" : ""} data-shared-item={entry.name}>
       <h2 className="mt-1 font-serif text-xl">{entry.name}</h2>
       <div className="font-mono text-[11px] text-muted">{mod ? tb(mod.title) : t("free-form entry", "自由条目")}</div>
       {entry.results && <pre className="mt-2 whitespace-pre-wrap border border-line p-2 font-mono text-[12px]">{entry.results}</pre>}
@@ -78,14 +122,9 @@ export function SharedPanel({ payload, onDone }: { payload: SharePayload; onDone
           ))}
         </dl>
       )}
-      {question && (
-        <div className="mt-3 border-l-2 border-accent pl-3 text-[13px]" data-shared-question>
-          <div className="font-mono text-[10.5px] uppercase tracking-wider text-accent-2">{t("A question about this experiment", "关于这个实验的题目")}</div>
-          <p>{question.prompt.en}</p>
-          {question.answerSource && <p className="font-mono text-[11.5px] text-muted">{t(`Its answer is the ${describeSource(question.answerSource)} of the experiment.`, `答案取自该实验的 ${describeSource(question.answerSource)}。`)}</p>}
-          <p className="text-[12px] text-muted">{t("Add a copy to answer it in the Exam Lab (your own questions are practice; they do not count as demonstrated mastery).", "添加副本后可在练习实验室中作答（自己的题目算练习，不计入“已证明掌握”）。")}</p>
-        </div>
-      )}
+      {questions.map((question) => (
+        <SharedQuestion key={question.id} question={question} entry={entry} />
+      ))}
       <div className="mt-3 flex flex-wrap gap-2">
         {mod && entry.configuration !== null && (
           <button
@@ -98,13 +137,48 @@ export function SharedPanel({ payload, onDone }: { payload: SharePayload; onDone
             ↗ {t("Open it in the lab", "在实验室中打开")}
           </button>
         )}
-        <button className={buttonClass} onClick={importCopy}>
-          + {question ? t("Add the experiment and its question to my notebook", "把实验及其题目加入我的笔记本") : t("Add a copy to my notebook", "把副本加入我的笔记本")}
-        </button>
-        <button className={buttonClass} onClick={() => onDone(null)}>
-          {t("Dismiss", "关闭")}
-        </button>
+        {added ? (
+          <span className="font-mono text-[11.5px] text-solution" role="status">
+            ✓ {t("Added to your notebook", "已加入你的笔记本")}
+          </span>
+        ) : (
+          <button className={buttonClass} onClick={onAdd}>
+            + {questions.length ? (questions.length === 1 ? t("Add the experiment and its question to my notebook", "把实验及其题目加入我的笔记本") : t(`Add the experiment and its ${questions.length} questions to my notebook`, `把实验及其 ${questions.length} 道题目加入我的笔记本`)) : t("Add a copy to my notebook", "把副本加入我的笔记本")}
+          </button>
+        )}
+        {!many && (
+          <button className={buttonClass} onClick={onDismiss}>
+            {t("Dismiss", "关闭")}
+          </button>
+        )}
       </div>
-    </section>
+    </div>
+  );
+}
+
+/** A question that came with the shared experiment: read it, or try answering it here without recording anything. */
+function SharedQuestion({ question, entry }: { question: Question; entry: ShareItem["entry"] }) {
+  const { t } = useT();
+  const [trying, setTrying] = useState(false);
+  return (
+    <div className="mt-3 border-l-2 border-accent pl-3 text-[13px]" data-shared-question>
+      <div className="font-mono text-[10.5px] uppercase tracking-wider text-accent-2">{t("A question about this experiment", "关于这个实验的题目")}</div>
+      {trying ? (
+        <div className="mt-1">
+          <QuestionCard q={question} preview={entry} />
+        </div>
+      ) : (
+        <>
+          <p>{question.prompt.en}</p>
+          {question.answerSource && <p className="font-mono text-[11.5px] text-muted">{t(`Its answer is the ${describeSource(question.answerSource)} of the experiment.`, `答案取自该实验的 ${describeSource(question.answerSource)}。`)}</p>}
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <button className={buttonClass} onClick={() => setTrying(true)}>
+              ✎ {t("Try answering it here", "在这里试答")}
+            </button>
+            <span className="text-[12px] text-muted">{t("Nothing is recorded. Add a copy to practise it in the Exam Lab (your own questions are practice; they do not count as demonstrated mastery).", "不会记录任何内容。添加副本后可在练习实验室中练习（自己的题目算练习，不计入“已证明掌握”）。")}</span>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

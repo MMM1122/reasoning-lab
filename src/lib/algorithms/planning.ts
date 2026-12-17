@@ -40,12 +40,14 @@ export interface PlanResult {
   truncated: boolean;
 }
 
-export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel";
+export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff";
 
 export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000): PlanResult {
   if (strategy === "regression") return regressionPlan(problem, maxExpanded);
   if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded);
   if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel);
+  if (strategy === "astar-hff") return astarPlan(problem, maxExpanded, hFF);
+  if (strategy === "greedy-hff") return astarPlan(problem, maxExpanded, hFF, 0);
   const start = new Set(problem.init);
   const unsatisfied = (s: Set<string>) => problem.goal.filter((g) => !s.has(g)).length;
   // BFS pops in insertion order; greedy pops the fewest unsatisfied goals, ties broken by insertion order.
@@ -175,16 +177,80 @@ export function relaxedPlanningGraph(problem: PlanningProblem, state: Iterable<s
 export const hMax = (problem: PlanningProblem, state: Iterable<string>) => relaxedPlanningGraph(problem, state).hMax;
 
 /**
+ * The FF heuristic. Build the relaxed planning graph, remembering for each fact the first action (in action
+ * order, at the earliest layer) that added it. Then work backwards from the goals: each goal fact that was not
+ * true in the state needs its achiever, and the achiever's preconditions become subgoals at their own layers.
+ * h_FF is the number of distinct actions chosen. The chosen actions, run in layer order with delete lists
+ * ignored, reach the goals: a relaxed plan. h_FF is not admissible: the relaxed plan it extracts need not be
+ * the shortest one, and even the shortest relaxed plan only bounds the real cost from below.
+ */
+export interface RelaxedPlan {
+  /** achievers in layer order (an action at layer k needs only facts from layers ≤ k) */
+  actions: StripsAction[];
+  /** layer of each chosen action */
+  layers: number[];
+  h: number;
+}
+
+export function relaxedPlanFrom(goal: string[], state: Iterable<string>, factLevel: Record<string, number>, achiever: Map<string, StripsAction>): RelaxedPlan {
+  const start = new Set(state);
+  if (!goal.every((g) => factLevel[g] !== undefined)) return { actions: [], layers: [], h: Infinity };
+  const top = Math.max(0, ...goal.map((g) => factLevel[g]));
+  const agenda: Set<string>[] = Array.from({ length: top + 1 }, () => new Set<string>());
+  for (const g of goal) if (!start.has(g)) agenda[factLevel[g]].add(g);
+  const chosen = new Map<string, { a: StripsAction; layer: number }>();
+  for (let l = top; l >= 1; l--)
+    for (const g of [...agenda[l]].sort()) {
+      const a = achiever.get(g)!;
+      if (chosen.has(a.name)) continue;
+      chosen.set(a.name, { a, layer: l - 1 });
+      for (const p of a.pre) if (!start.has(p)) agenda[factLevel[p]].add(p);
+    }
+  const list = [...chosen.values()].sort((x, y) => x.layer - y.layer || x.a.name.localeCompare(y.a.name));
+  return { actions: list.map((x) => x.a), layers: list.map((x) => x.layer), h: list.length };
+}
+
+export function relaxedPlan(problem: PlanningProblem, state: Iterable<string>): RelaxedPlan {
+  const facts = new Set(state);
+  const factLevel: Record<string, number> = {};
+  for (const f of facts) factLevel[f] = 0;
+  const achiever = new Map<string, StripsAction>();
+  const used = new Set<string>();
+  const goalsIn = () => problem.goal.every((g) => facts.has(g));
+  for (let k = 0; !goalsIn(); k++) {
+    const acts = problem.actions.filter((a) => !used.has(a.name) && a.pre.every((p) => facts.has(p)));
+    const added: string[] = [];
+    for (const a of acts) {
+      used.add(a.name);
+      for (const f of a.add)
+        if (!facts.has(f) && !achiever.has(f)) {
+          achiever.set(f, a);
+          added.push(f);
+        }
+    }
+    if (!added.length) break;
+    for (const f of added) {
+      facts.add(f);
+      factLevel[f] = k + 1;
+    }
+  }
+  return relaxedPlanFrom(problem.goal, state, factLevel, achiever);
+}
+
+export const hFF = (problem: PlanningProblem, state: Iterable<string>) => relaxedPlan(problem, state).h;
+
+/**
  * A* over world states with f = g + h_max, unit action costs. A state is re-queued whenever a strictly
  * cheaper path to it is found, so the returned plan is optimal for any admissible heuristic.
  * States whose relaxed graph cannot reach the goal are pruned (h = ∞): they are dead ends.
  */
-export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heuristic: (p: PlanningProblem, s: Iterable<string>) => number = hMax): PlanResult {
+export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heuristic: (p: PlanningProblem, s: Iterable<string>) => number = hMax, gWeight = 1): PlanResult {
   type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
   const start = new Set(problem.init);
   let order = 0;
   const h0 = heuristic(problem, start);
-  const frontier = new MinHeap<Node>((a, b) => a.path.length + a.h - (b.path.length + b.h) || a.h - b.h || a.order - b.order);
+  // gWeight 1: A* (f = g + h); gWeight 0: greedy best-first on h alone, same tie-breaking.
+  const frontier = new MinHeap<Node>((a, b) => gWeight * a.path.length + a.h - (gWeight * b.path.length + b.h) || a.h - b.h || a.order - b.order);
   if (Number.isFinite(h0)) frontier.push({ s: start, path: [], h: h0, order: order++ });
   const bestG = new Map<string, number>([[stateKey(start), 0]]);
   let expanded = 0,

@@ -49,6 +49,8 @@ export interface GraphPlanResult {
   nogoods: number;
   /** why extraction was attempted at each level, and whether it succeeded */
   attempts: { level: number; success: boolean }[];
+  /** mutex tests made while building the graph (see expand) */
+  mutexChecks: number;
 }
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -78,20 +80,31 @@ export const groundSource =
     return problem.actions;
   };
 
-/** Build the next action layer and fact layer from the last fact layer. */
-function expand(levels: GPLevel[], source: ActionSource) {
+/**
+ * Build the next action layer and fact layer from the last fact layer. `mutex.n` counts mutex tests: one per
+ * pair of preconditions checked for an action, per pair of actions, and per pair of facts in the new layer.
+ */
+function expand(levels: GPLevel[], source: ActionSource, mutex: { n: number } = { n: 0 }) {
   const last = levels[levels.length - 1];
   const facts = new Set(last.facts);
   const acts: GPAction[] = [];
   for (const a of source(last.facts)) {
     if (!a.pre.every((p) => facts.has(p))) continue;
     let ok = true;
-    for (let i = 0; i < a.pre.length && ok; i++) for (let j = i + 1; j < a.pre.length && ok; j++) if (last.factMutex.has(pairKey(a.pre[i], a.pre[j]))) ok = false;
+    for (let i = 0; i < a.pre.length && ok; i++)
+      for (let j = i + 1; j < a.pre.length && ok; j++) {
+        mutex.n++;
+        if (last.factMutex.has(pairKey(a.pre[i], a.pre[j]))) ok = false;
+      }
     if (ok) acts.push({ name: a.name, pre: a.pre, add: a.add, del: a.del, noop: false, source: a });
   }
   for (const f of last.facts) acts.push(noop(f));
   const actionMutex = new Set<string>();
-  for (let i = 0; i < acts.length; i++) for (let j = i + 1; j < acts.length; j++) if (actionsMutex(acts[i], acts[j], last.factMutex)) actionMutex.add(pairKey(acts[i].name, acts[j].name));
+  for (let i = 0; i < acts.length; i++)
+    for (let j = i + 1; j < acts.length; j++) {
+      mutex.n++;
+      if (actionsMutex(acts[i], acts[j], last.factMutex)) actionMutex.add(pairKey(acts[i].name, acts[j].name));
+    }
   last.actions = acts;
   last.actionMutex = actionMutex;
 
@@ -101,6 +114,7 @@ function expand(levels: GPLevel[], source: ActionSource) {
   const factMutex = new Set<string>();
   for (let i = 0; i < next.length; i++)
     for (let j = i + 1; j < next.length; j++) {
+      mutex.n++;
       const A = achievers.get(next[i])!,
         B = achievers.get(next[j])!;
       const allMutex = A.every((x) => B.every((y) => x !== y && actionMutex.has(pairKey(x.name, y.name))));
@@ -119,6 +133,7 @@ const goalsReachable = (lv: GPLevel, goals: string[]) => {
 const leveled = (a: GPLevel, b: GPLevel) => a.facts.length === b.facts.length && a.factMutex.size === b.factMutex.size;
 
 export function graphPlan(problem: PlanningProblem, maxLevels = 20, source: ActionSource = groundSource(problem)): GraphPlanResult {
+  const mutex = { n: 0 };
   const levels: GPLevel[] = [{ facts: [...new Set(problem.init)].sort(), factMutex: new Set(), actions: [], actionMutex: new Set() }];
   const nogood: Set<string>[] = [new Set()];
   let calls = 0;
@@ -170,23 +185,23 @@ export function graphPlan(problem: PlanningProblem, maxLevels = 20, source: Acti
       if (goalLevel === null) goalLevel = k;
       const plan = extract(problem.goal, k);
       attempts.push({ level: k, success: !!plan });
-      if (plan) return { levels, goalLevel, plan: plan.filter((s) => s.length > 0), leveledOff: levelOff !== null, extractionCalls: calls, nogoods: total(), attempts };
+      if (plan) return { levels, goalLevel, plan: plan.filter((s) => s.length > 0), leveledOff: levelOff !== null, extractionCalls: calls, nogoods: total(), attempts, mutexChecks: mutex.n };
       // Termination test: once the graph has levelled off at layer n, if a failed extraction leaves the
       // number of nogoods at layer n unchanged, every later attempt would fail the same way.
       if (levelOff !== null) {
         const n = nogood[levelOff].size;
-        if (n === lastNogoodsAtLevelOff) return { levels, goalLevel, plan: null, leveledOff: true, extractionCalls: calls, nogoods: total(), attempts };
+        if (n === lastNogoodsAtLevelOff) return { levels, goalLevel, plan: null, leveledOff: true, extractionCalls: calls, nogoods: total(), attempts, mutexChecks: mutex.n };
         lastNogoodsAtLevelOff = n;
       }
     } else if (levelOff !== null) {
       // levelled off without the goals ever becoming reachable and non-mutex
-      return { levels, goalLevel, plan: null, leveledOff: true, extractionCalls: calls, nogoods: total(), attempts };
+      return { levels, goalLevel, plan: null, leveledOff: true, extractionCalls: calls, nogoods: total(), attempts, mutexChecks: mutex.n };
     }
     if (k === maxLevels) break;
-    expand(levels, source);
+    expand(levels, source, mutex);
     nogood.push(new Set());
   }
-  return { levels, goalLevel, plan: null, leveledOff: false, extractionCalls: calls, nogoods: total(), attempts };
+  return { levels, goalLevel, plan: null, leveledOff: false, extractionCalls: calls, nogoods: total(), attempts, mutexChecks: mutex.n };
 }
 
 /**
@@ -195,11 +210,16 @@ export function graphPlan(problem: PlanningProblem, maxLevels = 20, source: Acti
  * parallel steps, hence never the number of sequential actions, and it is never below h_max.
  */
 export function mutexLevel(problem: PlanningProblem, state: Iterable<string>, maxLevels = 30): number {
+  return mutexLevelWith(state, problem.goal, groundSource(problem), maxLevels);
+}
+
+/** The mutex level with actions from any source (ground scan or lifted matching). */
+export function mutexLevelWith(state: Iterable<string>, goal: string[], source: ActionSource, maxLevels = 30, mutex: { n: number } = { n: 0 }): number {
   const levels: GPLevel[] = [{ facts: [...new Set(state)].sort(), factMutex: new Set(), actions: [], actionMutex: new Set() }];
   for (let k = 0; k <= maxLevels; k++) {
-    if (goalsReachable(levels[k], problem.goal)) return k;
+    if (goalsReachable(levels[k], goal)) return k;
     if (k > 0 && leveled(levels[k - 1], levels[k])) return Infinity;
-    expand(levels, groundSource(problem));
+    expand(levels, source, mutex);
   }
   return Infinity;
 }

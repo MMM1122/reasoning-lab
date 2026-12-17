@@ -1,5 +1,6 @@
-import { apply, satisfiesGoal, stateKey, type PlanningProblem, type StripsAction } from "./planning";
+import { apply, relaxedPlanFrom, satisfiesGoal, stateKey, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
 import { MinHeap } from "./heap";
+import { mutexLevelWith } from "./graphplan";
 
 /**
  * Action schemas (operators with typed parameters) and two ways to turn them into ground STRIPS actions.
@@ -165,16 +166,16 @@ export interface ReachableGrounding {
  * add θ(add) to F, and stop when no new ground action appears. Delete lists are ignored while computing F,
  * so the result over-approximates the actions applicable in really reachable states: it never drops one.
  */
-interface PreparedSchema {
+export interface PreparedSchema {
   schema: ActionSchema;
   pre: Atom[];
   types: Record<string, string>;
 }
 
-const prepare = (domain: Domain): PreparedSchema[] =>
+export const prepare = (domain: Domain): PreparedSchema[] =>
   domain.schemas.map((s) => ({ schema: s, pre: s.pre.map(parseAtom), types: Object.fromEntries(s.params.map((p) => [p.name, p.type])) }));
 
-const typeSetsOf = (domain: Domain): Record<string, Set<string>> => Object.fromEntries(Object.entries(domain.objects).map(([ty, objs]) => [ty, new Set(objs)]));
+export const typeSetsOf = (domain: Domain): Record<string, Set<string>> => Object.fromEntries(Object.entries(domain.objects).map(([ty, objs]) => [ty, new Set(objs)]));
 
 /** Index facts by predicate: the rows are argument lists. */
 function indexFacts(facts: Iterable<string>): Map<string, string[][]> {
@@ -190,14 +191,17 @@ function indexFacts(facts: Iterable<string>): Map<string, string[][]> {
 /**
  * Find every substitution θ with θ(pre) ⊆ facts, by matching preconditions one at a time against the indexed
  * facts (a join), then binding parameters that no precondition mentions from their types.
- * `limit` restricts each predicate to its first rows (used to freeze a layer). `counter.n` counts unifications.
+ * `range(k, pred)` restricts precondition k to rows [lo, hi) of its predicate (null: all rows); it is used to
+ * freeze a layer, and by semi-naive matching. `counter.n` counts unifications.
  */
+type RowRange = ((k: number, pred: string) => [number, number]) | null;
+
 function forEachMatch(
   domain: Domain,
   prep: PreparedSchema,
   typeSets: Record<string, Set<string>>,
   byPred: Map<string, string[][]>,
-  limit: Map<string, number> | null,
+  range: RowRange,
   counter: { n: number },
   emit: (theta: Record<string, string>) => void,
 ) {
@@ -220,8 +224,8 @@ function forEachMatch(
     if (k === pre.length) return bindRest(0);
     const atom = pre[k];
     const rows = byPred.get(atom.pred) ?? [];
-    const n = limit ? (limit.get(atom.pred) ?? 0) : rows.length;
-    for (let r = 0; r < n; r++) {
+    const [lo, hi] = range ? range(k, atom.pred) : [0, rows.length];
+    for (let r = lo; r < hi; r++) {
       const row = rows[r];
       if (row.length !== atom.args.length) continue;
       counter.n++;
@@ -244,13 +248,42 @@ function forEachMatch(
   match(0);
 }
 
+const frozen = (snapshot: Map<string, number>): RowRange => (_k, pred) => [0, snapshot.get(pred) ?? 0];
+const sizes = (byPred: Map<string, string[][]>) => new Map([...byPred].map(([p, rows]) => [p, rows.length]));
+
+/**
+ * Semi-naive matching: only the substitutions that use at least one row added since `old`. With the rows of
+ * each predicate split into old [0, old) and new [old, cur), precondition i is the first to use a new row:
+ * preconditions before it match old rows only, it matches new rows only, and those after it match any row
+ * up to `cur`. Each new substitution is found exactly once, and none of the old ones is found again.
+ * A schema without preconditions is never new: callers emit it on their first round.
+ */
+function forEachNewMatch(
+  domain: Domain,
+  prep: PreparedSchema,
+  typeSets: Record<string, Set<string>>,
+  byPred: Map<string, string[][]>,
+  old: Map<string, number>,
+  cur: Map<string, number>,
+  counter: { n: number },
+  emit: (theta: Record<string, string>) => void,
+) {
+  for (let pivot = 0; pivot < prep.pre.length; pivot++) {
+    const p = prep.pre[pivot].pred;
+    if ((cur.get(p) ?? 0) <= (old.get(p) ?? 0)) continue;
+    forEachMatch(domain, prep, typeSets, byPred, (k, pred) => (k < pivot ? [0, old.get(pred) ?? 0] : k === pivot ? [old.get(pred) ?? 0, cur.get(pred) ?? 0] : [0, cur.get(pred) ?? 0]), counter, emit);
+  }
+}
+
+export type MatchMode = "naive" | "semi-naive";
+
 /**
  * Reachability-based grounding. Starting from F = init, repeatedly find every substitution θ of every schema
  * such that θ(pre) ⊆ F (by matching preconditions one at a time against the facts of that predicate),
  * add θ(add) to F, and stop when no new ground action appears. Delete lists are ignored while computing F,
  * so the result over-approximates the actions applicable in really reachable states: it never drops one.
  */
-export function groundReachable(domain: Domain): ReachableGrounding {
+export function groundReachable(domain: Domain, mode: MatchMode = "naive"): ReachableGrounding {
   const typeSets = typeSetsOf(domain);
   const facts = new Set<string>();
   const byPred = new Map<string, string[][]>();
@@ -271,19 +304,24 @@ export function groundReachable(domain: Domain): ReachableGrounding {
   const reach: Record<string, number> = Object.fromEntries(domain.schemas.map((s) => [s.name, 0]));
   const counter = { n: 0 };
   let layer = 0;
+  let previous = new Map<string, number>();
 
   for (;;) {
     const pending: { action: StripsAction; schema: string }[] = [];
     const pendingNames = new Set<string>();
     // Snapshot sizes so that facts added in this layer are used only from the next layer on.
-    const snapshot = new Map([...byPred].map(([p, rows]) => [p, rows.length]));
-    for (const prep of parsed)
-      forEachMatch(domain, prep, typeSets, byPred, snapshot, counter, (theta) => {
+    const snapshot = sizes(byPred);
+    for (const prep of parsed) {
+      const emit = (theta: Record<string, string>) => {
         const name = groundName(prep.schema, theta);
         if (actions.has(name) || pendingNames.has(name)) return;
         pendingNames.add(name);
         pending.push({ action: instantiate(prep.schema, theta), schema: prep.schema.name });
-      });
+      };
+      if (mode === "naive" || (layer === 0 && prep.pre.length === 0)) forEachMatch(domain, prep, typeSets, byPred, frozen(snapshot), counter, emit);
+      else forEachNewMatch(domain, prep, typeSets, byPred, previous, snapshot, counter, emit);
+    }
+    previous = snapshot;
     if (!pending.length) break;
     layer++;
     for (const { action, schema } of pending) {
@@ -320,20 +358,61 @@ export function liftedSuccessors(domain: Domain, state: Iterable<string>, counte
 }
 
 /**
+ * Applicable actions of a growing fact set, computed incrementally. Each call passes the current facts (a
+ * superset of the previous call's) and gets back every applicable action so far; only substitutions that
+ * use a fact new since the last call are matched (semi-naive), unless mode is "naive", which re-matches all.
+ * Used to build planning-graph layers, whose facts only ever grow.
+ */
+export function liftedLayerMatcher(domain: Domain, mode: MatchMode = "semi-naive", counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)) {
+  const known = new Set<string>();
+  const byPred = new Map<string, string[][]>();
+  const actions = new Map<string, StripsAction>();
+  let previous = new Map<string, number>();
+  let first = true;
+  return (facts: Iterable<string>): StripsAction[] => {
+    for (const f of facts) {
+      if (known.has(f)) continue;
+      known.add(f);
+      const a = parseAtom(f);
+      if (!byPred.has(a.pred)) byPred.set(a.pred, []);
+      byPred.get(a.pred)!.push(a.args);
+    }
+    const now = sizes(byPred);
+    if (mode === "naive") {
+      const out: StripsAction[] = [];
+      for (const prep of prepared) forEachMatch(domain, prep, typeSets, byPred, null, counter, (theta) => out.push(instantiate(prep.schema, theta)));
+      return out;
+    }
+    for (const prep of prepared) {
+      const emit = (theta: Record<string, string>) => {
+        const name = groundName(prep.schema, theta);
+        if (!actions.has(name)) actions.set(name, instantiate(prep.schema, theta));
+      };
+      if (first && prep.pre.length === 0) forEachMatch(domain, prep, typeSets, byPred, null, counter, emit);
+      else forEachNewMatch(domain, prep, typeSets, byPred, previous, now, counter, emit);
+    }
+    previous = now;
+    first = false;
+    return [...actions.values()];
+  };
+}
+
+/**
  * Lifted h_max: run the delete-relaxed fixpoint from this state over the schemas and return the first layer in
  * which every goal atom is present (∞ if the fixpoint closes first). Same value as h_max over the reachable
  * ground actions, computed without grounding.
  */
-export function liftedHmax(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)): number {
+export function liftedHmax(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain), mode: MatchMode = "semi-naive"): number {
   const facts = new Set(state);
   const byPred = indexFacts(facts);
   const goalsIn = () => domain.goal.every((g) => facts.has(g));
   if (goalsIn()) return 0;
+  let previous = new Map<string, number>();
   for (let layer = 1; ; layer++) {
-    const snapshot = new Map([...byPred].map(([p, rows]) => [p, rows.length]));
+    const snapshot = sizes(byPred);
     const added: string[] = [];
-    for (const prep of prepared)
-      forEachMatch(domain, prep, typeSets, byPred, snapshot, counter, (theta) => {
+    for (const prep of prepared) {
+      const emit = (theta: Record<string, string>) => {
         for (const a of prep.schema.add) {
           const f = substitute(a, theta);
           if (!facts.has(f)) {
@@ -341,7 +420,11 @@ export function liftedHmax(domain: Domain, state: Iterable<string>, counter = { 
             added.push(f);
           }
         }
-      });
+      };
+      if (mode === "naive" || (layer === 1 && prep.pre.length === 0)) forEachMatch(domain, prep, typeSets, byPred, frozen(snapshot), counter, emit);
+      else forEachNewMatch(domain, prep, typeSets, byPred, previous, snapshot, counter, emit);
+    }
+    previous = snapshot;
     if (!added.length) return Infinity;
     for (const f of added) {
       const a = parseAtom(f);
@@ -352,7 +435,62 @@ export function liftedHmax(domain: Domain, state: Iterable<string>, counter = { 
   }
 }
 
-export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax";
+/**
+ * The GraphPlan level heuristic computed without grounding: build the planning graph from `state` with
+ * incremental schema matching and return the first layer where every goal is present and pairwise
+ * non-mutex (∞ if it levels off first). Same value as mutexLevel over the reachable ground actions.
+ */
+export function liftedMutexLevel(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared: PreparedSchema[] = prepare(domain), typeSets = typeSetsOf(domain), maxLevels = 30, mutex: { n: number } = { n: 0 }): number {
+  return mutexLevelWith(state, domain.goal, liftedLayerMatcher(domain, "semi-naive", counter, prepared, typeSets), maxLevels, mutex);
+}
+
+/**
+ * The FF relaxed plan computed without grounding: the semi-naive relaxed fixpoint over schemas, recording for
+ * each new fact the substitution that first added it (only those few ground actions are ever built), then the
+ * same backward extraction as the ground h_FF.
+ */
+export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)): RelaxedPlan {
+  const start = [...state];
+  const facts = new Set(start);
+  const byPred = indexFacts(facts);
+  const factLevel: Record<string, number> = {};
+  for (const f of facts) factLevel[f] = 0;
+  const achiever = new Map<string, StripsAction>();
+  const goalsIn = () => domain.goal.every((g) => facts.has(g));
+  let previous = new Map<string, number>();
+  for (let layer = 1; !goalsIn(); layer++) {
+    const snapshot = sizes(byPred);
+    const added: string[] = [];
+    for (const prep of prepared) {
+      const emit = (theta: Record<string, string>) => {
+        let action: StripsAction | null = null;
+        for (const a of prep.schema.add) {
+          const f = substitute(a, theta);
+          if (facts.has(f)) continue;
+          action ??= instantiate(prep.schema, theta);
+          facts.add(f);
+          factLevel[f] = layer;
+          achiever.set(f, action);
+          added.push(f);
+        }
+      };
+      if (layer === 1 && prep.pre.length === 0) forEachMatch(domain, prep, typeSets, byPred, frozen(snapshot), counter, emit);
+      else forEachNewMatch(domain, prep, typeSets, byPred, previous, snapshot, counter, emit);
+    }
+    previous = snapshot;
+    if (!added.length) break;
+    for (const f of added) {
+      const a = parseAtom(f);
+      if (!byPred.has(a.pred)) byPred.set(a.pred, []);
+      byPred.get(a.pred)!.push(a.args);
+    }
+  }
+  return relaxedPlanFrom(domain.goal, start, factLevel, achiever);
+}
+
+export const liftedHff = (domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)) => liftedRelaxedPlan(domain, state, counter, prepared, typeSets).h;
+
+export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff";
 
 export interface LiftedResult {
   plan: StripsAction[] | null;
@@ -362,8 +500,10 @@ export interface LiftedResult {
   truncated: boolean;
   /** unifications of a precondition with a fact, during successor generation */
   successorMatches: number;
-  /** unifications spent computing the heuristic (A* only) */
+  /** unifications spent computing the heuristic */
   heuristicMatches: number;
+  /** mutex tests spent computing the heuristic (GraphPlan level only; the other heuristics make none) */
+  heuristicMutexChecks: number;
   /** distinct ground actions the search actually instantiated */
   instantiated: number;
 }
@@ -380,12 +520,23 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
   const heur = { n: 0 };
   const seenActions = new Set<string>();
   const unsatisfied = (s: Set<string>) => domain.goal.filter((g) => !s.has(g)).length;
-  const h = (s: Set<string>) => (strategy === "greedy" ? unsatisfied(s) : strategy === "astar-hmax" ? liftedHmax(domain, s, heur, prepared, typeSets) : 0);
+  const mutex = { n: 0 };
+  const h = (s: Set<string>) =>
+    strategy === "greedy"
+      ? unsatisfied(s)
+      : strategy === "astar-hmax"
+        ? liftedHmax(domain, s, heur, prepared, typeSets)
+        : strategy === "astar-hlevel"
+          ? liftedMutexLevel(domain, s, heur, prepared, typeSets, 30, mutex)
+          : strategy === "astar-hff" || strategy === "greedy-hff"
+            ? liftedHff(domain, s, heur, prepared, typeSets)
+            : 0;
+  const astar = strategy === "astar-hmax" || strategy === "astar-hlevel" || strategy === "astar-hff";
   type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
   const cmp =
     strategy === "bfs"
       ? (a: Node, b: Node) => a.order - b.order
-      : strategy === "greedy"
+      : strategy === "greedy" || strategy === "greedy-hff"
         ? (a: Node, b: Node) => a.h - b.h || a.order - b.order
         : (a: Node, b: Node) => a.path.length + a.h - (b.path.length + b.h) || a.h - b.h || a.order - b.order;
   const frontier = new MinHeap<Node>(cmp);
@@ -397,10 +548,10 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
   let expanded = 0,
     generated = 1,
     maxFrontier = frontier.size;
-  const result = (plan: StripsAction[] | null, truncated: boolean): LiftedResult => ({ plan, expanded, generated, maxFrontier, truncated, successorMatches: succ.n, heuristicMatches: heur.n, instantiated: seenActions.size });
+  const result = (plan: StripsAction[] | null, truncated: boolean): LiftedResult => ({ plan, expanded, generated, maxFrontier, truncated, successorMatches: succ.n, heuristicMatches: heur.n, heuristicMutexChecks: mutex.n, instantiated: seenActions.size });
   while (frontier.size) {
     const node = frontier.pop()!;
-    if (strategy === "astar-hmax" && node.path.length > (best.get(stateKey(node.s)) ?? Infinity)) continue;
+    if (astar && node.path.length > (best.get(stateKey(node.s)) ?? Infinity)) continue;
     if (satisfiesGoal(node.s, domain.goal)) return result(node.path, false);
     if (expanded >= maxExpanded) return result(null, true);
     expanded++;
@@ -409,7 +560,7 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
       const n = apply(node.s, a);
       const k = stateKey(n);
       const g = node.path.length + 1;
-      if (strategy === "astar-hmax" ? g >= (best.get(k) ?? Infinity) : best.has(k)) continue;
+      if (astar ? g >= (best.get(k) ?? Infinity) : best.has(k)) continue;
       best.set(k, g);
       const hn = h(n);
       if (!Number.isFinite(hn)) continue;

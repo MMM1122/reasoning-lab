@@ -30,6 +30,26 @@ export interface SharePayload {
   question?: Question;
 }
 
+/** Several experiments in one link, each with the learner questions linked to it. */
+export interface ShareItem {
+  entry: SharedEntry;
+  /** learner questions whose experimentId pointed at this entry (re-linked on import) */
+  questions: Question[];
+}
+
+export interface ShareBundle {
+  v: 2;
+  items: ShareItem[];
+}
+
+export type ShareData = SharePayload | ShareBundle;
+
+/** At most this many experiments in one link. */
+export const MAX_SHARE_ITEMS = 40;
+
+/** The experiments in a link, whichever version it is. */
+export const shareItems = (d: ShareData): ShareItem[] => (d.v === 1 ? [{ entry: d.entry, questions: d.question ? [d.question] : [] }] : d.items);
+
 /** Links longer than this are refused when decoding: they would not be a single saved experiment. */
 export const MAX_SHARE_CHARS = 400_000;
 
@@ -68,8 +88,11 @@ export function toSharedEntry(e: Pick<SharedEntry, "name" | "module"> & Partial<
   return out;
 }
 
-export function encodeShare(p: SharePayload): string {
-  const q = p.question ? { ...p.question, experimentId: "shared" } : undefined;
+const unlink = (q: Question): Question => ({ ...q, experimentId: "shared" });
+
+export function encodeShare(p: ShareData): string {
+  if (p.v === 2) return toBase64Url(JSON.stringify({ v: 2, items: p.items.map((it) => ({ entry: it.entry, questions: it.questions.map(unlink) })) }));
+  const q = p.question ? unlink(p.question) : undefined;
   return toBase64Url(JSON.stringify(q ? { ...p, question: q } : p));
 }
 
@@ -77,7 +100,7 @@ const isRow = (r: unknown): r is Row =>
   typeof r === "object" && r !== null && !Array.isArray(r) && Object.values(r).every((v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean");
 
 /** Decode and validate a plain (uncompressed) share string. Returns null for anything malformed, oversized or from an unknown module. */
-export function decodeShare(s: string, validModules: string[]): SharePayload | null {
+export function decodeShare(s: string, validModules: string[]): ShareData | null {
   if (!s || s.length > MAX_SHARE_CHARS || !/^[A-Za-z0-9_-]+$/.test(s)) return null;
   try {
     return validatePayload(JSON.parse(fromBase64Url(s)), validModules);
@@ -86,23 +109,41 @@ export function decodeShare(s: string, validModules: string[]): SharePayload | n
   }
 }
 
-function validatePayload(data: unknown, validModules: string[]): SharePayload | null {
+function validateEntry(e: unknown, validModules: string[]): SharedEntry | null {
+  if (typeof e !== "object" || e === null || Array.isArray(e)) return null;
+  const x = e as Record<string, unknown>;
+  if (typeof x.module !== "string" || !validModules.includes(x.module)) return null;
+  if (!TEXT_FIELDS.every((k) => typeof x[k] === "string")) return null;
+  if (!(x.name as string).trim()) return null;
+  if (x.resultRows !== undefined && !(Array.isArray(x.resultRows) && x.resultRows.every(isRow))) return null;
+  return toSharedEntry(x as unknown as SharedEntry);
+}
+
+function validatePayload(data: unknown, validModules: string[]): ShareData | null {
   if (typeof data !== "object" || data === null) return null;
-  const d = data as { v?: unknown; entry?: Record<string, unknown>; question?: unknown };
-  if (d.v !== 1 || typeof d.entry !== "object" || d.entry === null) return null;
-  const e = d.entry;
-  if (typeof e.module !== "string" || !validModules.includes(e.module)) return null;
-  if (!TEXT_FIELDS.every((k) => typeof e[k] === "string")) return null;
-  if (!(e.name as string).trim()) return null;
-  if (e.resultRows !== undefined && !(Array.isArray(e.resultRows) && e.resultRows.every(isRow))) return null;
-  const entry = toSharedEntry(e as unknown as SharedEntry);
+  const d = data as { v?: unknown; entry?: unknown; question?: unknown; items?: unknown };
+  if (d.v === 2) {
+    if (!Array.isArray(d.items) || d.items.length === 0 || d.items.length > MAX_SHARE_ITEMS) return null;
+    const items: ShareItem[] = [];
+    for (const it of d.items as unknown[]) {
+      if (typeof it !== "object" || it === null) return null;
+      const { entry: raw, questions } = it as { entry?: unknown; questions?: unknown };
+      const entry = validateEntry(raw, validModules);
+      if (!entry || !Array.isArray(questions) || !questions.every(isLearnerQuestion)) return null;
+      items.push({ entry, questions: questions as Question[] });
+    }
+    return { v: 2, items };
+  }
+  if (d.v !== 1) return null;
+  const entry = validateEntry(d.entry, validModules);
+  if (!entry) return null;
   if (d.question === undefined) return { v: 1, entry };
   if (!isLearnerQuestion(d.question)) return null;
   return { v: 1, entry, question: d.question };
 }
 
 /** The fragment that carries a payload, uncompressed. */
-export const shareFragment = (p: SharePayload) => `#share=${encodeShare(p)}`;
+export const shareFragment = (p: ShareData) => `#share=${encodeShare(p)}`;
 
 /** The share string in a location hash, if any (plain, or "z." + compressed). */
 export function shareFromHash(hash: string): string | null {
@@ -177,7 +218,7 @@ async function inflate(bytes: Uint8Array, limit: number): Promise<Uint8Array | n
  * Encode with raw DEFLATE when the browser supports it and it makes the link shorter ("z." prefix);
  * otherwise fall back to the plain encoding, which every version of the page can read.
  */
-export async function encodeShareCompressed(p: SharePayload): Promise<string> {
+export async function encodeShareCompressed(p: ShareData): Promise<string> {
   const plain = encodeShare(p);
   if (!canCompress()) return plain;
   const json = new TextDecoder().decode(base64UrlToBytes(plain));
@@ -185,10 +226,10 @@ export async function encodeShareCompressed(p: SharePayload): Promise<string> {
   return z.length < plain.length ? z : plain;
 }
 
-export const shareFragmentCompressed = async (p: SharePayload) => `#share=${await encodeShareCompressed(p)}`;
+export const shareFragmentCompressed = async (p: ShareData) => `#share=${await encodeShareCompressed(p)}`;
 
 /** Decode either format. Compressed links are inflated with a size limit, then validated like plain ones. */
-export async function decodeShareAny(s: string, validModules: string[]): Promise<SharePayload | null> {
+export async function decodeShareAny(s: string, validModules: string[]): Promise<ShareData | null> {
   if (!s.startsWith("z.")) return decodeShare(s, validModules);
   const body = s.slice(2);
   if (!body || body.length > MAX_SHARE_CHARS || !/^[A-Za-z0-9_-]+$/.test(body) || !canCompress()) return null;

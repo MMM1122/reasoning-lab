@@ -166,6 +166,11 @@ test("schema grounding prunes Drive to the roads and plans over the reachable gr
   await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
   await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
   await expect(page.locator("[data-schema-result]")).toContainText("ground actions ever built");
+  // lifted A* with the GraphPlan level: still 6 moves, and the heuristic's own unifications are reported
+  await page.getByLabel("Schema planner").selectOption("astar-hlevel");
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
+  await expect(page.locator("[data-schema-result]")).toContainText("level unifications");
 });
 
 test("a question can take its answer from a saved experiment and reopen it", async ({ page }) => {
@@ -351,4 +356,72 @@ test("lifted GraphPlan builds the same graph as ground GraphPlan and reports bot
   await expect(status).toHaveAttribute("data-graph-identical", "1");
   await expect(page.locator("[data-lifted-graphplan]")).toContainText("ground actions18");
   await expect(page.getByRole("table", { name: "Lifted GraphPlan layers" }).locator("tbody tr")).toHaveCount(4);
+});
+
+test("several experiments can be shared in one link and added one by one or all at once", async ({ page, browser }) => {
+  await page.goto("/search");
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("astar");
+  await page.getByLabel("Compare with").selectOption("bfs");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("ucs");
+  await page.getByLabel("Compare with").selectOption("dfs");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "⧉ Share several…" }).click();
+  const picker = page.locator("[data-share-picker]");
+  await picker.getByRole("button", { name: "Select all" }).click();
+  await expect(picker).toContainText("2 selected");
+  await picker.getByRole("button", { name: "⧉ Share 2 in one link" }).click();
+  const url = await picker.getByLabel("Share link").inputValue();
+  expect(url).toMatch(/\/notebook#share=(z\.)?[A-Za-z0-9_-]+$/);
+
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await p2.goto(url);
+  const panel = p2.locator("[data-shared-experiment]");
+  await expect(panel).toContainText("2 experiments shared with you");
+  await expect(panel.locator("[data-shared-item]")).toHaveCount(2);
+  await panel.locator("[data-shared-item]").first().getByRole("button", { name: "+ Add a copy to my notebook" }).click();
+  await expect(panel.locator("[data-shared-item]").first()).toContainText("Added to your notebook");
+  await panel.getByRole("button", { name: "+ Add all 1 to my notebook" }).click();
+  await expect(p2.getByText("Added copies of 2 shared experiments to your notebook.")).toBeVisible();
+  await expect.poll(() => p2.evaluate(() => (localStorage.getItem("rl-notebook") ?? "").match(/\(shared\)/g)?.length ?? 0)).toBe(2);
+  await other.close();
+});
+
+test("a question in a share link can be tried out before adding anything, without recording progress", async ({ page }) => {
+  const bi = (s: string) => ({ en: s, zh: s });
+  const payload = {
+    v: 1,
+    entry: { name: "A* vs BFS", module: "search", configuration: null, results: "", resultRows: [{ algorithm: "A*", expanded: 5 }, { algorithm: "BFS", expanded: 12 }], researchQuestion: "", hypothesis: "", observations: "", interpretation: "", alternatives: "", nextExperiment: "" },
+    question: {
+      id: "search-my-try1", module: "search", kind: "mcq", tags: ["comparison"], experimentId: "shared",
+      prompt: bi("In the shared run, which algorithm expanded fewer nodes?"), options: [bi("A*"), bi("BFS")], answer: 0,
+      why: bi("See the expanded column."), whyNot: bi("BFS expanded 12."), assumption: bi("Same graph."), misconception: bi("BFS is always cheapest."),
+      answerSource: { kind: "argbest", column: "expanded", best: "min", label: "algorithm" },
+    },
+  };
+  const hash = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  await page.goto(`/notebook#share=${hash}`);
+  const q = page.locator("[data-shared-question]");
+  await q.getByRole("button", { name: "✎ Try answering it here" }).click();
+  await q.getByRole("button", { name: "A*", exact: true }).click();
+  await q.getByRole("button", { name: "Check answer" }).click();
+  await expect(q.getByText("Correct.")).toBeVisible();
+  await expect(q.locator("[data-linked-experiment]")).toContainText("of the shared experiment");
+  await expect(q.getByText(/Try-out only/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("rl-progress") ?? "")).not.toContain("search-my-try1");
+  expect(await page.evaluate(() => localStorage.getItem("rl-my-questions") ?? "")).not.toContain("search-my-try1");
+});
+
+test("the schema panel compares h_max, the GraphPlan level and h_FF, and h_FF overestimates on a tower of 4", async ({ page }) => {
+  await page.goto("/planning");
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  const box = page.locator("[data-heuristics-at-start]");
+  await expect(box).toContainText("h_FF5");
+  await expect(box).toContainText("h_max4");
+  await expect(box).toContainText("GraphPlan level4");
+  await box.getByText(/The relaxed plan behind h_FF/).click();
+  await expect(box.getByRole("list", { name: "Relaxed plan" })).toContainText("Move(C, D, B)");
 });

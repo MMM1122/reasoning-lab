@@ -3,16 +3,16 @@ import { useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { plan, simulatePlan, satisfiesGoal, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
-import { blocksDomain, formatSchemaHead, liftedPlan, gripperDomain, groundReachable, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
+import { blocksDomain, formatSchemaHead, liftedHmax, liftedMutexLevel, liftedPlan, liftedRelaxedPlan, gripperDomain, groundReachable, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
 
 type DomainId = "blocks" | "gripper" | "road";
-type Strategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax">;
+type Strategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff">;
 type Mode = "ground" | "lifted";
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000 },
-  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500 },
+  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000 },
+  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500 },
 };
 
 interface RunResult {
@@ -29,6 +29,7 @@ interface RunResult {
   /** ground: applicability tests (expanded × ground actions); lifted: precondition–fact unifications */
   work: number;
   heuristicWork: number;
+  mutexChecks: number;
   instantiated: number;
 }
 
@@ -59,10 +60,12 @@ export function SchemaPanel() {
 
   const domain = useMemo(() => build(cfg), [cfg]);
   const g = useMemo(() => groundReachable(domain), [domain]);
+  const semiAttempts = useMemo(() => groundReachable(domain, "semi-naive").matchAttempts, [domain]);
   const key = JSON.stringify(cfg);
   const shown = result && result.key === key ? result : null;
   const totals = g.perSchema.reduce((acc, s) => ({ untyped: acc.untyped + s.untyped, naive: acc.naive + s.naive, reachable: acc.reachable + s.reachable }), { untyped: 0, naive: 0, reachable: 0 });
   const objectCount = new Set(Object.values(domain.objects).flat()).size;
+  const levelTooBig = g.actions.length > AUTO_LEVEL_LIMIT;
 
   const run = () => {
     setRunning(true);
@@ -73,10 +76,10 @@ export function SchemaPanel() {
       let res: Omit<RunResult, "key" | "strategy" | "mode" | "ms" | "valid">;
       if (mode === "lifted") {
         const r = liftedPlan(domain, strategy, cap);
-        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, instantiated: r.instantiated };
+        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated };
       } else {
         const r = plan(toProblem(domain, g), strategy, cap);
-        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, instantiated: g.actions.length };
+        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, mutexChecks: 0, instantiated: g.actions.length };
       }
       const ms = performance.now() - t0;
       let valid = false;
@@ -96,6 +99,9 @@ export function SchemaPanel() {
     greedy: t("Greedy goal-count", "贪心目标计数"),
     bfs: t("Forward BFS", "前向 BFS"),
     "astar-hmax": t("Forward A* with h_max", "前向 A*（h_max）"),
+    "astar-hlevel": t("Forward A* with the GraphPlan level", "前向 A*（GraphPlan 层数）"),
+    "greedy-hff": t("Greedy best-first with h_FF", "贪心最佳优先（h_FF）"),
+    "astar-hff": t("Forward A* with h_FF (not admissible)", "前向 A*（h_FF，不可采纳）"),
   };
 
   const save = () => {
@@ -173,6 +179,7 @@ export function SchemaPanel() {
             <Metric label={t("reachable facts", "可达事实")} value={g.facts.length} />
             <Metric label={t("relaxed layers", "松弛层")} value={g.layers} />
             <Metric label={t("match attempts", "匹配尝试")} value={g.matchAttempts.toLocaleString()} />
+            <Metric label={t("new facts only", "只匹配新事实")} value={semiAttempts.toLocaleString()} tone="accent" />
           </div>
           <table className="w-full border-collapse font-mono text-[12px]" data-grounding-table>
             <caption className="mb-1 text-left text-[11px] text-muted">{t("Ground actions per schema", "每个模式的基动作数")}</caption>
@@ -219,13 +226,15 @@ export function SchemaPanel() {
         </div>
       </div>
 
+      <HeuristicsAtStart key={key} domain={domain} groundActions={g.actions.length} />
+
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
         <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
           {t("Planner", "规划器")}
           <select className={`${selectClass} max-w-full`} value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)} aria-label={t("Schema planner", "模式规划器")}>
             {(Object.keys(strategyLabel) as Strategy[]).map((s) => (
-              <option key={s} value={s}>
-                {strategyLabel[s]} · {t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
+              <option key={s} value={s} disabled={s === "astar-hlevel" && levelTooBig}>
+                {strategyLabel[s]} · {s === "astar-hlevel" && levelTooBig ? t(`too slow above ${AUTO_LEVEL_LIMIT} ground actions`, `超过 ${AUTO_LEVEL_LIMIT} 个基动作时太慢`) : t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
               </option>
             ))}
           </select>
@@ -240,7 +249,7 @@ export function SchemaPanel() {
             ))}
           </div>
         </div>
-        <button className={buttonClass} onClick={run} disabled={running}>
+        <button className={buttonClass} onClick={run} disabled={running || (strategy === "astar-hlevel" && levelTooBig)}>
           {running ? t("Planning…", "规划中…") : mode === "ground" ? t("▶ Ground and plan", "▶ 实例化并规划") : t("▶ Plan without grounding", "▶ 不实例化直接规划")}
         </button>
         <button className={buttonClass} onClick={save}>
@@ -261,6 +270,13 @@ export function SchemaPanel() {
               <>
                 <Metric label={t("successor unifications", "后继合一次数")} value={shown.work.toLocaleString()} />
                 {shown.strategy === "astar-hmax" && <Metric label={t("h_max unifications", "h_max 合一次数")} value={shown.heuristicWork.toLocaleString()} />}
+                {shown.strategy === "astar-hlevel" && (
+                  <>
+                    <Metric label={t("level unifications", "层数合一次数")} value={shown.heuristicWork.toLocaleString()} />
+                    <Metric label={t("level mutex checks", "层数互斥检查")} value={shown.mutexChecks.toLocaleString()} tone="warn" />
+                  </>
+                )}
+                {(shown.strategy === "astar-hff" || shown.strategy === "greedy-hff") && <Metric label={t("h_FF unifications", "h_FF 合一次数")} value={shown.heuristicWork.toLocaleString()} />}
                 <Metric label={t("ground actions ever built", "实际构建的基动作")} value={`${shown.instantiated} / ${totals.reachable}`} tone="accent" />
               </>
             )}
@@ -270,6 +286,8 @@ export function SchemaPanel() {
               <p className={shown.valid ? "text-solution" : "text-err"}>
                 {shown.valid ? t("Replayed from the initial state: every action was applicable and every goal holds at the end.", "已从初始状态重放：每个动作都可执行，结束时所有目标都成立。") : t("Replay failed: the plan does not reach the goal.", "重放失败：规划未达成目标。")}{" "}
                 {shown.strategy === "greedy" && t("Greedy goal-count search does not promise the shortest plan.", "贪心目标计数搜索不保证最短规划。")}
+                {shown.strategy === "greedy-hff" && t("Greedy search on h_FF is how the FF planner finds plans quickly; it does not promise the shortest one.", "以 h_FF 做贪心搜索正是 FF 规划器快速找到规划的方式；它不保证最短。")}
+                {shown.strategy === "astar-hff" && t("h_FF can overestimate, so A* with it may return a longer plan than BFS or A* with h_max would.", "h_FF 可能高估，所以用它的 A* 可能返回比 BFS 或 h_max 的 A* 更长的规划。")}
               </p>
               <details className="border border-line" open={shown.plan.length <= 12}>
                 <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`Plan (${shown.plan.length} actions)`, `规划（${shown.plan.length} 个动作）`)}</summary>
@@ -291,10 +309,71 @@ export function SchemaPanel() {
       )}
       <p className="mt-3 text-xs text-muted">
         {t(
-          "Ground first builds the reachable ground actions once, then tests each of them at every expanded state (applicability tests = expanded × ground actions). Lifted never builds that list: at each expansion it matches the schemas' preconditions against the facts of that one state, so only actions applicable right now are created, and A* computes h_max by the same relaxed fixpoint over schemas. The two counts measure different units (a whole action test against one precondition–fact unification), so compare them as orders of magnitude. In this browser implementation lifted search usually does far fewer checks but takes longer per state, because it parses and joins facts afresh each time; it pays off when grounding itself is too large to build.",
-          "先实例化：一次性构建可达基动作，然后在每个被扩展的状态对每个基动作做检查（可执行性检查 = 扩展数 × 基动作数）。提升式从不构建该列表：每次扩展时把模式的前提条件与当前这一个状态的事实匹配，只创建此刻可执行的动作；A* 也用同样基于模式的松弛不动点计算 h_max。两种计数的单位不同（一次是整个动作的检查，一次是一个前提条件与一个事实的合一），因此请按数量级比较。在这个浏览器实现中，提升式搜索通常检查次数少得多，但每个状态耗时更长，因为它每次都要重新解析并连接事实；当实例化本身大到无法构建时，它才划算。",
+          "Ground first builds the reachable ground actions once, then tests each of them at every expanded state (applicability tests = expanded × ground actions). Lifted never builds that list: at each expansion it matches the schemas' preconditions against the facts of that one state, so only actions applicable right now are created, and A* computes h_max by the same relaxed fixpoint over schemas, or the GraphPlan level by building a planning graph from schemas. Both heuristics, and reachability grounding under “new facts only”, match semi-naively: at each layer they only try substitutions that use a fact new to that layer, which gives the same result as re-matching everything. Mutex bookkeeping is not counted in the unifications, which is why the GraphPlan level can cost fewer unifications than h_max and still take longer. The two counts measure different units (a whole action test against one precondition–fact unification), so compare them as orders of magnitude. In this browser implementation lifted search usually does far fewer checks but takes longer per state, because it parses and joins facts afresh each time; it pays off when grounding itself is too large to build.",
+          "先实例化：一次性构建可达基动作，然后在每个被扩展的状态对每个基动作做检查（可执行性检查 = 扩展数 × 基动作数）。提升式从不构建该列表：每次扩展时把模式的前提条件与当前这一个状态的事实匹配，只创建此刻可执行的动作；A* 也用同样基于模式的松弛不动点计算 h_max，或从模式构建规划图来计算 GraphPlan 层数。这两种启发式以及“只匹配新事实”下的可达性实例化都采用半朴素 (semi-naive) 匹配：每一层只尝试至少用到一个本层新事实的代换，结果与全部重新匹配相同。互斥关系的维护不计入合一次数，所以 GraphPlan 层数可能比 h_max 合一更少却耗时更长。两种计数的单位不同（一次是整个动作的检查，一次是一个前提条件与一个事实的合一），因此请按数量级比较。在这个浏览器实现中，提升式搜索通常检查次数少得多，但每个状态耗时更长，因为它每次都要重新解析并连接事实；当实例化本身大到无法构建时，它才划算。",
         )}
       </p>
     </Panel>
+  );
+}
+
+/** The three relaxation heuristics from the initial state, each with the work it took. */
+/** Above this many reachable ground actions the GraphPlan level (quadratic mutex tests per layer) waits for a click. */
+const AUTO_LEVEL_LIMIT = 300;
+
+function HeuristicsAtStart({ domain, groundActions }: { domain: Domain; groundActions: number }) {
+  const { t } = useT();
+  const [wantLevel, setWantLevel] = useState(groundActions <= AUTO_LEVEL_LIMIT);
+  const h = useMemo(() => {
+    const hm = { n: 0 };
+    const ff = { n: 0 };
+    const hmax = liftedHmax(domain, domain.init, hm);
+    const rp = liftedRelaxedPlan(domain, domain.init, ff);
+    return { hmax, rp, work: { hmax: hm.n, ff: ff.n } };
+  }, [domain]);
+  const lvl = useMemo(() => {
+    if (!wantLevel) return null;
+    const lv = { n: 0 };
+    const mx = { n: 0 };
+    const level = liftedMutexLevel(domain, domain.init, lv, undefined, undefined, 30, mx);
+    return { level, work: lv.n, mutex: mx.n };
+  }, [domain, wantLevel]);
+  const fmt = (x: number) => (Number.isFinite(x) ? x : "∞");
+  return (
+    <div className="mt-3 space-y-2 border-t border-line pt-3 text-[13px]" data-heuristics-at-start>
+      <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t("Three relaxation heuristics from the initial state (computed from schemas)", "初始状态下的三种松弛启发式（由模式计算）")}</div>
+      <div className="flex flex-wrap gap-2">
+        <Metric label="h_max" value={fmt(h.hmax)} />
+        {lvl ? (
+          <Metric label={t("GraphPlan level", "GraphPlan 层数")} value={fmt(lvl.level)} />
+        ) : (
+          <button className={buttonClass} onClick={() => setWantLevel(true)}>
+            {t(`Compute the GraphPlan level (${groundActions} ground actions: mutex tests grow with their square)`, `计算 GraphPlan 层数（${groundActions} 个基动作：互斥检查随其平方增长）`)}
+          </button>
+        )}
+        <Metric label="h_FF" value={fmt(h.rp.h)} tone="accent" />
+        <Metric label={t("h_max unifications", "h_max 合一")} value={h.work.hmax.toLocaleString()} />
+        {lvl && <Metric label={t("level unifications + mutex checks", "层数合一 + 互斥检查")} value={`${lvl.work.toLocaleString()} + ${lvl.mutex.toLocaleString()}`} />}
+        <Metric label={t("h_FF unifications", "h_FF 合一")} value={h.work.ff.toLocaleString()} />
+      </div>
+      {Number.isFinite(h.rp.h) && h.rp.h > 0 && (
+        <details className="border border-line">
+          <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`The relaxed plan behind h_FF (${h.rp.h} actions, delete lists ignored)`, `h_FF 背后的松弛规划（${h.rp.h} 个动作，忽略删除表）`)}</summary>
+          <ol className="max-h-48 list-none overflow-auto px-2 py-1 pl-2 font-mono text-[11.5px]" tabIndex={0} aria-label={t("Relaxed plan", "松弛规划")}>
+            {h.rp.actions.map((a, i) => (
+              <li key={a.name}>
+                <span className="text-muted">{t(`layer ${h.rp.layers[i]}`, `第 ${h.rp.layers[i]} 层`)}</span> {a.name}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+      <p className="text-xs text-muted">
+        {t(
+          "h_max is the layer by which every goal has appeared, and the GraphPlan level also waits until no two goals are mutex: both never overestimate. h_FF counts the actions of one relaxed plan, extracted backwards by giving each subgoal the first action that achieved it. It is usually far more informative, but it can overestimate: two achievers chosen for different subgoals may each have made the other unnecessary. Reverse a tower of 4 blocks to see h_FF = 5 when 4 moves suffice. Each unification tries one precondition against one fact; each mutex check tests one pair of actions or facts.",
+          "h_max 是所有目标都已出现的层；GraphPlan 层数还要等到任意两个目标都不互斥：二者都不会高估。h_FF 计算一个松弛规划中的动作数，该规划从后往前提取，为每个子目标选取最先达成它的动作。它通常信息量大得多，但可能高估：为不同子目标选出的两个达成动作，可能各自都让对方变得多余。翻转 4 块积木的塔即可看到 h_FF = 5，而实际 4 步就够。每次合一是把一个前提条件与一个事实比较；每次互斥检查测试一对动作或一对事实。",
+        )}
+      </p>
+    </div>
   );
 }

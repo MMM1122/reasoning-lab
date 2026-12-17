@@ -15,7 +15,7 @@ import { isLearnerQuestion } from "@/lib/assessment/learnerQuestions";
 import { QuestionEditor } from "@/components/assessment/QuestionEditor";
 import type { Question } from "@/data/questions/types";
 import { MODULES } from "@/data/modules";
-import { decodeShareAny, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
+import { decodeShareAny, MAX_SHARE_ITEMS, shareFromHash, toSharedEntry, type ShareData } from "@/lib/persistence/share";
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
 
@@ -64,7 +64,8 @@ export function NotebookPage() {
   const [confirmDel, setConfirmDel] = useState(false);
   const [msg, setMsg] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const [shared, setShared] = useState<SharePayload | null>(null);
+  const [shared, setShared] = useState<ShareData | null>(null);
+  const [picking, setPicking] = useState(false);
   const [badShare, setBadShare] = useState(false);
 
   useEffect(() => {
@@ -74,7 +75,7 @@ export function NotebookPage() {
       const share = shareFromHash(window.location.hash);
       if (share !== null || window.location.hash.startsWith("#share=")) {
         const mine = ++ticket;
-        const done = (p: SharePayload | null) => {
+        const done = (p: ShareData | null) => {
           if (!alive || mine !== ticket) return;
           setShared(p);
           setBadShare(!p);
@@ -125,13 +126,15 @@ export function NotebookPage() {
       <ModuleHeader kicker={t("IV · Research · Experiment Notebook", "IV · 研究 · 实验笔记本")} title={t("Experiment Notebook", "实验笔记本 (Notebook)")} subtitle={t("A local-first research notebook. Save configurations from any laboratory, write down what you expected and what happened, and reopen the exact experiment later.", "本地优先的研究笔记本。从任何实验室保存配置，记下你的预期与实际结果，日后可重新打开完全相同的实验。")} />
       {shared && (
         <SharedPanel
-          payload={shared}
-          onDone={(id) => {
+          data={shared}
+          onAdded={() => setMsg(t("Added a copy of the shared experiment to your notebook.", "已把分享的实验副本加入你的笔记本。"))}
+          onDone={(ids) => {
             setShared(null);
+            const id = ids[0];
             history.replaceState(null, "", id ? `#${id}` : window.location.pathname);
             if (id) {
               setSel(id);
-              setMsg(t("Added a copy of the shared experiment to your notebook.", "已把分享的实验副本加入你的笔记本。"));
+              setMsg(ids.length === 1 ? t("Added a copy of the shared experiment to your notebook.", "已把分享的实验副本加入你的笔记本。") : t(`Added copies of ${ids.length} shared experiments to your notebook.`, `已把 ${ids.length} 个分享实验的副本加入你的笔记本。`));
             }
           }}
         />
@@ -151,8 +154,12 @@ export function NotebookPage() {
           ⤒ {t("Import JSON", "导入 JSON")}
         </button>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => e.target.files?.[0] && importJSON(e.target.files[0])} />
+        <button className={picking ? btnActive : buttonClass} onClick={() => setPicking((v) => !v)} disabled={entries.length < 2} aria-pressed={picking}>
+          ⧉ {t("Share several…", "分享多个…")}
+        </button>
         {msg && <span className="font-mono text-xs text-muted">{msg}</span>}
       </div>
+      {picking && <SharePicker entries={entries} questions={myQuestions} onClose={() => setPicking(false)} />}
 
       {!entries.length ? (
         <div className="border border-line p-6 text-sm text-muted">
@@ -241,5 +248,60 @@ export function NotebookPage() {
         <p className="mt-2 text-xs text-muted">{t("Entries are stored only in this browser (LocalStorage). Export JSON regularly if they matter to you.", "条目仅保存在此浏览器中（LocalStorage）。如果它们对你重要，请定期导出 JSON。")}</p>
       </div>
     </article>
+  );
+}
+
+/** Pick several notebook entries (and the learner questions linked to them) to share in one link. */
+function SharePicker({ entries, questions, onClose }: { entries: NotebookEntry[]; questions: Question[]; onClose: () => void }) {
+  const { t, tb } = useT();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [withQuestions, setWithQuestions] = useState(true);
+  const linked = (id: string) => questions.filter((q) => q.experimentId === id);
+  const picked = entries.filter((e) => chosen.includes(e.id));
+  const qCount = withQuestions ? picked.reduce((a, e) => a + linked(e.id).length, 0) : 0;
+  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < MAX_SHARE_ITEMS ? [...c, id] : c));
+  return (
+    <section className="mb-4 border border-line p-3" data-share-picker aria-label={t("Share several experiments", "分享多个实验")}>
+      <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
+        <span>{t(`Choose up to ${MAX_SHARE_ITEMS} experiments for one link.`, `为一个链接选择至多 ${MAX_SHARE_ITEMS} 个实验。`)}</span>
+        <button className={buttonClass} onClick={() => setChosen(entries.slice(0, MAX_SHARE_ITEMS).map((e) => e.id))}>
+          {t("Select all", "全选")}
+        </button>
+        <button className={buttonClass} onClick={() => setChosen([])}>
+          {t("Clear", "清除")}
+        </button>
+        <label className="flex items-center gap-1">
+          <input type="checkbox" checked={withQuestions} onChange={(e) => setWithQuestions(e.target.checked)} />
+          {t("include the questions linked to them", "包含与之关联的题目")}
+        </label>
+        <button className={buttonClass} onClick={onClose}>
+          {t("Close", "关闭")}
+        </button>
+      </div>
+      <ul className="max-h-48 list-none space-y-0.5 overflow-auto pl-0 text-[13px]" tabIndex={0} aria-label={t("Experiments to share", "要分享的实验")}>
+        {entries.map((e) => (
+          <li key={e.id}>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={chosen.includes(e.id)} onChange={() => toggle(e.id)} aria-label={e.name} />
+              <span className="truncate">{e.name}</span>
+              <span className="font-mono text-[10px] text-muted">
+                {moduleById(e.module) ? tb(moduleById(e.module)!.title) : e.module}
+                {linked(e.id).length ? t(` · ${linked(e.id).length} question${linked(e.id).length > 1 ? "s" : ""}`, ` · ${linked(e.id).length} 道题`) : ""}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="font-mono text-[11px] text-muted">{t(`${picked.length} selected, ${qCount} linked question${qCount === 1 ? "" : "s"}`, `已选 ${picked.length} 个，关联题目 ${qCount} 道`)}</span>
+        {picked.length > 0 && (
+          <ShareLink
+            key={`${chosen.join(",")}|${withQuestions}`}
+            label={t(`Share ${picked.length} in one link`, `用一个链接分享 ${picked.length} 个`)}
+            payload={() => ({ v: 2, items: picked.map((e) => ({ entry: toSharedEntry(e), questions: withQuestions ? linked(e.id) : [] })) })}
+          />
+        )}
+      </div>
+    </section>
   );
 }
