@@ -208,6 +208,7 @@ export function PlanningLab() {
 
   const res = useMemo(() => (problem ? plan(problem, strategy) : null), [problem, strategy]);
   const other = useMemo(() => (problem ? plan(problem, strategy === "bfs" ? "greedy" : "bfs") : null), [problem, strategy]);
+  const hmaxRun = useMemo(() => (problem && strategy === "astar-hlevel" ? plan(problem, "astar-hmax") : null), [problem, strategy]);
   const isReg = strategy === "regression";
   const states = useMemo(() => (problem && res?.plan ? simulatePlan(problem.init, res.plan) : problem ? [[...problem.init].sort()] : []), [problem, res]);
   const player = usePlayer(states.length, { initialSpeed: 2, resetKey: `${preset}|${strategy}|${JSON.stringify(problem?.init)}|${JSON.stringify(problem?.goal)}` });
@@ -239,9 +240,9 @@ export function PlanningLab() {
             </option>
           ))}
         </select>
-        {(["bfs", "greedy", "regression", "astar-hmax"] as const).map((s) => (
+        {(["bfs", "greedy", "regression", "astar-hmax", "astar-hlevel"] as const).map((s) => (
           <button key={s} className={strategy === s ? btnActive : buttonClass} onClick={() => setStrategy(s)}>
-            {s === "bfs" ? t("Forward BFS (shortest plan)", "前向 BFS（最短规划）") : s === "greedy" ? t("Forward greedy goal-count", "前向贪心 (goal-count)") : s === "regression" ? t("Regression (backward BFS)", "回归规划（后向 BFS）") : t("Forward A* with h_max", "前向 A*（h_max 启发式）")}
+            {s === "bfs" ? t("Forward BFS (shortest plan)", "前向 BFS（最短规划）") : s === "greedy" ? t("Forward greedy goal-count", "前向贪心 (goal-count)") : s === "regression" ? t("Regression (backward BFS)", "回归规划（后向 BFS）") : s === "astar-hmax" ? t("Forward A* with h_max", "前向 A*（h_max 启发式）") : t("Forward A* with the GraphPlan level", "前向 A*（GraphPlan 层启发式）")}
           </button>
         ))}
       </div>
@@ -278,6 +279,7 @@ export function PlanningLab() {
               {t("Same problem with", "同一问题用")} {strategy === "bfs" ? t("greedy", "贪心") : "BFS"}: {other.plan ? `${t("plan length", "规划长度")} ${other.plan.length}` : t("no plan", "无规划")}, {t("expanded", "扩展")} {other.expanded}.{" "}
               {other.plan && res.plan && other.plan.length !== res.plan.length && t("The plans differ in length: greedy is not guaranteed to find the shortest plan.", "两者规划长度不同：贪心不能保证找到最短规划。")}
               {strategy === "astar-hmax" && other.plan && res.plan && ` ${t(`A* with the planning-graph heuristic h_max found a plan of the same length after expanding ${res.expanded} states; BFS expanded ${other.expanded}.`, `使用规划图启发式 h_max 的 A* 扩展 ${res.expanded} 个状态后找到同样长度的规划；BFS 扩展了 ${other.expanded} 个。`)}`}
+              {strategy === "astar-hlevel" && other.plan && res.plan && hmaxRun && ` ${t(`A* with the GraphPlan level heuristic expanded ${res.expanded} states, against ${hmaxRun.expanded} with h_max and ${other.expanded} for BFS; all three plans have the same length. Each GraphPlan-level evaluation builds a planning graph with mutexes, so fewer expansions do not automatically mean less computation.`, `使用 GraphPlan 层启发式的 A* 扩展了 ${res.expanded} 个状态，h_max 为 ${hmaxRun.expanded} 个，BFS 为 ${other.expanded} 个；三者规划长度相同。每次计算 GraphPlan 层都要构建带互斥的规划图，所以扩展更少并不自动意味着计算更少。`)}`}
               {isReg && other.plan && res.plan && ` ${t(`Regression and forward BFS both find shortest plans, but regression expanded ${res.expanded} subgoals versus ${other.expanded} states.`, `回归规划与前向 BFS 都能找到最短规划，但回归扩展了 ${res.expanded} 个子目标，而前向扩展了 ${other.expanded} 个状态。`)}`}
             </p>
           )}
@@ -339,7 +341,7 @@ export function PlanningLab() {
           <h3 className="font-mono text-xs uppercase tracking-widest text-muted">{isReg ? t("Algorithm explorer · regression over subgoals", "算法浏览器 · 子目标上的回归搜索") : t("Algorithm explorer · forward state-space search", "算法浏览器 · 前向状态空间搜索")}</h3>
           <SimControls player={searchPlayer} />
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <Pseudocode lines={isReg ? REGRESSION_PSEUDOCODE : PLAN_PSEUDOCODE} active={searchLine} title={isReg ? "REGRESSION-PLAN · BFS" : strategy === "bfs" ? "FORWARD-PLAN · BFS" : strategy === "greedy" ? "FORWARD-PLAN · greedy" : "FORWARD-PLAN · A* (f = |π| + h_max)"} />
+            <Pseudocode lines={isReg ? REGRESSION_PSEUDOCODE : PLAN_PSEUDOCODE} active={searchLine} title={isReg ? "REGRESSION-PLAN · BFS" : strategy === "bfs" ? "FORWARD-PLAN · BFS" : strategy === "greedy" ? "FORWARD-PLAN · greedy" : strategy === "astar-hmax" ? "FORWARD-PLAN · A* (f = |π| + h_max)" : "FORWARD-PLAN · A* (f = |π| + mutex level)"} />
             <Panel title={t(`Expansion #${searchIdx + 1} of ${res.expansionOrder.length}`, `第 ${searchIdx + 1} / ${res.expansionOrder.length} 次扩展`)}>
               {sNode && (
                 <>
@@ -360,8 +362,8 @@ export function PlanningLab() {
                         : searchLine === 4
                         ? t("This state satisfies every goal condition, so the path that reached it is returned as the plan.", "该状态满足所有目标条件，因此到达它的路径作为规划返回。")
                         : t(
-                            `Pop this state, test the goal (fails), then generate successors from every action whose preconditions hold. ${strategy === "bfs" ? "BFS pops states in order of depth, so the first goal state found has the fewest actions." : strategy === "greedy" ? "Greedy pops the state with the fewest unmet goals; it may commit to a misleading direction." : "A* pops the state with the lowest plan length so far plus h_max; because h_max never overestimates, the first goal state popped has a shortest plan."}`,
-                            `弹出此状态，检验目标（未满足），然后对所有前提条件成立的动作生成后继。${strategy === "bfs" ? "BFS 按深度顺序弹出状态，所以最先找到的目标状态动作最少。" : strategy === "greedy" ? "贪心弹出未满足目标最少的状态；它可能朝误导方向前进。" : "A* 弹出“当前规划长度 + h_max”最小的状态；由于 h_max 从不高估，最先弹出的目标状态对应最短规划。"}`,
+                            `Pop this state, test the goal (fails), then generate successors from every action whose preconditions hold. ${strategy === "bfs" ? "BFS pops states in order of depth, so the first goal state found has the fewest actions." : strategy === "greedy" ? "Greedy pops the state with the fewest unmet goals; it may commit to a misleading direction." : strategy === "astar-hmax" ? "A* pops the state with the lowest plan length so far plus h_max; because h_max never overestimates, the first goal state popped has a shortest plan." : "A* pops the state with the lowest plan length so far plus the GraphPlan level (the first layer where all goals are present and pairwise non-mutex); it never overestimates and is never below h_max, so plans stay shortest."}`,
+                            `弹出此状态，检验目标（未满足），然后对所有前提条件成立的动作生成后继。${strategy === "bfs" ? "BFS 按深度顺序弹出状态，所以最先找到的目标状态动作最少。" : strategy === "greedy" ? "贪心弹出未满足目标最少的状态；它可能朝误导方向前进。" : strategy === "astar-hmax" ? "A* 弹出“当前规划长度 + h_max”最小的状态；由于 h_max 从不高估，最先弹出的目标状态对应最短规划。" : "A* 弹出“当前规划长度 + GraphPlan 层（所有目标出现且两两不互斥的第一层）”最小的状态；它从不高估且不低于 h_max，因此规划仍是最短的。"}`,
                           )
                     }
                   />

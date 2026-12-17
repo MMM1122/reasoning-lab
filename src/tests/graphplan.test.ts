@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { graphPlan, pairKey } from "@/lib/algorithms/graphplan";
+import { graphPlan, mutexLevel, pairKey } from "@/lib/algorithms/graphplan";
 import { validLinearization } from "@/lib/algorithms/pop";
 import { blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
 
@@ -80,5 +80,31 @@ describe("GraphPlan", () => {
     expect(r.plan).toBeNull();
     expect(r.leveledOff).toBe(true);
     expect(r.goalLevel).toBeNull();
+  });
+});
+
+describe("A* with the GraphPlan level heuristic", () => {
+  const presets = () => [sussmanAnomaly(), keyAndDoor(), robotNavigation(), packageDelivery(), four()];
+  it("the mutex level lies between h_max and the true optimum on every state along the BFS plan", () => {
+    for (const p of presets()) {
+      const opt = plan(p, "bfs").plan!;
+      let state = new Set(p.init);
+      opt.forEach((a, i) => {
+        const remaining = opt.length - i;
+        const lvl = mutexLevel(p, state);
+        expect(lvl).toBeGreaterThanOrEqual(relaxedPlanningGraph(p, state).hMax);
+        expect(lvl).toBeLessThanOrEqual(remaining);
+        state = new Set([...[...state].filter((f) => !a.del.includes(f)), ...a.add]);
+      });
+      expect(mutexLevel(p, state)).toBe(0);
+    }
+  });
+  it("finds shortest plans and expands no more states than A* with h_max on these problems", () => {
+    for (const p of presets()) {
+      const lvl = plan(p, "astar-hlevel");
+      const hm = plan(p, "astar-hmax");
+      expect(lvl.plan!.length).toBe(plan(p, "bfs").plan!.length);
+      expect(lvl.expanded).toBeLessThanOrEqual(hm.expanded);
+    }
   });
 });

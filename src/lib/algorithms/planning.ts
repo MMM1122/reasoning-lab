@@ -1,3 +1,5 @@
+import { mutexLevel } from "./graphplan";
+
 /**
  * Simplified STRIPS planning: ground actions with preconditions, add and delete lists.
  * Forward state-space search with BFS (shortest plans) or greedy goal-count search.
@@ -37,11 +39,12 @@ export interface PlanResult {
   truncated: boolean;
 }
 
-export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax";
+export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel";
 
 export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000): PlanResult {
   if (strategy === "regression") return regressionPlan(problem, maxExpanded);
   if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded);
+  if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel);
   const start = new Set(problem.init);
   type Node = { s: Set<string>; path: StripsAction[]; order: number };
   let order = 0;
@@ -175,11 +178,11 @@ export const hMax = (problem: PlanningProblem, state: Iterable<string>) => relax
  * cheaper path to it is found, so the returned plan is optimal for any admissible heuristic.
  * States whose relaxed graph cannot reach the goal are pruned (h = ∞): they are dead ends.
  */
-export function astarPlan(problem: PlanningProblem, maxExpanded = 20000): PlanResult {
+export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heuristic: (p: PlanningProblem, s: Iterable<string>) => number = hMax): PlanResult {
   type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
   const start = new Set(problem.init);
   let order = 0;
-  const h0 = hMax(problem, start);
+  const h0 = heuristic(problem, start);
   const frontier: Node[] = Number.isFinite(h0) ? [{ s: start, path: [], h: h0, order: order++ }] : [];
   const bestG = new Map<string, number>([[stateKey(start), 0]]);
   let expanded = 0,
@@ -205,7 +208,7 @@ export function astarPlan(problem: PlanningProblem, maxExpanded = 20000): PlanRe
       const k = stateKey(n);
       const g = node.path.length + 1;
       if (g >= (bestG.get(k) ?? Infinity)) continue;
-      const h = hMax(problem, n);
+      const h = heuristic(problem, n);
       bestG.set(k, g);
       if (!Number.isFinite(h)) continue;
       generated++;

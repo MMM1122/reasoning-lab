@@ -141,4 +141,7 @@ test("GraphPlan explains why the Sussman goals need three steps although h_max i
   await expect(page.getByText(/Extraction at layer 4 failed/)).toBeVisible();
   await expect(page.locator("li", { hasText: "step 5" })).toContainText("Unload(P1@B)");
   await expect(page.locator("li", { hasText: "step 5" })).toContainText("Unload(P2@B)");
+  // the GraphPlan level as an A* heuristic: same plan length, fewer expansions than h_max here
+  await page.getByRole("button", { name: "Forward A* with the GraphPlan level" }).click();
+  await expect(page.getByText(/GraphPlan level heuristic expanded 7 states, against 12 with h_max and 37 for BFS/)).toBeVisible();
 });

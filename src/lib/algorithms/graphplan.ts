@@ -174,3 +174,18 @@ export function graphPlan(problem: PlanningProblem, maxLevels = 20): GraphPlanRe
   }
   return { levels, goalLevel, plan: null, leveledOff: false, extractionCalls: calls, nogoods: total(), attempts };
 }
+
+/**
+ * The GraphPlan level heuristic: the first fact layer at which every goal is present and pairwise non-mutex,
+ * starting from `state` (Infinity if the graph levels off first). It never overestimates the number of
+ * parallel steps, hence never the number of sequential actions, and it is never below h_max.
+ */
+export function mutexLevel(problem: PlanningProblem, state: Iterable<string>, maxLevels = 30): number {
+  const levels: GPLevel[] = [{ facts: [...new Set(state)].sort(), factMutex: new Set(), actions: [], actionMutex: new Set() }];
+  for (let k = 0; k <= maxLevels; k++) {
+    if (goalsReachable(levels[k], problem.goal)) return k;
+    if (k > 0 && leveled(levels[k - 1], levels[k])) return Infinity;
+    expand(levels, problem);
+  }
+  return Infinity;
+}
