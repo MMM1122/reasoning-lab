@@ -672,6 +672,8 @@ test("planning as SAT: predict, encode Package Delivery and decode a 5-step para
   await expect(s.locator('[data-satplan-horizon="4"]')).toContainText("unsatisfiable");
   await expect(s.locator('[data-satplan-horizon="5"]')).toContainText("satisfiable");
   await expect(s.getByRole("list", { name: "Parallel plan" }).locator("li")).toHaveCount(5);
+  await expect(s.locator("[data-cdcl-learned]")).toContainText("not all of: ");
+  await expect(s.locator('[data-satplan-horizon="4"] [data-cdcl-decisions]')).toHaveText("3");
 });
 
 test("logic DPLL tab: predict, reveal, and replay propagation to the conflict", async ({ page }) => {

@@ -203,3 +203,186 @@ export function dpllFrames(clauses: Clause[], trace: DpllStep[]): DpllFrame[] {
   }
   return frames;
 }
+
+/* ---------------- Conflict-driven clause learning ---------------- */
+
+export interface CdclResult extends DpllResult {
+  /** clauses learned from conflicts (all of them are implied by the input) */
+  learnedCount: number;
+  /** the first learned clauses, kept for display */
+  learned: Clause[];
+  /** backjumps that skipped at least one decision level (plain backtracking never does) */
+  longJumps: number;
+  /** the largest number of decision levels undone by one backjump */
+  maxJump: number;
+}
+
+/**
+ * CDCL: DPLL plus learning. On a conflict, walk the trail backwards, resolving the conflicting clause with the
+ * reasons of the literals assigned at the current level, until one literal of that level is left (the first
+ * unique implication point). The result is a new clause, implied by the input, that says which earlier choices
+ * cannot hold together. Jump back to the second-highest level in it (possibly far below the current one), where
+ * the clause becomes unit and forces the opposite of the implication point. Variables in recent conflicts are
+ * preferred for decisions (a simple activity score, bumped on each learned clause and slowly decayed).
+ */
+export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: number; keepLearned?: number } = {}): CdclResult {
+  const maxConflicts = opts.maxConflicts ?? 200000;
+  const keep = opts.keepLearned ?? 20;
+  const clauses: Clause[] = input.map((c) => [...new Set(c)]);
+  const value = new Int8Array(nVars + 1);
+  const level = new Int32Array(nVars + 1);
+  const reason = new Int32Array(nVars + 1).fill(-1);
+  const activity = new Float64Array(nVars + 1);
+  let inc = 1;
+  const occ: number[][] = Array.from({ length: 2 * nVars + 2 }, () => []);
+  const li = (l: number) => 2 * Math.abs(l) + (l < 0 ? 1 : 0);
+  const addOcc = (ci: number) => {
+    for (const l of clauses[ci]) occ[li(l)].push(ci);
+  };
+  clauses.forEach((_, i) => addOcc(i));
+  const trail: number[] = [];
+  const trailLim: number[] = [];
+  const learned: Clause[] = [];
+  let decisions = 0,
+    propagations = 0,
+    conflicts = 0,
+    learnedCount = 0,
+    longJumps = 0,
+    maxJump = 0,
+    qhead = 0;
+  const litVal = (l: number) => (l > 0 ? value[l] : -value[-l]);
+  const dl = () => trailLim.length;
+  const assign = (l: number, r: number) => {
+    const v = Math.abs(l);
+    value[v] = l > 0 ? 1 : -1;
+    level[v] = dl();
+    reason[v] = r;
+    trail.push(l);
+  };
+  const result = (sat: boolean, capped = false): CdclResult => ({
+    sat,
+    model: sat ? Array.from(value, (x) => x === 1) : null,
+    decisions,
+    propagations,
+    conflicts,
+    capped,
+    trace: [],
+    learnedCount,
+    learned,
+    longJumps,
+    maxJump,
+  });
+  // empty input clauses, then unit clauses at level 0
+  for (let i = 0; i < clauses.length; i++) {
+    const c = clauses[i];
+    if (!c.length) return result(false);
+    if (c.length === 1) {
+      const v = litVal(c[0]);
+      if (v === -1) return result(false);
+      if (v === 0) assign(c[0], i);
+    }
+  }
+  const check = (ci: number): number | null | "conflict" => {
+    let open = 0,
+      last = 0;
+    for (const l of clauses[ci]) {
+      const v = litVal(l);
+      if (v === 1) return null;
+      if (v === 0) {
+        open++;
+        last = l;
+        if (open > 1) return null;
+      }
+    }
+    return open === 0 ? "conflict" : last;
+  };
+  const propagate = (): number => {
+    while (qhead < trail.length) {
+      const p = trail[qhead++];
+      for (const ci of occ[li(-p)]) {
+        const r = check(ci);
+        if (r === null) continue;
+        if (r === "conflict") return ci;
+        assign(r, ci);
+        propagations++;
+      }
+    }
+    return -1;
+  };
+  const backtrack = (to: number) => {
+    if (dl() <= to) return;
+    const start = trailLim[to];
+    for (let i = trail.length - 1; i >= start; i--) {
+      const v = Math.abs(trail[i]);
+      value[v] = 0;
+      reason[v] = -1;
+    }
+    trail.length = start;
+    trailLim.length = to;
+    qhead = Math.min(qhead, start);
+  };
+  const seen = new Uint8Array(nVars + 1);
+  const analyze = (confl: number): { clause: Clause; back: number } => {
+    const out: number[] = [0]; // slot 0 for the asserting literal
+    let pathC = 0,
+      p = 0,
+      idx = trail.length - 1,
+      c = confl;
+    do {
+      for (const q of clauses[c]) {
+        if (q === p) continue;
+        const v = Math.abs(q);
+        if (seen[v] || level[v] === 0) continue;
+        seen[v] = 1;
+        activity[v] += inc;
+        if (level[v] === dl()) pathC++;
+        else out.push(q);
+      }
+      while (!seen[Math.abs(trail[idx])]) idx--;
+      p = trail[idx--];
+      c = reason[Math.abs(p)];
+      seen[Math.abs(p)] = 0;
+      pathC--;
+    } while (pathC > 0);
+    out[0] = -p;
+    for (const q of out) seen[Math.abs(q)] = 0;
+    let back = 0;
+    for (let i = 1; i < out.length; i++) back = Math.max(back, level[Math.abs(out[i])]);
+    inc /= 0.95;
+    if (inc > 1e100) {
+      for (let v = 1; v <= nVars; v++) activity[v] *= 1e-100;
+      inc *= 1e-100;
+    }
+    return { clause: out, back };
+  };
+  const pick = (): number => {
+    let best = 0,
+      act = -1;
+    for (let v = 1; v <= nVars; v++) if (value[v] === 0 && activity[v] > act) [best, act] = [v, activity[v]];
+    return best;
+  };
+  for (;;) {
+    const confl = propagate();
+    if (confl >= 0) {
+      conflicts++;
+      if (dl() === 0) return result(false);
+      if (conflicts > maxConflicts) return result(false, true);
+      const { clause, back } = analyze(confl);
+      const jump = dl() - back;
+      if (jump > 1) longJumps++;
+      maxJump = Math.max(maxJump, jump);
+      backtrack(back);
+      clauses.push(clause);
+      learnedCount++;
+      if (learned.length < keep) learned.push(clause);
+      addOcc(clauses.length - 1);
+      assign(clause[0], clauses.length - 1);
+      continue;
+    }
+    const v = pick();
+    if (!v) return result(true);
+    decisions++;
+    trailLim.push(trail.length);
+    assign(v, -1);
+  }
+}

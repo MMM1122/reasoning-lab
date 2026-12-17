@@ -37,7 +37,7 @@ export type PlanJob =
   | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number }
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
   | { kind: "pattern"; cfg: SchemaConfig; facts: string[] }
-  | { kind: "satplan"; source: SatSource; maxHorizon: number }
+  | { kind: "satplan"; source: SatSource; maxHorizon: number; compare?: boolean }
   | { kind: "mas"; source: SatSource; bounds: number[] }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
@@ -68,7 +68,7 @@ export type PlanJobResult =
   | { kind: "explain"; explanation: HeuristicExplanation; ms: number }
   | { kind: "league"; report: LeagueReport; ms: number }
   | { kind: "pattern"; result: PatternExperiment; ms: number }
-  | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number }
+  | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number; cdcl?: SatPlanResult; cdclMs?: number }
   | { kind: "mas"; result: MasSweep; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
@@ -97,8 +97,12 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   if (job.kind === "satplan") {
     const p = satProblem(job.source);
     const result = satPlan(p, job.maxHorizon, 200000, onProgress);
+    const ms = now() - t0;
     const b = plan(p, "bfs", 50000);
-    return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms: now() - t0 };
+    if (!job.compare) return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms };
+    const t1 = now();
+    const cdcl = satPlan(p, job.maxHorizon, 200000, onProgress, "cdcl");
+    return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms, cdcl, cdclMs: now() - t1 };
   }
   if (job.kind === "mas") return { kind: "mas", result: masSweep(satProblem(job.source), job.bounds, 20000, onProgress), ms: now() - t0 };
   if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };

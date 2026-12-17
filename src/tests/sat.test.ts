@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dpll, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { cdcl, dpll, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
@@ -159,5 +159,73 @@ describe("CNF conversion and DPLL replay (logic lab)", () => {
     fu.forEach((f) => {
       if (f.step?.kind === "backtrack") expect(f.trail).not.toContain(f.step.literal);
     });
+  });
+});
+
+describe("CDCL (clause learning)", () => {
+  it("agrees with brute force on random 3-SAT, and every learned clause follows from the input", () => {
+    const rng = mulberry32(99);
+    for (let k = 0; k < 150; k++) {
+      const n = 3 + Math.floor(rng() * 9);
+      const m = Math.round(n * (3 + rng() * 2.5));
+      const cs: Clause[] = Array.from({ length: m }, () => Array.from({ length: 3 }, () => (1 + Math.floor(rng() * n)) * (rng() < 0.5 ? -1 : 1)));
+      const r = cdcl(n, cs, { keepLearned: 50 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      // implied: the input plus the negation of a learned clause has no model
+      for (const c of r.learned) expect(brute(n, [...cs, ...c.map((l) => [-l])])).toBe(false);
+    }
+  });
+
+  it("refutes pigeonhole formulas and backjumps over levels", () => {
+    const php = (p: number, h: number) => {
+      const v = (i: number, j: number) => 1 + i * h + j;
+      const cs: Clause[] = Array.from({ length: p }, (_, i) => Array.from({ length: h }, (_, j) => v(i, j)));
+      for (let j = 0; j < h; j++) for (let a = 0; a < p; a++) for (let b = a + 1; b < p; b++) cs.push([-v(a, j), -v(b, j)]);
+      return { n: p * h, cs };
+    };
+    for (const [p, h] of [[3, 2], [4, 3], [5, 4]]) {
+      const { n, cs } = php(p, h);
+      const r = cdcl(n, cs);
+      expect(r.sat).toBe(false);
+      expect(r.learnedCount).toBeGreaterThan(0);
+    }
+    expect(cdcl(1, [[1], [-1]]).sat).toBe(false);
+    expect(cdcl(0, []).sat).toBe(true);
+    expect(cdcl(2, [[]]).sat).toBe(false);
+  });
+
+  it("finds the same first satisfiable horizon as DPLL, with valid plans", () => {
+    for (const p of [sussmanAnomaly(), packageDelivery(), keyAndDoor(), toProblem(gripperDomain(2), groundReachable(gripperDomain(2)))]) {
+      const a = satPlan(p, 10);
+      const b = satPlan(p, 10, 200000, undefined, "cdcl");
+      expect(b.steps!.length).toBe(a.steps!.length);
+      expect(b.valid).toBe(true);
+      expect(b.attempts.map((x) => x.sat)).toEqual(a.attempts.map((x) => x.sat));
+    }
+  });
+
+  it("two-handed robot, 3 balls: at the hardest horizon (T = 6, unsatisfiable) CDCL needs 412 decisions where DPLL needs 11,366", () => {
+    const p = toProblem(gripperDomain(3), groundReachable(gripperDomain(3)));
+    const a = satPlan(p, 8);
+    const b = satPlan(p, 8, 200000, undefined, "cdcl");
+    const at = (r: typeof a, T: number) => r.attempts.find((x) => x.horizon === T)!;
+    expect(at(a, 6).sat).toBe(false);
+    expect(at(a, 6).decisions).toBe(11366);
+    expect(at(b, 6).decisions).toBe(412);
+    expect(at(b, 6).longJumps!).toBeGreaterThan(0);
+    // the learned examples come from that horizon and read as fact/action names at times
+    expect(b.learnedExamples.length).toBeGreaterThan(0);
+    for (const ex of b.learnedExamples) {
+      expect(ex.horizon).toBe(6);
+      for (const f of ex.forbidden) expect(f).toMatch(/@\d+$/);
+    }
+  });
+
+  it("the worker job compares both solvers on request", () => {
+    const r = runPlanJob({ kind: "satplan", source: { preset: "delivery" }, maxHorizon: 8, compare: true });
+    if (r.kind !== "satplan") throw new Error("wrong kind");
+    expect(r.cdcl!.steps!.length).toBe(5);
+    expect(r.cdcl!.solver).toBe("cdcl");
   });
 });
