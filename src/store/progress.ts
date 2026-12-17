@@ -1,6 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { moduleOfQuestion, isLearnerQuestionId } from "@/data/questions/types";
 
 /** Mastery is evidence-based, never time-based. */
 export type MasteryLevel = "none" | "seen" | "understood" | "practiced" | "mastered";
@@ -65,7 +66,7 @@ export const useProgress = create<ProgressState>()(
             due: Date.now() + LEITNER_INTERVALS[box] * DAY,
             misconception: correct ? prev.misconception : misconception ?? prev.misconception,
           };
-          const mod = qid.replace(/-\d+$/, "");
+          const mod = moduleOfQuestion(qid);
           return { questions: { ...s.questions, [qid]: rec }, concepts: { ...s.concepts, [mod]: raise(s.concepts[mod], "practiced") } };
         }),
       reset: () => set({ concepts: {}, experiments: {}, questions: {}, lastVisited: null }),
@@ -75,9 +76,12 @@ export const useProgress = create<ProgressState>()(
   ),
 );
 
-/** Demonstrated mastery: ≥ 3 distinct questions in the module answered correctly on the latest attempt with ≥ 80% accuracy overall. */
+/**
+ * Demonstrated mastery: ≥ 3 distinct questions in the module answered correctly on the latest attempt with ≥ 80% accuracy overall.
+ * Questions the learner wrote themselves are excluded: answering your own question is practice, not evidence of mastery.
+ */
 export function moduleMastery(questions: Record<string, QuestionRecord>, moduleId: string): { attempted: number; accuracy: number; mastered: boolean } {
-  const qs = Object.entries(questions).filter(([k]) => k.startsWith(moduleId + "-"));
+  const qs = Object.entries(questions).filter(([k]) => moduleOfQuestion(k) === moduleId && !isLearnerQuestionId(k));
   const attempts = qs.reduce((a, [, q]) => a + q.attempts, 0);
   const correct = qs.reduce((a, [, q]) => a + q.correct, 0);
   const accuracy = attempts ? correct / attempts : 0;

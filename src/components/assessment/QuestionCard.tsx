@@ -57,6 +57,7 @@ export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered
       <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-muted">
         {index !== undefined && <span>Q{index + 1}</span>}
         <span className="text-accent-2">{q.module}</span>
+        {q.learner && <span className="text-warn">· {t("written by you", "你写的题目")}</span>}
         {q.tags.map((tag) => (
           <span key={tag} className={tag === "failure" ? "text-warn" : ""}>
             · {tb(TAG[tag])}

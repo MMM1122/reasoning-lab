@@ -10,6 +10,10 @@ import { ModuleHeader, Callout } from "@/components/learning/Section";
 import { download, downloadJSON } from "@/lib/persistence/download";
 import { toCSV } from "@/lib/statistics/stats";
 import { useProgress } from "@/store/progress";
+import { useMyQuestions } from "@/store/myQuestions";
+import { isLearnerQuestion } from "@/lib/assessment/learnerQuestions";
+import { QuestionEditor } from "@/components/assessment/QuestionEditor";
+import type { Question } from "@/data/questions/types";
 
 type Field = "researchQuestion" | "hypothesis" | "observations" | "results" | "interpretation" | "alternatives" | "nextExperiment";
 const FIELDS: { key: Field; en: string; zh: string; hint: { en: string; zh: string } }[] = [
@@ -22,12 +26,21 @@ const FIELDS: { key: Field; en: string; zh: string; hint: { en: string; zh: stri
   { key: "nextExperiment", en: "Next experiment", zh: "下一个实验", hint: { en: "What would you change, and what would you expect?", zh: "你会改变什么，预期会怎样？" } },
 ];
 
-function toMarkdown(entries: NotebookEntry[]): string {
+function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
   const out = ["# The Reasoning Lab — Experiment Notebook", "", `Exported ${new Date().toISOString()}`, ""];
   for (const e of entries) {
     out.push(`## ${e.name}`, "", `- Module: ${e.module}`, `- Created: ${new Date(e.createdAt).toISOString()}`, "");
     for (const f of FIELDS) if (e[f.key]) out.push(`### ${f.en}`, "", e[f.key], "");
     out.push("### Configuration", "", "```json", JSON.stringify(e.configuration, null, 2), "```", "");
+  }
+  if (questions.length) {
+    out.push("## Questions I wrote", "");
+    questions.forEach((q, i) => {
+      const ans = q.kind === "mcq" ? q.options![q.answer as number].en : q.kind === "tf" ? String(q.answer) : `${q.answer}${q.tolerance ? ` ± ${q.tolerance}` : ""}`;
+      out.push(`### Q${i + 1} (${q.module}, ${q.kind})`, "", q.prompt.en, "");
+      if (q.options) q.options.forEach((o, j) => out.push(`${j + 1}. ${o.en}`));
+      out.push("", `**Answer:** ${ans}`, "", `**Why:** ${q.why.en}`, "", `**Why not the others:** ${q.whyNot.en}`, "", `**Assumption:** ${q.assumption.en}`, "", `**Misconception:** ${q.misconception.en}`, "");
+    });
   }
   return out.join("\n");
 }
@@ -38,6 +51,8 @@ export function NotebookPage() {
   const { t, tb, lang } = useT();
   const router = useRouter();
   const { entries, add, update, remove, replaceAll } = useNotebook();
+  const myQuestions = useMyQuestions((s) => s.questions);
+  const mergeQuestions = useMyQuestions((s) => s.merge);
   const completeExperiment = useProgress((s) => s.completeExperiment);
   const [sel, setSel] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -68,13 +83,15 @@ export function NotebookPage() {
       const data = JSON.parse(await f.text());
       const list: unknown[] = Array.isArray(data) ? data : Array.isArray(data?.entries) ? data.entries : [];
       const valid = list.filter(isEntry);
-      if (!valid.length) throw new Error("none");
+      const qs: Question[] = Array.isArray(data?.questions) ? data.questions.filter(isLearnerQuestion) : [];
+      if (!valid.length && !qs.length) throw new Error("none");
       const known = new Set(entries.map((e) => e.id));
       const merged = [...valid.filter((e) => !known.has(e.id)), ...entries];
       replaceAll(merged);
-      setMsg(t(`Imported ${valid.length} entr${valid.length === 1 ? "y" : "ies"} (${valid.filter((e) => known.has(e.id)).length} already present were kept as they were).`, `已导入 ${valid.length} 条（其中 ${valid.filter((e) => known.has(e.id)).length} 条已存在，保持不变）。`));
+      const newQ = mergeQuestions(qs);
+      setMsg(t(`Imported ${valid.length} entr${valid.length === 1 ? "y" : "ies"} (${valid.filter((e) => known.has(e.id)).length} already present were kept as they were) and ${newQ} new question${newQ === 1 ? "" : "s"}.`, `已导入 ${valid.length} 条（其中 ${valid.filter((e) => known.has(e.id)).length} 条已存在，保持不变）以及 ${newQ} 道新题目。`));
     } catch {
-      setMsg(t("That file does not contain notebook entries.", "该文件不包含笔记条目。"));
+      setMsg(t("That file does not contain notebook entries or questions.", "该文件不包含笔记条目或题目。"));
     }
   };
 
@@ -85,10 +102,10 @@ export function NotebookPage() {
         <button className={buttonClass} onClick={() => setSel(add({ name: t("Untitled experiment", "未命名实验"), module: "notebook" }))}>
           + {t("New entry", "新建条目")}
         </button>
-        <button className={buttonClass} onClick={() => downloadJSON("reasoning-lab-notebook.json", { version: 1, entries })} disabled={!entries.length}>
+        <button className={buttonClass} onClick={() => downloadJSON("reasoning-lab-notebook.json", { version: 2, entries, questions: myQuestions })} disabled={!entries.length && !myQuestions.length}>
           ⤓ JSON
         </button>
-        <button className={buttonClass} onClick={() => download("reasoning-lab-notebook.md", toMarkdown(entries), "text/markdown")} disabled={!entries.length}>
+        <button className={buttonClass} onClick={() => download("reasoning-lab-notebook.md", toMarkdown(entries, myQuestions), "text/markdown")} disabled={!entries.length && !myQuestions.length}>
           ⤓ Markdown
         </button>
         <button className={buttonClass} onClick={() => fileRef.current?.click()}>
@@ -176,6 +193,7 @@ export function NotebookPage() {
           )}
         </div>
       )}
+      <QuestionEditor />
       <div className="mt-6">
         <Callout kind="derived" title={t("Doing science with simulations", "用模拟做科学")}>
           {t("A saved run is an observation, not a conclusion. Before you interpret a result, ask: would it survive a different random seed? Would it survive a different environment? Is the difference caused by the factor you changed, or by extra computation, information or luck?", "保存的一次运行是一个观察，而不是结论。在解释结果之前先问：换一个随机种子它还成立吗？换一个环境呢？差异是由你改变的因素造成的，还是由额外的计算、信息或运气造成的？")}

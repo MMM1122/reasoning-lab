@@ -92,3 +92,38 @@ test("adaptive practice puts a confidently wrong answer first and explains why",
   await expect(first).toContainText("What path cost does UCS return from S to G?");
   await expect(first).toContainText("answered wrong with high confidence");
 });
+
+test("a question written in the notebook can be practised in the Exam Lab and is excluded from mastery", async ({ page }) => {
+  await page.goto("/notebook#my-questions");
+  const editor = page.locator("#my-questions");
+  await editor.getByLabel("Question format").selectOption("tf");
+  await editor.getByRole("button", { name: "Save question" }).click();
+  await expect(editor.getByRole("alert")).toContainText("Write the question.");
+  await editor.locator("textarea").first().fill("Greedy best-first search is optimal when h is admissible.");
+  await editor.getByRole("button", { name: "False" }).click();
+  await editor.locator("label", { hasText: "1 · Why it is correct" }).locator("textarea").fill("Greedy ignores g(n), so admissibility of h does not help.");
+  await editor.getByRole("button", { name: "Save question" }).click();
+  await expect(editor.getByText("Question saved.")).toBeVisible();
+  await expect(editor.getByText("Saved (1)")).toBeVisible();
+
+  await page.getByRole("link", { name: "Practise only my questions" }).click();
+  await expect(page).toHaveURL(/\/exam\?mode=mine/);
+  const card = page.locator("fieldset").filter({ hasText: "Greedy best-first search is optimal" });
+  await expect(card).toContainText("written by you");
+  await card.getByRole("button", { name: "False" }).click();
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await expect(card).toContainText("Correct.");
+  await expect(card).toContainText("history: 1/1");
+  // it shows up in the search topic too, but the module table counts only built-in questions
+  await page.getByRole("button", { name: "Topic practice" }).click();
+  await expect(page.locator("fieldset").filter({ hasText: "Greedy best-first search is optimal" })).toHaveCount(1);
+});
+
+test("planning lab shows a partial-order plan for the Sussman anomaly", async ({ page }) => {
+  await page.goto("/planning");
+  await page.getByLabel("Planning domain").selectOption("sussman");
+  await expect(page.getByRole("group", { name: "Partial-order plan graph" })).toBeVisible();
+  await expect(page.locator("div:has(> div:text-is('One linearization')) ol li")).toHaveText(["Move(C, A, Table)", "Move(B, Table, C)", "Move(A, Table, B)"]);
+  await page.getByRole("button", { name: "Show the first threat resolution" }).click();
+  await expect(page.getByRole("list", { name: "Refinement history" }).locator("button[aria-pressed=true]")).toContainText("Threat:");
+});

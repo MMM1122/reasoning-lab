@@ -3,7 +3,7 @@ import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi } fr
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
-import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam } from "@/lib/algorithms/metareasoning";
+import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
 
 describe("decision theory", () => {
@@ -257,5 +257,34 @@ describe("two-factor meta-reasoning sweep", () => {
   });
   it("rejects sweeping the same parameter twice", () => {
     expect(() => runSweep2("metaCost", [0], "metaCost", [1], seeds, ep, ap)).toThrow();
+  });
+});
+
+describe("meta-reasoning sweeps over the environment generator", () => {
+  const ep = { size: 24, wallDensity: 0.16, reliability: 0.5, globalInfo: 0.7, radius: 2 };
+  const ap = { budget: 300, metaFrequency: 10, metaCost: 1, switchCost: 10 };
+  it("every size and wall-density value generates solvable worlds for 30 seeds", () => {
+    for (const size of SWEEP_VALUES.size)
+      for (const wallDensity of SWEEP_VALUES.wallDensity)
+        for (let seed = 1; seed <= 30; seed++) {
+          const env = generateMetaEnv(seed, { ...ep, size, wallDensity });
+          expect(env.size).toBe(size);
+          expect(env.optimalLength).toBeGreaterThan(0);
+        }
+  });
+  it("a size sweep changes the world but keeps all three agents on the same one", () => {
+    const pts = runSweep("size", [12, 28], [1, 2, 3, 4, 5], ep, ap);
+    expect(pts).toHaveLength(6);
+    expect(generateMetaEnv(3, { ...ep, size: 12 }).walls.length).toBe(12);
+    const rows = runBatch([3], { ...ep, size: 12 }, ap);
+    expect(new Set(rows.map((r) => r.seed)).size).toBe(1);
+    // with a fixed budget, the larger world is no easier for the fixed strategy
+    const fixed = (v: number) => pts.find((p) => p.value === v && p.agent === "fixed")!;
+    expect(fixed(28).meanCost).toBeGreaterThanOrEqual(fixed(12).meanCost);
+  });
+  it("withParam routes generator parameters to the environment", () => {
+    expect(withParam(ep, ap, "size", 16).ep.size).toBe(16);
+    expect(withParam(ep, ap, "wallDensity", 0.3).ep.wallDensity).toBe(0.3);
+    expect(withParam(ep, ap, "wallDensity", 0.3).ap).toEqual(ap);
   });
 });

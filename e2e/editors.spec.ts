@@ -13,7 +13,7 @@ test("search graph editor: edited costs, added nodes and deleted nodes change wh
   await page.goto("/search");
   await page.getByLabel("Algorithm", { exact: true }).selectOption("ucs");
   await page.getByLabel("Compare with", { exact: true }).selectOption("");
-  const svg = page.locator('svg[aria-label="Search graph"]').first();
+  const svg = page.locator('svg[aria-label^="Search graph editor"]').first();
   const runToEnd = () => page.getByRole("button", { name: "Run to end" }).first().click();
   const cost = metric(page, "path cost");
 
@@ -54,7 +54,7 @@ test("search graph editor: edited costs, added nodes and deleted nodes change wh
 
 test("Bayesian network editor: rejects cycles, accepts valid edges and updates posteriors from evidence", async ({ page }) => {
   await page.goto("/bayesian");
-  const svg = page.locator('svg[aria-label="Bayesian network editor"]');
+  const svg = page.locator('svg[aria-label^="Bayesian network editor"]');
   const burglary = svg.locator("g", { has: page.locator("text", { hasText: /^Burglary$/ }) }).first();
   await expect(burglary).toContainText("P=0.284");
 
@@ -85,4 +85,54 @@ test("meta-reasoning sweeps run on identical seeds and report both directions", 
   await page.getByLabel("Second sweep parameter").selectOption("switchCost");
   await page.getByRole("button", { name: /Run sweep/ }).click();
   await expect(page.getByText(/in \d+ of 25 cells/)).toBeVisible();
+});
+
+test("graph editors work from the keyboard alone", async ({ page }) => {
+  await page.goto("/search");
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("ucs");
+  await page.getByLabel("Compare with", { exact: true }).selectOption("");
+  const cost = metric(page, "path cost");
+  const runToEnd = () => page.getByRole("button", { name: "Run to end" }).first().click();
+
+  // Focus edge S–A, lower its cost with "−" until it is 1, then the same for A–G: UCS switches to S–A–G (cost 2).
+  for (const name of [/^Edge S–A, cost/, /^Edge A–G, cost/]) {
+    const edge = page.getByRole("button", { name });
+    await edge.focus();
+    for (let i = 0; i < 20; i++) await page.keyboard.press("-");
+    await page.keyboard.press("+");
+    await expect(page.getByRole("button", { name })).toHaveAccessibleName(/cost 1$/);
+  }
+  await runToEnd();
+  await expect(cost).toHaveText("2");
+
+  // Add a node with the "free spot" button, move it with the arrow keys, then delete it with the Delete key.
+  await page.getByRole("button", { name: "add node" }).click();
+  await page.getByRole("button", { name: "+ node at a free spot" }).click();
+  const n1 = page.getByRole("button", { name: /^Node N1,/ });
+  await expect(n1).toHaveCount(1);
+  const before = await n1.locator("circle").last().getAttribute("cx");
+  await n1.focus();
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(n1.locator("circle").last()).not.toHaveAttribute("cx", before!);
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("button", { name: /^Node N1,/ })).toHaveCount(0);
+
+  // Grid: paint a wall with the keyboard cursor.
+  await page.getByRole("button", { name: /^Grid/ }).first().click();
+  const grid = page.locator('svg[aria-label^="Search grid editor"]');
+  await grid.focus();
+  const live = page.locator("p[aria-live=polite]").filter({ hasText: /^row \d+, column \d+:/ });
+  await expect(live).toHaveCount(1);
+  for (let i = 0; i < 10 && !(await live.textContent())!.endsWith(": empty"); i++) await page.keyboard.press("ArrowRight");
+  await expect(live).toHaveText(/: empty$/);
+  await page.keyboard.press("Enter");
+  await expect(live).toHaveText(/: wall$/);
+
+  // Bayesian network: Tab to Earthquake and observe it true with Enter in evidence mode.
+  await page.goto("/bayesian");
+  await page.getByRole("button", { name: "set evidence (T/F/none)" }).click();
+  const eq = page.getByRole("button", { name: /^Earthquake: P\(true/ });
+  await eq.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: /^Earthquake: observed true/ })).toHaveCount(1);
 });

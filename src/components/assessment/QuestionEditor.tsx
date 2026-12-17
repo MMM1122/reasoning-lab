@@ -1,0 +1,251 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { useT } from "@/hooks/useT";
+import { MODULES, moduleById } from "@/data/modules";
+import type { QuestionKind, QuestionTag } from "@/data/questions/types";
+import { buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
+import { draftToQuestion, emptyDraft, learnerQuestionId, questionToDraft, type DraftError, type QuestionDraft } from "@/lib/assessment/learnerQuestions";
+import { useMyQuestions } from "@/store/myQuestions";
+import { useProgress, LEITNER_INTERVALS } from "@/store/progress";
+
+const ASSESSED = MODULES.filter((m) => m.assessed);
+const TAGS: { id: QuestionTag; en: string; zh: string }[] = [
+  { id: "concept", en: "concept", zh: "概念" },
+  { id: "calculation", en: "calculation", zh: "计算" },
+  { id: "tracing", en: "tracing", zh: "算法追踪" },
+  { id: "prediction", en: "prediction", zh: "预测" },
+  { id: "counterexample", en: "counterexample", zh: "反例" },
+  { id: "comparison", en: "comparison", zh: "比较" },
+  { id: "assumption", en: "assumption", zh: "假设" },
+  { id: "failure", en: "when does it fail?", zh: "何时失效？" },
+];
+const ERR: Record<DraftError, { en: string; zh: string }> = {
+  module: { en: "Choose a module.", zh: "请选择模块。" },
+  prompt: { en: "Write the question.", zh: "请写出题目。" },
+  options: { en: "A multiple-choice question needs at least two non-empty options.", zh: "选择题至少需要两个非空选项。" },
+  answer: { en: "Mark the correct answer (for multiple choice, the marked option must not be empty).", zh: "请标出正确答案（选择题中被标记的选项不能为空）。" },
+  tolerance: { en: "Tolerance must be a nonnegative number.", zh: "容差必须是非负数。" },
+  why: { en: "Explain why the answer is correct: this is where most of the learning happens.", zh: "请解释为何答案正确：大部分学习发生在这里。" },
+};
+
+const field = "w-full border border-line bg-bg p-2 font-mono text-[12.5px] text-fg";
+const label = "font-mono text-[11px] uppercase tracking-wider text-muted";
+
+/** Write, edit and delete your own practice questions. Saved questions join the Exam Lab and its spaced review. */
+export function QuestionEditor() {
+  const { t, tb, lang } = useT();
+  const { questions, save, remove } = useMyQuestions();
+  const records = useProgress((s) => s.questions);
+  const [draft, setDraft] = useState<QuestionDraft>(() => emptyDraft());
+  const [editing, setEditing] = useState<string | null>(null);
+  const [errors, setErrors] = useState<DraftError[]>([]);
+  const [msg, setMsg] = useState("");
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const set = (p: Partial<QuestionDraft>) => setDraft((d) => ({ ...d, ...p }));
+
+  const submit = () => {
+    const id = editing ?? learnerQuestionId(draft.module, Date.now(), Math.random());
+    // the module is part of the id; moving a question to another module gives it a new id
+    const finalId = editing && !editing.startsWith(draft.module + "-my-") ? learnerQuestionId(draft.module, Date.now(), Math.random()) : id;
+    const { question, errors } = draftToQuestion(draft, finalId, ASSESSED.map((m) => m.id));
+    setErrors(errors);
+    if (!question) return;
+    if (editing && finalId !== editing) remove(editing);
+    save(question);
+    setMsg(editing ? t("Question updated.", "题目已更新。") : t("Question saved. It now appears in the Exam Lab.", "题目已保存，现在会出现在练习实验室中。"));
+    setDraft(emptyDraft(draft.module));
+    setEditing(null);
+  };
+  const setKind = (kind: QuestionKind) => set({ kind, answer: kind === "tf" ? "true" : kind === "mcq" ? "0" : "" });
+
+  return (
+    <section id="my-questions" className="mt-10 space-y-3">
+      <h2 className="font-serif text-2xl">{t("Questions I wrote", "我写的题目")}</h2>
+      <p className="max-w-3xl text-sm text-muted">
+        {t("Writing a question is a test of understanding in its own right: a good wrong option needs a real misconception behind it. Saved questions join topic, mixed, adaptive and spaced-review practice in the Exam Lab.", "出题本身就是对理解的检验：一个好的错误选项背后需要一个真实的误解。保存的题目会加入练习实验室中的专题、混合、自适应与间隔复习练习。")}{" "}
+        <Link href="/exam?mode=mine" className="text-accent underline">
+          {t("Practise only my questions", "只练习我写的题目")}
+        </Link>
+      </p>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <form
+          className="space-y-3 border border-line bg-surface/60 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <select className={selectClass} value={draft.module} onChange={(e) => set({ module: e.target.value })} aria-label={t("Module", "模块")}>
+              {ASSESSED.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {tb(m.title)}
+                </option>
+              ))}
+            </select>
+            <select className={selectClass} value={draft.kind} onChange={(e) => setKind(e.target.value as QuestionKind)} aria-label={t("Question format", "题目形式")}>
+              <option value="mcq">{t("multiple choice", "选择题")}</option>
+              <option value="tf">{t("true / false", "判断题")}</option>
+              <option value="numeric">{t("numerical answer", "数值题")}</option>
+            </select>
+          </div>
+          <fieldset className="flex flex-wrap gap-1.5">
+            <legend className={`${label} mb-1`}>{t("Question type", "题型")}</legend>
+            {TAGS.map((tg) => {
+              const on = draft.tags.includes(tg.id);
+              return (
+                <button key={tg.id} type="button" aria-pressed={on} onClick={() => set({ tags: on ? draft.tags.filter((x) => x !== tg.id) : [...draft.tags, tg.id] })} className={on ? btnActive : buttonClass}>
+                  {lang === "zh" ? tg.zh : tg.en}
+                </button>
+              );
+            })}
+          </fieldset>
+          <label className="flex flex-col gap-1">
+            <span className={label}>{t("Question", "题目")}</span>
+            <textarea className={`${field} min-h-16`} value={draft.prompt} onChange={(e) => set({ prompt: e.target.value })} placeholder={t("e.g. Which node does A* expand after S if h(A) = 5?", "例如：若 h(A) = 5，A* 在 S 之后扩展哪个节点？")} />
+          </label>
+
+          {draft.kind === "mcq" && (
+            <fieldset className="space-y-1.5">
+              <legend className={`${label} mb-1`}>{t("Options (select the correct one)", "选项（选中正确的一项）")}</legend>
+              {draft.options.map((o, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input type="radio" name="correct-option" checked={draft.answer === String(i)} onChange={() => set({ answer: String(i) })} aria-label={t(`Option ${i + 1} is correct`, `选项 ${i + 1} 正确`)} />
+                  <input className={field} value={o} onChange={(e) => set({ options: draft.options.map((x, j) => (j === i ? e.target.value : x)) })} aria-label={t(`Option ${i + 1}`, `选项 ${i + 1}`)} />
+                </div>
+              ))}
+            </fieldset>
+          )}
+          {draft.kind === "tf" && (
+            <div className="flex items-center gap-2">
+              <span className={label}>{t("Answer", "答案")}</span>
+              {(["true", "false"] as const).map((v) => (
+                <button key={v} type="button" aria-pressed={draft.answer === v} onClick={() => set({ answer: v })} className={draft.answer === v ? btnActive : buttonClass}>
+                  {v === "true" ? t("True", "正确") : t("False", "错误")}
+                </button>
+              ))}
+            </div>
+          )}
+          {draft.kind === "numeric" && (
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1">
+                <span className={label}>{t("Answer", "答案")}</span>
+                <input type="number" step="any" className={`${field} w-36`} value={draft.answer} onChange={(e) => set({ answer: e.target.value })} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className={label}>{t("Tolerance (±)", "容差 (±)")}</span>
+                <input type="number" step="any" min={0} className={`${field} w-36`} value={draft.tolerance} placeholder="0" onChange={(e) => set({ tolerance: e.target.value })} />
+              </label>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {(
+              [
+                ["why", t("1 · Why it is correct (required)", "1 · 为何正确（必填）")],
+                ["whyNot", t("2 · Why the alternatives fail", "2 · 为何其他选项错误")],
+                ["assumption", t("3 · Assumption that matters", "3 · 关键假设")],
+                ["misconception", t("4 · Misconception targeted", "4 · 针对的误解")],
+              ] as const
+            ).map(([k, l]) => (
+              <label key={k} className="flex flex-col gap-1">
+                <span className={label}>{l}</span>
+                <textarea className={`${field} min-h-16`} value={draft[k]} onChange={(e) => set({ [k]: e.target.value })} />
+              </label>
+            ))}
+          </div>
+
+          {errors.length > 0 && (
+            <ul role="alert" className="list-none space-y-0.5 pl-0 font-mono text-[12px] text-err">
+              {errors.map((e) => (
+                <li key={e}>{tb(ERR[e])}</li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" className={btnActive}>
+              {editing ? t("Update question", "更新题目") : t("Save question", "保存题目")}
+            </button>
+            {editing && (
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => {
+                  setEditing(null);
+                  setDraft(emptyDraft(draft.module));
+                  setErrors([]);
+                }}
+              >
+                {t("Cancel editing", "取消编辑")}
+              </button>
+            )}
+            {msg && <span className="font-mono text-xs text-muted">{msg}</span>}
+          </div>
+        </form>
+
+        <div className="space-y-2">
+          <div className={label}>
+            {t("Saved", "已保存")} ({questions.length})
+          </div>
+          {!questions.length && <p className="text-xs text-muted">{t("None yet.", "还没有。")}</p>}
+          <ul className="max-h-[32rem] list-none space-y-2 overflow-auto pl-0">
+            {questions.map((q) => {
+              const r = records[q.id];
+              return (
+                <li key={q.id} className="border border-line p-2 text-[12.5px]">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-accent-2">
+                    {moduleById(q.module) ? tb(moduleById(q.module)!.title) : q.module} · {q.kind}
+                  </div>
+                  <p className="mt-1 line-clamp-3">{q.prompt.en}</p>
+                  <div className="mt-1 font-mono text-[10px] text-muted">{r ? t(`answered ${r.correct}/${r.attempts} · next review in ${LEITNER_INTERVALS[r.box]} day(s)`, `答对 ${r.correct}/${r.attempts} · ${LEITNER_INTERVALS[r.box]} 天后复习`) : t("not practised yet", "尚未练习")}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      className={buttonClass}
+                      onClick={() => {
+                        setEditing(q.id);
+                        setDraft(questionToDraft(q));
+                        setErrors([]);
+                        setMsg("");
+                      }}
+                    >
+                      {t("Edit", "编辑")}
+                    </button>
+                    {confirmDel === q.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className={buttonClass}
+                          onClick={() => {
+                            remove(q.id);
+                            setConfirmDel(null);
+                            if (editing === q.id) {
+                              setEditing(null);
+                              setDraft(emptyDraft(draft.module));
+                            }
+                          }}
+                        >
+                          {t("Yes, delete", "确认删除")}
+                        </button>
+                        <button type="button" className={buttonClass} onClick={() => setConfirmDel(null)}>
+                          {t("Cancel", "取消")}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className={buttonClass} onClick={() => setConfirmDel(q.id)}>
+                        {t("Delete", "删除")}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-[11px] text-muted">{t("Your questions are not checked against the algorithms, and answering them does not count towards demonstrated mastery, because you already know the answer you wrote. They do count as practice and follow the same Leitner review schedule.", "你写的题目不会与算法核对；回答它们也不计入“已掌握”，因为答案是你自己写的。但它们算作练习，并遵循相同的 Leitner 复习安排。")}</p>
+        </div>
+      </div>
+    </section>
+  );
+}

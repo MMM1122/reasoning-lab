@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-for (const route of ["/", "/search", "/bayesian", "/mdp", "/constraints", "/meta-reasoning", "/exam"]) {
+for (const route of ["/", "/search", "/bayesian", "/mdp", "/constraints", "/meta-reasoning", "/exam", "/planning", "/notebook"]) {
   test(`${route} has no horizontal overflow on a phone`, async ({ page }) => {
     await page.goto(route);
     await expect(page.locator("main h1").first()).toBeVisible();

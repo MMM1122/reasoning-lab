@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
-import { runSweep, runSweep2, SWEEP_VALUES, type Sweep2Cell, type AgentKind, type MetaAgentParams, type MetaEnvParams, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
+import { runSweep, runSweep2, SWEEP_VALUES, GENERATOR_PARAMS, type Sweep2Cell, type AgentKind, type MetaAgentParams, type MetaEnvParams, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -14,6 +14,8 @@ const PARAM_LABEL: Record<SweepParam, { en: string; zh: string }> = {
   reliability: { en: "signal reliability", zh: "信号可靠性 (signal reliability)" },
   globalInfo: { en: "global information availability", zh: "全局信息可得性 (global info)" },
   radius: { en: "local observation radius", zh: "局部观察半径 (observation radius)" },
+  size: { en: "environment size (grid side)", zh: "环境大小 (grid size)" },
+  wallDensity: { en: "wall density", zh: "障碍密度 (wall density)" },
   budget: { en: "exploration budget", zh: "探索预算 (budget)" },
   metaFrequency: { en: "meta-evaluation interval k", zh: "元评估间隔 k (meta frequency)" },
   metaCost: { en: "meta-evaluation cost", zh: "元评估代价 (meta cost)" },
@@ -145,6 +147,11 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
           ✎ {t("Save sweep to notebook", "保存扫描到笔记本")}
         </button>
       </div>
+      {(GENERATOR_PARAMS.includes(param) || (mode === "two" && GENERATOR_PARAMS.includes(param2))) && (
+        <p className="mt-2 max-w-3xl font-mono text-[11px] text-warn">
+          {t("This parameter changes the generated worlds themselves: seed 7 at size 12 is a different maze from seed 7 at size 24. Within each value, all three agents still face identical worlds, so comparisons between agents stay fair; comparisons across values mix the parameter with new random layouts. The exploration budget is not scaled with size.", "该参数会改变生成的世界本身：大小 12 时的种子 7 与大小 24 时的种子 7 是不同的迷宫。在每个取值内，三个智能体仍面对完全相同的世界，所以智能体之间的比较依然公平；跨取值的比较则混合了参数本身与新的随机布局。探索预算不会随大小缩放。")}
+        </p>
+      )}
       {mode === "two" && grid && <Heatmaps grid={grid} />}
       {mode === "one" && result && chart && reading && (
         <>
