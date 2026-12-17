@@ -2,10 +2,10 @@
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { buttonClass } from "@/components/simulation/Controls";
-import { MAX_SHARE_CHARS, shareFragmentCompressed, type SharePayload } from "@/lib/persistence/share";
+import { MAX_SHARE_CHARS, shareFragmentCompressed, type ShareData } from "@/lib/persistence/share";
 
 /** A button that reveals a read-only share link for a payload, with a copy button and a privacy note. */
-export function ShareLink({ payload, label }: { payload: () => SharePayload; label: string }) {
+export function ShareLink({ payload, label }: { payload: () => ShareData; label: string }) {
   const { t } = useT();
   const [url, setUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);

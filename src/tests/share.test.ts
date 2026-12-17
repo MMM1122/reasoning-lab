@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeShare, decodeShareAny, encodeShare, encodeShareCompressed, MAX_INFLATED_BYTES, MAX_SHARE_CHARS, shareFragment, shareFragmentCompressed, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
+import { decodeShare, decodeShareAny, encodeShare, encodeShareCompressed, MAX_INFLATED_BYTES, MAX_SHARE_CHARS, MAX_SHARE_ITEMS, shareItems, type ShareBundle, shareFragment, shareFragmentCompressed, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
 import { deflateRawSync } from "node:zlib";
 import { draftToQuestion, emptyDraft } from "@/lib/assessment/learnerQuestions";
 
@@ -31,7 +31,7 @@ describe("share links", () => {
       "search-my-abc",
       MODS,
     ).question!;
-    const p = decodeShare(encodeShare({ v: 1, entry, question: q }), MODS)!;
+    const p = decodeShare(encodeShare({ v: 1, entry, question: q }), MODS) as SharePayload;
     expect(p.question!.id).toBe("search-my-abc");
     expect(p.question!.experimentId).toBe("shared");
     expect(p.question!.answerSource).toEqual(q.answerSource);
@@ -54,7 +54,7 @@ describe("share links", () => {
   it("keeps only the shareable fields", () => {
     const e = toSharedEntry({ name: "x", module: "search", id: "exp-1", createdAt: 1 } as never);
     expect(Object.keys(e).sort()).toEqual(["alternatives", "configuration", "hypothesis", "interpretation", "module", "name", "nextExperiment", "observations", "researchQuestion", "results"]);
-    expect(decodeShare(encodeShare({ v: 1, entry: e } as SharePayload), MODS)!.entry).toEqual(e);
+    expect((decodeShare(encodeShare({ v: 1, entry: e } as SharePayload), MODS) as SharePayload).entry).toEqual(e);
   });
 
   describe("compressed links", () => {
@@ -111,6 +111,43 @@ describe("share links", () => {
       const bomb = zipJson(MAX_INFLATED_BYTES);
       expect(bomb.length).toBeLessThan(MAX_SHARE_CHARS);
       expect(await decodeShareAny(bomb, MODS)).toBeNull();
+    });
+  });
+
+  describe("several experiments in one link", () => {
+    const q = draftToQuestion(
+      { ...emptyDraft("search"), prompt: "Which expanded fewer?", why: "see rows", options: ["A*", "BFS", "", ""], answer: "0", experimentId: "exp-local-1", answerSource: { kind: "argbest", column: "expanded", best: "min", label: "algorithm" } },
+      "search-my-abc",
+      MODS,
+    ).question!;
+    const second = toSharedEntry({ name: "Burglary — explaining away", module: "bayesian", results: "P(B|a) = 0.37" });
+    const bundle: ShareBundle = { v: 2, items: [{ entry, questions: [q] }, { entry: second, questions: [] }] };
+
+    it("round-trips plain and compressed, unlinking each question for re-linking on import", async () => {
+      const plain = decodeShare(encodeShare(bundle), MODS) as ShareBundle;
+      expect(plain.items.map((i) => i.entry)).toEqual([entry, second]);
+      expect(plain.items[0].questions[0].experimentId).toBe("shared");
+      expect(plain.items[0].questions[0].answerSource).toEqual(q.answerSource);
+      const z = await encodeShareCompressed(bundle);
+      expect(await decodeShareAny(z, MODS)).toEqual(plain);
+    });
+
+    it("lists the items of either version the same way", () => {
+      expect(shareItems({ v: 1, entry, question: q })).toEqual([{ entry, questions: [q] }]);
+      expect(shareItems({ v: 1, entry })).toEqual([{ entry, questions: [] }]);
+      expect(shareItems(bundle)).toBe(bundle.items);
+    });
+
+    it("rejects an empty or oversized bundle, and a bundle with any bad item", () => {
+      const raw = (x: unknown) => Buffer.from(JSON.stringify(x), "utf8").toString("base64url");
+      expect(decodeShare(raw({ v: 2, items: [] }), MODS)).toBeNull();
+      expect(decodeShare(raw({ v: 2, items: Array.from({ length: MAX_SHARE_ITEMS + 1 }, () => ({ entry, questions: [] })) }), MODS)).toBeNull();
+      expect(decodeShare(raw({ v: 2, items: Array.from({ length: MAX_SHARE_ITEMS }, () => ({ entry, questions: [] })) }), MODS)).not.toBeNull();
+      expect(decodeShare(raw({ v: 2, items: [{ entry, questions: [] }, { entry: { ...second, module: "elsewhere" }, questions: [] }] }), MODS)).toBeNull();
+      expect(decodeShare(raw({ v: 2, items: [{ entry, questions: "none" }] }), MODS)).toBeNull();
+      expect(decodeShare(raw({ v: 2, items: [{ entry, questions: [{ id: "search-3" }] }] }), MODS)).toBeNull();
+      expect(decodeShare(raw({ v: 2, items: [null] }), MODS)).toBeNull();
+      expect(decodeShare(raw({ v: 2, items: [{ entry: { ...entry, name: "" }, questions: [] }] }), MODS)).toBeNull();
     });
   });
 });

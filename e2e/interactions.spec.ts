@@ -166,6 +166,11 @@ test("schema grounding prunes Drive to the roads and plans over the reachable gr
   await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
   await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
   await expect(page.locator("[data-schema-result]")).toContainText("ground actions ever built");
+  // lifted A* with the GraphPlan level: still 6 moves, and the heuristic's own unifications are reported
+  await page.getByLabel("Schema planner").selectOption("astar-hlevel");
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
+  await expect(page.locator("[data-schema-result]")).toContainText("level unifications");
 });
 
 test("a question can take its answer from a saved experiment and reopen it", async ({ page }) => {
@@ -351,4 +356,35 @@ test("lifted GraphPlan builds the same graph as ground GraphPlan and reports bot
   await expect(status).toHaveAttribute("data-graph-identical", "1");
   await expect(page.locator("[data-lifted-graphplan]")).toContainText("ground actions18");
   await expect(page.getByRole("table", { name: "Lifted GraphPlan layers" }).locator("tbody tr")).toHaveCount(4);
+});
+
+test("several experiments can be shared in one link and added one by one or all at once", async ({ page, browser }) => {
+  await page.goto("/search");
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("astar");
+  await page.getByLabel("Compare with").selectOption("bfs");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("ucs");
+  await page.getByLabel("Compare with").selectOption("dfs");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "⧉ Share several…" }).click();
+  const picker = page.locator("[data-share-picker]");
+  await picker.getByRole("button", { name: "Select all" }).click();
+  await expect(picker).toContainText("2 selected");
+  await picker.getByRole("button", { name: "⧉ Share 2 in one link" }).click();
+  const url = await picker.getByLabel("Share link").inputValue();
+  expect(url).toMatch(/\/notebook#share=(z\.)?[A-Za-z0-9_-]+$/);
+
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await p2.goto(url);
+  const panel = p2.locator("[data-shared-experiment]");
+  await expect(panel).toContainText("2 experiments shared with you");
+  await expect(panel.locator("[data-shared-item]")).toHaveCount(2);
+  await panel.locator("[data-shared-item]").first().getByRole("button", { name: "+ Add a copy to my notebook" }).click();
+  await expect(panel.locator("[data-shared-item]").first()).toContainText("Added to your notebook");
+  await panel.getByRole("button", { name: "+ Add all 1 to my notebook" }).click();
+  await expect(p2.getByText("Added copies of 2 shared experiments to your notebook.")).toBeVisible();
+  await expect.poll(() => p2.evaluate(() => (localStorage.getItem("rl-notebook") ?? "").match(/\(shared\)/g)?.length ?? 0)).toBe(2);
+  await other.close();
 });
