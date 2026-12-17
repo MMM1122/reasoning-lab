@@ -77,6 +77,8 @@ test("Bayesian network editor: rejects cycles, accepts valid edges and updates p
 });
 
 test("meta-reasoning sweeps run on identical seeds and report both directions", async ({ page }) => {
+  const workers: string[] = [];
+  page.on("worker", (w) => workers.push(w.url()));
   await page.goto("/meta-reasoning");
   await page.getByLabel("Sweep parameter", { exact: true }).selectOption("reliability");
   await page.getByRole("button", { name: /Run sweep/ }).click();
@@ -85,6 +87,11 @@ test("meta-reasoning sweeps run on identical seeds and report both directions", 
   await page.getByLabel("Second sweep parameter").selectOption("switchCost");
   await page.getByRole("button", { name: /Run sweep/ }).click();
   await expect(page.getByText(/in \d+ of 25 cells/)).toBeVisible();
+  // the sweeps ran in a Web Worker, not on the page's main thread
+  expect(workers.length).toBeGreaterThan(0);
+  // batch runs go through the same worker and still produce results for every seed
+  await page.getByRole("button", { name: /Run seeds 1–30 for all three agents/ }).click();
+  await expect(page.getByRole("button", { name: "⤓ CSV" }).first()).toBeEnabled();
 });
 
 test("graph editors work from the keyboard alone", async ({ page }) => {

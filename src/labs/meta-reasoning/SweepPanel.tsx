@@ -2,13 +2,34 @@
 import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
-import { runSweep, runSweep2, SWEEP_VALUES, GENERATOR_PARAMS, type Sweep2Cell, type AgentKind, type MetaAgentParams, type MetaEnvParams, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
+import { SWEEP_VALUES, GENERATOR_PARAMS, type Sweep2Cell, type AgentKind, type MetaAgentParams, type MetaEnvParams, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
 import { Explanation, Panel } from "@/components/simulation/StatePanel";
 import { useNotebook } from "@/store/notebook";
 import { useToast } from "@/store/toast";
+import type { useMetaJobs } from "@/hooks/useMetaJobs";
+
+type Jobs = ReturnType<typeof useMetaJobs>;
+
+/** Progress of a running batch or sweep, with a cancel button. Renders nothing when idle. */
+export function JobProgress({ jobs, kinds }: { jobs: Jobs; kinds: string[] }) {
+  const { t } = useT();
+  if (!jobs.progress || !jobs.running || !kinds.includes(jobs.running)) return null;
+  const { done, total } = jobs.progress;
+  return (
+    <span className="flex items-center gap-2 font-mono text-[11px] text-muted" role="status">
+      <span className="inline-block h-1.5 w-24 border border-line">
+        <span className="block h-full bg-accent" style={{ width: `${Math.round((done / Math.max(1, total)) * 100)}%` }} />
+      </span>
+      {t(`running in the background: ${done}/${total} runs`, `后台运行中：${done}/${total} 次`)}
+      <button className={buttonClass} onClick={jobs.cancel}>
+        {t("Cancel", "取消")}
+      </button>
+    </span>
+  );
+}
 
 const PARAM_LABEL: Record<SweepParam, { en: string; zh: string }> = {
   reliability: { en: "signal reliability", zh: "信号可靠性 (signal reliability)" },
@@ -28,7 +49,7 @@ const NAMES: Record<AgentKind, string> = { fixed: "A fixed", local: "B local", m
  * One-factor sweep: the chosen parameter takes several values; everything else stays at the current settings,
  * and every value runs on the same seeds.
  */
-export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: MetaAgentParams; nSeeds: number; onDone?: () => void }) {
+export function SweepPanel({ ep, ap, nSeeds, jobs, onDone }: { ep: MetaEnvParams; ap: MetaAgentParams; nSeeds: number; jobs: Jobs; onDone?: () => void }) {
   const { t, tb } = useT();
   const addEntry = useNotebook((s) => s.add);
   const toast = useToast((s) => s.show);
@@ -38,16 +59,22 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
   const [grid, setGrid] = useState<{ a: SweepParam; b: SweepParam; cells: Sweep2Cell[]; nSeeds: number } | null>(null);
   const [result, setResult] = useState<{ param: SweepParam; points: SweepPoint[]; ep: MetaEnvParams; ap: MetaAgentParams; nSeeds: number } | null>(null);
 
-  const run = () => {
+  const run = async () => {
     const seeds = Array.from({ length: nSeeds }, (_, i) => i + 1);
-    if (mode === "two") {
-      if (param2 === param) return;
-      setGrid({ a: param2, b: param, cells: runSweep2(param2, SWEEP_VALUES[param2], param, SWEEP_VALUES[param], seeds, ep, ap), nSeeds });
+    try {
+      if (mode === "two") {
+        if (param2 === param) return;
+        const r = await jobs.run({ kind: "sweep2", paramA: param2, valuesA: SWEEP_VALUES[param2], paramB: param, valuesB: SWEEP_VALUES[param], seeds, ep, ap });
+        if (r.kind === "sweep2") setGrid({ a: param2, b: param, cells: r.cells, nSeeds });
+        onDone?.();
+        return;
+      }
+      const r = await jobs.run({ kind: "sweep", param, values: SWEEP_VALUES[param], seeds, ep, ap });
+      if (r.kind === "sweep") setResult({ param, points: r.points, ep, ap, nSeeds });
       onDone?.();
-      return;
+    } catch {
+      // cancelled
     }
-    setResult({ param, points: runSweep(param, SWEEP_VALUES[param], seeds, ep, ap), ep, ap, nSeeds });
-    onDone?.();
   };
 
   const chart = useMemo(() => {
@@ -130,9 +157,10 @@ export function SweepPanel({ ep, ap, nSeeds, onDone }: { ep: MetaEnvParams; ap: 
           {t(`seeds 1–${nSeeds}`, `种子 1–${nSeeds}`)} · {t(`${(mode === "two" ? SWEEP_VALUES[param2].length : 1) * SWEEP_VALUES[param].length * nSeeds * 3} runs`, `共 ${(mode === "two" ? SWEEP_VALUES[param2].length : 1) * SWEEP_VALUES[param].length * nSeeds * 3} 次运行`)}
           {mode === "two" && param2 === param && <span className="ml-2 text-warn">{t("choose two different parameters", "请选择两个不同的参数")}</span>}
         </span>
-        <button className={buttonClass} onClick={run}>
+        <button className={buttonClass} onClick={run} disabled={jobs.busy}>
           ▶ {t("Run sweep", "运行扫描")}
         </button>
+        <JobProgress jobs={jobs} kinds={["sweep", "sweep2"]} />
         {mode === "one" && (
           <button className={buttonClass} onClick={exportCSV} disabled={!result}>
             ⤓ CSV

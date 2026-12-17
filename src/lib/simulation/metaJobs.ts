@@ -1,0 +1,53 @@
+/**
+ * Meta-reasoning experiments as jobs that report progress. The same function runs inside a Web Worker
+ * (so long sweeps do not freeze the page) and on the main thread as a fallback; splitting a job into
+ * pieces does not change its result, because every piece runs on the same seeds.
+ */
+import { runBatch, runSweep, runSweep2, type BatchRow, type MetaAgentParams, type MetaEnvParams, type Sweep2Cell, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
+
+export type MetaJob =
+  | { kind: "batch"; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
+  | { kind: "sweep"; param: SweepParam; values: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
+  | { kind: "sweep2"; paramA: SweepParam; valuesA: number[]; paramB: SweepParam; valuesB: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams };
+
+export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] };
+
+/** Number of agent runs a job performs (3 agents per seed per setting). */
+export function jobRuns(job: MetaJob): number {
+  const n = job.seeds.length * 3;
+  if (job.kind === "batch") return n;
+  if (job.kind === "sweep") return n * job.values.length;
+  return n * job.valuesA.length * job.valuesB.length;
+}
+
+export function runJob(job: MetaJob, onProgress?: (done: number, total: number) => void): MetaJobResult {
+  const total = jobRuns(job);
+  let done = 0;
+  const tick = (runs: number) => {
+    done += runs;
+    onProgress?.(done, total);
+  };
+  if (job.kind === "batch") {
+    const rows: BatchRow[] = [];
+    for (let i = 0; i < job.seeds.length; i += 10) {
+      const chunk = job.seeds.slice(i, i + 10);
+      rows.push(...runBatch(chunk, job.ep, job.ap));
+      tick(chunk.length * 3);
+    }
+    return { kind: "batch", rows };
+  }
+  if (job.kind === "sweep") {
+    const points: SweepPoint[] = [];
+    for (const v of job.values) {
+      points.push(...runSweep(job.param, [v], job.seeds, job.ep, job.ap));
+      tick(job.seeds.length * 3);
+    }
+    return { kind: "sweep", points };
+  }
+  const cells: Sweep2Cell[] = [];
+  for (const a of job.valuesA) {
+    cells.push(...runSweep2(job.paramA, [a], job.paramB, job.valuesB, job.seeds, job.ep, job.ap));
+    tick(job.seeds.length * 3 * job.valuesB.length);
+  }
+  return { kind: "sweep2", cells };
+}
