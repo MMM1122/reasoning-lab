@@ -18,6 +18,7 @@ export function usePlanJobs() {
   const nextId = useRef(1);
   const [busy, setBusy] = useState<PlanJob["kind"] | null>(null);
   const [supported, setSupported] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   useEffect(() => {
     setSupported(typeof Worker !== "undefined");
@@ -33,12 +34,17 @@ export function usePlanJobs() {
     if (typeof Worker === "undefined") return null;
     try {
       const w = new Worker(new URL("../lib/simulation/plan.worker.ts", import.meta.url), { type: "module" });
-      w.onmessage = (ev: MessageEvent<{ id: number; type: string; result?: PlanJobResult; message?: string }>) => {
+      w.onmessage = (ev: MessageEvent<{ id: number; type: string; result?: PlanJobResult; message?: string; done?: number; total?: number }>) => {
         const m = ev.data;
         const p = pending.current;
         if (!p || p.id !== m.id) return;
+        if (m.type === "progress") {
+          setProgress({ done: m.done!, total: m.total! });
+          return;
+        }
         pending.current = null;
         setBusy(null);
+        setProgress(null);
         if (m.type === "result") p.resolve(m.result!);
         else p.reject(new Error(m.message));
       };
@@ -46,6 +52,7 @@ export function usePlanJobs() {
         const p = pending.current;
         pending.current = null;
         setBusy(null);
+        setProgress(null);
         worker.current?.terminate();
         worker.current = null;
         p?.reject(new Error(ev.message || "worker error"));
@@ -64,6 +71,7 @@ export function usePlanJobs() {
     worker.current?.terminate();
     worker.current = null;
     setBusy(null);
+    setProgress(null);
     p.reject(new Error(CANCELLED));
   }, []);
 
@@ -94,5 +102,5 @@ export function usePlanJobs() {
     [cancel, spawn],
   );
 
-  return { run, cancel, busy, supported };
+  return { run, cancel, busy, supported, progress };
 }

@@ -1,33 +1,43 @@
-import { simulatePlan, type AchieverRule, type StripsAction } from "./planning";
-import { liftedHmax, liftedHff, liftedMutexLevel, liftedPlan, prepare, typeSetsOf, type Domain } from "./schemas";
+import { apply, hAdd, simulatePlan, stateKey, type AchieverRule, type PlanningProblem, type StripsAction } from "./planning";
+import { hPlus } from "./relaxedHeuristics";
+import { liftedHmax, liftedHff, liftedMutexLevel, liftedPlan, liftedSuccessors, prepare, toProblem, typeSetsOf, type Domain, type PreparedSchema } from "./schemas";
+import { mulberry32 } from "@/lib/random/rng";
 
 /**
- * How good is each relaxation heuristic along one optimal plan?
+ * How good is each relaxation heuristic, measured against the true remaining cost h*?
  *
- * Every suffix of an optimal plan is itself optimal from the state it starts in (otherwise the whole plan
- * could be shortened), so with unit action costs the true remaining cost h*(s_i) of the i-th state on the plan
- * is exactly (plan length − i). That gives a ground truth for every state on the plan without any extra search.
+ * Along an optimal plan: every suffix of an optimal plan is itself optimal from the state it starts in
+ * (otherwise the whole plan could be shortened), so with unit action costs h*(s_i) = plan length − i.
+ * On sampled states: random walks from the initial state (seeded), each state solved optimally by A* with h_max.
  */
-export type HeuristicKey = "hmax" | "hlevel" | "hffFirst" | "hffFF";
+export type HeuristicKey = "hmax" | "hlevel" | "hplus" | "hadd" | "hffFirst" | "hffFF";
 
-export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hffFirst", "hffFF"];
+export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hplus", "hadd", "hffFirst", "hffFF"];
 
-export interface AccuracyRow {
+/** The heuristics that never overestimate (h_max ≤ GraphPlan level ≤ h*, and h_max ≤ h⁺ ≤ h*). */
+export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hplus"]);
+
+export type HeuristicValues = Record<HeuristicKey, number | null>;
+
+export interface AccuracyRow extends HeuristicValues {
   step: number;
-  /** the action taken from this state ("" for the goal state) */
+  /** the action taken from this state ("" for the goal state); for sampled states, the walk that reached it */
   action: string;
-  /** h*(s): actions still needed, read off the optimal plan */
+  /** h*(s): actions still needed */
   remaining: number;
   hmax: number;
-  /** null when the GraphPlan level was not computed (too many ground actions, or switched off) */
-  hlevel: number | null;
+  hadd: number;
   hffFirst: number;
   hffFF: number;
+  /** null when the GraphPlan level was not computed (switched off) */
+  hlevel: number | null;
+  /** null when h⁺ was switched off or its search hit the cap */
+  hplus: number | null;
 }
 
 export interface AccuracySummary {
   key: HeuristicKey;
-  /** states on the plan where the heuristic was computed */
+  /** states where the heuristic was computed */
   states: number;
   /** states where h(s) > h*(s): the heuristic was inadmissible there */
   overestimates: number;
@@ -39,60 +49,169 @@ export interface AccuracySummary {
   exact: number;
 }
 
+export interface AccuracyOptions {
+  withLevel?: boolean;
+  withHPlus?: boolean;
+  /** relaxed states the h⁺ search may expand per state before giving up */
+  hPlusCap?: number;
+  /** expansions allowed to the optimal A* search(es) */
+  maxExpanded?: number;
+}
+
 export interface AccuracyReport {
   plan: StripsAction[] | null;
   rows: AccuracyRow[];
   summary: AccuracySummary[];
-  /** unifications spent on all the heuristic evaluations */
+  /** unifications spent on the lifted heuristic evaluations */
   matches: number;
   /** mutex tests spent on the GraphPlan level */
   mutexChecks: number;
+  /** relaxed states expanded by the h⁺ searches */
+  hPlusExpanded: number;
+  /** states where the h⁺ search hit its cap (their h⁺ is null) */
+  hPlusCapped: number;
   truncated: boolean;
 }
 
 export function summarize(rows: AccuracyRow[], key: HeuristicKey): AccuracySummary {
-  const vals = rows.filter((r) => r[key] !== null) as (AccuracyRow & Record<HeuristicKey, number>)[];
-  let overestimates = 0,
+  let states = 0,
+    overestimates = 0,
     maxOver = 0,
     abs = 0,
     exact = 0;
-  for (const r of vals) {
-    const d = r[key] - r.remaining;
+  for (const r of rows) {
+    const v = r[key];
+    if (v === null || !Number.isFinite(r.remaining)) continue;
+    states++;
+    const d = v - r.remaining;
     if (d > 0) overestimates++;
     maxOver = Math.max(maxOver, d);
     abs += Math.abs(d);
     if (d === 0) exact++;
   }
-  return { key, states: vals.length, overestimates, maxOver, meanAbsError: vals.length ? abs / vals.length : 0, exact };
+  return { key, states, overestimates, maxOver, meanAbsError: states ? abs / states : 0, exact };
+}
+
+/** Shared evaluation context: one grounding, one schema preparation, running work counters. */
+class Evaluator {
+  readonly prepared: PreparedSchema[];
+  readonly typeSets: Record<string, Set<string>>;
+  readonly problem: PlanningProblem;
+  readonly counter = { n: 0 };
+  readonly mutex = { n: 0 };
+  hPlusExpanded = 0;
+  hPlusCapped = 0;
+  constructor(
+    readonly domain: Domain,
+    readonly opts: Required<Pick<AccuracyOptions, "withLevel" | "withHPlus" | "hPlusCap">>,
+  ) {
+    this.prepared = prepare(domain);
+    this.typeSets = typeSetsOf(domain);
+    this.problem = toProblem(domain);
+  }
+  keys(): HeuristicKey[] {
+    return HEURISTIC_KEYS.filter((k) => (k !== "hlevel" || this.opts.withLevel) && (k !== "hplus" || this.opts.withHPlus));
+  }
+  evaluate(s: Set<string>): Omit<AccuracyRow, "step" | "action" | "remaining"> {
+    const { domain, prepared, typeSets, counter } = this;
+    const ff = (rule: AchieverRule) => liftedHff(domain, s, counter, prepared, typeSets, rule);
+    let hplus: number | null = null;
+    if (this.opts.withHPlus) {
+      const r = hPlus(this.problem, s, this.opts.hPlusCap);
+      this.hPlusExpanded += r.expanded;
+      if (r.h === null) this.hPlusCapped++;
+      hplus = r.h;
+    }
+    return {
+      hmax: liftedHmax(domain, s, counter, prepared, typeSets),
+      hlevel: this.opts.withLevel ? liftedMutexLevel(domain, s, counter, prepared, typeSets, 30, this.mutex) : null,
+      hplus,
+      hadd: hAdd(this.problem, s),
+      hffFirst: ff("first"),
+      hffFF: ff("ff"),
+    };
+  }
+  report(plan: StripsAction[] | null, rows: AccuracyRow[], truncated: boolean): AccuracyReport {
+    return { plan, rows, summary: this.keys().map((k) => summarize(rows, k)), matches: this.counter.n, mutexChecks: this.mutex.n, hPlusExpanded: this.hPlusExpanded, hPlusCapped: this.hPlusCapped, truncated };
+  }
+}
+
+const defaults = (o: AccuracyOptions) => ({ withLevel: o.withLevel ?? true, withHPlus: o.withHPlus ?? true, hPlusCap: o.hPlusCap ?? 20000, maxExpanded: o.maxExpanded ?? 20000 });
+
+/** Find an optimal plan (A* with the admissible h_max), then evaluate every heuristic at every state on it. */
+export function heuristicAccuracy(domain: Domain, opts: AccuracyOptions = {}): AccuracyReport {
+  const o = defaults(opts);
+  const ev = new Evaluator(domain, o);
+  const found = liftedPlan(domain, "astar-hmax", o.maxExpanded);
+  if (!found.plan) return ev.report(null, [], found.truncated);
+  const plan = found.plan;
+  const rows: AccuracyRow[] = simulatePlan(domain.init, plan).map((st, i) => ({
+    step: i,
+    action: plan[i]?.name ?? "",
+    remaining: plan.length - i,
+    ...ev.evaluate(new Set(st)),
+  }));
+  return ev.report(plan, rows, false);
+}
+
+export interface SampleOptions extends AccuracyOptions {
+  samples?: number;
+  /** each sample is the end of a random walk of 1..walkLength steps from the initial state */
+  walkLength?: number;
+  seed?: number;
+}
+
+export interface SampledReport extends AccuracyReport {
+  /** sampled states with no plan at all (dead ends: h* = ∞); kept out of the summaries */
+  deadEnds: number;
+  /** sampled states whose optimal search hit its cap (h* unknown); kept out of the rows */
+  unsolved: number;
+  /** distinct states requested but not found (the reachable space was too small) */
+  duplicates: number;
 }
 
 /**
- * Find an optimal plan (A* with the admissible h_max), then evaluate every heuristic at every state on it.
- * `withLevel` turns the GraphPlan level on; it is the slow one (a planning graph with mutexes per state).
+ * Sample distinct states by seeded random walks (lifted successors, uniform choice), solve each optimally with
+ * A* on h_max to get h*, and evaluate every heuristic there. Rows are ordered by h*, then by sample number.
  */
-export function heuristicAccuracy(domain: Domain, opts: { withLevel?: boolean; maxExpanded?: number } = {}): AccuracyReport {
-  const { withLevel = true, maxExpanded = 20000 } = opts;
-  const found = liftedPlan(domain, "astar-hmax", maxExpanded);
-  if (!found.plan) return { plan: null, rows: [], summary: HEURISTIC_KEYS.map((k) => summarize([], k)), matches: 0, mutexChecks: 0, truncated: found.truncated };
-  const plan = found.plan;
-  const prepared = prepare(domain);
-  const typeSets = typeSetsOf(domain);
-  const counter = { n: 0 };
-  const mutex = { n: 0 };
-  const states = simulatePlan(domain.init, plan);
-  const ff = (s: Set<string>, rule: AchieverRule) => liftedHff(domain, s, counter, prepared, typeSets, rule);
-  const rows: AccuracyRow[] = states.map((st, i) => {
-    const s = new Set(st);
-    return {
-      step: i,
-      action: plan[i]?.name ?? "",
-      remaining: plan.length - i,
-      hmax: liftedHmax(domain, s, counter, prepared, typeSets),
-      hlevel: withLevel ? liftedMutexLevel(domain, s, counter, prepared, typeSets, 30, mutex) : null,
-      hffFirst: ff(s, "first"),
-      hffFF: ff(s, "ff"),
-    };
+export function sampledAccuracy(domain: Domain, opts: SampleOptions = {}, onProgress?: (done: number, total: number) => void): SampledReport {
+  const o = defaults(opts);
+  const samples = opts.samples ?? 20;
+  const walkLength = opts.walkLength ?? 12;
+  const rng = mulberry32(opts.seed ?? 1);
+  const ev = new Evaluator(domain, o);
+  const seen = new Set<string>();
+  const states: { s: Set<string>; steps: number }[] = [];
+  let attempts = 0;
+  while (states.length < samples && attempts < samples * 20) {
+    attempts++;
+    let s = new Set(domain.init);
+    const steps = 1 + Math.floor(rng() * walkLength);
+    for (let i = 0; i < steps; i++) {
+      const acts = liftedSuccessors(domain, s, undefined, ev.prepared, ev.typeSets);
+      if (!acts.length) break;
+      s = apply(s, acts[Math.floor(rng() * acts.length)]);
+    }
+    const k = stateKey(s);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    states.push({ s, steps });
+  }
+  const rows: AccuracyRow[] = [];
+  let deadEnds = 0,
+    unsolved = 0;
+  states.forEach(({ s, steps }, i) => {
+    const sub: Domain = { ...domain, init: [...s] };
+    const found = liftedPlan(sub, "astar-hmax", o.maxExpanded);
+    if (!found.plan) {
+      if (found.truncated) unsolved++;
+      else {
+        deadEnds++;
+        rows.push({ step: i, action: `walk of ${steps}`, remaining: Infinity, ...ev.evaluate(s) });
+      }
+    } else rows.push({ step: i, action: `walk of ${steps}`, remaining: found.plan.length, ...ev.evaluate(s) });
+    onProgress?.(i + 1, states.length);
   });
-  const keys = withLevel ? HEURISTIC_KEYS : HEURISTIC_KEYS.filter((k) => k !== "hlevel");
-  return { plan, rows, summary: keys.map((k) => summarize(rows, k)), matches: counter.n, mutexChecks: mutex.n, truncated: false };
+  rows.sort((a, b) => a.remaining - b.remaining || a.step - b.step);
+  return { ...ev.report(null, rows, false), deadEnds, unsolved, duplicates: samples - states.length };
 }

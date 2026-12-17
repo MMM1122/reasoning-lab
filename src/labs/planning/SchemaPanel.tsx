@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { simulatePlan, satisfiesGoal, type AchieverRule } from "@/lib/algorithms/planning";
 import { formatSchemaHead, liftedHmax, liftedMutexLevel, liftedRelaxedPlan, groundReachable, type Domain } from "@/lib/algorithms/schemas";
-import { buildSchemaDomain, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
+import { boundHolds, buildSchemaDomain, isWeighted, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { HeuristicAccuracyPanel } from "./HeuristicAccuracyPanel";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
@@ -23,6 +23,7 @@ interface RunResult extends PlanRun {
   strategy: Strategy;
   mode: Mode;
   ffRule: AchieverRule;
+  weight: number;
   valid: boolean;
 }
 
@@ -37,6 +38,7 @@ export function SchemaPanel() {
   const [strategy, setStrategy] = useState<Strategy>("greedy");
   const [mode, setMode] = useState<Mode>("ground");
   const [ffRule, setFfRule] = useState<AchieverRule>("first");
+  const [weight, setWeight] = useState(1);
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const jobs = usePlanJobs();
@@ -55,7 +57,8 @@ export function SchemaPanel() {
 
   const run = () => {
     setError(null);
-    const job = { kind: "plan" as const, cfg, mode, strategy, cap: CAPS[mode][strategy], ffRule };
+    const w = isWeighted(strategy) ? weight : 1;
+    const job = { kind: "plan" as const, cfg, mode, strategy, cap: CAPS[mode][strategy], ffRule, weight: w };
     jobs.run(job).then(
       (r) => {
         if (r.kind !== "plan") return;
@@ -68,7 +71,7 @@ export function SchemaPanel() {
             valid = false;
           }
         }
-        setResult({ key, strategy, mode, ffRule, ...res, valid });
+        setResult({ key, strategy, mode, ffRule, weight: w, ...res, valid });
       },
       (e: Error) => {
         if (e.message !== CANCELLED) setError(e.message);
@@ -89,8 +92,8 @@ export function SchemaPanel() {
     const summary = t(
       `${domain.name}: ${objectCount} objects; ground actions untyped ${totals.untyped}, typed ${totals.naive}, reachable ${totals.reachable}; ${g.facts.length} reachable facts in ${g.layers} relaxed layers.`,
       `${domain.name}：${objectCount} 个对象；基动作 无类型 ${totals.untyped}、有类型 ${totals.naive}、可达 ${totals.reachable}；${g.layers} 个松弛层中 ${g.facts.length} 个可达事实。`,
-    ) + (shown ? ` ${strategyLabel[shown.strategy]}${isFF(shown.strategy) ? ` [${shown.ffRule} achiever]` : ""} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
-    lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy, ffRule }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
+    ) + (shown ? ` ${strategyLabel[shown.strategy]}${isFF(shown.strategy) ? ` [${shown.ffRule} achiever]` : ""}${shown.weight !== 1 ? ` [w = ${shown.weight}]` : ""} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
+    lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy, ffRule, weight: isWeighted(strategy) ? weight : 1 }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
   };
 
   return (
@@ -221,6 +224,11 @@ export function SchemaPanel() {
             ))}
           </select>
         </label>
+        {isWeighted(strategy) && (
+          <div className="w-44">
+            <Slider label={t("weight w (f = g + w·h)", "权重 w（f = g + w·h）")} value={weight} min={1} max={5} step={0.5} onChange={setWeight} format={(v) => v.toFixed(1)} />
+          </div>
+        )}
         {isFF(strategy) && (
           <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
             {t("h_FF achiever choice", "h_FF 达成动作选择")}
@@ -282,6 +290,7 @@ export function SchemaPanel() {
               </>
             )}
           </div>
+          {shown.weight !== 1 && <WeightedCheck shown={shown} />}
           {shown.plan ? (
             <>
               <p className={shown.valid ? "text-solution" : "text-err"}>
@@ -316,6 +325,33 @@ export function SchemaPanel() {
         )}
       </p>
     </Panel>
+  );
+}
+
+/** Weighted A*: compares the run with plain A* and checks the w × optimal bound where it is guaranteed. */
+function WeightedCheck({ shown }: { shown: RunResult }) {
+  const { t } = useT();
+  const b = shown.baseline;
+  if (!b) return null;
+  const admissible = shown.strategy !== "astar-hff";
+  const len = shown.plan?.length ?? null;
+  const holds = len !== null && b.plan !== null ? boundHolds(len, b.plan, shown.weight) : null;
+  return (
+    <div className="space-y-1 border border-line p-2" data-weighted-check>
+      <div className="flex flex-wrap gap-2">
+        <Metric label={t(`w = ${shown.weight}: plan / expanded`, `w = ${shown.weight}：规划 / 扩展`)} value={`${len ?? "—"} / ${shown.expanded.toLocaleString()}`} tone="accent" />
+        <Metric label={t("w = 1: plan / expanded", "w = 1：规划 / 扩展")} value={`${b.plan ?? "—"} / ${b.expanded.toLocaleString()}`} />
+      </div>
+      <p className="text-xs">
+        {b.plan === null
+          ? t("Plain A* found no plan within the cap, so there is nothing to compare with.", "普通 A* 在上限内未找到规划，因此无从比较。")
+          : admissible
+            ? holds
+              ? t(`Bound holds: ${len} ≤ ${shown.weight} × ${b.plan} = ${+(shown.weight * b.plan).toFixed(2)}. With an admissible h, weighted A* (with re-opening) never returns a plan more than w times longer than a shortest one; plain A*'s plan here is a shortest one.`, `界成立：${len} ≤ ${shown.weight} × ${b.plan} = ${+(shown.weight * b.plan).toFixed(2)}。h 可采纳时，（允许重新打开的）加权 A* 返回的规划长度不超过最短规划的 w 倍；这里普通 A* 的规划就是最短的。`)
+              : t("Bound violated: with an admissible heuristic this contradicts the theorem, so it would mean a bug in the planner.", "界被违反：在可采纳启发式下这与定理矛盾，说明规划器有错误。")
+            : t(`h_FF is not admissible, so w × (plain A*'s length) is not a guarantee here; plain A* with h_FF is not guaranteed shortest either.`, `h_FF 不可采纳，因此这里 w ×（普通 A* 的长度）不是保证；用 h_FF 的普通 A* 本身也不保证最短。`)}
+      </p>
+    </div>
   );
 }
 

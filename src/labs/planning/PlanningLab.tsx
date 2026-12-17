@@ -508,8 +508,8 @@ function RelaxedGraphPanel({ problem, state, step }: { problem: PlanningProblem;
       <p className="mt-2 text-xs text-muted">
         {g.goalsReachable
           ? t(
-              `Layer F(k+1) adds every effect of the actions applicable in F(k), but nothing is ever deleted, so the relaxed problem is easier than the real one. h_max = the layer by which every goal (green) has appeared = ${g.hMax}; it never overestimates the remaining plan length, so A* with h_max returns shortest plans. h_add = sum of the goals' layers = ${g.hAdd}; it is often more informative but can overestimate.`,
-              `第 F(k+1) 层加入 F(k) 中所有可用动作的效果，但从不删除事实，所以松弛问题比真实问题更容易。h_max = 所有目标（绿色）都出现时的层数 = ${g.hMax}；它从不高估剩余规划长度，因此使用 h_max 的 A* 返回最短规划。h_add = 各目标所在层数之和 = ${g.hAdd}；它通常信息更多，但可能高估。`,
+              `Layer F(k+1) adds every effect of the actions applicable in F(k), but nothing is ever deleted, so the relaxed problem is easier than the real one. h_max = the layer by which every goal (green) has appeared = ${g.hMax}; it never overestimates the remaining plan length, so A* with h_max returns shortest plans. h_add = ${g.hAdd} adds up, for each goal, the cheapest relaxed cost of reaching it (an action costs 1 plus the costs of its preconditions); sub-plans shared by several goals are counted once per goal, so it is often more informative but can overestimate.`,
+              `第 F(k+1) 层加入 F(k) 中所有可用动作的效果，但从不删除事实，所以松弛问题比真实问题更容易。h_max = 所有目标（绿色）都出现时的层数 = ${g.hMax}；它从不高估剩余规划长度，因此使用 h_max 的 A* 返回最短规划。h_add = ${g.hAdd}，对每个目标累加到达它的最便宜松弛代价（一个动作的代价是 1 加上其前提条件的代价）；多个目标共用的子规划会按目标重复计算，所以它通常信息更多，但可能高估。`,
             )
           : t("Even with delete lists ignored, some goal never appears: no plan exists from this state (h = ∞), so A* prunes it as a dead end.", "即使忽略删除表，仍有目标永远不出现：从此状态不存在规划（h = ∞），A* 会把它作为死路剪掉。")}
       </p>

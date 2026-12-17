@@ -518,7 +518,7 @@ export interface LiftedResult {
  * from liftedHmax. Same strategies and tie-breaking as the ground planners: BFS pops in insertion order,
  * greedy by unsatisfied goals, A* by f = g + h then h then insertion order, re-queuing a state on a cheaper path.
  */
-export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first"): LiftedResult {
+export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first", weight = 1): LiftedResult {
   const prepared = prepare(domain);
   const typeSets = typeSetsOf(domain);
   const succ = { n: 0 };
@@ -543,7 +543,7 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
       ? (a: Node, b: Node) => a.order - b.order
       : strategy === "greedy" || strategy === "greedy-hff"
         ? (a: Node, b: Node) => a.h - b.h || a.order - b.order
-        : (a: Node, b: Node) => a.path.length + a.h - (b.path.length + b.h) || a.h - b.h || a.order - b.order;
+        : (a: Node, b: Node) => a.path.length + weight * a.h - (b.path.length + weight * b.h) || a.h - b.h || a.order - b.order;
   const frontier = new MinHeap<Node>(cmp);
   const start = new Set(domain.init);
   let order = 0;

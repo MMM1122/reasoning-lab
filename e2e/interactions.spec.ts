@@ -444,6 +444,8 @@ test("heuristic accuracy along an optimal plan: h_FF's overestimates are flagged
   await expect(acc.locator('[data-accuracy-summary="hlevel"]')).toContainText("0 / 5");
   await expect(acc.locator('[data-accuracy-summary="hffFirst"]')).toContainText("2 / 5");
   await expect(acc.locator('[data-accuracy-summary="hffFF"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hplus"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hadd"]')).toContainText("3 / 5");
   await expect(acc.getByRole("region", { name: "Heuristic values per state" })).toContainText("▲");
   await acc.getByRole("button", { name: "Save table to notebook" }).click();
   await expect(acc.getByRole("button", { name: "Saved ✓" })).toBeVisible();
@@ -475,4 +477,31 @@ test("schema planning runs in a background worker and can be stopped; the h_FF a
   await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
   await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
   await expect(page.locator("[data-schema-result]")).toContainText("serves most open subgoals");
+});
+
+test("weighted A* checks the w × optimal bound against plain A*", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema planner").selectOption("astar-hmax");
+  await page.getByRole("slider", { name: "weight w (f = g + w·h)" }).fill("3");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  const check = page.locator("[data-weighted-check]");
+  await expect(check).toContainText("Bound holds: 12 ≤ 3 × 12 = 36");
+  await expect(check).toContainText("w = 1: plan / expanded12 / 912");
+  await expect(check).toContainText("w = 3: plan / expanded12 / 186");
+});
+
+test("heuristic accuracy on sampled states: seeded walks, admissible heuristics never above h*, rows saved", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema domain").selectOption("gripper");
+  await page.getByRole("slider", { name: "balls", exact: true }).fill("3");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "Sampled states" }).click();
+  await acc.getByRole("slider", { name: "samples" }).fill("10");
+  await acc.getByRole("button", { name: "▶ Measure on sampled states" }).click();
+  await expect(acc).toContainText("states measured10");
+  for (const k of ["hmax", "hlevel", "hplus"]) await expect(acc.locator(`[data-accuracy-summary="${k}"]`)).toContainText("0 / 10");
+  await acc.getByRole("button", { name: "Save table to notebook" }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-notebook") ?? "")).toContain("heuristic-accuracy-sampled");
 });

@@ -1,6 +1,6 @@
 import { plan, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
-import { heuristicAccuracy, type AccuracyReport } from "@/lib/algorithms/heuristicAccuracy";
+import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
 export interface SchemaConfig {
@@ -22,9 +22,10 @@ export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hma
 export type SchemaMode = "ground" | "lifted";
 
 export type PlanJob =
-  | { kind: "plan"; cfg: SchemaConfig; mode: SchemaMode; strategy: SchemaStrategy; cap: number; ffRule: AchieverRule }
+  | { kind: "plan"; cfg: SchemaConfig; mode: SchemaMode; strategy: SchemaStrategy; cap: number; ffRule: AchieverRule; weight?: number }
   | { kind: "level"; cfg: SchemaConfig }
-  | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; maxExpanded: number };
+  | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; maxExpanded: number }
+  | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
 
 export interface PlanRun {
   plan: StripsAction[] | null;
@@ -39,17 +40,26 @@ export interface PlanRun {
   instantiated: number;
   /** milliseconds spent in the search itself (excludes messaging) */
   ms: number;
+  /** weighted A* only (w > 1): the same search with w = 1, to check the bound */
+  baseline?: { plan: number | null; expanded: number; truncated: boolean };
 }
 
 export type PlanJobResult =
   | { kind: "plan"; run: PlanRun }
   | { kind: "level"; level: number; work: number; mutex: number; ms: number }
-  | { kind: "accuracy"; report: AccuracyReport; ms: number };
+  | { kind: "accuracy"; report: AccuracyReport; ms: number }
+  | { kind: "sampled"; report: SampledReport; ms: number };
+
+/** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
+export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff";
+
+/** w × optimal bounds the length only when h is admissible (h_max, the GraphPlan level), not for h_FF. */
+export const boundHolds = (length: number, optimal: number, weight: number) => length <= weight * optimal + 1e-9;
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** Pure: runs one job to completion. Used inside the worker and, where workers are unavailable, on the main thread. */
-export function runPlanJob(job: PlanJob): PlanJobResult {
+export function runPlanJob(job: PlanJob, onProgress?: (done: number, total: number) => void): PlanJobResult {
   const domain = buildSchemaDomain(job.cfg);
   const t0 = now();
   if (job.kind === "level") {
@@ -59,14 +69,34 @@ export function runPlanJob(job: PlanJob): PlanJobResult {
     return { kind: "level", level, work: lv.n, mutex: mx.n, ms: now() - t0 };
   }
   if (job.kind === "accuracy") {
-    const report = heuristicAccuracy(domain, { withLevel: job.withLevel, maxExpanded: job.maxExpanded });
+    const report = heuristicAccuracy(domain, { withLevel: job.withLevel, withHPlus: job.withHPlus, maxExpanded: job.maxExpanded });
     return { kind: "accuracy", report, ms: now() - t0 };
   }
-  if (job.mode === "lifted") {
-    const r = liftedPlan(domain, job.strategy, job.cap, job.ffRule);
-    return { kind: "plan", run: { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated, ms: now() - t0 } };
+  if (job.kind === "sampled") {
+    const report = sampledAccuracy(domain, { withLevel: job.withLevel, withHPlus: job.withHPlus, maxExpanded: job.maxExpanded, samples: job.samples, walkLength: job.walkLength, seed: job.seed }, onProgress);
+    return { kind: "sampled", report, ms: now() - t0 };
   }
-  const g = groundReachable(domain);
-  const r = plan(toProblem(domain, g), job.strategy, job.cap, job.ffRule);
-  return { kind: "plan", run: { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, mutexChecks: 0, instantiated: g.actions.length, ms: now() - t0 } };
+  const weight = isWeighted(job.strategy) ? (job.weight ?? 1) : 1;
+  let run: PlanRun;
+  let base: () => { plan: number | null; expanded: number; truncated: boolean };
+  if (job.mode === "lifted") {
+    const r = liftedPlan(domain, job.strategy, job.cap, job.ffRule, weight);
+    run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated, ms: now() - t0 };
+    base = () => {
+      const b = liftedPlan(domain, job.strategy, job.cap, job.ffRule, 1);
+      return { plan: b.plan?.length ?? null, expanded: b.expanded, truncated: b.truncated };
+    };
+  } else {
+    const g = groundReachable(domain);
+    const problem = toProblem(domain, g);
+    const r = plan(problem, job.strategy, job.cap, job.ffRule, weight);
+    run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, mutexChecks: 0, instantiated: g.actions.length, ms: now() - t0 };
+    base = () => {
+      const b = plan(problem, job.strategy, job.cap, job.ffRule, 1);
+      return { plan: b.plan?.length ?? null, expanded: b.expanded, truncated: b.truncated };
+    };
+  }
+  // Timed separately: ms above is the weighted search alone.
+  if (weight !== 1) run.baseline = base();
+  return { kind: "plan", run };
 }

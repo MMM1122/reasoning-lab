@@ -439,6 +439,24 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Achievers are still chosen greedily, layer by layer, without searching over combinations.", "达成动作仍是逐层贪心选择的，没有在组合上做搜索。"),
     misconception: B("“A smarter heuristic is better everywhere.” A change that helps on one domain can hurt on another; measure it.", "“更聪明的启发式处处更好。”在一个领域有帮助的改动在另一个领域可能有害；要去测量。"),
   },
+  {
+    id: "planning-17",
+    module: "planning",
+    kind: "tf",
+    tags: ["failure", "comparison"],
+    prompt: B(
+      "Weighted A* orders the frontier by f = g + w·h. With the admissible h_max, raising w from 3 to 5 always makes the search expand fewer states, at the price of a possibly longer plan.",
+      "加权 A* 按 f = g + w·h 排序前沿。使用可采纳的 h_max 时，把 w 从 3 提高到 5 总会让搜索扩展更少的状态，代价是规划可能更长。",
+    ),
+    answer: false,
+    why: B(
+      "A larger w trusts h more, which often but not always saves work. On a road ring with 8 locations, 2 trucks and 3 packages, A* with h_max expands 912 states (12 actions), w = 3 expands 186 (still 12 actions), and w = 5 expands 339 and returns 16 actions: the greedier search commits to a poor branch and has to recover from it. What is guaranteed is the length bound, 16 ≤ 5 × 12, not the amount of search.",
+      "更大的 w 更信任 h，这通常但并非总能节省工作。在 8 个地点、2 辆卡车、3 个包裹的环形道路上，h_max 的 A* 扩展 912 个状态（12 个动作），w = 3 扩展 186 个（仍是 12 个动作），而 w = 5 扩展 339 个并返回 16 个动作：更贪心的搜索陷入了一个差的分支，还得从中挣脱。有保证的是长度界 16 ≤ 5 × 12，而不是搜索量。",
+    ),
+    whyNot: B("“True” treats the usual trend as a theorem. Weighted A*'s only guarantee is that, with an admissible h, the plan is at most w times longer than optimal.", "“对”把常见趋势当成了定理。加权 A* 唯一的保证是：h 可采纳时，规划长度不超过最优的 w 倍。"),
+    assumption: B("Unit action costs, re-opening a state when a cheaper path to it is found, the same tie-breaking for every w.", "单位动作代价；找到更便宜路径时重新打开状态；对每个 w 使用相同的平局规则。"),
+    misconception: B("“More greedy means less search.” Greediness can lead the search deep into a misleading region before it turns back.", "“越贪心搜索越少。”贪心可能把搜索带进误导性的区域深处，然后才回头。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {
