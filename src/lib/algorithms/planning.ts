@@ -42,12 +42,13 @@ export interface PlanResult {
 
 export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff";
 
-export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000): PlanResult {
+export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first"): PlanResult {
+  const ff = ffRule === "ff" ? hFFBest : hFF;
   if (strategy === "regression") return regressionPlan(problem, maxExpanded);
   if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded);
   if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel);
-  if (strategy === "astar-hff") return astarPlan(problem, maxExpanded, hFF);
-  if (strategy === "greedy-hff") return astarPlan(problem, maxExpanded, hFF, 0);
+  if (strategy === "astar-hff") return astarPlan(problem, maxExpanded, ff);
+  if (strategy === "greedy-hff") return astarPlan(problem, maxExpanded, ff, 0);
   const start = new Set(problem.init);
   const unsatisfied = (s: Set<string>) => problem.goal.filter((g) => !s.has(g)).length;
   // BFS pops in insertion order; greedy pops the fewest unsatisfied goals, ties broken by insertion order.
@@ -192,29 +193,50 @@ export interface RelaxedPlan {
   h: number;
 }
 
-export function relaxedPlanFrom(goal: string[], state: Iterable<string>, factLevel: Record<string, number>, achiever: Map<string, StripsAction>): RelaxedPlan {
+/**
+ * How achievers are picked during extraction.
+ *  - "first": the first action found that added the fact (cheap, but two subgoals may get two actions where one
+ *    would do);
+ *  - "ff": among the actions that first added the fact, prefer one that also achieves more of the open subgoals
+ *    at this layer, then the easiest (smallest sum of its preconditions' levels, FF's difficulty), then the smallest
+ *    name (so the ground and lifted versions, which find achievers in different orders, agree); subgoals an already chosen action adds at this layer are crossed off.
+ */
+export type AchieverRule = "first" | "ff";
+
+export function relaxedPlanFrom(goal: string[], state: Iterable<string>, factLevel: Record<string, number>, achievers: Map<string, StripsAction[]>, rule: AchieverRule = "first"): RelaxedPlan {
   const start = new Set(state);
   if (!goal.every((g) => factLevel[g] !== undefined)) return { actions: [], layers: [], h: Infinity };
   const top = Math.max(0, ...goal.map((g) => factLevel[g]));
   const agenda: Set<string>[] = Array.from({ length: top + 1 }, () => new Set<string>());
   for (const g of goal) if (!start.has(g)) agenda[factLevel[g]].add(g);
   const chosen = new Map<string, { a: StripsAction; layer: number }>();
-  for (let l = top; l >= 1; l--)
+  const difficulty = (a: StripsAction) => a.pre.reduce((acc, p) => acc + (factLevel[p] ?? 0), 0);
+  for (let l = top; l >= 1; l--) {
+    const open = new Set(agenda[l]);
     for (const g of [...agenda[l]].sort()) {
-      const a = achiever.get(g)!;
+      if (rule === "ff" && !open.has(g)) continue;
+      const cands = achievers.get(g)!;
+      let a = cands[0];
+      if (rule === "ff") {
+        const serves = (x: StripsAction) => x.add.filter((f) => open.has(f)).length;
+        const better = (x: StripsAction) => serves(x) - serves(a) || difficulty(a) - difficulty(x) || (x.name < a.name ? 1 : 0);
+        for (const x of cands) if (better(x) > 0) a = x;
+        for (const f of a.add) open.delete(f);
+      }
       if (chosen.has(a.name)) continue;
       chosen.set(a.name, { a, layer: l - 1 });
       for (const p of a.pre) if (!start.has(p)) agenda[factLevel[p]].add(p);
     }
+  }
   const list = [...chosen.values()].sort((x, y) => x.layer - y.layer || x.a.name.localeCompare(y.a.name));
   return { actions: list.map((x) => x.a), layers: list.map((x) => x.layer), h: list.length };
 }
 
-export function relaxedPlan(problem: PlanningProblem, state: Iterable<string>): RelaxedPlan {
+export function relaxedPlan(problem: PlanningProblem, state: Iterable<string>, rule: AchieverRule = "first"): RelaxedPlan {
   const facts = new Set(state);
   const factLevel: Record<string, number> = {};
   for (const f of facts) factLevel[f] = 0;
-  const achiever = new Map<string, StripsAction>();
+  const achievers = new Map<string, StripsAction[]>();
   const used = new Set<string>();
   const goalsIn = () => problem.goal.every((g) => facts.has(g));
   for (let k = 0; !goalsIn(); k++) {
@@ -222,11 +244,12 @@ export function relaxedPlan(problem: PlanningProblem, state: Iterable<string>): 
     const added: string[] = [];
     for (const a of acts) {
       used.add(a.name);
-      for (const f of a.add)
-        if (!facts.has(f) && !achiever.has(f)) {
-          achiever.set(f, a);
+      for (const f of a.add) {
+        if (!facts.has(f) && !achievers.has(f)) {
+          achievers.set(f, [a]);
           added.push(f);
-        }
+        } else if (achievers.has(f) && added.includes(f)) achievers.get(f)!.push(a);
+      }
     }
     if (!added.length) break;
     for (const f of added) {
@@ -234,10 +257,11 @@ export function relaxedPlan(problem: PlanningProblem, state: Iterable<string>): 
       factLevel[f] = k + 1;
     }
   }
-  return relaxedPlanFrom(problem.goal, state, factLevel, achiever);
+  return relaxedPlanFrom(problem.goal, state, factLevel, achievers, rule);
 }
 
 export const hFF = (problem: PlanningProblem, state: Iterable<string>) => relaxedPlan(problem, state).h;
+export const hFFBest = (problem: PlanningProblem, state: Iterable<string>) => relaxedPlan(problem, state, "ff").h;
 
 /**
  * A* over world states with f = g + h_max, unit action costs. A state is re-queued whenever a strictly

@@ -421,6 +421,24 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Achievers are chosen one subgoal at a time, without looking for actions that serve several subgoals at once.", "达成动作是一个子目标一个子目标地选择的，不会寻找能同时服务多个子目标的动作。"),
     misconception: B("“Every heuristic built from a relaxation is admissible.” The relaxed problem's optimal cost is a lower bound; a particular relaxed plan's length need not be.", "“由松弛问题得到的启发式都是可采纳的。”松弛问题的最优代价是下界，但某一个具体松弛规划的长度未必是。"),
   },
+  {
+    id: "planning-16",
+    module: "planning",
+    kind: "tf",
+    tags: ["failure", "counterexample"],
+    prompt: B(
+      "If h_FF picks, for each subgoal, an achiever that also achieves the most other open subgoals (then the one whose preconditions appear earliest), it no longer overestimates, so A* with it returns shortest plans.",
+      "如果 h_FF 为每个子目标选择同时达成最多其他未完成子目标的达成动作（其次选前提条件出现最早的），它就不再高估，因此用它的 A* 返回最短规划。",
+    ),
+    answer: false,
+    why: B(
+      "The rule fixes the tower of 4 blocks (h_FF drops from 5 to 4, and no state on the optimal plan is overestimated any more), but it is still a greedy choice made one layer at a time. On a road network with 6 locations, 2 trucks and 3 packages, 6 of the 12 states on an optimal 11-action plan are still overestimated (by up to 4), and A* with this h_FF returns a 14-action plan, longer than the 12 it returns with the first-found rule. Only h+, the length of a shortest relaxed plan, is admissible, and computing it is NP-hard.",
+      "该规则修好了 4 块积木的塔（h_FF 从 5 降到 4，最优规划上不再有状态被高估），但它仍是逐层做出的贪心选择。在 6 个地点、2 辆卡车、3 个包裹的道路网络上，一个 11 步最优规划上的 12 个状态中仍有 6 个被高估（最多高 4），用这个 h_FF 的 A* 返回 14 步的规划，比用“最先找到”规则时的 12 步还长。只有 h+（最短松弛规划的长度）是可采纳的，而计算它是 NP 难的。",
+    ),
+    whyNot: B("“True” generalizes from one domain. A better tie-break reduces some overestimates; it does not turn an approximation of h+ from above into a lower bound.", "“对”是从一个领域以偏概全。更好的选择规则能减少一些高估，但不能把从上方逼近 h+ 的值变成下界。"),
+    assumption: B("Achievers are still chosen greedily, layer by layer, without searching over combinations.", "达成动作仍是逐层贪心选择的，没有在组合上做搜索。"),
+    misconception: B("“A smarter heuristic is better everywhere.” A change that helps on one domain can hurt on another; measure it.", "“更聪明的启发式处处更好。”在一个领域有帮助的改动在另一个领域可能有害；要去测量。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

@@ -1,4 +1,4 @@
-import { apply, relaxedPlanFrom, satisfiesGoal, stateKey, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
+import { apply, relaxedPlanFrom, satisfiesGoal, stateKey, type AchieverRule, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
 import { MinHeap } from "./heap";
 import { mutexLevelWith } from "./graphplan";
 
@@ -449,13 +449,13 @@ export function liftedMutexLevel(domain: Domain, state: Iterable<string>, counte
  * each new fact the substitution that first added it (only those few ground actions are ever built), then the
  * same backward extraction as the ground h_FF.
  */
-export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)): RelaxedPlan {
+export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain), rule: AchieverRule = "first"): RelaxedPlan {
   const start = [...state];
   const facts = new Set(start);
   const byPred = indexFacts(facts);
   const factLevel: Record<string, number> = {};
   for (const f of facts) factLevel[f] = 0;
-  const achiever = new Map<string, StripsAction>();
+  const achievers = new Map<string, StripsAction[]>();
   const goalsIn = () => domain.goal.every((g) => facts.has(g));
   let previous = new Map<string, number>();
   for (let layer = 1; !goalsIn(); layer++) {
@@ -466,11 +466,15 @@ export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, count
         let action: StripsAction | null = null;
         for (const a of prep.schema.add) {
           const f = substitute(a, theta);
-          if (facts.has(f)) continue;
+          if (facts.has(f)) {
+            // another achiever of a fact first added in this same layer: only the "ff" rule needs it
+            if (rule === "ff" && factLevel[f] === layer) achievers.get(f)!.push((action ??= instantiate(prep.schema, theta)));
+            continue;
+          }
           action ??= instantiate(prep.schema, theta);
           facts.add(f);
           factLevel[f] = layer;
-          achiever.set(f, action);
+          achievers.set(f, [action]);
           added.push(f);
         }
       };
@@ -485,10 +489,11 @@ export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, count
       byPred.get(a.pred)!.push(a.args);
     }
   }
-  return relaxedPlanFrom(domain.goal, start, factLevel, achiever);
+  return relaxedPlanFrom(domain.goal, start, factLevel, achievers, rule);
 }
 
-export const liftedHff = (domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)) => liftedRelaxedPlan(domain, state, counter, prepared, typeSets).h;
+export const liftedHff = (domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain), rule: AchieverRule = "first") =>
+  liftedRelaxedPlan(domain, state, counter, prepared, typeSets, rule).h;
 
 export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff";
 
@@ -513,7 +518,7 @@ export interface LiftedResult {
  * from liftedHmax. Same strategies and tie-breaking as the ground planners: BFS pops in insertion order,
  * greedy by unsatisfied goals, A* by f = g + h then h then insertion order, re-queuing a state on a cheaper path.
  */
-export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000): LiftedResult {
+export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first"): LiftedResult {
   const prepared = prepare(domain);
   const typeSets = typeSetsOf(domain);
   const succ = { n: 0 };
@@ -529,7 +534,7 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
         : strategy === "astar-hlevel"
           ? liftedMutexLevel(domain, s, heur, prepared, typeSets, 30, mutex)
           : strategy === "astar-hff" || strategy === "greedy-hff"
-            ? liftedHff(domain, s, heur, prepared, typeSets)
+            ? liftedHff(domain, s, heur, prepared, typeSets, ffRule)
             : 0;
   const astar = strategy === "astar-hmax" || strategy === "astar-hlevel" || strategy === "astar-hff";
   type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
