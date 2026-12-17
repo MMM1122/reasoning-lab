@@ -340,6 +340,36 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Least commitment: ordering constraints are added only to support causal links or to resolve threats.", "最少承诺：只有为了支持因果链接或消解威胁才加入顺序约束。"),
     misconception: B("A plan must always be a fixed sequence. Partial-order plans are sets of steps whose valid sequences are all acceptable.", "规划必须总是一个固定序列。偏序规划是一组步骤，其所有合法序列都可接受。"),
   },
+  {
+    id: "planning-11",
+    module: "planning",
+    kind: "numeric",
+    tags: ["calculation", "concept"],
+    prompt: B(
+      "Schema Drive(?t: truck, ?x: loc, ?y: loc), pre = {TruckAt(?t,?x), Road(?x,?y)}, with ?x ≠ ?y. There are 3 trucks and 6 locations on a ring: each location has a road to its two neighbours only, in both directions, and Road is never added or deleted. How many ground Drive actions does reachability-based grounding keep?",
+      "模式 Drive(?t: truck, ?x: loc, ?y: loc)，pre = {TruckAt(?t,?x), Road(?x,?y)}，且 ?x ≠ ?y。有 3 辆卡车和 6 个位于环上的地点：每个地点只与两个相邻地点双向相连，Road 从不被添加或删除。基于可达性的实例化保留多少个 Drive 基动作？",
+    ),
+    answer: 36,
+    why: B("Road is static, so only the 6 · 2 = 12 ordered pairs that are roads can ever satisfy Road(?x,?y). Every truck can drive around the ring, so TruckAt(t, x) becomes reachable for every truck and location. That leaves 3 trucks × 12 road pairs = 36 ground actions.", "Road 是静态的，因此只有 6 · 2 = 12 个作为道路的有序对能满足 Road(?x,?y)。每辆卡车都能沿环行驶，所以每辆卡车在每个地点的 TruckAt(t, x) 都可达。于是剩下 3 辆卡车 × 12 个道路对 = 36 个基动作。"),
+    whyNot: B("90 = 3 · 6 · 5 is naive typed grounding: it keeps pairs with no road. 108 = 3 · 6 · 6 also allows ?x = ?y. 18 forgets that each road can be driven in both directions.", "90 = 3 · 6 · 5 是朴素的有类型实例化：保留了没有道路的地点对。108 = 3 · 6 · 6 还允许 ?x = ?y。18 忘记了每条道路可以双向行驶。"),
+    assumption: B("A static predicate keeps its initial truth value in every reachable state, so a precondition on it can be checked once, at grounding time.", "静态谓词在每个可达状态中都保持初始真值，因此关于它的前提条件可以在实例化时一次性检查。"),
+    misconception: B("“Grounding just multiplies the sizes of the parameter types.” That is an upper bound; static facts and reachability usually cut it down a lot.", "“实例化就是把参数类型的大小相乘。”那只是上界；静态事实与可达性通常会把它大幅削减。"),
+  },
+  {
+    id: "planning-12",
+    module: "planning",
+    kind: "tf",
+    tags: ["failure", "assumption"],
+    prompt: B(
+      "Reachability-based grounding ignores delete lists, so it can throw away a ground action that is applicable in some state really reachable from the initial state.",
+      "基于可达性的实例化忽略删除表，因此它可能丢掉一个在从初始状态真正可达的某个状态中可执行的基动作。",
+    ),
+    answer: false,
+    why: B("Ignoring deletes only makes more facts true, never fewer. Any state really reachable from the initial state is a subset of the relaxed fixpoint, so every action applicable there has all its preconditions in the fixpoint and is kept. The error goes the other way: the grounding may keep actions that are never really applicable.", "忽略删除只会让更多事实为真，不会更少。任何从初始状态真正可达的状态都是松弛不动点的子集，因此在那里可执行的动作的所有前提条件都在不动点中，会被保留。误差方向相反：实例化可能保留从未真正可执行的动作。"),
+    whyNot: B("“True” confuses over-approximation with under-approximation: the relaxation reaches a superset of the real facts, so it errs by keeping too much.", "“对”混淆了过近似与欠近似：松弛到达的是真实事实的超集，因此它的误差是保留过多。"),
+    assumption: B("STRIPS semantics: an action is applicable when its preconditions are a subset of the state, and the relaxed fact set only grows.", "STRIPS 语义：当前提条件是状态的子集时动作可执行，而松弛事实集只增不减。"),
+    misconception: B("“A relaxation can lose solutions.” Delete relaxation loses information about what becomes false, never about what can become true.", "“松弛会丢失解。”删除松弛丢失的是“什么会变假”的信息，而不是“什么能变真”的信息。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

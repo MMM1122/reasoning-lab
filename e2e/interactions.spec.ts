@@ -146,6 +146,23 @@ test("GraphPlan explains why the Sussman goals need three steps although h_max i
   await expect(page.getByText(/GraphPlan level heuristic expanded 7 states, against 12 with h_max and 37 for BFS/)).toBeVisible();
 });
 
+test("schema grounding prunes Drive to the roads and plans over the reachable ground actions", async ({ page }) => {
+  await page.goto("/planning");
+  const table = page.locator("[data-grounding-table]");
+  const drive = table.locator("tr", { hasText: "Drive" });
+  // 2 trucks, 8 locations on a ring: typed 2·8·7 = 112, reachable 2·16 = 32
+  await expect(drive.locator("td").nth(2)).toHaveText("112");
+  await expect(drive.locator("td").nth(3)).toHaveText("32");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Replayed from the initial state");
+  // Blocks World: reachability keeps everything, BFS reverses a 6-tower in 6 moves
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await expect(page.getByRole("status").filter({ hasText: "reachability removes nothing" })).toBeVisible();
+  await page.getByLabel("Schema planner").selectOption("bfs");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
+});
+
 test("a question can take its answer from a saved experiment and reopen it", async ({ page }) => {
   // save a Bayesian query: its results text holds the posterior
   await page.goto("/bayesian");
