@@ -127,3 +127,18 @@ test("planning lab shows a partial-order plan for the Sussman anomaly", async ({
   await page.getByRole("button", { name: "Show the first threat resolution" }).click();
   await expect(page.getByRole("list", { name: "Refinement history" }).locator("button[aria-pressed=true]")).toContainText("Threat:");
 });
+
+test("GraphPlan explains why the Sussman goals need three steps although h_max is 2", async ({ page }) => {
+  await page.goto("/planning");
+  await page.getByLabel("Planning domain").selectOption("sussman");
+  await page.getByRole("button", { name: "Show layer 2" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "are mutex" })).toContainText("On(A,B) and On(B,C) are mutex");
+  await page.getByRole("button", { name: "Show layer 3" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "extraction is attempted" })).toBeVisible();
+  await expect(page.getByText("Extraction at layer 3 succeeded.")).toBeVisible();
+  // Package Delivery: a failed extraction, then both unloads in one parallel step
+  await page.getByLabel("Planning domain").selectOption("delivery");
+  await expect(page.getByText(/Extraction at layer 4 failed/)).toBeVisible();
+  await expect(page.locator("li", { hasText: "step 5" })).toContainText("Unload(P1@B)");
+  await expect(page.locator("li", { hasText: "step 5" })).toContainText("Unload(P2@B)");
+});
