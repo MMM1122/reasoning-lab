@@ -9,6 +9,7 @@ import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { Pseudocode } from "@/components/simulation/Pseudocode";
 import { takeReopen } from "@/store/notebook";
 import { PopPanel } from "./PopPanel";
+import { GraphPlanPanel } from "./GraphPlanPanel";
 
 type PresetId = "blocks" | "sussman" | "robot" | "keydoor" | "delivery";
 const PRESET_NAMES: Record<PresetId, { en: string; zh: string }> = {
@@ -370,6 +371,8 @@ export function PlanningLab() {
           </div>
         </>
       )}
+
+      {problem && <GraphPlanPanel key={`${problem.name}|${problem.init.join()}|${problem.goal.join()}`} problem={problem} />}
 
       {problem && <PopPanel problem={problem} />}
 
