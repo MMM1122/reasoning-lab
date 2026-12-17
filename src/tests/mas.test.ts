@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masSweep, masValue, mergeOrder } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masSweep, masValue, mergeOrder, MERGE_STRATEGIES } from "@/lib/algorithms/mas";
+import { satProblem } from "@/lib/simulation/planJobs";
 import { runPlanJob } from "@/lib/simulation/planJobs";
 
 /** Every reachable state with its true cost-to-goal (∞ for dead ends), by exploration and backward Dijkstra. */
@@ -121,5 +122,57 @@ describe("merge-and-shrink", () => {
     if (r.kind !== "mas") return;
     expect(r.result.hStar).toBe(6);
     expect(r.result.rows[1].hInit).toBe(6);
+  });
+});
+
+describe("merge strategies and label reduction", () => {
+  it("every strategy, with and without label reduction, is admissible at every bound and exact with none", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      for (const strategy of MERGE_STRATEGIES)
+        for (const labelReduction of [false, true])
+          for (const bound of [8, 64, Infinity]) {
+            const m = buildMas(p, bound, { strategy, labelReduction, seed: 2 });
+            for (const { state, h } of exact.values()) {
+              const v = masValue(m, state);
+              if (bound === Infinity) expect(v, `${name} ${strategy} ${labelReduction}`).toBe(h);
+              else expect(v, `${name} ${strategy} ${labelReduction} N=${bound}`).toBeLessThanOrEqual(h);
+            }
+          }
+    }
+  });
+
+  it("label reduction leaves the unshrunk product exact and cuts the labels; the non-linear strategy merges composite systems", () => {
+    const p = satProblem({ preset: "delivery" });
+    const plain = buildMas(p, Infinity);
+    const lr = buildMas(p, Infinity, { labelReduction: true });
+    expect(lr.hInit).toBe(plain.hInit);
+    expect(plain.labels).toBe(p.actions.length);
+    expect(lr.labels).toBeLessThan(p.actions.length);
+    const nl = buildMas(satProblem({ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } }), 64, { strategy: "shared-labels" });
+    expect(nl.steps.some((st) => /\[\d+\] ⊗ \[\d+\]/.test(st.fact))).toBe(true);
+  });
+
+  it("road delivery at N = 64: the merge order matters (goal-first h = 6, random h = 4), and label reduction lifts the random order to 5", () => {
+    const p = satProblem({ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } });
+    const r = masCompare(p, 64, 20000, 1);
+    const get = (s: string, lr: boolean) => r.rows.find((x) => x.strategy === s && x.labelReduction === lr)!;
+    expect(r.hStar).toBe(7);
+    expect(get("linear-goal", false).hInit).toBe(6);
+    expect(get("linear-goal", false).expanded).toBe(10);
+    expect(get("linear-random", false).hInit).toBe(4);
+    expect(get("linear-random", true).hInit).toBe(5);
+    expect(get("shared-labels", false).hInit).toBe(5);
+    for (const row of r.rows) expect(row.cost).toBe(7);
+  });
+
+  it("the sweep carries its options, and the comparison runs as a worker job", () => {
+    const sw = masSweep(satProblem({ preset: "key" }), [16], 20000, undefined, { strategy: "shared-labels", labelReduction: true });
+    expect(sw.strategy).toBe("shared-labels");
+    expect(sw.labelReduction).toBe(true);
+    const j = runPlanJob({ kind: "mascompare", source: { preset: "key" }, bound: 16, seed: 1 });
+    if (j.kind !== "mascompare") throw new Error("kind");
+    expect(j.rows).toHaveLength(6);
+    expect(j.hStar).toBe(6);
   });
 });

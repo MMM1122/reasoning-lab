@@ -2,7 +2,7 @@ import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, pla
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { satPlan, type SatPlanResult } from "@/lib/algorithms/satplan";
-import { masSweep, type MasSweep } from "@/lib/algorithms/mas";
+import { masCompare, masSweep, type MasCompareRow, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueSweep, runLeague, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -38,7 +38,8 @@ export type PlanJob =
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
   | { kind: "pattern"; cfg: SchemaConfig; facts: string[] }
   | { kind: "satplan"; source: SatSource; maxHorizon: number; compare?: boolean }
-  | { kind: "mas"; source: SatSource; bounds: number[] }
+  | { kind: "mas"; source: SatSource; bounds: number[]; options?: MasOptions }
+  | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -70,6 +71,7 @@ export type PlanJobResult =
   | { kind: "pattern"; result: PatternExperiment; ms: number }
   | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number; cdcl?: SatPlanResult; cdclMs?: number }
   | { kind: "mas"; result: MasSweep; ms: number }
+  | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
@@ -104,7 +106,8 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     const cdcl = satPlan(p, job.maxHorizon, 200000, onProgress, "cdcl");
     return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms, cdcl, cdclMs: now() - t1 };
   }
-  if (job.kind === "mas") return { kind: "mas", result: masSweep(satProblem(job.source), job.bounds, 20000, onProgress), ms: now() - t0 };
+  if (job.kind === "mas") return { kind: "mas", result: masSweep(satProblem(job.source), job.bounds, 20000, onProgress, job.options), ms: now() - t0 };
+  if (job.kind === "mascompare") return { kind: "mascompare", ...masCompare(satProblem(job.source), job.bound, 20000, job.seed, onProgress), ms: now() - t0 };
   if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };
   if (job.kind === "sweep") return { kind: "sweep", ...leagueSweep(job.cfg, job.guides, job.seeds, job.cap, job.sizes, onProgress), ms: now() - t0 };
   const domain = buildSchemaDomain(job.cfg);

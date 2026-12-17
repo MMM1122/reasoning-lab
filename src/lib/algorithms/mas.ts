@@ -36,27 +36,57 @@ export const MAX_PRODUCT = 50000;
 const DEAD = -2;
 
 export interface MasStep {
+  /** what was merged: the fact added (linear strategies) or "left ⊗ right" (non-linear) */
   fact: string;
-  /** abstract states before the merge (after shrinking to make room) */
+  /** abstract states of the left and right systems just before the product (after shrinking to make room) */
   before: number;
+  right: number;
   /** size of the product */
   product: number;
-  /** states after pruning (and, for the last step, the final shrink) */
+  /** states after pruning */
   after: number;
   /**
    * how the step shrank: none; bisim = a bisimulation that fits the bound (keeps every h, now and after later
    * merges); h = equal-h blocks only partly refined (keeps h now, may lose some later); lossy = different h combined
    */
   shrink: "none" | "bisim" | "h" | "lossy";
+  /** labels (actions) still distinct after label reduction */
+  labels: number;
+}
+
+/**
+ * Merge strategies: linear-goal (goal facts first, then the fact sharing the most actions with those merged),
+ * linear-random (a seeded random order of the relevant facts) and shared-labels (non-linear: repeatedly merge
+ * the two systems that share the most actions that matter to both, a simplified version of the DFP idea).
+ */
+export type MergeStrategy = "linear-goal" | "linear-random" | "shared-labels";
+export const MERGE_STRATEGIES: MergeStrategy[] = ["linear-goal", "linear-random", "shared-labels"];
+
+export interface MasOptions {
+  strategy?: MergeStrategy;
+  /** exact label reduction: actions that behave identically in every other system are treated as one */
+  labelReduction?: boolean;
+  /** seed for linear-random */
+  seed?: number;
+}
+
+/** A node of the merge tree: a fact, or the product of two subtrees with its table (left · nRight + right → index). */
+interface MergeNode {
+  fact?: string;
+  left?: MergeNode;
+  right?: MergeNode;
+  nRight: number;
+  table: Int32Array;
 }
 
 export interface MasAbstraction {
   bound: number;
+  strategy: MergeStrategy;
+  labelReduction: boolean;
+  /** relevant facts in the order they were first merged */
   order: string[];
   steps: MasStep[];
-  first: string;
-  /** per step, a table from (index · 2 + bit) to the next index (or UNREACHED / DEAD) */
-  tables: Int32Array[];
+  root: MergeNode;
   h: Float64Array;
   hInit: number;
   /** the largest system held at any point */
@@ -65,6 +95,8 @@ export interface MasAbstraction {
   lossy: boolean;
   /** facts that appear in no precondition and no goal, so they were left out */
   irrelevant: string[];
+  /** labels left at the end (all actions when label reduction is off) */
+  labels: number;
 }
 
 function atomic(problem: PlanningProblem, f: string, initSet: Set<string>, goalSet: Set<string>): TS {
@@ -266,51 +298,182 @@ export function mergeOrder(problem: PlanningProblem): { order: string[]; irrelev
 }
 
 /** Build the merge-and-shrink abstraction with at most `bound` abstract states (Infinity = no shrinking). */
-export function buildMas(problem: PlanningProblem, bound = 500): MasAbstraction {
+export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions = {}): MasAbstraction {
+  const strategy = opts.strategy ?? "linear-goal";
+  const labelReduction = !!opts.labelReduction;
   const costs = problem.actions.map(actionCost);
   const initSet = new Set(problem.init),
     goalSet = new Set(problem.goal);
-  const { order, irrelevant } = mergeOrder(problem);
+  const { order: goalOrder, irrelevant } = mergeOrder(problem);
+  let order = goalOrder;
+  if (strategy === "linear-random") {
+    let x = (opts.seed ?? 1) >>> 0 || 1;
+    const rnd = () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+    order = [...goalOrder].sort();
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+  }
+  const L = problem.actions.length;
+  const alive = new Uint8Array(L).fill(1);
   const steps: MasStep[] = [];
-  const tables: Int32Array[] = [];
-  if (!order.length) return { bound, order, steps, first: "", tables, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, irrelevant };
-  let first = shrink(atomic(problem, order[0], initSet, goalSet), costs, Infinity);
-  // the first fact's map: bit → index
-  const firstMap = first.map;
-  let T = first.ts;
+  const base = { bound, strategy, labelReduction, irrelevant };
+  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L };
+
+  type Sys = { ts: TS; node: MergeNode; name: string };
+  const leaf = (f: string): Sys => ({ ts: atomic(problem, f, initSet, goalSet), node: { fact: f, nRight: 0, table: Int32Array.of(0, 1) }, name: f });
+  // apply a state map (old → new or negative) to a system's tree table
+  const remap = (sys: Sys, map: Int32Array) => {
+    const t = sys.node.table;
+    for (let i = 0; i < t.length; i++) if (t[i] >= 0) t[i] = map[t[i]];
+  };
+  const doShrink = (sys: Sys, limit: number): MasStep["shrink"] => {
+    const r = shrink(sys.ts, costs, limit);
+    remap(sys, r.map);
+    sys.ts = r.ts;
+    return r.how;
+  };
+  const sigOf = (tr: Int32Array | null) => {
+    if (!tr) return "n";
+    const pairs: string[] = [];
+    for (let i = 0; i < tr.length; i += 2) pairs.push(`${tr[i]}>${tr[i + 1]}`);
+    return pairs.sort().join(",");
+  };
+  /** Exact label reduction relative to `sys`: labels identical (with equal cost) in every other system become one. */
+  const reduceLabels = (sys: Sys, others: Sys[]) => {
+    const groups = new Map<string, number[]>();
+    for (let l = 0; l < L; l++) {
+      if (!alive[l]) continue;
+      const key = costs[l] + "|" + others.map((o) => sigOf(o.ts.labels[l])).join(";");
+      (groups.get(key) ?? groups.set(key, []).get(key)!).push(l);
+    }
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const [rep, ...rest] = g;
+      // in `sys` the representative does whatever any member did; elsewhere they were identical already
+      const union = new Set<string>();
+      const out: number[] = [];
+      for (const l of g) {
+        const tr = sys.ts.labels[l];
+        const add = (a: number, b: number) => {
+          const k = `${a}>${b}`;
+          if (!union.has(k)) {
+            union.add(k);
+            out.push(a, b);
+          }
+        };
+        if (!tr) for (let st = 0; st < sys.ts.n; st++) add(st, st);
+        else for (let i = 0; i < tr.length; i += 2) add(tr[i], tr[i + 1]);
+      }
+      const allNull = g.every((l) => !sys.ts.labels[l]);
+      sys.ts.labels[rep] = allNull ? null : Int32Array.from(out);
+      for (const l of rest) {
+        alive[l] = 0;
+        sys.ts.labels[l] = new Int32Array(0);
+        for (const o of others) o.ts.labels[l] = new Int32Array(0);
+      }
+    }
+  };
+  const countAlive = () => alive.reduce((a, b) => a + b, 0);
   let peak = 2,
     lossy = false;
-  const half = Math.max(1, Math.floor(bound / 2));
-  for (let k = 1; k < order.length && T.init >= 0; k++) {
-    const pre = T.n > half ? shrink(T, costs, half) : { ts: T, map: Int32Array.from({ length: T.n }, (_, i) => i), how: "none" as const };
-    if (pre.how === "lossy") lossy = true;
-    const B = atomic(problem, order[k], initSet, goalSet);
-    if (pre.ts.n * 2 > MAX_PRODUCT) throw new Error(`The product would hold ${pre.ts.n * 2} states; choose a smaller bound.`);
-    const P = product(pre.ts, B);
-    peak = Math.max(peak, P.n, T.n);
-    const post = shrink(P, costs, Infinity);
-    const table = new Int32Array(T.n * 2);
-    for (let s = 0; s < T.n; s++)
-      for (let bit = 0; bit < 2; bit++) {
-        const m = pre.map[s];
-        table[s * 2 + bit] = m < 0 ? m : post.map[m * 2 + bit];
+  const mergeTwo = (A: Sys, B: Sys, others: Sys[], describe: string): Sys => {
+    if (labelReduction) {
+      reduceLabels(A, [B, ...others]);
+      reduceLabels(B, [A, ...others]);
+    }
+    let how = "none" as MasStep["shrink"];
+    const worse = (x: MasStep["shrink"]) => {
+      const rank = { none: 0, bisim: 1, h: 2, lossy: 3 };
+      if (rank[x] > rank[how]) how = x;
+    };
+    if (A.ts.n * B.ts.n > bound) {
+      // balanced limits: both to √N when both are large, otherwise the larger to N / smaller
+      const root = Math.max(1, Math.floor(Math.sqrt(bound)));
+      let la: number, lb: number;
+      if (A.ts.n > root && B.ts.n > root) la = lb = root;
+      else if (A.ts.n >= B.ts.n) {
+        lb = B.ts.n;
+        la = Math.max(1, Math.floor(bound / B.ts.n));
+      } else {
+        la = A.ts.n;
+        lb = Math.max(1, Math.floor(bound / A.ts.n));
       }
-    tables.push(table);
-    steps.push({ fact: order[k], before: pre.ts.n, product: P.n, after: post.ts.n, shrink: pre.how });
-    T = post.ts;
+      if (A.ts.n > la) worse(doShrink(A, la));
+      if (B.ts.n > lb) worse(doShrink(B, lb));
+    }
+    if (how === "lossy") lossy = true;
+    if (A.ts.n * B.ts.n > MAX_PRODUCT) throw new Error(`The product would hold ${A.ts.n * B.ts.n} states; choose a smaller bound.`);
+    const P = product(A.ts, B.ts);
+    peak = Math.max(peak, P.n, A.ts.n, B.ts.n);
+    const post = shrink(P, costs, Infinity);
+    const node: MergeNode = { left: A.node, right: B.node, nRight: B.ts.n, table: Int32Array.from(post.map) };
+    steps.push({ fact: describe, before: A.ts.n, right: B.ts.n, product: P.n, after: post.ts.n, shrink: how, labels: labelReduction ? countAlive() : L });
+    return { ts: post.ts, node, name: `[${steps.length}]` };
+  };
+
+  let result: Sys;
+  if (strategy === "shared-labels") {
+    let live: Sys[] = order.map(leaf);
+    while (live.length > 1) {
+      // the pair sharing the most labels that are not self-loops in both
+      const relevant = live.map((sy) => {
+        const set: number[] = [];
+        sy.ts.labels.forEach((tr, l) => alive[l] && tr !== null && set.push(l));
+        return new Set(set);
+      });
+      let bi = 0,
+        bj = 1,
+        best = -1,
+        bestSize = Infinity;
+      for (let i = 0; i < live.length; i++)
+        for (let j = i + 1; j < live.length; j++) {
+          let shared = 0;
+          for (const l of relevant[i]) if (relevant[j].has(l)) shared++;
+          const size = live[i].ts.n * live[j].ts.n;
+          if (shared > best || (shared === best && size < bestSize)) [bi, bj, best, bestSize] = [i, j, shared, size];
+        }
+      const A = live[bi],
+        B = live[bj];
+      const others = live.filter((_, k) => k !== bi && k !== bj);
+      const merged = mergeTwo(A, B, others, `${A.name} ⊗ ${B.name}`);
+      live = [...others, merged];
+      if (merged.ts.init < 0) {
+        live = [merged];
+        break;
+      }
+    }
+    result = live[0];
+  } else {
+    const all = order.map(leaf);
+    let T = all[0];
+    // prune the first fact's system (unreachable or dead values)
+    const first = shrink(T.ts, costs, Infinity);
+    remap(T, first.map);
+    T.ts = first.ts;
+    for (let k = 1; k < all.length && T.ts.init >= 0; k++) T = mergeTwo(T, all[k], all.slice(k + 1), order[k]);
+    result = T;
   }
+  const T = result.ts;
   const h = T.init >= 0 ? distances(T, costs).h : Float64Array.of();
-  // a first-fact table as step 0, so evaluation is uniform
-  return { bound, order, steps, first: order[0], tables: [Int32Array.from(firstMap), ...tables], h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, irrelevant };
+  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelReduction ? countAlive() : L };
+}
+
+function evalNode(n: MergeNode, s: Set<string>): number {
+  if (n.fact !== undefined && !n.left) return n.table[s.has(n.fact) ? 1 : 0];
+  const a = evalNode(n.left!, s);
+  if (a < 0) return a;
+  const b = evalNode(n.right!, s);
+  if (b < 0) return b;
+  return n.table[a * n.nRight + b];
 }
 
 /** The abstract distance of a real state: ∞ for a recognised dead end, 0 for a state the abstraction never reached. */
 export function masValue(m: MasAbstraction, state: Iterable<string>): number {
   if (!m.order.length) return 0;
   if (m.hInit === Infinity && !m.h.length) return Infinity;
-  const s = new Set(state);
-  let cur = m.tables[0][s.has(m.order[0]) ? 1 : 0];
-  for (let k = 1; k < m.tables.length && cur >= 0; k++) cur = m.tables[k][cur * 2 + (s.has(m.order[k]) ? 1 : 0)];
+  const cur = evalNode(m.root, new Set(state));
   if (cur === DEAD) return Infinity;
   if (cur < 0) return 0;
   return m.h[cur];
@@ -342,9 +505,15 @@ export interface MasRow {
   expanded: number;
   cost: number | null;
   truncated: boolean;
+  /** labels left after label reduction (all actions when it is off) */
+  labels: number;
 }
 
 export interface MasSweep {
+  strategy: MergeStrategy;
+  labelReduction: boolean;
+  /** all actions, before any label reduction */
+  actions: number;
   order: string[];
   irrelevant: string[];
   /** the cheapest plan's cost (uniform-cost search), null when none was found */
@@ -354,24 +523,44 @@ export interface MasSweep {
 }
 
 /** Build the abstraction at each bound and run A* with it; uniform-cost search once for h* and the baseline. */
-export function masSweep(problem: PlanningProblem, bounds: number[], cap = 20000, onRow?: (done: number, total: number) => void): MasSweep {
+export function masSweep(problem: PlanningProblem, bounds: number[], cap = 20000, onRow?: (done: number, total: number) => void, opts: MasOptions = {}): MasSweep {
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   const cost = (plan: StripsAction[] | null) => (plan ? planCost(plan) : null);
   const ucs = astarPlan(problem, cap, () => 0, 1, 1);
-  const { order, irrelevant } = mergeOrder(problem);
+  let { order } = mergeOrder(problem);
+  const { irrelevant } = mergeOrder(problem);
   const rows: MasRow[] = bounds.map((bound, i) => {
     const t0 = now();
     let row: MasRow;
     try {
-      const m = buildMas(problem, bound);
+      const m = buildMas(problem, bound, opts);
+      order = m.order;
       const buildMs = now() - t0;
       const r = astarPlan(problem, cap, (_, s) => masValue(m, s), 1, 1);
-      row = { bound, steps: m.steps, hInit: m.hInit, peak: m.peak, lossy: m.lossy, buildMs, expanded: r.expanded, cost: cost(r.plan), truncated: r.truncated };
+      row = { bound, steps: m.steps, hInit: m.hInit, peak: m.peak, lossy: m.lossy, buildMs, expanded: r.expanded, cost: cost(r.plan), truncated: r.truncated, labels: m.labels };
     } catch (e) {
-      row = { bound, error: (e as Error).message, steps: [], hInit: 0, peak: 0, lossy: false, buildMs: now() - t0, expanded: 0, cost: null, truncated: false };
+      row = { bound, error: (e as Error).message, steps: [], hInit: 0, peak: 0, lossy: false, buildMs: now() - t0, expanded: 0, cost: null, truncated: false, labels: problem.actions.length };
     }
     onRow?.(i + 1, bounds.length);
     return row;
   });
-  return { order, irrelevant, hStar: cost(ucs.plan), ucsExpanded: ucs.expanded, rows };
+  return { strategy: opts.strategy ?? "linear-goal", labelReduction: !!opts.labelReduction, actions: problem.actions.length, order, irrelevant, hStar: cost(ucs.plan), ucsExpanded: ucs.expanded, rows };
+}
+
+export interface MasCompareRow extends MasRow {
+  strategy: MergeStrategy;
+  labelReduction: boolean;
+}
+
+/** Every merge strategy, with and without label reduction, at one bound. */
+export function masCompare(problem: PlanningProblem, bound: number, cap = 20000, seed = 1, onRow?: (done: number, total: number) => void): { hStar: number | null; rows: MasCompareRow[] } {
+  const combos = MERGE_STRATEGIES.flatMap((strategy) => [false, true].map((labelReduction) => ({ strategy, labelReduction })));
+  let hStar: number | null = null;
+  const rows = combos.map((c, i) => {
+    const sw = masSweep(problem, [bound], cap, undefined, { ...c, seed });
+    hStar = sw.hStar;
+    onRow?.(i + 1, combos.length);
+    return { ...sw.rows[0], ...c };
+  });
+  return { hStar, rows };
 }
