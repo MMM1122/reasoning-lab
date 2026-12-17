@@ -7,6 +7,7 @@ import { MERGE_STRATEGIES, type MasCompareRow, type MasStep, type MasSweep, type
 import { Metric, Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
+import { MasLeaguePanel } from "./MasLeaguePanel";
 
 const BOUNDS = [4, 16, 64, 256, 1024, Infinity];
 const fmt = (b: number) => (b === Infinity ? "∞" : String(b));
@@ -38,6 +39,7 @@ export function MergeShrinkPanel() {
     "linear-random": t("linear, random order (seed 1)", "线性，随机顺序（种子 1）"),
     "shared-labels": t("non-linear, most shared actions", "非线性，共享动作最多"),
     lookahead: t("non-linear, look-ahead on h(start)", "非线性，按 h(start) 前瞻"),
+    "lookahead-sampled": t("non-linear, look-ahead on 40 sampled states", "非线性，按 40 个采样状态前瞻"),
   };
   const runCompare = () => {
     setError(null);
@@ -258,8 +260,8 @@ export function MergeShrinkPanel() {
             )}
             <p className="max-w-3xl text-xs text-muted">
               {t(
-                "Read the table as a trade: a larger N costs more precomputation and memory and usually buys a larger h(start) and fewer A* expansions. It is not guaranteed to be monotone, because which states get combined depends on the bound at every step. Real planners choose merge orders more cleverly than the three here and use further shrink strategies; this is a teaching sketch.",
-                "把这张表看作一种交换：更大的 N 需要更多预计算和内存，通常换来更大的 h(start) 和更少的 A* 扩展。这并不保证单调，因为每一步合并哪些状态取决于界限。真实的规划器选择合并顺序的方法比这里的三种更巧妙，还使用其他收缩策略；这是一个教学示意。",
+                "Read the table as a trade: a larger N costs more precomputation and memory and usually buys a larger h(start) and fewer A* expansions. It is not guaranteed to be monotone, because which states get combined depends on the bound at every step. Real planners choose merge orders more cleverly than the five here and use further shrink strategies; this is a teaching sketch.",
+                "把这张表看作一种交换：更大的 N 需要更多预计算和内存，通常换来更大的 h(start) 和更少的 A* 扩展。这并不保证单调，因为每一步合并哪些状态取决于界限。真实的规划器选择合并顺序的方法比这里的五种更巧妙，还使用其他收缩策略；这是一个教学示意。",
               )}
             </p>
           </div>
@@ -277,7 +279,7 @@ export function MergeShrinkPanel() {
               </select>
             </label>
             <button className={buttonClass} onClick={runCompare} disabled={comparing || running}>
-              {comparing ? t("Comparing…", "比较中…") : t("▶ Compare 4 strategies × label reduction", "▶ 比较 4 种策略 × 标签约简")}
+              {comparing ? t("Comparing…", "比较中…") : t("▶ Compare 5 strategies × label reduction", "▶ 比较 5 种策略 × 标签约简")}
             </button>
           </div>
           {shownCmp && (
@@ -326,6 +328,7 @@ export function MergeShrinkPanel() {
             </div>
           )}
         </div>
+        <MasLeaguePanel names={strategyName} />
       </div>
     </Panel>
   );

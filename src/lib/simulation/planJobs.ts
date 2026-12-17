@@ -3,9 +3,9 @@ import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedP
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, type SatPlanResult } from "@/lib/algorithms/satplan";
 import { cdclBatch, cdclVariants, random3Sat, type CdclBatchRow, type CdclVariantRow, type Clause } from "@/lib/algorithms/sat";
-import { masCompare, masSweep, type MasCompareRow, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
+import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
-import { leagueSweep, runLeague, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
+import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
@@ -42,6 +42,7 @@ export type PlanJob =
   | { kind: "mas"; source: SatSource; bounds: number[]; options?: MasOptions }
   | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
   | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
+  | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number }
   | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
@@ -77,6 +78,7 @@ export type PlanJobResult =
   | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
   | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
   | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
+  | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
@@ -112,6 +114,13 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   if (job.kind === "cdcl") {
     const f = cdclFormula(job.instance);
     return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses, 100000, 10, !!job.watched), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
+  }
+  if (job.kind === "masleague") {
+    const problems = job.seeds.map((seed) => {
+      const d = leagueInstance(job.cfg, seed);
+      return { seed, problem: toProblem(d, groundReachable(d)) };
+    });
+    return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "satplan") {

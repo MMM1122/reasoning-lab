@@ -752,13 +752,25 @@ test("merge strategies: compare goal-first, random, shared-action and look-ahead
   const m = page.locator("[data-mas]");
   await m.getByLabel("Merge-and-shrink problem").selectOption("road");
   await m.getByLabel("Comparison bound").selectOption("64");
-  await m.getByRole("button", { name: "▶ Compare 4 strategies × label reduction" }).click();
+  await m.getByRole("button", { name: "▶ Compare 5 strategies × label reduction" }).click();
   const c = m.locator("[data-mas-compare]");
   await expect(c.locator('[data-mas-compare-row="linear-goal"]')).toContainText("30610");
   await expect(c.locator('[data-mas-compare-row="linear-random"]')).toContainText("304");
   await expect(c.locator('[data-mas-compare-row="linear-random+lr"]')).toContainText("5");
   await expect(c.locator('[data-mas-compare-row="lookahead"] [data-mas-trials]')).toHaveText("194");
-  await expect(c.locator("[data-mas-compare-row]")).toHaveCount(8);
+  await expect(c.locator("[data-mas-compare-row]")).toHaveCount(10);
+});
+
+test("merge strategies on 10 random instances: look-ahead saves expansions and pays in states built", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const l = page.locator("[data-mas-league]");
+  await l.getByLabel("Merge league domain").selectOption("gripper");
+  await l.getByRole("button", { name: "▶ 5 strategies on 10 random instances" }).click();
+  await expect(l.locator("[data-mas-league-row]")).toHaveCount(5, { timeout: 60000 });
+  await expect(l.locator('[data-mas-league-row="linear-goal"]')).toHaveAttribute("data-expanded", "38.7");
+  await expect(l.locator('[data-mas-league-row="lookahead"]')).toHaveAttribute("data-expanded", "33.4");
+  await expect(l.locator('[data-mas-league-row="lookahead"]')).toHaveAttribute("data-built", "6057");
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {

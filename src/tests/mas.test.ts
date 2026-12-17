@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masSweep, masValue, mergeOrder, MERGE_STRATEGIES } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masLeague, masSweep, masValue, mergeOrder, MERGE_STRATEGIES } from "@/lib/algorithms/mas";
+import { leagueInstance } from "@/lib/algorithms/league";
+import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
 import { runPlanJob } from "@/lib/simulation/planJobs";
 
@@ -172,7 +174,7 @@ describe("merge strategies and label reduction", () => {
     expect(sw.labelReduction).toBe(true);
     const j = runPlanJob({ kind: "mascompare", source: { preset: "key" }, bound: 16, seed: 1 });
     if (j.kind !== "mascompare") throw new Error("kind");
-    expect(j.rows).toHaveLength(8);
+    expect(j.rows).toHaveLength(10);
     expect(j.hStar).toBe(6);
   });
 
@@ -199,4 +201,31 @@ describe("merge strategies and label reduction", () => {
     expect(get("linear-goal").hInit).toBe(6);
     expect(get("lookahead").hInit).toBe(5);
   });
+
+  it("on 10 random two-handed-robot instances at N = 64, look-ahead saves expansions (33.4 against 38.7) but builds 6 times the abstract states", { timeout: 60000 }, () => {
+    const cfg = { domain: "gripper" as const, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+    const probs = Array.from({ length: 10 }, (_, i) => {
+      const d = leagueInstance(cfg, i + 1);
+      return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+    });
+    const r = masLeague(probs, 64);
+    expect(r.common).toBe(10);
+    const by = Object.fromEntries(r.summary.map((x) => [x.strategy, x]));
+    const e = (k: string) => round(by[k].meanExpanded!, 1);
+    expect([e("linear-goal"), e("lookahead"), e("lookahead-sampled")]).toEqual([38.7, 33.4, 33.4]);
+    expect([Math.round(by["linear-goal"].meanBuilt), Math.round(by.lookahead.meanBuilt), Math.round(by["lookahead-sampled"].meanBuilt)]).toEqual([928, 6057, 5847]);
+    // every strategy finds the same optimal cost on every instance
+    for (const sd of probs) expect(new Set(r.rows.filter((x) => x.seed === sd.seed).map((x) => x.cost)).size).toBe(1);
+  });
+
+  it("the sampled look-ahead is seeded: the same seed builds the same abstraction", () => {
+    const p = satProblem({ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } });
+    const a = buildMas(p, 64, { strategy: "lookahead-sampled", seed: 3 });
+    const b = buildMas(p, 64, { strategy: "lookahead-sampled", seed: 3 });
+    expect(b.steps.map((x) => x.fact)).toEqual(a.steps.map((x) => x.fact));
+    expect(b.hInit).toBe(a.hInit);
+    expect(a.trials).toBeGreaterThan(0);
+    expect(a.built).toBeGreaterThan(buildMas(p, 64).built);
+  });
 });
+

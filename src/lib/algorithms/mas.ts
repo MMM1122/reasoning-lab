@@ -1,4 +1,5 @@
-import { actionCost, astarPlan, planCost, type PlanningProblem, type StripsAction } from "./planning";
+import { actionCost, applicable, apply, astarPlan, planCost, type PlanningProblem, type StripsAction } from "./planning";
+import { mulberry32 } from "@/lib/random/rng";
 import { MinHeap } from "./heap";
 
 /**
@@ -59,10 +60,15 @@ export interface MasStep {
  * linear-random (a seeded random order of the relevant facts) and shared-labels (non-linear: repeatedly merge
  * the two systems that share the most actions that matter to both, a simplified version of the DFP idea) and
  * lookahead (non-linear: among the pairs sharing the most actions, try each merge on copies, shrink it as the real
- * merge would, and keep the pair whose product gives the start state the highest h; greedy, one step deep).
+ * merge would, and keep the pair whose product gives the start state the highest h; greedy, one step deep) and
+ * lookahead-sampled (the same, scored by the mean h over states sampled by seeded random walks from the start,
+ * so the score reflects the states A* will meet, not only the first one).
  */
-export type MergeStrategy = "linear-goal" | "linear-random" | "shared-labels" | "lookahead";
-export const MERGE_STRATEGIES: MergeStrategy[] = ["linear-goal", "linear-random", "shared-labels", "lookahead"];
+export type MergeStrategy = "linear-goal" | "linear-random" | "shared-labels" | "lookahead" | "lookahead-sampled";
+export const MERGE_STRATEGIES: MergeStrategy[] = ["linear-goal", "linear-random", "shared-labels", "lookahead", "lookahead-sampled"];
+/** lookahead-sampled: states sampled by random walks (lengths 0..SAMPLE_WALK) */
+export const LOOKAHEAD_SAMPLES = 40;
+export const SAMPLE_WALK = 20;
 /** lookahead: how many candidate pairs (those sharing the most actions) are tried at each merge */
 export const LOOKAHEAD_CANDIDATES = 8;
 
@@ -70,7 +76,7 @@ export interface MasOptions {
   strategy?: MergeStrategy;
   /** exact label reduction: actions that behave identically in every other system are treated as one */
   labelReduction?: boolean;
-  /** seed for linear-random */
+  /** seed for linear-random and for the sampled states of lookahead-sampled */
   seed?: number;
 }
 
@@ -103,6 +109,8 @@ export interface MasAbstraction {
   labels: number;
   /** lookahead: candidate merges tried on copies (each one a product and a shortest-path pass) */
   trials: number;
+  /** abstract states built in products, real merges and trial merges together: a deterministic build cost */
+  built: number;
 }
 
 function atomic(problem: PlanningProblem, f: string, initSet: Set<string>, goalSet: Set<string>): TS {
@@ -325,7 +333,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const alive = new Uint8Array(L).fill(1);
   const steps: MasStep[] = [];
   const base = { bound, strategy, labelReduction, irrelevant };
-  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0 };
+  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0, built: 0 };
 
   type Sys = { ts: TS; node: MergeNode; name: string };
   const leaf = (f: string): Sys => ({ ts: atomic(problem, f, initSet, goalSet), node: { fact: f, nRight: 0, table: Int32Array.of(0, 1) }, name: f });
@@ -384,7 +392,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const countAlive = () => alive.reduce((a, b) => a + b, 0);
   let peak = 2,
     lossy = false,
-    trials = 0;
+    trials = 0,
+    built = 0;
   /** balanced shrink limits: both to √N when both are large, otherwise the larger to N / smaller */
   const limits = (na: number, nb: number): [number, number] => {
     const root = Math.max(1, Math.floor(Math.sqrt(bound)));
@@ -404,8 +413,43 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     }
     if (a.n * b.n > MAX_PRODUCT) return -1;
     const P = product(a, b);
+    built += P.n;
     if (P.init < 0) return Infinity;
     return distances(P, costs).h[P.init];
+  };
+  /** lookahead-sampled: mean h of the sampled states in the shrunk product (a dead sample counts as max h + 1) */
+  const trialSampled = (A: { ts: TS; node: MergeNode }, B: { ts: TS; node: MergeNode }): number => {
+    trials++;
+    let a = A.ts,
+      b = B.ts;
+    let ma: Int32Array | null = null,
+      mb: Int32Array | null = null;
+    if (a.n * b.n > bound) {
+      const [la, lb] = limits(a.n, b.n);
+      if (a.n > la) ({ ts: a, map: ma } = shrink(a, costs, la));
+      if (b.n > lb) ({ ts: b, map: mb } = shrink(b, costs, lb));
+    }
+    if (a.n * b.n > MAX_PRODUCT) return -1;
+    const P = product(a, b);
+    built += P.n;
+    if (P.init < 0) return Infinity;
+    const h = distances(P, costs).h;
+    const ia = indicesOf(A),
+      ib = indicesOf(B);
+    const vals: number[] = [];
+    let dead = 0;
+    for (let k = 0; k < samples.length; k++) {
+      let x = ia[k],
+        y = ib[k];
+      if (x >= 0 && ma) x = ma[x];
+      if (y >= 0 && mb) y = mb[y];
+      // DEAD: provably no plan; UNREACHED cannot happen for a reachable state, and reads as 0 like in masValue
+      const v = x === DEAD || y === DEAD ? Infinity : x < 0 || y < 0 ? 0 : h[x * b.n + y];
+      if (Number.isFinite(v)) vals.push(v);
+      else dead++;
+    }
+    const top = vals.length ? Math.max(...vals) + 1 : 1;
+    return (vals.reduce((s2, v) => s2 + v, 0) + dead * top) / Math.max(1, samples.length);
   };
   const mergeTwo = (A: Sys, B: Sys, others: Sys[], describe: string): Sys => {
     if (labelReduction) {
@@ -425,6 +469,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     if (how === "lossy") lossy = true;
     if (A.ts.n * B.ts.n > MAX_PRODUCT) throw new Error(`The product would hold ${A.ts.n * B.ts.n} states; choose a smaller bound.`);
     const P = product(A.ts, B.ts);
+    built += P.n;
     peak = Math.max(peak, P.n, A.ts.n, B.ts.n);
     const post = shrink(P, costs, Infinity);
     const node: MergeNode = { left: A.node, right: B.node, nRight: B.ts.n, table: Int32Array.from(post.map) };
@@ -433,7 +478,28 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   };
 
   let result: Sys;
-  if (strategy === "shared-labels" || strategy === "lookahead") {
+  // lookahead-sampled: reachable states from seeded random walks, and each live system's abstract state for them
+  const samples: Set<string>[] = [];
+  if (strategy === "lookahead-sampled") {
+    const rng = mulberry32((opts.seed ?? 1) * 7919 + 17);
+    for (let k = 0; k < LOOKAHEAD_SAMPLES; k++) {
+      let st = new Set(problem.init);
+      const len = Math.floor(rng() * (SAMPLE_WALK + 1));
+      for (let step = 0; step < len; step++) {
+        const app = problem.actions.filter((a) => applicable(st, a));
+        if (!app.length) break;
+        st = apply(st, app[Math.floor(rng() * app.length)]);
+      }
+      samples.push(st);
+    }
+  }
+  const sampleIdx = new Map<MergeNode, Int32Array>();
+  const indicesOf = (sys: { node: MergeNode }) => {
+    let r = sampleIdx.get(sys.node);
+    if (!r) sampleIdx.set(sys.node, (r = Int32Array.from(samples, (st) => evalNode(sys.node, st))));
+    return r;
+  };
+  if (strategy === "shared-labels" || strategy === "lookahead" || strategy === "lookahead-sampled") {
     let live: Sys[] = order.map(leaf);
     while (live.length > 1) {
       // candidate pairs ranked by labels that are not self-loops in both, then by smaller product
@@ -451,11 +517,11 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
         }
       pairs.sort((p, q) => q.shared - p.shared || p.size - q.size || p.i - q.i || p.j - q.j);
       let { i: bi, j: bj } = pairs[0];
-      if (strategy === "lookahead") {
+      if (strategy === "lookahead" || strategy === "lookahead-sampled") {
         let bestH = -2,
           bestSize = Infinity;
         for (const p of pairs.slice(0, LOOKAHEAD_CANDIDATES)) {
-          const hv = trial(live[p.i].ts, live[p.j].ts);
+          const hv = strategy === "lookahead" ? trial(live[p.i].ts, live[p.j].ts) : trialSampled(live[p.i], live[p.j]);
           if (hv > bestH || (hv === bestH && p.size < bestSize)) [bi, bj, bestH, bestSize] = [p.i, p.j, hv, p.size];
           if (hv === Infinity) break;
         }
@@ -483,7 +549,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   }
   const T = result.ts;
   const h = T.init >= 0 ? distances(T, costs).h : Float64Array.of();
-  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelReduction ? countAlive() : L, trials };
+  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelReduction ? countAlive() : L, trials, built };
 }
 
 function evalNode(n: MergeNode, s: Set<string>): number {
@@ -591,4 +657,63 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
     return { ...sw.rows[0], ...c };
   });
   return { hStar, rows };
+}
+
+export interface MasLeagueRow {
+  seed: number;
+  strategy: MergeStrategy;
+  error?: string;
+  hInit: number;
+  /** the optimal cost found by A* with the abstraction (null when the cap was hit) */
+  cost: number | null;
+  expanded: number;
+  built: number;
+  trials: number;
+  buildMs: number;
+}
+
+export interface MasLeagueSummary {
+  strategy: MergeStrategy;
+  solved: number;
+  /** means over the seeds every strategy solved */
+  meanExpanded: number | null;
+  meanRatio: number | null;
+  meanBuilt: number;
+  meanBuildMs: number;
+}
+
+/** Every merge strategy (no label reduction) at one bound on seeded random instances of a league domain. */
+export function masLeague(problems: { seed: number; problem: PlanningProblem }[], bound: number, cap = 20000, onRow?: (done: number, total: number) => void): { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number } {
+  const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const rows: MasLeagueRow[] = [];
+  problems.forEach(({ seed, problem }, i) => {
+    for (const strategy of MERGE_STRATEGIES) {
+      const t0 = now();
+      try {
+        const m = buildMas(problem, bound, { strategy, seed });
+        const buildMs = now() - t0;
+        const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
+        rows.push({ seed, strategy, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs });
+      } catch (e) {
+        rows.push({ seed, strategy, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0 });
+      }
+    }
+    onRow?.(i + 1, problems.length);
+  });
+  const seeds = problems.map((p) => p.seed);
+  const common = seeds.filter((sd) => rows.filter((r) => r.seed === sd).every((r) => r.cost !== null));
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const summary = MERGE_STRATEGIES.map((strategy) => {
+    const mine = rows.filter((r) => r.strategy === strategy);
+    const c = mine.filter((r) => common.includes(r.seed));
+    return {
+      strategy,
+      solved: mine.filter((r) => r.cost !== null).length,
+      meanExpanded: mean(c.map((r) => r.expanded)),
+      meanRatio: mean(c.filter((r) => r.cost! > 0).map((r) => r.hInit / r.cost!)),
+      meanBuilt: mean(mine.map((r) => r.built)) ?? 0,
+      meanBuildMs: mean(mine.map((r) => r.buildMs)) ?? 0,
+    };
+  });
+  return { rows, summary, common: common.length };
 }
