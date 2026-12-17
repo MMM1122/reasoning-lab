@@ -730,3 +730,14 @@ test("merge strategies: compare goal-first, random and shared-action merging, wi
   await expect(c.locator('[data-mas-compare-row="linear-random"]')).toContainText("304");
   await expect(c.locator('[data-mas-compare-row="linear-random+lr"]')).toContainText("5");
 });
+
+test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  await p.getByLabel("Portfolio prediction").selectOption("fixed");
+  await p.getByRole("button", { name: "▶ Run 3 controllers on 30 seeds" }).click();
+  await expect(p.locator("[data-portfolio-verdict]")).toContainText("came out ahead, as you predicted", { timeout: 30000 });
+  await expect(p.locator("[data-portfolio-alone]")).toContainText("A* · LM-cut 4/30");
+});

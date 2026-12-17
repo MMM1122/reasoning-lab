@@ -5,7 +5,7 @@ import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
 import { download } from "@/lib/persistence/download";
 import { round, toCSV } from "@/lib/statistics/stats";
-import { CONTROLLERS, DEFAULT_PORTFOLIO, MEMBERS, runPortfolio, type ControllerId, type MemberId, type PortfolioParams, type PortfolioReport } from "@/lib/algorithms/portfolio";
+import { CONTROLLERS, DEFAULT_PORTFOLIO, MEMBERS, runPortfolio, type BudgetUnit, type ControllerId, type MemberId, type PortfolioParams, type PortfolioReport } from "@/lib/algorithms/portfolio";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
@@ -71,7 +71,7 @@ export function PortfolioPanel() {
     return shown.report.summary.filter((x) => x.solved === most).sort((a, b) => (a.meanTotalCommon ?? Infinity) - (b.meanTotalCommon ?? Infinity))[0].controller;
   }, [shown]);
 
-  const csvRows = () => shown!.report.rows.map((r) => ({ seed: r.seed, controller: r.controller, solved: r.solved, solver: r.solver ?? "", planCost: r.cost ?? "", expansions: r.expansions, overhead: r.overhead, totalWork: r.total, switches: r.switches }));
+  const csvRows = () => shown!.report.rows.map((r) => ({ seed: r.seed, controller: r.controller, solved: r.solved, solver: r.solver ?? "", planCost: r.cost ?? "", expansions: r.expansions, work: round(r.work, 1), overhead: r.overhead, spent: round(r.total, 1), budgetUnit: shown!.params.unit ?? "expansions", switches: r.switches }));
   const sizeLabel = cfg.domain === "blocks" ? t("blocks per instance (portfolio)", "每个实例的积木数（组合）") : cfg.domain === "gripper" ? t("balls per instance (portfolio)", "每个实例的球数（组合）") : t("packages per instance (portfolio)", "每个实例的包裹数（组合）");
 
   return (
@@ -95,7 +95,23 @@ export function PortfolioPanel() {
           {cfg.domain === "blocks" && <Slider label={sizeLabel} value={cfg.blocks} min={4} max={7} onChange={(v) => setCfg((c) => ({ ...c, blocks: v }))} />}
           {cfg.domain === "gripper" && <Slider label={sizeLabel} value={cfg.balls} min={2} max={5} onChange={(v) => setCfg((c) => ({ ...c, balls: v }))} />}
           {cfg.domain === "road" && <Slider label={sizeLabel} value={cfg.packages} min={1} max={3} onChange={(v) => setCfg((c) => ({ ...c, packages: v }))} />}
-          <Slider label={t("budget B (portfolio)", "预算 B（组合）")} value={params.budget} min={50} max={1000} step={50} onChange={(v) => set({ budget: v })} />
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+            {t("Budget unit", "预算单位")}
+            <select
+              className={selectClass}
+              value={params.unit ?? "expansions"}
+              onChange={(e) => {
+                const unit = e.target.value as BudgetUnit;
+                // keep the overheads in proportion: one expansion of the cheap search is about one unit of work
+                set(unit === "work" ? { unit, budget: 500, metaCost: 5, switchCost: 25 } : { unit, budget: 200, metaCost: 1, switchCost: 5 });
+              }}
+              aria-label={t("Budget unit", "预算单位")}
+            >
+              <option value="expansions">{t("expansions (each costs 1)", "扩展次数（每次计 1）")}</option>
+              <option value="work">{t("work (passes over the action list)", "工作量（遍历动作列表的次数）")}</option>
+            </select>
+          </label>
+          <Slider label={t("budget B (portfolio)", "预算 B（组合）")} value={params.budget} min={50} max={5000} step={50} onChange={(v) => set({ budget: v })} />
           <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
             {t("Fixed controller uses", "固定控制器使用")}
             <select className={selectClass} value={params.fixedMember} onChange={(e) => set({ fixedMember: e.target.value as MemberId })} aria-label={t("Fixed member", "固定成员")}>
@@ -178,7 +194,7 @@ export function PortfolioPanel() {
                   <tr className="border-b border-line text-left text-muted">
                     <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
                     <th className="px-2 py-1 font-normal">{t("solved", "解出")}</th>
-                    <th className="px-2 py-1 font-normal">{t(`mean work (${shown.report.common} solved by all)`, `平均开销（${shown.report.common} 个都解出）`)}</th>
+                    <th className="px-2 py-1 font-normal">{t(`mean budget spent (${shown.report.common} solved by all; ${shown.params.unit === "work" ? "work" : "expansions"})`, `平均预算花费（${shown.report.common} 个都解出；${shown.params.unit === "work" ? "工作量" : "扩展次数"}）`)}</th>
                     <th className="px-2 py-1 font-normal">{t("mean plan cost (same)", "平均规划代价（同上）")}</th>
                     <th className="px-2 py-1 font-normal">{t("mean overhead", "平均元开销")}</th>
                     <th className="px-2 py-1 font-normal">{t("mean switches", "平均切换")}</th>
@@ -249,8 +265,8 @@ export function PortfolioPanel() {
             )}
             <p className="max-w-3xl text-xs text-muted">
               {t(
-                "Exploratory sandbox, not a published method. The budget counts expansions, so an LM-cut expansion costs the same as a goal-count one; with time as the budget the ranking can change. The meta-controller's progress measure compares heuristics on different scales by normalising each to its own starting value, which is a crude proxy.",
-                "探索性沙盒，不是已发表的方法。预算计的是扩展次数，所以一次 LM-cut 扩展和一次目标计数扩展代价相同；若以时间为预算，排名可能改变。元控制器的进度度量通过把每个启发式按其初始值归一化来比较不同量纲，这是一个粗略的代理。",
+                "Exploratory sandbox, not a published method. Counted in expansions, an LM-cut expansion costs the same as a goal-count one; counted in work (each heuristic's real passes over the action list, a deterministic stand-in for time), LM-cut becomes far dearer, and the ranking can change. Try both units on the same seeds before trusting either. The meta-controller's progress measure compares heuristics on different scales by normalising each to its own starting value, which is a crude proxy.",
+                "探索性沙盒，不是已发表的方法。按扩展次数计，一次 LM-cut 扩展和一次目标计数扩展代价相同；按工作量计（每个启发式真实遍历动作列表的次数，是时间的确定性替代），LM-cut 要贵得多，排名可能改变。在同样的种子上试两种单位，再决定相信哪一个。元控制器的进度度量通过把每个启发式按其初始值归一化来比较不同量纲，这是一个粗略的代理。",
               )}
             </p>
           </div>

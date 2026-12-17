@@ -4,6 +4,9 @@ import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/leag
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
 import { runJob } from "@/lib/simulation/metaJobs";
+import { work } from "@/lib/algorithms/work";
+import { hFF } from "@/lib/algorithms/planning";
+import { hLmCut } from "@/lib/algorithms/lmcut";
 
 const blocks6: LeagueInstanceConfig = { domain: "blocks", blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
 const instance = (seed: number, cfg = blocks6) => {
@@ -79,5 +82,46 @@ describe("heuristic portfolio", () => {
     const r = runJob({ kind: "portfolio", cfg: { ...blocks6, blocks: 4 }, seeds: [1, 2], params: DEFAULT_PORTFOLIO });
     expect(r.kind).toBe("portfolio");
     if (r.kind === "portfolio") expect(r.report.rows).toHaveLength(6);
+  });
+});
+
+describe("portfolio with a work budget", () => {
+  it("the work counter is deterministic, and an LM-cut evaluation costs more than an h_FF one", () => {
+    const p = instance(3);
+    const measure = (f: () => void) => {
+      const b = work.actionChecks;
+      f();
+      return work.actionChecks - b;
+    };
+    const ff = measure(() => hFF(p, p.init));
+    expect(measure(() => hFF(p, p.init))).toBe(ff);
+    expect(measure(() => hLmCut(p, p.init))).toBeGreaterThan(ff);
+  });
+
+  it("charges work, keeps the overhead in the same unit, and overruns by at most one step", () => {
+    const params = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 300, metaCost: 5, switchCost: 25 };
+    for (const seed of seeds.slice(0, 8))
+      for (const c of ["fixed", "round-robin", "meta"] as const) {
+        const r = runPortfolio(instance(seed), c, { ...params, fixedMember: "lmcut" });
+        expect(r.total).toBeCloseTo(r.work + r.overhead, 9);
+        expect(r.work).toBeGreaterThanOrEqual(r.expansions); // every expansion scans the actions at least once
+        if (!r.solved) expect(r.total).toBeLessThan(params.budget + 400);
+      }
+    // the same run twice gives the same work
+    const a = runPortfolio(instance(5), "meta", params);
+    const b = runPortfolio(instance(5), "meta", params);
+    expect(b.work).toBe(a.work);
+  });
+
+  it("6 blocks, 30 seeds: counted in work (B = 500), the ranking flips: fixed goal-count needs the least, round-robin and meta pay for LM-cut", () => {
+    const r = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 });
+    const by = Object.fromEntries(r.summary.map((s) => [s.controller, s]));
+    expect(by.fixed.solved).toBe(30);
+    expect(by["round-robin"].solved).toBe(30);
+    expect(by.meta.solved).toBe(30);
+    expect(by.fixed.meanTotalCommon!).toBeLessThan(by["round-robin"].meanTotalCommon!);
+    expect(by["round-robin"].meanTotalCommon!).toBeLessThan(by.meta.meanTotalCommon!);
+    expect(r.memberAlone.lmcut).toBe(4);
+    expect(r.memberAlone.gc).toBe(30);
   });
 });

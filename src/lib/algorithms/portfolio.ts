@@ -3,6 +3,7 @@ import { hLmCut } from "./lmcut";
 import { MinHeap } from "./heap";
 import { groundReachable, toProblem } from "./schemas";
 import { leagueInstance, type LeagueInstanceConfig } from "./league";
+import { work } from "./work";
 
 /**
  * A heuristic portfolio under a shared budget: the meta-reasoning question asked of planners.
@@ -17,8 +18,12 @@ import { leagueInstance, type LeagueInstanceConfig } from "./league";
  *       member's last observed rate is higher (untried members count as promising), it pays c_switch and switches.
  *       Searches are paused, not restarted, so a switch loses no search work.
  * Everything is charged to one budget B: expansions + c_meta · evaluations + c_switch · switches ≤ B.
- * The budget counts expansions, not time: an LM-cut expansion costs the same unit as a goal-count one, which
- * favours the expensive heuristic. That is a stated simplification, and a reason to doubt any conclusion drawn here.
+ * The budget unit is a choice. "expansions" charges one unit per expansion, so an LM-cut expansion costs the same
+ * as a goal-count one, which favours the expensive heuristic. "work" charges what an expansion really costs, in
+ * action checks divided by the number of actions (one unit = one pass over the action list): generating the
+ * successors is one pass, and each heuristic evaluation adds its own passes (goal-count: |goal| / |A|; h_FF: one
+ * per relaxed layer; LM-cut: one per h_max sweep and per cut search, in every round). The count is deterministic,
+ * unlike wall-clock time, so seeded runs stay reproducible.
  */
 
 export type MemberId = "gc" | "ff" | "lmcut";
@@ -48,6 +53,10 @@ export class ResumableSearch {
   bestH: number;
   /** expansions at which bestH last fell */
   lastImprovement = 0;
+  /** work spent so far, in passes over the action list */
+  work = 0;
+  /** work of the last step */
+  lastWork = 0;
   plan: StripsAction[] | null = null;
   exhausted = false;
 
@@ -78,18 +87,27 @@ export class ResumableSearch {
   /** Expand one node (skipping stale entries). */
   step(): void {
     const { h } = SPEC[this.id];
+    const A = Math.max(1, this.problem.actions.length);
+    const before = work.actionChecks;
+    const charge = (extra: number) => {
+      this.lastWork = (work.actionChecks - before + extra) / A;
+      this.work += this.lastWork;
+    };
     for (;;) {
       const node = this.frontier.pop();
       if (!node) {
         this.exhausted = true;
+        charge(0);
         return;
       }
       if (node.g > (this.bestG.get(stateKey(node.s)) ?? Infinity)) continue;
       if (satisfiesGoal(node.s, this.problem.goal)) {
         this.plan = node.path;
+        charge(0);
         return;
       }
       this.expanded++;
+      let goalChecks = 0;
       for (const a of this.problem.actions) {
         if (!applicable(node.s, a)) continue;
         const n = apply(node.s, a);
@@ -98,6 +116,7 @@ export class ResumableSearch {
         if (g >= (this.bestG.get(k) ?? Infinity)) continue;
         this.bestG.set(k, g);
         const hv = h(this.problem, n);
+        if (this.id === "gc") goalChecks += this.problem.goal.length;
         if (!Number.isFinite(hv)) continue;
         if (hv < this.bestH) {
           this.bestH = hv;
@@ -105,13 +124,19 @@ export class ResumableSearch {
         }
         this.frontier.push({ s: n, path: [...node.path, a], g, h: hv, order: this.order++ });
       }
+      // successor generation examined every action once
+      charge(A + goalChecks);
       return;
     }
   }
 }
 
+export type BudgetUnit = "expansions" | "work";
+
 export interface PortfolioParams {
   budget: number;
+  /** what one unit of budget is (default expansions) */
+  unit?: BudgetUnit;
   /** the member the fixed controller uses */
   fixedMember: MemberId;
   /** round-robin slice, in expansions */
@@ -145,7 +170,9 @@ export interface PortfolioRun {
   switches: number;
   /** c_meta · evaluations + c_switch · switches */
   overhead: number;
-  /** expansions + overhead */
+  /** work in passes over the action list (always measured, whatever the budget unit) */
+  work: number;
+  /** spent budget: expansions (or work, in the work unit) + overhead */
   total: number;
   /** expansions given to each member */
   share: Record<MemberId, number>;
@@ -159,8 +186,10 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
   const events: PortfolioEvent[] = [];
   let expansions = 0,
     evaluations = 0,
-    switches = 0;
-  const spent = () => expansions + p.metaCost * evaluations + p.switchCost * switches;
+    switches = 0,
+    workDone = 0;
+  const byWork = p.unit === "work";
+  const spent = () => (byWork ? workDone : expansions) + p.metaCost * evaluations + p.switchCost * switches;
   const order: MemberId[] = controller === "fixed" ? [p.fixedMember] : MEMBERS;
   let cur: MemberId = controller === "fixed" ? p.fixedMember : MEMBERS[0];
   let sliceUsed = 0;
@@ -178,7 +207,8 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       evaluations,
       switches,
       overhead,
-      total: expansions + overhead,
+      work: workDone,
+      total: (byWork ? workDone : expansions) + overhead,
       share,
       events,
     };
@@ -196,8 +226,11 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       sliceUsed = 0;
       windowStart = { at: share[cur], progress: searches[cur].progress };
     }
-    if (spent() + 1 > p.budget) return finish(null);
+    // by expansions a step costs exactly 1; by work its cost is known only afterwards, so a step that starts
+    // within the budget is allowed to finish (the overrun is at most one expansion's work)
+    if (byWork ? spent() >= p.budget : spent() + 1 > p.budget) return finish(null);
     searches[cur].step();
+    workDone += searches[cur].lastWork;
     if (searches[cur].plan) continue; // the goal was popped: no expansion was charged
     if (searches[cur].exhausted) continue;
     expansions++;
@@ -245,6 +278,7 @@ export interface PortfolioRow {
   expansions: number;
   overhead: number;
   switches: number;
+  work: number;
 }
 
 export interface PortfolioSummary {
@@ -277,7 +311,7 @@ export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: Po
     const problem = toProblem(d, groundReachable(d));
     for (const c of CONTROLLERS) {
       const r = runPortfolio(problem, c, p);
-      rows.push({ seed, controller: c, solved: r.solved, solver: r.solver, cost: r.cost, total: r.total, expansions: r.expansions, overhead: r.overhead, switches: r.switches });
+      rows.push({ seed, controller: c, solved: r.solved, solver: r.solver, cost: r.cost, total: r.total, expansions: r.expansions, overhead: r.overhead, switches: r.switches, work: r.work });
     }
     for (const m of MEMBERS) if (runPortfolio(problem, "fixed", { ...p, fixedMember: m }).solved) memberAlone[m]++;
     onProgress?.(i + 1, seeds.length);

@@ -4,6 +4,7 @@ import { hLandmarkOCP } from "./landmarks";
 import { hLmCut } from "./lmcut";
 import { hPDB, hPDBGrown } from "./pdb";
 import { hMAS } from "./mas";
+import { work } from "./work";
 
 /**
  * Simplified STRIPS planning: ground actions with preconditions, add and delete lists.
@@ -363,6 +364,7 @@ export function relaxedPlan(problem: PlanningProblem, state: Iterable<string>, r
   const used = new Set<string>();
   const goalsIn = () => problem.goal.every((g) => facts.has(g));
   for (let k = 0; !goalsIn(); k++) {
+    work.actionChecks += problem.actions.length;
     const acts = problem.actions.filter((a) => !used.has(a.name) && a.pre.every((p) => facts.has(p)));
     const added: string[] = [];
     for (const a of acts) {

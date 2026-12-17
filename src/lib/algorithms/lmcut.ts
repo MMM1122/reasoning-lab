@@ -1,4 +1,5 @@
 import { actionCost, type PlanningProblem } from "./planning";
+import { work } from "./work";
 
 /**
  * LM-cut (Helmert & Domshlak, 2009), for nonnegative action costs (unit costs unless an action says otherwise).
@@ -37,6 +38,7 @@ export function lmCut(problem: PlanningProblem, state: Iterable<string>, maxRoun
     let changed = true;
     while (changed) {
       changed = false;
+      work.actionChecks += acts.length;
       for (const a of acts) {
         let m = 0;
         for (const p of a.pre) {
@@ -68,6 +70,7 @@ export function lmCut(problem: PlanningProblem, state: Iterable<string>, maxRoun
     let grew = true;
     while (grew) {
       grew = false;
+      work.actionChecks += reach.length;
       for (const a of reach) {
         if (a.cost !== 0) continue;
         const s = supporter.get(a)!;
@@ -82,6 +85,7 @@ export function lmCut(problem: PlanningProblem, state: Iterable<string>, maxRoun
     grew = true;
     while (grew) {
       grew = false;
+      work.actionChecks += reach.length;
       for (const a of reach) {
         if (!before.has(supporter.get(a)!)) continue;
         for (const f of a.add)
