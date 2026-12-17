@@ -1,4 +1,5 @@
 "use client";
+import { NextPathStep } from "@/components/learning/LearningPaths";
 import Link from "next/link";
 import { Fade } from "@/components/layout/Fade";
 import { useEffect, useMemo, useState } from "react";
@@ -213,7 +214,7 @@ export function HomePage() {
           <Architecture />
         </section>
 
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Card title={t("Continue learning", "继续学习")}>
             {last ? (
               <Link href={last.href} className="block hover:text-accent">
@@ -233,6 +234,9 @@ export function HomePage() {
             ) : (
               <div className="h-10" />
             )}
+          </Card>
+          <Card title={t("Next step on a learning path", "学习路径的下一步")}>
+            <NextPathStep />
           </Card>
           <Card title={t("Course knowledge map", "课程知识图谱")}>
             <Link href="/knowledge-map" className="block hover:text-accent">

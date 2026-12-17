@@ -5,6 +5,7 @@ import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { PlanningLab } from "./PlanningLab";
+import { SchemaPanel } from "./SchemaPanel";
 
 export function PlanningPage() {
   const { t } = useT();
@@ -69,10 +70,17 @@ export function PlanningPage() {
           <strong>{t("Partial-order planning", "偏序规划 (partial-order planning)")}</strong>{" "}
           {t("A partial plan is a tuple (S, ≺, L, O): steps S, ordering constraints ≺, causal links L and open conditions O. A causal link a —p→ b records that step a achieves precondition p of step b. A step c threatens that link if c deletes p and c could be ordered between a and b; the planner resolves the threat by demotion (c ≺ a) or promotion (b ≺ c). A partial plan with no open conditions and no threats is a solution, and every total order consistent with ≺ is a valid plan. In the Sussman anomaly, Move(A, Table, B) deletes Clear(B), which Move(B, Table, C) needs, so the planner orders Move(B, Table, C) first; Move(B, Table, C) in turn deletes Clear(C), which Move(C, A, Table) needs, so that move comes first of all.", "部分规划是一个四元组 (S, ≺, L, O)：步骤 S、顺序约束 ≺、因果链接 L 和开放条件 O。因果链接 a —p→ b 记录步骤 a 为步骤 b 达成前提 p。若步骤 c 删除 p 且可能排在 a 与 b 之间，则 c 威胁 (threat) 该链接；规划器通过降级 (demotion, c ≺ a) 或升级 (promotion, b ≺ c) 消解威胁。没有开放条件且没有威胁的部分规划就是解，与 ≺ 一致的每个全序都是合法规划。在 Sussman 异常中，Move(A, Table, B) 删除 Clear(B)，而 Move(B, Table, C) 需要它，所以规划器把 Move(B, Table, C) 排在前面；Move(B, Table, C) 又删除 Clear(C)，而 Move(C, A, Table) 需要它，所以后者排在最前。")}
         </p>
+        <p>
+          <strong>{t("Schemas and grounding", "动作模式与实例化 (grounding)")}</strong>{" "}
+          {t("A schema such as Drive(?t: truck, ?x: loc, ?y: loc) with pre = {TruckAt(?t,?x), Road(?x,?y)} stands for one ground action per substitution θ of objects for its parameters. With 2 trucks and 8 locations, types allow 2 · 8 · 7 = 112 substitutions (x ≠ y). Road is static: no schema adds or deletes it, so its truth is fixed by the initial state. On a ring of 8 locations only 16 ordered pairs are roads, so only 2 · 16 = 32 Drive actions can ever be applicable. Reachability grounding finds them by matching preconditions against the facts reachable in the delete relaxation, layer by layer, until no new ground action appears. A lifted planner skips that step: at each expanded state it solves the same matching problem against that state's facts only, so it creates just the actions applicable there. Both produce the same successors; they differ in when the work is done.", "像 Drive(?t: truck, ?x: loc, ?y: loc)、pre = {TruckAt(?t,?x), Road(?x,?y)} 这样的模式，对参数的每个对象代换 θ 都代表一个基动作。有 2 辆卡车和 8 个地点时，类型允许 2 · 8 · 7 = 112 个代换（x ≠ y）。Road 是静态的：没有模式添加或删除它，因此它的真值由初始状态固定。在 8 个地点的环上只有 16 个有序对是道路，因此只有 2 · 16 = 32 个 Drive 动作可能被执行。基于可达性的实例化把前提条件与删除松弛中可达的事实逐层匹配，直到不再出现新的基动作，从而找到它们。提升式 (lifted) 规划器跳过这一步：在每个被扩展的状态，它只针对该状态的事实求解同样的匹配问题，因此只创建在那里可执行的动作。两者产生相同的后继；区别在于工作在何时完成。")}
+        </p>
       </Section>
       <Section id="experiment" title={t("D–E · Planning Workbench", "D–E · 规划工作台")}>
         <PlanningLab />
         <Callout kind="example">{t("Try Package Delivery: BFS finds a 6-action plan, while greedy goal-count search delivers P1 first (a locally satisfying move) and needs 7 actions. In Key and Door, use the manual planner: DropKeyInWell is applicable and looks harmless, but it makes the goal unreachable.", "试试包裹配送：BFS 找到 6 步规划，而贪心目标计数搜索先送 P1（局部看来令人满意的动作），需要 7 步。在钥匙与门中使用手动规划器：DropKeyInWell 可以执行且看似无害，但它让目标不可达。")}</Callout>
+        <div className="mt-4">
+          <SchemaPanel />
+        </div>
       </Section>
       <Section id="predict">
         <Predict

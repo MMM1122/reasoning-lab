@@ -34,6 +34,7 @@ import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { clamp, freeSpot, keyAction, moveCursor } from "@/components/visualization/keyboard";
 
+const SHORT_NAMES: Record<SearchAlgorithm, string> = { bfs: "BFS", dfs: "DFS", ucs: "UCS", greedy: "Greedy", astar: "A*" };
 export const ALGO_NAMES: Record<SearchAlgorithm, { en: string; zh: string }> = {
   bfs: { en: "Breadth-First (BFS)", zh: "广度优先 (BFS)" },
   dfs: { en: "Depth-First (DFS)", zh: "深度优先 (DFS)" },
@@ -479,6 +480,16 @@ export function SearchLab() {
   const gp = GRID_PRESETS.find((p) => p.id === gridPresetId);
   const frontierList = displayFrontier(cfg.algorithm, s.frontier);
 
+  /** One row per algorithm in saved experiments, so questions can be checked against a comparison. */
+  const resultRow = (st: SearchState, alg: SearchAlgorithm) => ({
+    algorithm: SHORT_NAMES[alg],
+    found: st.status === "found",
+    cost: st.status === "found" ? st.solutionCost! : "",
+    edges: st.status === "found" ? st.solution!.length - 1 : "",
+    expanded: st.expanded,
+    maxFrontier: st.maxFrontier,
+    optimal: st.status === "found" && st.solutionCost! <= optimal + 1e-9,
+  });
   const resultLine = (st: SearchState, alg: SearchAlgorithm) =>
     st.status === "found"
       ? `${tb(ALGO_NAMES[alg])}: ${t("cost", "代价")} ${fmt(st.solutionCost!)} · ${st.solution!.length - 1} ${t("edges", "条边")} · ${st.expanded} ${t("expanded", "次扩展")}${st.solutionCost! > optimal + 1e-9 ? ` · ${t("SUBOPTIMAL", "非最优")}` : ""}`
@@ -673,6 +684,7 @@ export function SearchLab() {
             `${cfg.algorithm}${cfg.compareWith ? ` vs ${cfg.compareWith}` : ""} on ${cfg.env === "graph" ? presetId || "custom graph" : gridPresetId}`,
             cfg,
             [resultLine(final, cfg.algorithm), frames2 ? resultLine(frames2[frames2.length - 1].state, cfg.compareWith!) : ""].filter(Boolean).join("\n"),
+            [resultRow(final, cfg.algorithm), ...(frames2 ? [resultRow(frames2[frames2.length - 1].state, cfg.compareWith!)] : [])],
           )
         }
         onExport={exportResults}

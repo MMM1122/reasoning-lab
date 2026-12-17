@@ -145,3 +145,118 @@ test("GraphPlan explains why the Sussman goals need three steps although h_max i
   await page.getByRole("button", { name: "Forward A* with the GraphPlan level" }).click();
   await expect(page.getByText(/GraphPlan level heuristic expanded 7 states, against 12 with h_max and 37 for BFS/)).toBeVisible();
 });
+
+test("schema grounding prunes Drive to the roads and plans over the reachable ground actions", async ({ page }) => {
+  await page.goto("/planning");
+  const table = page.locator("[data-grounding-table]");
+  const drive = table.locator("tr", { hasText: "Drive" });
+  // 2 trucks, 8 locations on a ring: typed 2·8·7 = 112, reachable 2·16 = 32
+  await expect(drive.locator("td").nth(2)).toHaveText("112");
+  await expect(drive.locator("td").nth(3)).toHaveText("32");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Replayed from the initial state");
+  // Blocks World: reachability keeps everything, BFS reverses a 6-tower in 6 moves
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await expect(page.getByRole("status").filter({ hasText: "reachability removes nothing" })).toBeVisible();
+  await page.getByLabel("Schema planner").selectOption("bfs");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
+  // the same search without grounding: same plan length, and it reports how many ground actions it ever built
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (6 actions)");
+  await expect(page.locator("[data-schema-result]")).toContainText("ground actions ever built");
+});
+
+test("a question can take its answer from a saved experiment and reopen it", async ({ page }) => {
+  // save a Bayesian query: its results text holds the posterior
+  await page.goto("/bayesian");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.goto("/notebook#my-questions");
+  const editor = page.locator("#my-questions");
+  await editor.getByLabel("Question format").selectOption("numeric");
+  await editor.locator("textarea").first().fill("In the saved Burglary query, what is the posterior of the query variable?");
+  await editor.getByLabel("Linked experiment").selectOption({ index: 1 });
+  const pick = editor.getByLabel("Number from the results");
+  await expect(pick.locator("option").first()).toContainText("0.284");
+  await editor.getByRole("button", { name: "Use as the answer" }).click();
+  await expect(editor.getByText("answer computed from this experiment")).toBeVisible();
+  await editor.locator("label", { hasText: "1 · Why it is correct" }).locator("textarea").fill("Exact enumeration in the lab gives this posterior.");
+  await editor.getByRole("button", { name: "Save question" }).click();
+
+  await page.goto("/exam?mode=mine");
+  const card = page.locator("fieldset").filter({ hasText: "posterior of the query variable" });
+  await card.getByLabel("Numeric answer").fill("0.2841");
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await expect(card.locator("[data-linked-experiment]")).toContainText("number #1 in the results text");
+  await card.getByRole("button", { name: "↗ Reopen the experiment" }).click();
+  await expect(page).toHaveURL(/\/bayesian/);
+});
+
+test("a multiple-choice question is answered by the row of a saved search comparison", async ({ page }) => {
+  await page.goto("/search");
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("astar");
+  await page.getByLabel("Compare with").selectOption("bfs");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.goto("/notebook#my-questions");
+  const editor = page.locator("#my-questions");
+  await editor.getByLabel("Question format").selectOption("mcq");
+  await editor.locator("textarea").first().fill("On the saved graph, which algorithm expanded more nodes?");
+  await editor.getByLabel("Linked experiment").selectOption({ index: 1 });
+  await editor.getByLabel("Lowest or highest").selectOption("max");
+  await editor.getByLabel("Result column").selectOption("expanded");
+  // the expected winner, read from the rows the search lab saved (not hard-coded)
+  const rows: { algorithm: string; expanded: number }[] = await page.evaluate(() => JSON.parse(localStorage.getItem("rl-notebook")!).state.entries[0].resultRows);
+  expect(rows.map((r) => r.algorithm).sort()).toEqual(["A*", "BFS"]);
+  expect(rows[0].expanded).not.toBe(rows[1].expanded);
+  const winner = rows[0].expanded > rows[1].expanded ? rows[0].algorithm : rows[1].algorithm;
+  const loser = winner === "A*" ? "BFS" : "A*";
+  const preview = editor.locator("[data-linked-preview]");
+  await expect(preview).toContainText(`= ${winner}`);
+  await preview.getByRole("button", { name: `Write “${winner}” into option 1 and mark it correct` }).click();
+  await expect(editor.getByLabel("Option 1", { exact: true })).toHaveValue(winner);
+  await expect(editor.getByText("answer computed from this experiment")).toBeVisible();
+  await editor.getByLabel("Option 2", { exact: true }).fill(loser);
+  await expect(editor.getByText("answer computed from this experiment")).toBeHidden(); // editing options unlinks the answer
+  await preview.getByRole("button", { name: "Mark option 1 correct" }).click();
+  await expect(editor.getByText("answer computed from this experiment")).toBeVisible();
+  await editor.locator("label", { hasText: "1 · Why it is correct" }).locator("textarea").fill("Read it off the saved comparison.");
+  await editor.getByRole("button", { name: "Save question" }).click();
+
+  await page.goto("/exam?mode=mine");
+  const card = page.locator("fieldset").filter({ hasText: "which algorithm expanded more nodes" });
+  await card.getByRole("button", { name: winner, exact: true }).click();
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await expect(card.getByText("Correct.")).toBeVisible();
+  await expect(card.locator("[data-linked-experiment]")).toContainText("algorithm of the row with the highest expanded");
+});
+
+test("a wrong answer points back to the experiment that revisits the idea", async ({ page }) => {
+  await page.goto("/exam?topic=search");
+  // search-7: greedy best-first is not optimal even with an admissible heuristic (answer: false)
+  const card = page.locator("fieldset").filter({ hasText: "Greedy best-first search returns an optimal path whenever its heuristic is admissible." });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "certain" }).click();
+  await card.getByRole("button", { name: "True", exact: true }).click();
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await expect(card.locator('[data-remedy="search-heuristic"]')).toContainText("Break a heuristic");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-progress") ?? "")).toContain("search-7");
+  await page.goto("/knowledge-map#paths");
+  await expect(page.locator('[data-review-step="search-heuristic"]')).toContainText("1 missed: search-7");
+  await page.goto("/");
+  await expect(page.locator('[data-review-step="search-heuristic"]')).toContainText("Revisit · Break a heuristic");
+});
+
+test("learning paths tick steps from evidence and point to the next one", async ({ page }) => {
+  await page.goto("/search");
+  await expect(page.locator('[data-ready="1"]')).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-progress") ?? "")).toContain('"search":"seen"');
+  await page.goto("/knowledge-map#paths");
+  const search = page.getByRole("button", { name: /Search: what does a heuristic buy\?/ });
+  await search.click();
+  await expect(search).toContainText("1/5");
+  await expect(page.locator('[data-step="search-read"]')).toHaveAttribute("data-done", "1");
+  await expect(page.locator('[data-step="search-compare"]')).toHaveAttribute("data-done", "0");
+  await page.goto("/");
+  await expect(page.getByText("Compare two algorithms on one graph →")).toBeVisible();
+});

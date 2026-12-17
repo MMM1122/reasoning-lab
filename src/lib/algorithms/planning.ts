@@ -1,4 +1,5 @@
 import { mutexLevel } from "./graphplan";
+import { MinHeap } from "./heap";
 
 /**
  * Simplified STRIPS planning: ground actions with preconditions, add and delete lists.
@@ -46,19 +47,19 @@ export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", m
   if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded);
   if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel);
   const start = new Set(problem.init);
-  type Node = { s: Set<string>; path: StripsAction[]; order: number };
+  const unsatisfied = (s: Set<string>) => problem.goal.filter((g) => !s.has(g)).length;
+  // BFS pops in insertion order; greedy pops the fewest unsatisfied goals, ties broken by insertion order.
+  type Node = { s: Set<string>; path: StripsAction[]; order: number; h: number };
   let order = 0;
-  const frontier: Node[] = [{ s: start, path: [], order: order++ }];
+  const frontier = new MinHeap<Node>(strategy === "greedy" ? (a, b) => a.h - b.h || a.order - b.order : (a, b) => a.order - b.order);
+  frontier.push({ s: start, path: [], order: order++, h: unsatisfied(start) });
   const seen = new Set([stateKey(start)]);
   let expanded = 0,
     generated = 1,
     maxFrontier = 1;
   const expansionOrder: PlanResult["expansionOrder"] = [];
-  const unsatisfied = (s: Set<string>) => problem.goal.filter((g) => !s.has(g)).length;
-  while (frontier.length) {
-    let idx = 0;
-    if (strategy === "greedy") for (let i = 1; i < frontier.length; i++) if (unsatisfied(frontier[i].s) < unsatisfied(frontier[idx].s)) idx = i;
-    const node = frontier.splice(idx, 1)[0];
+  while (frontier.size) {
+    const node = frontier.pop()!;
     expansionOrder.push({ state: [...node.s].sort(), depth: node.path.length, via: node.path.at(-1)?.name ?? null });
     if (satisfiesGoal(node.s, problem.goal)) return { plan: node.path, expanded, generated, maxFrontier, expansionOrder, truncated: false };
     if (expanded >= maxExpanded) return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: true };
@@ -70,9 +71,9 @@ export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", m
       if (seen.has(k)) continue;
       seen.add(k);
       generated++;
-      frontier.push({ s: n, path: [...node.path, a], order: order++ });
+      frontier.push({ s: n, path: [...node.path, a], order: order++, h: strategy === "greedy" ? unsatisfied(n) : 0 });
     }
-    maxFrontier = Math.max(maxFrontier, frontier.length);
+    maxFrontier = Math.max(maxFrontier, frontier.size);
   }
   return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: false };
 }
@@ -183,20 +184,15 @@ export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heurist
   const start = new Set(problem.init);
   let order = 0;
   const h0 = heuristic(problem, start);
-  const frontier: Node[] = Number.isFinite(h0) ? [{ s: start, path: [], h: h0, order: order++ }] : [];
+  const frontier = new MinHeap<Node>((a, b) => a.path.length + a.h - (b.path.length + b.h) || a.h - b.h || a.order - b.order);
+  if (Number.isFinite(h0)) frontier.push({ s: start, path: [], h: h0, order: order++ });
   const bestG = new Map<string, number>([[stateKey(start), 0]]);
   let expanded = 0,
     generated = 1,
-    maxFrontier = frontier.length;
+    maxFrontier = frontier.size;
   const expansionOrder: PlanResult["expansionOrder"] = [];
-  while (frontier.length) {
-    let idx = 0;
-    for (let i = 1; i < frontier.length; i++) {
-      const a = frontier[i], b = frontier[idx];
-      const fa = a.path.length + a.h, fb = b.path.length + b.h;
-      if (fa < fb || (fa === fb && (a.h < b.h || (a.h === b.h && a.order < b.order)))) idx = i;
-    }
-    const node = frontier.splice(idx, 1)[0];
+  while (frontier.size) {
+    const node = frontier.pop()!;
     if (node.path.length > (bestG.get(stateKey(node.s)) ?? Infinity)) continue; // stale entry
     expansionOrder.push({ state: [...node.s].sort(), depth: node.path.length, via: node.path.at(-1)?.name ?? null });
     if (satisfiesGoal(node.s, problem.goal)) return { plan: node.path, expanded, generated, maxFrontier, expansionOrder, truncated: false };
@@ -214,7 +210,7 @@ export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heurist
       generated++;
       frontier.push({ s: n, path: [...node.path, a], h, order: order++ });
     }
-    maxFrontier = Math.max(maxFrontier, frontier.length);
+    maxFrontier = Math.max(maxFrontier, frontier.size);
   }
   return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: false };
 }

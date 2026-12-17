@@ -1,0 +1,300 @@
+"use client";
+import { useMemo, useState } from "react";
+import { useT } from "@/hooks/useT";
+import { useLab } from "@/hooks/useLab";
+import { plan, simulatePlan, satisfiesGoal, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
+import { blocksDomain, formatSchemaHead, liftedPlan, gripperDomain, groundReachable, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
+import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
+import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
+
+type DomainId = "blocks" | "gripper" | "road";
+type Strategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax">;
+type Mode = "ground" | "lifted";
+const CAPS: Record<Mode, Record<Strategy, number>> = {
+  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000 },
+  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500 },
+};
+
+interface RunResult {
+  key: string;
+  strategy: Strategy;
+  mode: Mode;
+  plan: StripsAction[] | null;
+  expanded: number;
+  generated: number;
+  maxFrontier: number;
+  truncated: boolean;
+  ms: number;
+  valid: boolean;
+  /** ground: applicability tests (expanded × ground actions); lifted: precondition–fact unifications */
+  work: number;
+  heuristicWork: number;
+  instantiated: number;
+}
+
+interface Config {
+  domain: DomainId;
+  blocks: number;
+  balls: number;
+  locations: number;
+  trucks: number;
+  packages: number;
+}
+
+function build(c: Config): Domain {
+  if (c.domain === "blocks") return blocksDomain(c.blocks);
+  if (c.domain === "gripper") return gripperDomain(c.balls);
+  return roadDeliveryDomain(c.locations, c.trucks, c.packages);
+}
+
+export function SchemaPanel() {
+  const { t } = useT();
+  const lab = useLab("planning");
+  const [cfg, setCfg] = useState<Config>({ domain: "road", blocks: 6, balls: 4, locations: 8, trucks: 2, packages: 3 });
+  const [strategy, setStrategy] = useState<Strategy>("greedy");
+  const [mode, setMode] = useState<Mode>("ground");
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [running, setRunning] = useState(false);
+  const set = (patch: Partial<Config>) => setCfg((c) => ({ ...c, ...patch }));
+
+  const domain = useMemo(() => build(cfg), [cfg]);
+  const g = useMemo(() => groundReachable(domain), [domain]);
+  const key = JSON.stringify(cfg);
+  const shown = result && result.key === key ? result : null;
+  const totals = g.perSchema.reduce((acc, s) => ({ untyped: acc.untyped + s.untyped, naive: acc.naive + s.naive, reachable: acc.reachable + s.reachable }), { untyped: 0, naive: 0, reachable: 0 });
+  const objectCount = new Set(Object.values(domain.objects).flat()).size;
+
+  const run = () => {
+    setRunning(true);
+    // Let the "running" state paint before the synchronous search starts.
+    setTimeout(() => {
+      const t0 = performance.now();
+      const cap = CAPS[mode][strategy];
+      let res: Omit<RunResult, "key" | "strategy" | "mode" | "ms" | "valid">;
+      if (mode === "lifted") {
+        const r = liftedPlan(domain, strategy, cap);
+        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, instantiated: r.instantiated };
+      } else {
+        const r = plan(toProblem(domain, g), strategy, cap);
+        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, instantiated: g.actions.length };
+      }
+      const ms = performance.now() - t0;
+      let valid = false;
+      if (res.plan) {
+        try {
+          valid = satisfiesGoal(new Set(simulatePlan(domain.init, res.plan).at(-1)), domain.goal);
+        } catch {
+          valid = false;
+        }
+      }
+      setResult({ key, strategy, mode, ...res, ms, valid });
+      setRunning(false);
+    }, 20);
+  };
+
+  const strategyLabel: Record<Strategy, string> = {
+    greedy: t("Greedy goal-count", "贪心目标计数"),
+    bfs: t("Forward BFS", "前向 BFS"),
+    "astar-hmax": t("Forward A* with h_max", "前向 A*（h_max）"),
+  };
+
+  const save = () => {
+    const summary = t(
+      `${domain.name}: ${objectCount} objects; ground actions untyped ${totals.untyped}, typed ${totals.naive}, reachable ${totals.reachable}; ${g.facts.length} reachable facts in ${g.layers} relaxed layers.`,
+      `${domain.name}：${objectCount} 个对象；基动作 无类型 ${totals.untyped}、有类型 ${totals.naive}、可达 ${totals.reachable}；${g.layers} 个松弛层中 ${g.facts.length} 个可达事实。`,
+    ) + (shown ? ` ${strategyLabel[shown.strategy]} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
+    lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
+  };
+
+  return (
+    <Panel title={t("Larger domains · action schemas and reachability-based grounding", "更大的领域 · 动作模式 (action schemas) 与基于可达性的实例化 (grounding)")}>
+      <p className="mb-2 max-w-3xl text-[13px] text-muted">
+        {t(
+          "The presets above list every ground action by hand. Real planners describe a domain with a few schemas whose parameters range over typed objects, then ground them. Naive grounding tries every type-correct substitution. Reachability grounding starts from the initial state and keeps only substitutions whose preconditions can all become true when delete lists are ignored: the same fixpoint as the relaxed planning graph, computed over schemas. It never drops an action that a really reachable state could apply.",
+          "上面的预设逐一手写所有基动作 (ground actions)。真实的规划器用少量模式描述领域，模式的参数取值于有类型的对象，然后再实例化。朴素实例化尝试每个类型正确的代换。基于可达性的实例化从初始状态出发，只保留在忽略删除表时前提条件能全部成立的代换：与松弛规划图相同的不动点，只是在模式层面计算。它不会丢掉任何在真正可达状态中可执行的动作。",
+        )}
+      </p>
+      <div className="mb-3 flex flex-wrap items-end gap-3">
+        <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
+          {t("Domain", "领域")}
+          <select className={`${selectClass} max-w-full`} value={cfg.domain} onChange={(e) => set({ domain: e.target.value as DomainId })} aria-label={t("Schema domain", "模式领域")}>
+            <option value="road">{t("Road delivery (trucks on a ring of roads)", "道路配送（环形道路上的卡车）")}</option>
+            <option value="blocks">{t("Blocks World (reverse a tower)", "积木世界（翻转一座塔）")}</option>
+            <option value="gripper">{t("Two-handed robot (carry balls between rooms)", "双手机器人（在房间之间搬球）")}</option>
+          </select>
+        </label>
+        {cfg.domain === "blocks" && <Slider label={t("blocks", "积木数")} value={cfg.blocks} min={3} max={10} onChange={(v) => set({ blocks: v })} />}
+        {cfg.domain === "gripper" && <Slider label={t("balls", "球数")} value={cfg.balls} min={2} max={12} onChange={(v) => set({ balls: v })} />}
+        {cfg.domain === "road" && (
+          <>
+            <Slider label={t("locations", "地点")} value={cfg.locations} min={4} max={16} onChange={(v) => set({ locations: v })} />
+            <Slider label={t("trucks", "卡车")} value={cfg.trucks} min={1} max={4} onChange={(v) => set({ trucks: v })} />
+            <Slider label={t("packages", "包裹")} value={cfg.packages} min={1} max={8} onChange={(v) => set({ packages: v })} />
+          </>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="space-y-2 text-[13px]">
+          <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t("Schemas", "动作模式")}</div>
+          <ul className="list-none space-y-1.5 pl-0 font-mono text-[11.5px]" aria-label={t("Action schemas", "动作模式")}>
+            {domain.schemas.map((s) => (
+              <li key={s.name} className="border border-line px-2 py-1">
+                <div className="text-accent">{formatSchemaHead(s)}</div>
+                <div>
+                  <span className="text-muted">pre </span>
+                  {s.pre.join(", ")}
+                </div>
+                <div>
+                  <span className="text-muted">add </span>
+                  {s.add.join(", ") || "∅"}
+                  <span className="text-muted"> · del </span>
+                  {s.del.join(", ") || "∅"}
+                </div>
+                {s.distinct && <div className="text-muted">{t("parameters of the same type bind different objects", "同类型参数绑定不同对象")}</div>}
+              </li>
+            ))}
+          </ul>
+          <p className="font-mono text-[11px] text-muted">
+            {t("Objects: ", "对象：")}
+            {Object.entries(domain.objects)
+              .map(([ty, objs]) => `${ty} = {${objs.join(", ")}}`)
+              .join("; ")}
+          </p>
+          <p className="font-mono text-[11px] text-muted">
+            {t("Static predicates (never added or deleted): ", "静态谓词（从不被添加或删除）：")}
+            {g.staticPredicates.length ? g.staticPredicates.join(", ") : t("none", "无")}
+          </p>
+        </div>
+
+        <div className="space-y-2 text-[13px]">
+          <div className="flex flex-wrap gap-2">
+            <Metric label={t("objects", "对象")} value={objectCount} />
+            <Metric label={t("reachable facts", "可达事实")} value={g.facts.length} />
+            <Metric label={t("relaxed layers", "松弛层")} value={g.layers} />
+            <Metric label={t("match attempts", "匹配尝试")} value={g.matchAttempts.toLocaleString()} />
+          </div>
+          <table className="w-full border-collapse font-mono text-[12px]" data-grounding-table>
+            <caption className="mb-1 text-left text-[11px] text-muted">{t("Ground actions per schema", "每个模式的基动作数")}</caption>
+            <thead>
+              <tr className="text-left text-muted">
+                <th className="border-b border-line py-1 font-normal">{t("schema", "模式")}</th>
+                <th className="border-b border-line py-1 pl-2 text-right font-normal">{t("untyped", "无类型")}</th>
+                <th className="border-b border-line py-1 pl-2 text-right font-normal">{t("typed", "有类型")}</th>
+                <th className="border-b border-line py-1 pl-2 text-right font-normal">{t("reachable", "可达")}</th>
+                <th className="border-b border-line py-1 pl-2 font-normal">{t("kept", "保留")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...g.perSchema, { schema: t("total", "合计"), ...totals }].map((s, i) => {
+                const frac = s.naive ? s.reachable / s.naive : 0;
+                return (
+                  <tr key={s.schema} className={i === g.perSchema.length ? "font-semibold" : ""}>
+                    <td className="py-0.5">{s.schema}</td>
+                    <td className="py-0.5 pl-2 text-right text-muted">{s.untyped.toLocaleString()}</td>
+                    <td className="py-0.5 pl-2 text-right">{s.naive.toLocaleString()}</td>
+                    <td className="py-0.5 pl-2 text-right text-accent">{s.reachable.toLocaleString()}</td>
+                    <td className="whitespace-nowrap py-0.5 pl-2">
+                      <span className="inline-block h-1.5 w-10 bg-line sm:w-20 align-middle" aria-hidden>
+                        <span className="block h-1.5 bg-accent" style={{ width: `${Math.round(frac * 100)}%` }} />
+                      </span>{" "}
+                      <span className="text-muted">{Math.round(frac * 100)}%</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="text-xs text-muted" role="status">
+            {totals.reachable < totals.naive
+              ? t(
+                  `Reachability removed ${totals.naive - totals.reachable} of ${totals.naive} typed ground actions: their preconditions can never all hold, usually because a static fact such as a missing road rules them out.`,
+                  `可达性分析删去了 ${totals.naive} 个有类型基动作中的 ${totals.naive - totals.reachable} 个：它们的前提条件永远不可能同时成立，通常是因为某个静态事实（例如不存在的道路）排除了它们。`,
+                )
+              : t(
+                  "Here every typed ground action is reachable in the relaxation: any block can eventually become clear and any ball can reach either room, so reachability removes nothing. Types still removed most of the untyped substitutions.",
+                  "这里每个有类型的基动作在松弛中都可达：任何积木最终都能变为 clear，任何球都能到达任一房间，因此可达性没有删去任何动作。不过类型仍然删去了大部分无类型代换。",
+                )}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
+        <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
+          {t("Planner", "规划器")}
+          <select className={`${selectClass} max-w-full`} value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)} aria-label={t("Schema planner", "模式规划器")}>
+            {(Object.keys(strategyLabel) as Strategy[]).map((s) => (
+              <option key={s} value={s}>
+                {strategyLabel[s]} · {t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+          {t("Successor generation", "后继生成")}
+          <div role="group" aria-label={t("Successor generation", "后继生成")} className="flex gap-1">
+            {(["ground", "lifted"] as Mode[]).map((m) => (
+              <button key={m} className={m === mode ? btnActive : buttonClass} aria-pressed={m === mode} onClick={() => setMode(m)}>
+                {m === "ground" ? t("Ground first", "先实例化") : t("Lifted", "提升式 (lifted)")}
+              </button>
+            ))}
+          </div>
+        </div>
+        <button className={buttonClass} onClick={run} disabled={running}>
+          {running ? t("Planning…", "规划中…") : mode === "ground" ? t("▶ Ground and plan", "▶ 实例化并规划") : t("▶ Plan without grounding", "▶ 不实例化直接规划")}
+        </button>
+        <button className={buttonClass} onClick={save}>
+          {t("Save to notebook", "保存到笔记本")}
+        </button>
+      </div>
+      {shown && (
+        <div className="mt-2 space-y-2 text-[13px]" data-schema-result>
+          <div className="flex flex-wrap gap-2">
+            <Metric label={t("plan length", "规划长度")} value={shown.plan ? shown.plan.length : "—"} tone={shown.plan ? "accent" : "err"} />
+            <Metric label={t("expanded", "扩展")} value={shown.expanded.toLocaleString()} />
+            <Metric label={t("generated", "生成")} value={shown.generated.toLocaleString()} />
+            <Metric label={t("max frontier", "最大前沿")} value={shown.maxFrontier.toLocaleString()} />
+            <Metric label={t("time (this device)", "耗时（本设备）")} value={`${Math.round(shown.ms)} ms`} />
+            {shown.mode === "ground" ? (
+              <Metric label={t("applicability tests", "可执行性检查")} value={shown.work.toLocaleString()} />
+            ) : (
+              <>
+                <Metric label={t("successor unifications", "后继合一次数")} value={shown.work.toLocaleString()} />
+                {shown.strategy === "astar-hmax" && <Metric label={t("h_max unifications", "h_max 合一次数")} value={shown.heuristicWork.toLocaleString()} />}
+                <Metric label={t("ground actions ever built", "实际构建的基动作")} value={`${shown.instantiated} / ${totals.reachable}`} tone="accent" />
+              </>
+            )}
+          </div>
+          {shown.plan ? (
+            <>
+              <p className={shown.valid ? "text-solution" : "text-err"}>
+                {shown.valid ? t("Replayed from the initial state: every action was applicable and every goal holds at the end.", "已从初始状态重放：每个动作都可执行，结束时所有目标都成立。") : t("Replay failed: the plan does not reach the goal.", "重放失败：规划未达成目标。")}{" "}
+                {shown.strategy === "greedy" && t("Greedy goal-count search does not promise the shortest plan.", "贪心目标计数搜索不保证最短规划。")}
+              </p>
+              <details className="border border-line" open={shown.plan.length <= 12}>
+                <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`Plan (${shown.plan.length} actions)`, `规划（${shown.plan.length} 个动作）`)}</summary>
+                <ol className="max-h-56 list-decimal overflow-auto py-1 pl-8 font-mono text-[11.5px]" tabIndex={0} aria-label={t("Plan from schemas", "由模式得到的规划")}>
+                  {shown.plan.map((a, i) => (
+                    <li key={i}>{a.name}</li>
+                  ))}
+                </ol>
+              </details>
+            </>
+          ) : (
+            <p className="text-warn" data-schema-noplan>
+              {shown.truncated
+                ? t(`Stopped after ${CAPS[shown.mode][shown.strategy].toLocaleString()} expansions without a plan. The state space grows exponentially with the number of objects; try greedy search or a smaller instance.`, `扩展 ${CAPS[shown.mode][shown.strategy].toLocaleString()} 次后停止，未找到规划。状态空间随对象数指数增长；试试贪心搜索或更小的实例。`)
+                : t("The search space was exhausted: no plan exists.", "搜索空间已穷尽：不存在规划。")}
+            </p>
+          )}
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted">
+        {t(
+          "Ground first builds the reachable ground actions once, then tests each of them at every expanded state (applicability tests = expanded × ground actions). Lifted never builds that list: at each expansion it matches the schemas' preconditions against the facts of that one state, so only actions applicable right now are created, and A* computes h_max by the same relaxed fixpoint over schemas. The two counts measure different units (a whole action test against one precondition–fact unification), so compare them as orders of magnitude. In this browser implementation lifted search usually does far fewer checks but takes longer per state, because it parses and joins facts afresh each time; it pays off when grounding itself is too large to build.",
+          "先实例化：一次性构建可达基动作，然后在每个被扩展的状态对每个基动作做检查（可执行性检查 = 扩展数 × 基动作数）。提升式从不构建该列表：每次扩展时把模式的前提条件与当前这一个状态的事实匹配，只创建此刻可执行的动作；A* 也用同样基于模式的松弛不动点计算 h_max。两种计数的单位不同（一次是整个动作的检查，一次是一个前提条件与一个事实的合一），因此请按数量级比较。在这个浏览器实现中，提升式搜索通常检查次数少得多，但每个状态耗时更长，因为它每次都要重新解析并连接事实；当实例化本身大到无法构建时，它才划算。",
+        )}
+      </p>
+    </Panel>
+  );
+}
