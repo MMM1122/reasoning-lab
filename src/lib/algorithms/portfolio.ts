@@ -17,6 +17,12 @@ import { work } from "./work";
  *       fallen, relative to where it started, over the last window). If the member has stagnated and another
  *       member's last observed rate is higher (untried members count as promising), it pays c_switch and switches.
  *       Searches are paused, not restarted, so a switch loses no search work.
+ *   D · Cost-aware: every k expansions it pays c_meta to estimate, for each member it has tried, the budget that
+ *       member still needs: its best h divided by its observed pace (h removed per unit of budget spent on it).
+ *       It stays while the current member's estimate fits in the budget left and no tried member's estimate plus
+ *       c_switch is lower; otherwise it switches to the cheapest tried member, or, when the current one has also
+ *       stalled (no fall in best h for `stagnation` expansions) and nothing tried looks cheaper, to an untried one. Unlike C it counts the budget left and
+ *       the switch cost, and in the work unit its pace is per unit of work, so an expensive heuristic pays for it.
  * Everything is charged to one budget B: expansions + c_meta · evaluations + c_switch · switches ≤ B.
  * The budget unit is a choice. "expansions" charges one unit per expansion, so an LM-cut expansion costs the same
  * as a goal-count one, which favours the expensive heuristic. "work" charges what an expansion really costs, in
@@ -28,8 +34,8 @@ import { work } from "./work";
 
 export type MemberId = "gc" | "ff" | "lmcut";
 export const MEMBERS: MemberId[] = ["gc", "ff", "lmcut"];
-export type ControllerId = "fixed" | "round-robin" | "meta";
-export const CONTROLLERS: ControllerId[] = ["fixed", "round-robin", "meta"];
+export type ControllerId = "fixed" | "round-robin" | "meta" | "cost";
+export const CONTROLLERS: ControllerId[] = ["fixed", "round-robin", "meta", "cost"];
 
 const goalCount = (p: PlanningProblem, s: Iterable<string>) => {
   const set = s instanceof Set ? (s as Set<string>) : new Set(s);
@@ -240,6 +246,46 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       const ms = live();
       cur = ms[(ms.indexOf(cur) + 1) % ms.length] ?? cur;
       sliceUsed = 0;
+    } else if (controller === "cost" && expansions % p.metaEvery === 0) {
+      if (spent() + p.metaCost > p.budget) return finish(null);
+      evaluations++;
+      // budget spent on a member so far, in the budget unit
+      const spentOn = (m: MemberId) => (byWork ? searches[m].work : share[m]);
+      const estimate = (m: MemberId) => {
+        const s = searches[m];
+        if (s.bestH === 0) return 0;
+        const removed = s.h0 - s.bestH;
+        return removed > 0 ? (s.bestH * spentOn(m)) / removed : Infinity;
+      };
+      const left = p.budget - spent();
+      const estCur = estimate(cur);
+      const others = live().filter((m) => m !== cur);
+      const tried = others.filter((m) => spentOn(m) > 0).map((m) => ({ m, est: estimate(m) + p.switchCost }));
+      tried.sort((a, b) => a.est - b.est || MEMBERS.indexOf(a.m) - MEMBERS.indexOf(b.m));
+      const untried = others.find((m) => spentOn(m) === 0);
+      const fmt = (x: number) => (Number.isFinite(x) ? String(Math.round(x)) : "∞");
+      let note = `needs ≈${fmt(estCur)}, ${fmt(left)} left`;
+      let to: MemberId | undefined;
+      // no h removed yet is no evidence until the member has also gone `stagnation` expansions without a fall
+      const cs = searches[cur];
+      const stagnated = cs.expanded - cs.lastImprovement >= p.stagnation;
+      const judged = Number.isFinite(estCur) || stagnated;
+      if (!judged) note = `no progress yet, waiting (${cs.expanded - cs.lastImprovement} of ${p.stagnation})`;
+      else if (tried.length && tried[0].est < estCur) {
+        to = tried[0].m;
+        note += `; ${to} needs ≈${fmt(tried[0].est)} with the switch`;
+      } else if (estCur > left && stagnated && untried) {
+        // an untried member is a gamble, taken only when the current one has stalled and will not finish
+        to = untried;
+        note += `; stalled and will not finish, try ${to}`;
+      }
+      if (to && spent() + p.switchCost <= p.budget) {
+        switches++;
+        events.push({ at: spent(), kind: "switch", member: cur, to, note });
+        cur = to;
+        continue;
+      }
+      events.push({ at: spent(), kind: "evaluate", member: cur, note });
     } else if (controller === "meta" && expansions % p.metaEvery === 0) {
       if (spent() + p.metaCost > p.budget) return finish(null);
       evaluations++;
@@ -302,7 +348,7 @@ export interface PortfolioReport {
   memberAlone: Record<MemberId, number>;
 }
 
-/** Run all three controllers (and every member alone, as a reference) on identical seeded instances. */
+/** Run all four controllers (and every member alone, as a reference) on identical seeded instances. */
 export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, onProgress?: (done: number, total: number) => void): PortfolioReport {
   const rows: PortfolioRow[] = [];
   const memberAlone: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };

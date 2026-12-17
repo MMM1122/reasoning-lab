@@ -42,13 +42,13 @@ describe("heuristic portfolio", () => {
 
   it("charges every unit to one budget and never exceeds it", () => {
     for (const seed of seeds.slice(0, 10))
-      for (const c of ["fixed", "round-robin", "meta"] as const)
+      for (const c of ["fixed", "round-robin", "meta", "cost"] as const)
         for (const params of [DEFAULT_PORTFOLIO, { ...DEFAULT_PORTFOLIO, budget: 60, metaEvery: 3, metaCost: 2, switchCost: 7, stagnation: 4 }]) {
           const r = runPortfolio(instance(seed), c, params);
           expect(r.total).toBe(r.expansions + params.metaCost * r.evaluations + params.switchCost * r.switches);
           expect(r.total).toBeLessThanOrEqual(params.budget);
           expect(r.expansions).toBe(MEMBERS.reduce((a, m) => a + r.share[m], 0));
-          if (c !== "meta") expect(r.overhead).toBe(0);
+          if (c !== "meta" && c !== "cost") expect(r.overhead).toBe(0);
         }
   });
 
@@ -81,7 +81,7 @@ describe("heuristic portfolio", () => {
   it("runs as a meta-reasoning worker job", () => {
     const r = runJob({ kind: "portfolio", cfg: { ...blocks6, blocks: 4 }, seeds: [1, 2], params: DEFAULT_PORTFOLIO });
     expect(r.kind).toBe("portfolio");
-    if (r.kind === "portfolio") expect(r.report.rows).toHaveLength(6);
+    if (r.kind === "portfolio") expect(r.report.rows).toHaveLength(8);
   });
 });
 
@@ -101,7 +101,7 @@ describe("portfolio with a work budget", () => {
   it("charges work, keeps the overhead in the same unit, and overruns by at most one step", () => {
     const params = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 300, metaCost: 5, switchCost: 25 };
     for (const seed of seeds.slice(0, 8))
-      for (const c of ["fixed", "round-robin", "meta"] as const) {
+      for (const c of ["fixed", "round-robin", "meta", "cost"] as const) {
         const r = runPortfolio(instance(seed), c, { ...params, fixedMember: "lmcut" });
         expect(r.total).toBeCloseTo(r.work + r.overhead, 9);
         expect(r.work).toBeGreaterThanOrEqual(r.expansions); // every expansion scans the actions at least once
@@ -123,5 +123,31 @@ describe("portfolio with a work budget", () => {
     expect(by["round-robin"].meanTotalCommon!).toBeLessThan(by.meta.meanTotalCommon!);
     expect(r.memberAlone.lmcut).toBe(4);
     expect(r.memberAlone.gc).toBe(30);
+  });
+
+  it("cost-aware controller, 6 blocks, 30 seeds: in work it beats round-robin and meta but not the fixed goal-count search; in expansions it is the worst portfolio", () => {
+    const w = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 });
+    const bw = Object.fromEntries(w.summary.map((s) => [s.controller, s]));
+    expect(bw.cost.solved).toBe(30);
+    const m = (c: string) => Math.round(bw[c].meanTotalCommon!);
+    expect([m("fixed"), m("cost"), m("round-robin"), m("meta")]).toEqual([55, 79, 98, 117]);
+    const e = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, budget: 200 });
+    const be = Object.fromEntries(e.summary.map((s) => [s.controller, s]));
+    expect(be.cost.solved).toBe(30);
+    expect(be.cost.meanTotalCommon!).toBeGreaterThan(be.meta.meanTotalCommon!);
+    expect(be.meta.meanTotalCommon!).toBeGreaterThan(be["round-robin"].meanTotalCommon!);
+  });
+
+  it("cost-aware controller waits for evidence, then takes the untried gamble only when stalled and short of budget", () => {
+    const params = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+    const r = runPortfolio(instance(11), "cost", params);
+    expect(r.solved).toBe(true);
+    const first = r.events.find((e) => e.kind === "evaluate")!;
+    expect(first.note).toMatch(/^no progress yet, waiting/);
+    const sw = r.events.filter((e) => e.kind === "switch");
+    expect(sw).toHaveLength(1);
+    expect(sw[0]).toMatchObject({ member: "gc", to: "ff" });
+    expect(sw[0].note).toContain("stalled and will not finish");
+    expect(r.share.lmcut).toBe(0);
   });
 });

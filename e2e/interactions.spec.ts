@@ -726,11 +726,11 @@ test("merge-and-shrink: predict, build at six bounds, and see h* recovered with 
   await expect(m.locator("[data-mas-steps]")).toContainText("different h combined (lossy)");
 });
 
-test("heuristic portfolio: predict, run three controllers on 30 seeds, and inspect the meta-level decisions", async ({ page }) => {
+test("heuristic portfolio: predict, run four controllers on 30 seeds, and inspect the meta-level decisions", async ({ page }) => {
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const p = page.locator("[data-portfolio]");
-  const go = p.getByRole("button", { name: "▶ Run 3 controllers on 30 seeds" });
+  const go = p.getByRole("button", { name: "▶ Run 4 controllers on 30 seeds" });
   await expect(go).toBeDisabled();
   await p.getByLabel("Portfolio prediction").selectOption("round-robin");
   await go.click();
@@ -761,7 +761,9 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   const p = page.locator("[data-portfolio]");
   await p.getByLabel("Budget unit").selectOption("work");
   await p.getByLabel("Portfolio prediction").selectOption("fixed");
-  await p.getByRole("button", { name: "▶ Run 3 controllers on 30 seeds" }).click();
+  await p.getByRole("button", { name: "▶ Run 4 controllers on 30 seeds" }).click();
   await expect(p.locator("[data-portfolio-verdict]")).toContainText("came out ahead, as you predicted", { timeout: 30000 });
   await expect(p.locator("[data-portfolio-alone]")).toContainText("A* · LM-cut 4/30");
+  await expect(p.locator('[data-portfolio-row="cost"]')).toContainText("30 / 30");
+  await expect(p.locator('[data-portfolio-trace="cost"]').getByRole("list", { name: "Cost-aware decisions" })).toBeVisible();
 });
