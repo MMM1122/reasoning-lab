@@ -8,6 +8,7 @@ import { SimControls, buttonClass, btnActive, selectClass } from "@/components/s
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { Pseudocode } from "@/components/simulation/Pseudocode";
 import { takeReopen } from "@/store/notebook";
+import { readPresetParam } from "@/lib/learning/presetParam";
 import { PopPanel } from "./PopPanel";
 import { GraphPlanPanel } from "./GraphPlanPanel";
 
@@ -175,6 +176,9 @@ export function PlanningLab() {
       setInitOn(re.init);
       setGoalOn(re.goal);
       setStrategy(re.strategy);
+    } else {
+      const id = readPresetParam(Object.keys(PRESET_NAMES));
+      if (id) setPreset(id as PresetId);
     }
   }, []);
 

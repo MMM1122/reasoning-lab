@@ -30,6 +30,7 @@ import { Pseudocode } from "@/components/simulation/Pseudocode";
 import { Explanation, Metric, Panel, Toggle } from "@/components/simulation/StatePanel";
 import { useEasterEggs } from "@/store/eastereggs";
 import { takeReopen } from "@/store/notebook";
+import { readPresetParam } from "@/lib/learning/presetParam";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { clamp, freeSpot, keyAction, moveCursor } from "@/components/visualization/keyboard";
@@ -388,6 +389,13 @@ export function SearchLab() {
   useEffect(() => {
     const re = takeReopen<LabConfig>("search");
     if (re) setCfg({ ...INITIAL, ...re });
+    else {
+      const id = readPresetParam(GRAPH_PRESETS.map((p) => p.id));
+      if (id) {
+        setPresetId(id);
+        setCfg({ ...INITIAL, ...presetConfig(id), allowReopen: true, mode: "graph" });
+      }
+    }
   }, []);
 
   // Build the actual problem the algorithm sees

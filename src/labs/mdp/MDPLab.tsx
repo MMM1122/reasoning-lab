@@ -24,6 +24,7 @@ import { mulberry32 } from "@/lib/random/rng";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Explanation, Metric, Panel, Slider, Toggle } from "@/components/simulation/StatePanel";
 import { takeReopen } from "@/store/notebook";
+import { readPresetParam } from "@/lib/learning/presetParam";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 
@@ -75,6 +76,10 @@ export function MDPLab() {
   useEffect(() => {
     const re = takeReopen<Cfg>("mdp");
     if (re) setCfg(re);
+    else {
+      const id = readPresetParam(Object.keys(MDP_PRESETS));
+      if (id) setCfg(fromPreset(id));
+    }
   }, []);
 
   const states = useMemo(() => {
