@@ -2,14 +2,35 @@
 import { useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
-import { plan, simulatePlan, satisfiesGoal, type PlanResult, type PlanStrategy } from "@/lib/algorithms/planning";
-import { blocksDomain, formatSchemaHead, gripperDomain, groundReachable, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
+import { plan, simulatePlan, satisfiesGoal, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
+import { blocksDomain, formatSchemaHead, liftedPlan, gripperDomain, groundReachable, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
-import { buttonClass, selectClass } from "@/components/simulation/Controls";
+import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
 
 type DomainId = "blocks" | "gripper" | "road";
 type Strategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax">;
-const CAPS: Record<Strategy, number> = { bfs: 20000, greedy: 20000, "astar-hmax": 2000 };
+type Mode = "ground" | "lifted";
+const CAPS: Record<Mode, Record<Strategy, number>> = {
+  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000 },
+  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500 },
+};
+
+interface RunResult {
+  key: string;
+  strategy: Strategy;
+  mode: Mode;
+  plan: StripsAction[] | null;
+  expanded: number;
+  generated: number;
+  maxFrontier: number;
+  truncated: boolean;
+  ms: number;
+  valid: boolean;
+  /** ground: applicability tests (expanded × ground actions); lifted: precondition–fact unifications */
+  work: number;
+  heuristicWork: number;
+  instantiated: number;
+}
 
 interface Config {
   domain: DomainId;
@@ -31,7 +52,8 @@ export function SchemaPanel() {
   const lab = useLab("planning");
   const [cfg, setCfg] = useState<Config>({ domain: "road", blocks: 6, balls: 4, locations: 8, trucks: 2, packages: 3 });
   const [strategy, setStrategy] = useState<Strategy>("greedy");
-  const [result, setResult] = useState<{ key: string; strategy: Strategy; res: PlanResult; ms: number; valid: boolean } | null>(null);
+  const [mode, setMode] = useState<Mode>("ground");
+  const [result, setResult] = useState<RunResult | null>(null);
   const [running, setRunning] = useState(false);
   const set = (patch: Partial<Config>) => setCfg((c) => ({ ...c, ...patch }));
 
@@ -47,7 +69,15 @@ export function SchemaPanel() {
     // Let the "running" state paint before the synchronous search starts.
     setTimeout(() => {
       const t0 = performance.now();
-      const res = plan(toProblem(domain, g), strategy, CAPS[strategy]);
+      const cap = CAPS[mode][strategy];
+      let res: Omit<RunResult, "key" | "strategy" | "mode" | "ms" | "valid">;
+      if (mode === "lifted") {
+        const r = liftedPlan(domain, strategy, cap);
+        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, instantiated: r.instantiated };
+      } else {
+        const r = plan(toProblem(domain, g), strategy, cap);
+        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, instantiated: g.actions.length };
+      }
       const ms = performance.now() - t0;
       let valid = false;
       if (res.plan) {
@@ -57,7 +87,7 @@ export function SchemaPanel() {
           valid = false;
         }
       }
-      setResult({ key, strategy, res, ms, valid });
+      setResult({ key, strategy, mode, ...res, ms, valid });
       setRunning(false);
     }, 20);
   };
@@ -72,7 +102,7 @@ export function SchemaPanel() {
     const summary = t(
       `${domain.name}: ${objectCount} objects; ground actions untyped ${totals.untyped}, typed ${totals.naive}, reachable ${totals.reachable}; ${g.facts.length} reachable facts in ${g.layers} relaxed layers.`,
       `${domain.name}：${objectCount} 个对象；基动作 无类型 ${totals.untyped}、有类型 ${totals.naive}、可达 ${totals.reachable}；${g.layers} 个松弛层中 ${g.facts.length} 个可达事实。`,
-    ) + (shown ? ` ${strategyLabel[shown.strategy]}: ${shown.res.plan ? `${shown.res.plan.length} actions` : "no plan"}, ${shown.res.expanded} expanded.` : "");
+    ) + (shown ? ` ${strategyLabel[shown.strategy]} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
     lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
   };
 
@@ -191,17 +221,27 @@ export function SchemaPanel() {
 
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
         <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
-          {t("Planner over the reachable ground actions", "在可达基动作上运行的规划器")}
+          {t("Planner", "规划器")}
           <select className={`${selectClass} max-w-full`} value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)} aria-label={t("Schema planner", "模式规划器")}>
             {(Object.keys(strategyLabel) as Strategy[]).map((s) => (
               <option key={s} value={s}>
-                {strategyLabel[s]} · {t(`cap ${CAPS[s].toLocaleString()} expansions`, `上限 ${CAPS[s].toLocaleString()} 次扩展`)}
+                {strategyLabel[s]} · {t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
               </option>
             ))}
           </select>
         </label>
+        <div className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+          {t("Successor generation", "后继生成")}
+          <div role="group" aria-label={t("Successor generation", "后继生成")} className="flex gap-1">
+            {(["ground", "lifted"] as Mode[]).map((m) => (
+              <button key={m} className={m === mode ? btnActive : buttonClass} aria-pressed={m === mode} onClick={() => setMode(m)}>
+                {m === "ground" ? t("Ground first", "先实例化") : t("Lifted", "提升式 (lifted)")}
+              </button>
+            ))}
+          </div>
+        </div>
         <button className={buttonClass} onClick={run} disabled={running}>
-          {running ? t("Planning…", "规划中…") : t("▶ Ground and plan", "▶ 实例化并规划")}
+          {running ? t("Planning…", "规划中…") : mode === "ground" ? t("▶ Ground and plan", "▶ 实例化并规划") : t("▶ Plan without grounding", "▶ 不实例化直接规划")}
         </button>
         <button className={buttonClass} onClick={save}>
           {t("Save to notebook", "保存到笔记本")}
@@ -210,31 +250,40 @@ export function SchemaPanel() {
       {shown && (
         <div className="mt-2 space-y-2 text-[13px]" data-schema-result>
           <div className="flex flex-wrap gap-2">
-            <Metric label={t("plan length", "规划长度")} value={shown.res.plan ? shown.res.plan.length : "—"} tone={shown.res.plan ? "accent" : "err"} />
-            <Metric label={t("expanded", "扩展")} value={shown.res.expanded.toLocaleString()} />
-            <Metric label={t("generated", "生成")} value={shown.res.generated.toLocaleString()} />
-            <Metric label={t("max frontier", "最大前沿")} value={shown.res.maxFrontier.toLocaleString()} />
+            <Metric label={t("plan length", "规划长度")} value={shown.plan ? shown.plan.length : "—"} tone={shown.plan ? "accent" : "err"} />
+            <Metric label={t("expanded", "扩展")} value={shown.expanded.toLocaleString()} />
+            <Metric label={t("generated", "生成")} value={shown.generated.toLocaleString()} />
+            <Metric label={t("max frontier", "最大前沿")} value={shown.maxFrontier.toLocaleString()} />
             <Metric label={t("time (this device)", "耗时（本设备）")} value={`${Math.round(shown.ms)} ms`} />
+            {shown.mode === "ground" ? (
+              <Metric label={t("applicability tests", "可执行性检查")} value={shown.work.toLocaleString()} />
+            ) : (
+              <>
+                <Metric label={t("successor unifications", "后继合一次数")} value={shown.work.toLocaleString()} />
+                {shown.strategy === "astar-hmax" && <Metric label={t("h_max unifications", "h_max 合一次数")} value={shown.heuristicWork.toLocaleString()} />}
+                <Metric label={t("ground actions ever built", "实际构建的基动作")} value={`${shown.instantiated} / ${totals.reachable}`} tone="accent" />
+              </>
+            )}
           </div>
-          {shown.res.plan ? (
+          {shown.plan ? (
             <>
               <p className={shown.valid ? "text-solution" : "text-err"}>
                 {shown.valid ? t("Replayed from the initial state: every action was applicable and every goal holds at the end.", "已从初始状态重放：每个动作都可执行，结束时所有目标都成立。") : t("Replay failed: the plan does not reach the goal.", "重放失败：规划未达成目标。")}{" "}
                 {shown.strategy === "greedy" && t("Greedy goal-count search does not promise the shortest plan.", "贪心目标计数搜索不保证最短规划。")}
               </p>
-              <details className="border border-line" open={shown.res.plan.length <= 12}>
-                <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`Plan (${shown.res.plan.length} actions)`, `规划（${shown.res.plan.length} 个动作）`)}</summary>
+              <details className="border border-line" open={shown.plan.length <= 12}>
+                <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`Plan (${shown.plan.length} actions)`, `规划（${shown.plan.length} 个动作）`)}</summary>
                 <ol className="max-h-56 list-decimal overflow-auto py-1 pl-8 font-mono text-[11.5px]" tabIndex={0} aria-label={t("Plan from schemas", "由模式得到的规划")}>
-                  {shown.res.plan.map((a, i) => (
+                  {shown.plan.map((a, i) => (
                     <li key={i}>{a.name}</li>
                   ))}
                 </ol>
               </details>
             </>
           ) : (
-            <p className="text-warn">
-              {shown.res.truncated
-                ? t(`Stopped after ${CAPS[shown.strategy].toLocaleString()} expansions without a plan. The state space grows exponentially with the number of objects; try greedy search or a smaller instance.`, `扩展 ${CAPS[shown.strategy].toLocaleString()} 次后停止，未找到规划。状态空间随对象数指数增长；试试贪心搜索或更小的实例。`)
+            <p className="text-warn" data-schema-noplan>
+              {shown.truncated
+                ? t(`Stopped after ${CAPS[shown.mode][shown.strategy].toLocaleString()} expansions without a plan. The state space grows exponentially with the number of objects; try greedy search or a smaller instance.`, `扩展 ${CAPS[shown.mode][shown.strategy].toLocaleString()} 次后停止，未找到规划。状态空间随对象数指数增长；试试贪心搜索或更小的实例。`)
                 : t("The search space was exhausted: no plan exists.", "搜索空间已穷尽：不存在规划。")}
             </p>
           )}
@@ -242,8 +291,8 @@ export function SchemaPanel() {
       )}
       <p className="mt-3 text-xs text-muted">
         {t(
-          "What this is not: the search itself still runs over ground actions, one applicability test per ground action per expanded state. A lifted planner would instead match schemas against the current state at each expansion and never build the full ground list, which matters when grounding alone is too large. That is not implemented here.",
-          "这不是什么：搜索本身仍在基动作上运行，每扩展一个状态就对每个基动作做一次可执行性检查。提升式 (lifted) 规划器则会在每次扩展时把模式与当前状态匹配，从不构建完整的基动作列表；当实例化本身就过大时这很重要。这里没有实现提升式规划。",
+          "Ground first builds the reachable ground actions once, then tests each of them at every expanded state (applicability tests = expanded × ground actions). Lifted never builds that list: at each expansion it matches the schemas' preconditions against the facts of that one state, so only actions applicable right now are created, and A* computes h_max by the same relaxed fixpoint over schemas. The two counts measure different units (a whole action test against one precondition–fact unification), so compare them as orders of magnitude. In this browser implementation lifted search usually does far fewer checks but takes longer per state, because it parses and joins facts afresh each time; it pays off when grounding itself is too large to build.",
+          "先实例化：一次性构建可达基动作，然后在每个被扩展的状态对每个基动作做检查（可执行性检查 = 扩展数 × 基动作数）。提升式从不构建该列表：每次扩展时把模式的前提条件与当前这一个状态的事实匹配，只创建此刻可执行的动作；A* 也用同样基于模式的松弛不动点计算 h_max。两种计数的单位不同（一次是整个动作的检查，一次是一个前提条件与一个事实的合一），因此请按数量级比较。在这个浏览器实现中，提升式搜索通常检查次数少得多，但每个状态耗时更长，因为它每次都要重新解析并连接事实；当实例化本身大到无法构建时，它才划算。",
         )}
       </p>
     </Panel>

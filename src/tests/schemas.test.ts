@@ -4,6 +4,9 @@ import {
   gripperDomain,
   groundNaive,
   groundReachable,
+  liftedHmax,
+  liftedPlan,
+  liftedSuccessors,
   naiveCount,
   packageDeliverySchemas,
   parseAtom,
@@ -13,7 +16,7 @@ import {
   toProblem,
   untypedCount,
 } from "@/lib/algorithms/schemas";
-import { apply, applicable, packageDelivery, plan, simulatePlan, stateKey, type StripsAction } from "@/lib/algorithms/planning";
+import { apply, applicable, hMax, packageDelivery, plan, simulatePlan, stateKey, type StripsAction } from "@/lib/algorithms/planning";
 import { MinHeap } from "@/lib/algorithms/heap";
 
 const sig = (a: StripsAction) => [a.pre, a.add, a.del].map((l) => [...l].sort().join("&")).join(" / ");
@@ -118,5 +121,64 @@ describe("grounding question check", () => {
     const drive = groundReachable(roadDeliveryDomain(6, 3, 1)).perSchema.find((s) => s.schema === "Drive")!;
     expect(drive.naive).toBe(90);
     expect(drive.reachable).toBe(36);
+  });
+});
+
+describe("lifted planning", () => {
+  it("lifted successors are exactly the reachable ground actions applicable in each state reached", () => {
+    for (const d of [gripperDomain(2), roadDeliveryDomain(4, 1, 2), blocksDomain(3)]) {
+      const ground = groundReachable(d).actions;
+      const start = new Set(d.init);
+      const seen = new Set([stateKey(start)]);
+      const queue = [start];
+      while (queue.length) {
+        const s = queue.shift()!;
+        const lifted = liftedSuccessors(d, s).map((a) => a.name).sort();
+        const grounded = ground.filter((a) => applicable(s, a)).map((a) => a.name).sort();
+        expect(lifted).toEqual(grounded);
+        for (const a of ground.filter((x) => applicable(s, x))) {
+          const n = apply(s, a);
+          if (!seen.has(stateKey(n))) {
+            seen.add(stateKey(n));
+            queue.push(n);
+          }
+        }
+      }
+    }
+  });
+
+  it("lifted h_max equals h_max over the reachable ground actions", () => {
+    for (const d of [blocksDomain(4), gripperDomain(3), roadDeliveryDomain(6, 2, 2)]) {
+      const p = toProblem(d);
+      // the initial state and every state along a BFS plan
+      const states = simulatePlan(d.init, plan(p, "bfs").plan!);
+      for (const s of states) expect(liftedHmax(d, s)).toBe(hMax(p, s));
+    }
+    expect(liftedHmax(packageDeliverySchemas(), ["Truck(Depot)"])).toBe(Infinity);
+  });
+
+  it("lifted BFS and A* return plans as short as the grounded planners, without building every ground action", () => {
+    for (const d of [blocksDomain(4), gripperDomain(4), packageDeliverySchemas()]) {
+      const g = groundReachable(d);
+      const best = plan(toProblem(d, g), "bfs").plan!.length;
+      const bfs = liftedPlan(d, "bfs");
+      const astar = liftedPlan(d, "astar-hmax");
+      expect(bfs.plan).toHaveLength(best);
+      expect(astar.plan).toHaveLength(best);
+      expect(simulatePlan(d.init, astar.plan!).at(-1)).toEqual(expect.arrayContaining(d.goal));
+      expect(bfs.instantiated).toBeLessThanOrEqual(g.actions.length);
+      expect(bfs.successorMatches).toBeGreaterThan(0);
+    }
+    // greedy on Blocks World touches only a fraction of the ground actions
+    const greedy = liftedPlan(blocksDomain(6), "greedy");
+    expect(greedy.plan).toHaveLength(6);
+    expect(greedy.instantiated).toBeLessThan(groundReachable(blocksDomain(6)).actions.length / 4);
+  });
+
+  it("lifted search reports unsolvable problems", () => {
+    const d = { ...packageDeliverySchemas(), init: ["Pkg(P1,Depot)", "Pkg(P2,A)"] }; // no truck anywhere
+    const r = liftedPlan(d, "bfs");
+    expect(r.plan).toBeNull();
+    expect(r.truncated).toBe(false);
   });
 });
