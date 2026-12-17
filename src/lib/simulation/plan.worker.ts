@@ -5,11 +5,11 @@ self.onmessage = (ev: MessageEvent<{ id: number; job: PlanJob }>) => {
   const { id, job } = ev.data;
   try {
     let last = 0;
-    const result = runPlanJob(job, (done, total) => {
+    const result = runPlanJob(job, (done, total, search) => {
       const t = Date.now();
-      if (t - last > 80 || done === total) {
+      if (t - last > 100 || done === total) {
         last = t;
-        self.postMessage({ id, type: "progress", done, total });
+        self.postMessage({ id, type: "progress", done, total, search });
       }
     });
     self.postMessage({ id, type: "result", result });

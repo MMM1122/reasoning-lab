@@ -39,6 +39,7 @@ export function SchemaPanel() {
   const [mode, setMode] = useState<Mode>("ground");
   const [ffRule, setFfRule] = useState<AchieverRule>("first");
   const [weight, setWeight] = useState(1);
+  const [runStrategy, setRunStrategy] = useState<Strategy>("greedy");
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const jobs = usePlanJobs();
@@ -57,6 +58,7 @@ export function SchemaPanel() {
 
   const run = () => {
     setError(null);
+    setRunStrategy(strategy);
     const w = isWeighted(strategy) ? weight : 1;
     const job = { kind: "plan" as const, cfg, mode, strategy, cap: CAPS[mode][strategy], ffRule, weight: w };
     jobs.run(job).then(
@@ -264,6 +266,15 @@ export function SchemaPanel() {
         {running
           ? t(jobs.supported ? "Searching in a background worker: the page stays usable, and Stop ends the search." : "Searching on the main thread (this browser has no workers).", jobs.supported ? "正在后台 worker 中搜索：页面仍可使用，“停止”会结束搜索。" : "正在主线程中搜索（此浏览器不支持 worker）。")
           : error && <span className="text-err">{error}</span>}
+        {running && jobs.progress?.search && (
+          <span className="mt-1 flex items-center gap-2" data-search-progress>
+            <progress className="h-1.5 w-40" max={jobs.progress.total} value={jobs.progress.done} aria-label={t("Expansions used of the cap", "已用扩展数 / 上限")} />
+            {t(
+              `${jobs.progress.done.toLocaleString()} of ${jobs.progress.total.toLocaleString()} expansions · frontier ${jobs.progress.search.frontier.toLocaleString()} · ${runStrategy === "bfs" ? "depth" : runStrategy === "greedy" || runStrategy === "greedy-hff" ? "h" : "f"} ${+jobs.progress.search.f.toFixed(2)} now`,
+              `已扩展 ${jobs.progress.done.toLocaleString()} / ${jobs.progress.total.toLocaleString()} · 前沿 ${jobs.progress.search.frontier.toLocaleString()} · 当前${runStrategy === "bfs" ? "深度" : runStrategy === "greedy" || runStrategy === "greedy-hff" ? " h" : " f"} ${+jobs.progress.search.f.toFixed(2)}`,
+            )}
+          </span>
+        )}
       </p>
       {shown && (
         <div className="mt-2 space-y-2 text-[13px]" data-schema-result>

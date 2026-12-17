@@ -108,3 +108,19 @@ describe("sampled accuracy job", () => {
     expect(r.report.summary.find((s) => s.key === "hplus")!.overestimates).toBe(0);
   });
 });
+
+describe("live search progress", () => {
+  it("reports every 50 expansions with the cap, the frontier and the f being expanded, ground and lifted", () => {
+    for (const mode of ["ground", "lifted"] as const) {
+      const calls: [number, number, { frontier: number; f: number } | undefined][] = [];
+      const r = runPlanJob({ kind: "plan", cfg: road6, mode, strategy: "astar-hmax", cap: 20000, ffRule: "first" }, (d, t, s) => calls.push([d, t, s]));
+      if (r.kind !== "plan") throw new Error("wrong kind");
+      expect(calls.length).toBe(Math.floor(r.run.expanded / 50));
+      expect(calls.map((c) => c[0])).toEqual(calls.map((_, i) => 50 * (i + 1)));
+      expect(calls.every((c) => c[1] === 20000 && c[2]!.frontier > 0)).toBe(true);
+      // A* with a consistent-enough h expands in nondecreasing f, ending at the optimal cost 11
+      const fs = calls.map((c) => c[2]!.f);
+      expect(Math.max(...fs)).toBeLessThanOrEqual(11);
+    }
+  });
+});

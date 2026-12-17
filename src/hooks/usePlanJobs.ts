@@ -18,7 +18,7 @@ export function usePlanJobs() {
   const nextId = useRef(1);
   const [busy, setBusy] = useState<PlanJob["kind"] | null>(null);
   const [supported, setSupported] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; search?: { frontier: number; f: number } } | null>(null);
 
   useEffect(() => {
     setSupported(typeof Worker !== "undefined");
@@ -34,12 +34,12 @@ export function usePlanJobs() {
     if (typeof Worker === "undefined") return null;
     try {
       const w = new Worker(new URL("../lib/simulation/plan.worker.ts", import.meta.url), { type: "module" });
-      w.onmessage = (ev: MessageEvent<{ id: number; type: string; result?: PlanJobResult; message?: string; done?: number; total?: number }>) => {
+      w.onmessage = (ev: MessageEvent<{ id: number; type: string; result?: PlanJobResult; message?: string; done?: number; total?: number; search?: { frontier: number; f: number } }>) => {
         const m = ev.data;
         const p = pending.current;
         if (!p || p.id !== m.id) return;
         if (m.type === "progress") {
-          setProgress({ done: m.done!, total: m.total! });
+          setProgress({ done: m.done!, total: m.total!, search: m.search });
           return;
         }
         pending.current = null;

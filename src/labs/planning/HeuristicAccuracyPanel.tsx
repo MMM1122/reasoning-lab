@@ -30,18 +30,21 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
   const [mode, setMode] = useState<Mode>("plan");
   const [withLevel, setWithLevel] = useState(groundActions <= LEVEL_LIMIT);
   const [withHPlus, setWithHPlus] = useState(true);
+  const [withLandmarks, setWithLandmarks] = useState(true);
   const [samples, setSamples] = useState(20);
   const [walkLength, setWalkLength] = useState(12);
   const [seed, setSeed] = useState(1);
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<"" | "states" | "summary">("");
   const running = jobs.busy === "accuracy" || jobs.busy === "sampled";
 
   const names: Record<HeuristicKey, string> = {
     hmax: "h_max",
     hlevel: t("GraphPlan level", "GraphPlan 层数"),
     hplus: "h⁺",
+    hlm: t("landmark count", "地标计数"),
+    hlmhs: t("landmark hitting set", "地标命中集"),
     hadd: "h_add",
     hffFirst: t("h_FF · first found", "h_FF · 最先找到"),
     hffFF: t("h_FF · serves most", "h_FF · 服务最多"),
@@ -49,8 +52,8 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
 
   const measure = () => {
     setError(null);
-    setSaved(false);
-    const common = { cfg, withLevel, withHPlus, maxExpanded: MAX_EXPANDED };
+    setSaved("");
+    const common = { cfg, withLevel, withHPlus, withLandmarks, maxExpanded: MAX_EXPANDED };
     const done = (r: PlanJobResult) => {
       if (r.kind === "accuracy") setRes({ mode: "plan", report: r.report, ms: r.ms, seed, samples, walkLength });
       else if (r.kind === "sampled") setRes({ mode: "sampled", report: r.report, sampled: r.report, ms: r.ms, seed, samples, walkLength });
@@ -67,8 +70,8 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
   const fmt = (x: number | null) => (x === null ? "—" : Number.isFinite(x) ? String(x) : "∞");
   const hasData = !!report && report.rows.length > 0;
 
-  const save = () => {
-    if (!shown || !report) return;
+  const describe = () => {
+    if (!shown || !report) return null;
     const summary = report.summary
       .map((s) => `${names[s.key]}: ${s.overestimates}/${s.states} overestimated (max +${s.maxOver}), ${s.exact} exact, mean |error| ${s.meanAbsError.toFixed(2)}`)
       .join("; ");
@@ -76,10 +79,21 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
       shown.mode === "plan"
         ? t(`Along an optimal plan of ${report.plan!.length} actions (A* with h_max).`, `沿一个 ${report.plan!.length} 步的最优规划（h_max 的 A*）。`)
         : t(`On ${report.rows.length} states sampled by random walks of 1–${shown.walkLength} steps (seed ${shown.seed}), each solved optimally.`, `在 ${report.rows.length} 个由 1–${shown.walkLength} 步随机游走采样的状态上（种子 ${shown.seed}），每个都求出最优解。`);
+    return {
+      name: `Planning · heuristic accuracy${shown.mode === "sampled" ? " (sampled)" : ""} · ${domainName}`,
+      config: { ...cfg, experiment: shown.mode === "plan" ? "heuristic-accuracy" : "heuristic-accuracy-sampled", withLevel, withHPlus, withLandmarks, ...(shown.mode === "sampled" ? { samples: shown.samples, walkLength: shown.walkLength, seed: shown.seed } : {}) },
+      text: `${head} ${summary}.`,
+    };
+  };
+
+  /** One row per state: every heuristic's value next to h*. */
+  const save = () => {
+    const d = describe();
+    if (!d || !shown || !report) return;
     lab.save(
-      `Planning · heuristic accuracy${shown.mode === "sampled" ? " (sampled)" : ""} · ${domainName}`,
-      { ...cfg, experiment: shown.mode === "plan" ? "heuristic-accuracy" : "heuristic-accuracy-sampled", withLevel, withHPlus, ...(shown.mode === "sampled" ? { samples: shown.samples, walkLength: shown.walkLength, seed: shown.seed } : {}) },
-      `${head} ${summary}.`,
+      d.name,
+      d.config,
+      d.text,
       report.rows.map((r) => ({
         step: r.step,
         [shown.mode === "plan" ? "action" : "sampledFrom"]: r.action,
@@ -87,12 +101,38 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
         hmax: r.hmax,
         hlevel: r.hlevel ?? "",
         hplus: r.hplus ?? "",
+        hlm: r.hlm ?? "",
+        hlmhs: r.hlmhs ?? "",
         hadd: r.hadd,
         hffFirst: r.hffFirst,
         hffFF: r.hffFF,
       })),
     );
-    setSaved(true);
+    setSaved("states");
+  };
+
+  /**
+   * One row per heuristic (its name, whether it is admissible, and its error statistics), so that a question
+   * written in the notebook can name the heuristic that is best or worst on a column.
+   */
+  const saveSummary = () => {
+    const d = describe();
+    if (!d || !report) return;
+    lab.save(
+      `${d.name} · by heuristic`,
+      { ...d.config, rows: "by-heuristic" },
+      d.text,
+      report.summary.map((x) => ({
+        heuristic: names[x.key],
+        admissible: ADMISSIBLE.has(x.key),
+        states: x.states,
+        overestimates: x.overestimates,
+        worstOver: x.maxOver,
+        exact: x.exact,
+        meanAbsError: Math.round(x.meanAbsError * 1000) / 1000,
+      })),
+    );
+    setSaved("summary");
   };
 
   const keys = report?.summary.map((s) => s.key) ?? [];
@@ -137,6 +177,10 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
           <input type="checkbox" checked={withHPlus} onChange={(e) => setWithHPlus(e.target.checked)} />
           {t("include h⁺ (NP-hard: a search per state)", "包含 h⁺（NP 难：每个状态一次搜索）")}
         </label>
+        <label className="flex items-center gap-1 font-mono text-[11px] text-muted">
+          <input type="checkbox" checked={withLandmarks} onChange={(e) => setWithLandmarks(e.target.checked)} />
+          {t("include landmarks", "包含地标")}
+        </label>
         <button className={buttonClass} onClick={measure} disabled={running}>
           {running ? t("Measuring…", "测量中…") : mode === "plan" ? t("▶ Measure along an optimal plan", "▶ 沿最优规划测量") : t("▶ Measure on sampled states", "▶ 在采样状态上测量")}
         </button>
@@ -146,9 +190,14 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
           </button>
         )}
         {hasData && (
-          <button className={buttonClass} onClick={save}>
-            {saved ? t("Saved ✓", "已保存 ✓") : t("Save table to notebook", "保存表格到笔记本")}
-          </button>
+          <>
+            <button className={buttonClass} onClick={save}>
+              {saved === "states" ? t("Saved ✓", "已保存 ✓") : t("Save table to notebook", "保存表格到笔记本")}
+            </button>
+            <button className={buttonClass} onClick={saveSummary}>
+              {saved === "summary" ? t("Summary saved ✓", "汇总已保存 ✓") : t("Save summary by heuristic", "按启发式保存汇总")}
+            </button>
+          </>
         )}
       </div>
       {running && jobs.progress && (
@@ -157,6 +206,15 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
         </p>
       )}
       {error && <p className="text-err">{error}</p>}
+      {saved === "summary" && (
+        <p className="text-xs" data-summary-saved>
+          {t("One row per heuristic is in the notebook. ", "笔记本中已有每个启发式一行的汇总。")}
+          <a className="text-accent underline" href="/notebook#my-questions">
+            {t("Write a question about it", "就此写一道题")}
+          </a>
+          {t(": choose multiple choice, link this experiment, and the answer can be the heuristic with the most overestimates or the lowest error.", "：选择多项选择，链接此实验，答案可以是高估最多或误差最小的启发式。")}
+        </p>
+      )}
       {shown?.mode === "plan" && report && !report.plan && (
         <p className="text-warn" data-accuracy-noplan>
           {report.truncated

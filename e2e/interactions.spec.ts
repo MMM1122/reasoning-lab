@@ -464,6 +464,7 @@ test("schema planning runs in a background worker and can be stopped; the h_FF a
   await page.getByRole("button", { name: "Lifted" }).click();
   await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
   await expect(page.getByText("Searching in a background worker")).toBeVisible();
+  await expect(page.locator("[data-search-progress]")).toContainText("expansions · frontier");
   // the page still answers while the search runs
   await page.getByLabel("Schema planner").selectOption("astar-hff");
   await expect(page.getByLabel("h_FF achiever choice")).toBeVisible();
@@ -504,4 +505,27 @@ test("heuristic accuracy on sampled states: seeded walks, admissible heuristics 
   for (const k of ["hmax", "hlevel", "hplus"]) await expect(acc.locator(`[data-accuracy-summary="${k}"]`)).toContainText("0 / 10");
   await acc.getByRole("button", { name: "Save table to notebook" }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-notebook") ?? "")).toContain("heuristic-accuracy-sampled");
+});
+
+test("landmarks are marked on the relaxed planning graph, and a question can name the worst heuristic from the saved summary", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await expect(page.locator("[data-landmarks-note]").first()).toContainText("landmark");
+  await expect(page.locator("[data-landmark]").first()).toBeVisible();
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator('[data-accuracy-summary="hlmhs"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hlm"]')).toContainText("3 / 5");
+  await acc.getByRole("button", { name: "Save summary by heuristic" }).click();
+  await expect(acc.locator("[data-summary-saved]")).toBeVisible();
+  await page.goto("/notebook#my-questions");
+  const editor = page.locator("#my-questions");
+  await editor.getByLabel("Question format").selectOption("mcq");
+  await editor.locator("textarea").first().fill("Along the optimal plan, which heuristic had the largest single overestimate?");
+  await editor.getByLabel("Linked experiment").selectOption({ index: 1 });
+  await editor.getByLabel("Lowest or highest").selectOption("max");
+  await editor.getByLabel("Result column").selectOption("worstOver");
+  await expect(editor.locator("[data-linked-preview]")).toContainText("= h_add");
 });

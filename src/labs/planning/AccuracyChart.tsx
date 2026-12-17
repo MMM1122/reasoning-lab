@@ -7,12 +7,14 @@ const COLORS: Record<HeuristicKey | "remaining", string> = {
   hmax: "var(--frontier)",
   hlevel: "var(--explored)",
   hplus: "var(--solution)",
+  hlmhs: "var(--current)",
+  hlm: "var(--unvisited)",
   hadd: "var(--error)",
   hffFirst: "var(--warning)",
   hffFF: "var(--accent)",
 };
 
-const SHAPES = ["circle", "square", "diamond", "triangle", "cross", "star"] as const;
+const SHAPES = ["circle", "square", "diamond", "triangle", "cross", "star", "wye", "circle"] as const;
 
 /**
  * Along a plan: h* and each heuristic at every state (step chart).
@@ -51,7 +53,7 @@ export function AccuracyChart({ mode, rows, keys, names, trueLabel, xLabel }: { 
         {legend}
         <Line type="stepAfter" dataKey="remaining" name={trueLabel} stroke={COLORS.remaining} strokeWidth={2} dot={false} isAnimationActive={false} />
         {keys.map((k) => (
-          <Line key={k} type="stepAfter" dataKey={k} name={names[k]} stroke={COLORS[k]} strokeDasharray={k === "hffFirst" || k === "hadd" ? "4 3" : undefined} dot={false} isAnimationActive={false} />
+          <Line key={k} type="stepAfter" dataKey={k} name={names[k]} stroke={COLORS[k]} strokeDasharray={k === "hffFirst" || k === "hadd" || k === "hlm" ? "4 3" : undefined} dot={false} isAnimationActive={false} />
         ))}
       </LineChart>
     </ResponsiveContainer>

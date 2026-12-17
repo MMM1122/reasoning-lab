@@ -1,4 +1,4 @@
-import { apply, relaxedPlanFrom, satisfiesGoal, stateKey, type AchieverRule, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
+import { apply, PROGRESS_EVERY, relaxedPlanFrom, satisfiesGoal, stateKey, type AchieverRule, type SearchProgress, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
 import { MinHeap } from "./heap";
 import { mutexLevelWith } from "./graphplan";
 
@@ -518,7 +518,7 @@ export interface LiftedResult {
  * from liftedHmax. Same strategies and tie-breaking as the ground planners: BFS pops in insertion order,
  * greedy by unsatisfied goals, A* by f = g + h then h then insertion order, re-queuing a state on a cheaper path.
  */
-export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first", weight = 1): LiftedResult {
+export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first", weight = 1, onProgress?: SearchProgress): LiftedResult {
   const prepared = prepare(domain);
   const typeSets = typeSetsOf(domain);
   const succ = { n: 0 };
@@ -560,6 +560,7 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
     if (satisfiesGoal(node.s, domain.goal)) return result(node.path, false);
     if (expanded >= maxExpanded) return result(null, true);
     expanded++;
+    if (onProgress && expanded % PROGRESS_EVERY === 0) onProgress(expanded, frontier.size, strategy === "bfs" ? node.path.length : astar ? node.path.length + weight * node.h : node.h);
     for (const a of liftedSuccessors(domain, node.s, succ, prepared, typeSets)) {
       seenActions.add(a.name);
       const n = apply(node.s, a);

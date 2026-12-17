@@ -46,13 +46,17 @@ export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "ast
  * `weight` (w ≥ 1) turns the A* strategies into weighted A*: f = g + w·h. With an admissible h the plan found is
  * at most w times longer than a shortest one; w = 1 is plain A*.
  */
-export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first", weight = 1): PlanResult {
+/** Called every PROGRESS_EVERY expansions with the expansions so far, the frontier size and the f (or depth) just expanded. */
+export type SearchProgress = (expanded: number, frontier: number, f: number) => void;
+export const PROGRESS_EVERY = 50;
+
+export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first", weight = 1, onProgress?: SearchProgress): PlanResult {
   const ff = ffRule === "ff" ? hFFBest : hFF;
   if (strategy === "regression") return regressionPlan(problem, maxExpanded);
-  if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded, hMax, 1, weight);
-  if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel, 1, weight);
-  if (strategy === "astar-hff") return astarPlan(problem, maxExpanded, ff, 1, weight);
-  if (strategy === "greedy-hff") return astarPlan(problem, maxExpanded, ff, 0);
+  if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded, hMax, 1, weight, onProgress);
+  if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel, 1, weight, onProgress);
+  if (strategy === "astar-hff") return astarPlan(problem, maxExpanded, ff, 1, weight, onProgress);
+  if (strategy === "greedy-hff") return astarPlan(problem, maxExpanded, ff, 0, 1, onProgress);
   const start = new Set(problem.init);
   const unsatisfied = (s: Set<string>) => problem.goal.filter((g) => !s.has(g)).length;
   // BFS pops in insertion order; greedy pops the fewest unsatisfied goals, ties broken by insertion order.
@@ -71,6 +75,7 @@ export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", m
     if (satisfiesGoal(node.s, problem.goal)) return { plan: node.path, expanded, generated, maxFrontier, expansionOrder, truncated: false };
     if (expanded >= maxExpanded) return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: true };
     expanded++;
+    if (onProgress && expanded % PROGRESS_EVERY === 0) onProgress(expanded, frontier.size, strategy === "greedy" ? node.h : node.path.length);
     for (const a of problem.actions) {
       if (!applicable(node.s, a)) continue;
       const n = apply(node.s, a);
@@ -321,7 +326,7 @@ export const hFFBest = (problem: PlanningProblem, state: Iterable<string>) => re
  * cheaper path to it is found, so the returned plan is optimal for any admissible heuristic.
  * States whose relaxed graph cannot reach the goal are pruned (h = ∞): they are dead ends.
  */
-export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heuristic: (p: PlanningProblem, s: Iterable<string>) => number = hMax, gWeight = 1, hWeight = 1): PlanResult {
+export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heuristic: (p: PlanningProblem, s: Iterable<string>) => number = hMax, gWeight = 1, hWeight = 1, onProgress?: SearchProgress): PlanResult {
   type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
   const start = new Set(problem.init);
   let order = 0;
@@ -341,6 +346,7 @@ export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heurist
     if (satisfiesGoal(node.s, problem.goal)) return { plan: node.path, expanded, generated, maxFrontier, expansionOrder, truncated: false };
     if (expanded >= maxExpanded) return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: true };
     expanded++;
+    if (onProgress && expanded % PROGRESS_EVERY === 0) onProgress(expanded, frontier.size, gWeight * node.path.length + hWeight * node.h);
     for (const a of problem.actions) {
       if (!applicable(node.s, a)) continue;
       const n = apply(node.s, a);

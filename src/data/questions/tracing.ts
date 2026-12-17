@@ -457,6 +457,25 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Unit action costs, re-opening a state when a cheaper path to it is found, the same tie-breaking for every w.", "单位动作代价；找到更便宜路径时重新打开状态；对每个 w 使用相同的平局规则。"),
     misconception: B("“More greedy means less search.” Greediness can lead the search deep into a misleading region before it turns back.", "“越贪心搜索越少。”贪心可能把搜索带进误导性的区域深处，然后才回头。"),
   },
+  {
+    id: "planning-18",
+    module: "planning",
+    kind: "mcq",
+    tags: ["comparison", "calculation"],
+    prompt: B(
+      "Reverse a tower of 4 blocks (A on B on C on D, table at the bottom; goal: D on C on B on A). Along an optimal plan, which heuristic has the largest single overestimate of the true remaining cost?",
+      "翻转 4 块积木的塔（A 在 B 上，B 在 C 上，C 在 D 上，D 在桌上；目标：D 在 C 上，C 在 B 上，B 在 A 上）。沿一个最优规划，哪个启发式对真实剩余代价的单次高估最大？",
+    ),
+    options: [B("the landmark count", "地标计数"), B("h_add", "h_add"), B("h_FF with first-found achievers", "最先找到达成动作的 h_FF"), B("h⁺", "h⁺")],
+    answer: 1,
+    why: B(
+      "At the start 4 moves are needed. h_add sums each goal's cheapest relaxed cost: On(B,A) costs 2 (ToTable(A, B), then FromTable(B, A)), On(C,B) costs 4 and On(D,C) costs 6, because each goal re-counts the moves that clear the blocks above it: 2 + 4 + 6 = 12, an overestimate of 8. The landmark count is 7 (+3): seven facts must each become true, but one move achieves several of them. h_FF with first-found achievers is 5 (+1). h⁺ is 4, exact.",
+      "开始时需要 4 步。h_add 累加每个目标的最便宜松弛代价：On(B,A) 代价 2（先 ToTable(A, B)，再 FromTable(B, A)），On(C,B) 代价 4，On(D,C) 代价 6，因为每个目标都重复计算了清空其上方积木的动作：2 + 4 + 6 = 12，高估 8。地标计数是 7（+3）：有七个事实必须各自成立，但一步可以同时达成其中几个。最先找到达成动作的 h_FF 是 5（+1）。h⁺ 是 4，精确。",
+    ),
+    whyNot: B("The landmark count does overestimate (7 for 4), but by less. h_FF overestimates by 1. h⁺ never overestimates: any real plan is also a relaxed plan.", "地标计数确实高估（4 步说成 7），但高估得少。h_FF 只高估 1。h⁺ 从不高估：任何真实规划也是松弛规划。"),
+    assumption: B("Unit action costs; h* is read off an optimal plan; every heuristic is computed on the delete relaxation of the same ground actions.", "单位动作代价；h* 从最优规划读出；所有启发式都在相同基动作的删除松弛上计算。"),
+    misconception: B("“Every relaxation heuristic is a lower bound.” Only h⁺ itself (and bounds below it, like h_max) is; h_add and counting heuristics add up shared work.", "“所有松弛启发式都是下界。”只有 h⁺ 本身（以及在它之下的界，如 h_max）才是；h_add 和计数类启发式会把共享的工作重复累加。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

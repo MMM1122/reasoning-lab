@@ -11,6 +11,7 @@ import { takeReopen } from "@/store/notebook";
 import { LiftedPopPanel } from "./LiftedPopPanel";
 import { LiftedGraphPlanPanel } from "./LiftedGraphPlanPanel";
 import { readPresetParam } from "@/lib/learning/presetParam";
+import { minHittingSet, relaxedLandmarks } from "@/lib/algorithms/landmarks";
 import { PopPanel } from "./PopPanel";
 import { GraphPlanPanel } from "./GraphPlanPanel";
 
@@ -471,6 +472,11 @@ function ManualPlanner({ problem, blocks }: { problem: PlanningProblem; blocks: 
 function RelaxedGraphPanel({ problem, state, step }: { problem: PlanningProblem; state: string[]; step: number }) {
   const { t } = useT();
   const g = useMemo(() => relaxedPlanningGraph(problem, state), [problem, state]);
+  const lm = useMemo(() => {
+    const info = relaxedLandmarks(problem, state);
+    const hs = minHittingSet(info.landmarks.map((l) => info.achievers[l]));
+    return { info, hs, set: new Set(info.landmarks) };
+  }, [problem, state]);
   const goals = new Set(problem.goal);
   const [showActions, setShowActions] = useState(false);
   return (
@@ -479,6 +485,12 @@ function RelaxedGraphPanel({ problem, state, step }: { problem: PlanningProblem;
         <Metric label="h_max" value={Number.isFinite(g.hMax) ? g.hMax : "∞"} tone="accent" />
         <Metric label="h_add" value={Number.isFinite(g.hAdd) ? g.hAdd : "∞"} />
         <Metric label={t("fact layers", "事实层数")} value={g.levels.length} />
+        {!lm.info.unreachable && (
+          <>
+            <Metric label={t("landmarks ◆ (h_LM)", "地标 ◆（h_LM）")} value={lm.info.landmarks.length} />
+            <Metric label={t("hitting set (h_LM-HS)", "命中集（h_LM-HS）")} value={lm.hs.size ?? "—"} tone="accent" />
+          </>
+        )}
         <button className={buttonClass} onClick={() => setShowActions((x) => !x)}>
           {showActions ? t("Hide actions", "隐藏动作") : t("Show actions per layer", "显示每层动作")}
         </button>
@@ -491,8 +503,8 @@ function RelaxedGraphPanel({ problem, state, step }: { problem: PlanningProblem;
               <span className="text-muted">{t(`${l.newFacts.length} facts in s${step}`, `s${step} 中的 ${l.newFacts.length} 个事实`)}{l.newFacts.some((f) => goals.has(f)) && ` · ${t("goals already true", "已成立目标")}: ${l.newFacts.filter((f) => goals.has(f)).join(", ")}`}</span>
             ) : (
               l.newFacts.map((f) => (
-                <span key={f} className={`mr-1 inline-block border px-1 ${goals.has(f) ? "border-solution text-solution" : "border-line"}`}>
-                  +{f}
+                <span key={f} className={`mr-1 inline-block border px-1 ${goals.has(f) ? "border-solution text-solution" : lm.set.has(f) ? "border-dashed border-warn" : "border-line"}`} data-landmark={lm.set.has(f) ? "" : undefined} title={lm.set.has(f) ? t(`landmark: every plan must achieve it, by one of ${lm.info.achievers[f].join(", ")}`, `地标：每个规划都必须达成它，经由 ${lm.info.achievers[f].join("、")} 之一`) : undefined}>
+                  {lm.set.has(f) ? "◆ " : ""}+{f}
                 </span>
               ))
             )}
@@ -513,6 +525,14 @@ function RelaxedGraphPanel({ problem, state, step }: { problem: PlanningProblem;
             )
           : t("Even with delete lists ignored, some goal never appears: no plan exists from this state (h = ∞), so A* prunes it as a dead end.", "即使忽略删除表，仍有目标永远不出现：从此状态不存在规划（h = ∞），A* 会把它作为死路剪掉。")}
       </p>
+      {g.goalsReachable && lm.info.landmarks.length > 0 && (
+        <p className="mt-1 text-xs text-muted" data-landmarks-note>
+          {t(
+            `◆ marks a landmark: a fact every plan from here must make true, found by deleting all actions that add it and checking that the goals become unreachable even in the relaxation (${lm.info.tests} such checks). Every unachieved goal is one; dashed amber boxes are the others. Counting them gives h_LM = ${lm.info.landmarks.length}, which can overestimate because one action may achieve several landmarks. Each landmark's achievers form a set of which every plan must use one, so the fewest actions that hit every set, ${lm.hs.size ?? "—"}${lm.hs.actions.length ? ` (e.g. ${lm.hs.actions.join(", ")})` : ""}, is a lower bound: admissible.`,
+            `◆ 表示地标：从这里出发的每个规划都必须使之成立的事实。做法是删去所有添加它的动作，检查即使在松弛问题中目标也变得不可达（共 ${lm.info.tests} 次检查）。每个未达成的目标都是地标；虚线琥珀色框是其余的地标。数地标得到 h_LM = ${lm.info.landmarks.length}，它可能高估，因为一个动作可能同时达成多个地标。每个地标的达成动作构成一个集合，每个规划都必须用到其中之一，所以命中每个集合所需的最少动作数 ${lm.hs.size ?? "—"}${lm.hs.actions.length ? `（例如 ${lm.hs.actions.join("、")}）` : ""} 是下界：可采纳。`,
+          )}
+        </p>
+      )}
     </Panel>
   );
 }
