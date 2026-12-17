@@ -14,8 +14,8 @@ type DomainId = SchemaConfig["domain"];
 type Strategy = SchemaStrategy;
 type Mode = SchemaMode;
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, ucs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000, "astar-pdb": 2000 },
-  lifted: { bfs: 10000, ucs: 0, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 500, "astar-lmcut": 1000, "astar-pdb": 0 },
+  ground: { bfs: 20000, ucs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000, "astar-pdb": 2000, "astar-pdbg": 2000 },
+  lifted: { bfs: 10000, ucs: 0, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 500, "astar-lmcut": 1000, "astar-pdb": 0, "astar-pdbg": 0 },
 };
 
 interface RunResult extends PlanRun {
@@ -93,6 +93,7 @@ export function SchemaPanel() {
     "astar-hlm": t("Forward A* with landmarks (optimal cost partitioning)", "前向 A*（地标，最优代价划分）"),
     "astar-lmcut": t("Forward A* with LM-cut", "前向 A*（LM-cut）"),
     "astar-pdb": t("Forward A* with pattern databases (abstraction)", "前向 A*（模式数据库，抽象）"),
+    "astar-pdbg": t("Forward A* with grown pattern databases", "前向 A*（扩展后的模式数据库）"),
   };
 
   const save = () => {

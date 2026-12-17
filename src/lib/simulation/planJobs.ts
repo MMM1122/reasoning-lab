@@ -1,5 +1,6 @@
 import { plan, planCost, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
+import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueSweep, runLeague, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -22,20 +23,21 @@ export function buildSchemaDomain(c: SchemaConfig): Domain {
   return roadDeliveryDomain(c.locations, c.trucks, c.packages, !!c.costs);
 }
 
-export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "ucs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut" | "astar-pdb">;
+export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "ucs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut" | "astar-pdb" | "astar-pdbg">;
 
 /** Strategies whose heuristic needs the ground actions (landmarks are found by removing a fact's achievers). */
-export const groundOnly = (s: SchemaStrategy) => s === "ucs" || s === "astar-pdb";
+export const groundOnly = (s: SchemaStrategy) => s === "ucs" || s === "astar-pdb" || s === "astar-pdbg";
 export type SchemaMode = "ground" | "lifted";
 
 export type PlanJob =
   | { kind: "plan"; cfg: SchemaConfig; mode: SchemaMode; strategy: SchemaStrategy; cap: number; ffRule: AchieverRule; weight?: number }
   | { kind: "level"; cfg: SchemaConfig }
-  | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; maxExpanded: number }
+  | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number }
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
+  | { kind: "pattern"; cfg: SchemaConfig; facts: string[] }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
-  | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
+  | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
 
 export interface PlanRun {
   plan: StripsAction[] | null;
@@ -61,10 +63,11 @@ export type PlanJobResult =
   | { kind: "sampled"; report: SampledReport; ms: number }
   | { kind: "explain"; explanation: HeuristicExplanation; ms: number }
   | { kind: "league"; report: LeagueReport; ms: number }
+  | { kind: "pattern"; result: PatternExperiment; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
-export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut" || s === "astar-pdb";
+export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut" || s === "astar-pdb" || s === "astar-pdbg";
 
 /** w × optimal bounds the length only when h is admissible (h_max, the GraphPlan level), not for h_FF. */
 export const boundHolds = (length: number, optimal: number, weight: number) => length <= weight * optimal + 1e-9;
@@ -80,6 +83,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };
   if (job.kind === "sweep") return { kind: "sweep", ...leagueSweep(job.cfg, job.guides, job.seeds, job.cap, job.sizes, onProgress), ms: now() - t0 };
   const domain = buildSchemaDomain(job.cfg);
+  if (job.kind === "pattern") return { kind: "pattern", result: patternExperiment(toProblem(domain, groundReachable(domain)), job.facts), ms: now() - t0 };
   if (job.kind === "level") {
     const lv = { n: 0 };
     const mx = { n: 0 };
@@ -87,12 +91,12 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "level", level, work: lv.n, mutex: mx.n, ms: now() - t0 };
   }
   if (job.kind === "accuracy") {
-    const report = heuristicAccuracy(domain, { withLevel: job.withLevel, withHPlus: job.withHPlus, withLandmarks: job.withLandmarks, maxExpanded: job.maxExpanded });
+    const report = heuristicAccuracy(domain, { withLevel: job.withLevel, withHPlus: job.withHPlus, withLandmarks: job.withLandmarks, withGrownPDB: job.withGrownPDB, maxExpanded: job.maxExpanded });
     return { kind: "accuracy", report, ms: now() - t0 };
   }
   if (job.kind === "explain") return { kind: "explain", explanation: explainState(domain, job.state), ms: now() - t0 };
   if (job.kind === "sampled") {
-    const report = sampledAccuracy(domain, { withLevel: job.withLevel, withHPlus: job.withHPlus, withLandmarks: job.withLandmarks, maxExpanded: job.maxExpanded, samples: job.samples, walkLength: job.walkLength, seed: job.seed }, onProgress);
+    const report = sampledAccuracy(domain, { withLevel: job.withLevel, withHPlus: job.withHPlus, withLandmarks: job.withLandmarks, withGrownPDB: job.withGrownPDB, maxExpanded: job.maxExpanded, samples: job.samples, walkLength: job.walkLength, seed: job.seed }, onProgress);
     return { kind: "sampled", report, ms: now() - t0 };
   }
   const weight = isWeighted(job.strategy) ? (job.weight ?? 1) : 1;
@@ -101,7 +105,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   const progress = onProgress && ((expanded: number, frontier: number, f: number) => onProgress(expanded, job.cap, { frontier, f }));
   if (job.mode === "lifted") {
     const strategy = job.strategy;
-    if (strategy === "ucs" || strategy === "astar-pdb") throw new Error("This planner runs over ground actions: use ground-first mode.");
+    if (strategy === "ucs" || strategy === "astar-pdb" || strategy === "astar-pdbg") throw new Error("This planner runs over ground actions: use ground-first mode.");
     const r = liftedPlan(domain, strategy, job.cap, job.ffRule, weight, progress);
     run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated, ms: now() - t0 };
     base = () => {

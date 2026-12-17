@@ -82,3 +82,80 @@ describe("numbers quoted in question planning-20", () => {
     expect(planCost(plan(r, "astar-pdb", 5000).plan!)).toBe(11);
   });
 });
+
+import { additive, grownCollection, hPDBGrown } from "@/lib/algorithms/pdb";
+import type { PlanningProblem } from "@/lib/algorithms/planning";
+
+describe("grown, additive pattern collections", () => {
+  it("growth only raises each pattern's value at the start and stays admissible", () => {
+    for (const d of [blocksDomain(4), gripperDomain(3), roadDeliveryDomain(6, 2, 2), roadDeliveryDomain(6, 2, 2, true)]) {
+      const p = prob(d);
+      const base = patternDatabase(p).patterns;
+      const grown = grownCollection(p);
+      grown.patterns.forEach((g, i) => {
+        expect(g.hInit).toBeGreaterThanOrEqual(base[i].hInit);
+        for (const f of base[i].facts) expect(g.facts).toContain(f);
+      });
+      const r = heuristicAccuracy(d, { withLevel: false, withHPlus: false, withLandmarks: false, withGrownPDB: true });
+      expect(r.summary.find((s) => s.key === "hpdbg")!.overestimates).toBe(0);
+      expect(planCost(plan(p, "astar-pdbg", 5000).plan!)).toBe(planCost(plan(p, "ucs", 20000).plan!));
+    }
+  });
+
+  it("road 6/2/3: growth adds the trucks' positions and cuts A*'s expansions", () => {
+    const p = prob(roadDeliveryDomain(6, 2, 3));
+    const g = grownCollection(p);
+    expect(g.steps.some((s) => s.added.some((f) => f.startsWith("TruckAt(")))).toBe(true);
+    expect(hPDBGrown(p, p.init)).toBe(5);
+    expect(plan(p, "astar-pdbg", 5000).expanded).toBeLessThan(plan(p, "astar-pdb", 5000).expanded);
+  });
+
+  it("additivity: no action may change facts of both patterns, and then the sum is a lower bound", () => {
+    const p: PlanningProblem = {
+      name: "two switches",
+      init: [],
+      goal: ["Lit(A)", "Lit(B)"],
+      actions: [
+        { name: "SetA", pre: [], add: ["Lit(A)"], del: [] },
+        { name: "SetB", pre: [], add: ["Lit(B)"], del: [] },
+        { name: "SetBoth", pre: [], add: ["Lit(A)", "Lit(B)"], del: [], cost: 3 },
+      ],
+    };
+    const a = buildPattern(p, "Lit(A)", ["Lit(A)"]);
+    const b = buildPattern(p, "Lit(B)", ["Lit(B)"]);
+    expect(additive(p, a, b)).toBe(false); // SetBoth changes both
+    const q = { ...p, actions: p.actions.slice(0, 2) };
+    expect(additive(q, buildPattern(q, "Lit(A)", ["Lit(A)"]), buildPattern(q, "Lit(B)", ["Lit(B)"]))).toBe(true);
+    const c = grownCollection(q);
+    expect(c.groups).toEqual([[0, 1]]);
+    expect(hPDBGrown(q, [])).toBe(2);
+    expect(hPDB(q, [])).toBe(1);
+  });
+});
+
+import { patternExperiment } from "@/lib/algorithms/pdb";
+import { runPlanJob } from "@/lib/simulation/planJobs";
+
+describe("pattern designer", () => {
+  it("a larger pattern never has a smaller value at the start (a finer abstraction)", () => {
+    const p = prob(gripperDomain(2));
+    const facts = goalPatterns(p)[0].facts;
+    let last = -1;
+    for (let k = 1; k <= facts.length; k++) {
+      const e = patternExperiment(p, facts.slice(0, k));
+      expect(e.hInit).toBeGreaterThanOrEqual(last);
+      last = e.hInit;
+    }
+  });
+
+  it("reports the abstract space, its distances, and A* with the pattern next to the baselines", () => {
+    const p = prob(gripperDomain(2));
+    const e = patternExperiment(p, goalPatterns(p)[0].facts);
+    expect(e.histogram.reduce((a, h) => a + h.count, 0)).toBe(e.states);
+    expect(e.astar.cost).toBe(e.ucs.cost);
+    expect(e.astar.expanded).toBeLessThanOrEqual(e.ucs.expanded);
+    const r = runPlanJob({ kind: "pattern", cfg: { domain: "gripper", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 }, facts: goalPatterns(p)[0].facts });
+    if (r.kind !== "pattern") throw new Error();
+    expect(r.result.hInit).toBe(e.hInit);
+  });
+});

@@ -1,7 +1,7 @@
 import { apply, hAdd, hMax, plan as groundPlan, planCost, relaxedPlan, simulatePlan, stateKey, type AchieverRule, type PlanningProblem, type StripsAction } from "./planning";
 import { hPlus } from "./relaxedHeuristics";
 import { hLmCut } from "./lmcut";
-import { hPDB } from "./pdb";
+import { hPDB, hPDBGrown } from "./pdb";
 import { minHittingSet, optimalCostPartition, relaxedLandmarks, uniformCostPartition } from "./landmarks";
 import { hasActionCosts, liftedHmax, liftedHff, liftedMutexLevel, liftedPlan, liftedSuccessors, prepare, toProblem, typeSetsOf, type Domain, type PreparedSchema } from "./schemas";
 import { mulberry32 } from "@/lib/random/rng";
@@ -13,12 +13,12 @@ import { mulberry32 } from "@/lib/random/rng";
  * (otherwise the whole plan could be shortened), so with unit action costs h*(s_i) = plan length − i.
  * On sampled states: random walks from the initial state (seeded), each state solved optimally by A* with h_max.
  */
-export type HeuristicKey = "hmax" | "hlevel" | "hlmucp" | "hlmocp" | "hlmhs" | "hlmcut" | "hpdb" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
+export type HeuristicKey = "hmax" | "hlevel" | "hlmucp" | "hlmocp" | "hlmhs" | "hlmcut" | "hpdb" | "hpdbg" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
 
-export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
+export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hpdbg", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
 
 /** The heuristics that never overestimate (h_max ≤ GraphPlan level ≤ h*; landmark uniform ≤ optimal partitioning ≤ hitting set ≤ h⁺ ≤ h*). */
-export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hplus"]);
+export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hpdbg", "hplus"]);
 
 export type HeuristicValues = Record<HeuristicKey, number | null>;
 
@@ -49,6 +49,8 @@ export interface AccuracyRow extends HeuristicValues {
   hlmcut: number | null;
   /** pattern databases (one pattern per goal, maximum); an abstraction, not a relaxation */
   hpdb: number | null;
+  /** grown pattern databases, summed over additive groups; null when switched off */
+  hpdbg: number | null;
 }
 
 export interface AccuracySummary {
@@ -69,6 +71,8 @@ export interface AccuracyOptions {
   withLevel?: boolean;
   withHPlus?: boolean;
   withLandmarks?: boolean;
+  /** grown pattern databases (their patterns are chosen by hill climbing first, which takes a while) */
+  withGrownPDB?: boolean;
   /** relaxed states the h⁺ search may expand per state before giving up */
   hPlusCap?: number;
   /** expansions allowed to the optimal A* search(es) */
@@ -124,7 +128,7 @@ class Evaluator {
   readonly costs: boolean;
   constructor(
     readonly domain: Domain,
-    readonly opts: Required<Pick<AccuracyOptions, "withLevel" | "withHPlus" | "withLandmarks" | "hPlusCap">>,
+    readonly opts: Required<Pick<AccuracyOptions, "withLevel" | "withHPlus" | "withLandmarks" | "withGrownPDB" | "hPlusCap">>,
   ) {
     this.prepared = prepare(domain);
     this.typeSets = typeSetsOf(domain);
@@ -132,28 +136,36 @@ class Evaluator {
     this.costs = hasActionCosts(domain);
   }
   keys(): HeuristicKey[] {
-    // with costs: h⁺, the GraphPlan level, the landmark count and the hitting set count actions, not cost
-    if (this.costs) return HEURISTIC_KEYS.filter((k) => !["hlevel", "hplus", "hlm", "hlmhs"].includes(k) && (!k.startsWith("hlm") || this.opts.withLandmarks));
-    return HEURISTIC_KEYS.filter((k) => (k !== "hlevel" || this.opts.withLevel) && (k !== "hplus" || this.opts.withHPlus) && (!k.startsWith("hlm") || this.opts.withLandmarks));
+    // with costs: the GraphPlan level, the landmark count and the hitting set count actions, not cost
+    if (this.costs) return HEURISTIC_KEYS.filter((k) => !["hlevel", "hlm", "hlmhs"].includes(k) && (k !== "hplus" || this.opts.withHPlus) && (!k.startsWith("hlm") || this.opts.withLandmarks) && (k !== "hpdbg" || this.opts.withGrownPDB));
+    return HEURISTIC_KEYS.filter((k) => (k !== "hpdbg" || this.opts.withGrownPDB) && (k !== "hlevel" || this.opts.withLevel) && (k !== "hplus" || this.opts.withHPlus) && (!k.startsWith("hlm") || this.opts.withLandmarks));
   }
   evaluate(s: Set<string>): Omit<AccuracyRow, "step" | "action" | "remaining" | "state"> {
     const { domain, prepared, typeSets, counter } = this;
     if (this.costs) {
       const p = this.problem;
       const info = this.opts.withLandmarks ? relaxedLandmarks(p, s) : null;
+      let hplus: number | null = null;
+      if (this.opts.withHPlus) {
+        const r = hPlus(p, s, this.opts.hPlusCap);
+        this.hPlusExpanded += r.expanded;
+        if (r.h === null) this.hPlusCapped++;
+        hplus = r.h;
+      }
       return {
         hmax: hMax(p, s),
         hadd: hAdd(p, s),
         hffFirst: relaxedPlan(p, s, "first").h,
         hffFF: relaxedPlan(p, s, "ff").h,
         hlevel: null,
-        hplus: null,
+        hplus,
         hlm: null,
         hlmhs: null,
         hlmucp: info ? uniformCostPartition(info).h : null,
         hlmocp: info ? optimalCostPartition(info).h : null,
         hlmcut: info ? hLmCut(p, s) : null,
         hpdb: hPDB(p, s),
+        hpdbg: this.opts.withGrownPDB ? hPDBGrown(p, s) : null,
       };
     }
     const ff = (rule: AchieverRule) => liftedHff(domain, s, counter, prepared, typeSets, rule);
@@ -184,6 +196,7 @@ class Evaluator {
       hlmocp,
       hlmcut,
       hpdb: hPDB(this.problem, s),
+      hpdbg: this.opts.withGrownPDB ? hPDBGrown(this.problem, s) : null,
       hmax: liftedHmax(domain, s, counter, prepared, typeSets),
       hlevel: this.opts.withLevel ? liftedMutexLevel(domain, s, counter, prepared, typeSets, 30, this.mutex) : null,
       hplus,
@@ -197,7 +210,7 @@ class Evaluator {
   }
 }
 
-const defaults = (o: AccuracyOptions) => ({ withLevel: o.withLevel ?? true, withHPlus: o.withHPlus ?? true, withLandmarks: o.withLandmarks ?? true, hPlusCap: o.hPlusCap ?? 20000, maxExpanded: o.maxExpanded ?? 20000 });
+const defaults = (o: AccuracyOptions) => ({ withLevel: o.withLevel ?? true, withHPlus: o.withHPlus ?? true, withLandmarks: o.withLandmarks ?? true, withGrownPDB: o.withGrownPDB ?? false, hPlusCap: o.hPlusCap ?? 20000, maxExpanded: o.maxExpanded ?? 20000 });
 
 /** Find an optimal plan (A* with the admissible h_max), then evaluate every heuristic at every state on it. */
 export function heuristicAccuracy(domain: Domain, opts: AccuracyOptions = {}): AccuracyReport {

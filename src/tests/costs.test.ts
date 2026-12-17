@@ -131,12 +131,15 @@ describe("accuracy with action costs", () => {
     expect(r.costs).toBe(true);
     expect(r.rows[0].remaining).toBe(17);
     expect(r.rows.at(-1)!.remaining).toBe(0);
-    expect(r.summary.map((s) => s.key)).toEqual(["hmax", "hlmucp", "hlmocp", "hlmcut", "hpdb", "hadd", "hffFirst", "hffFF"]);
-    for (const k of ["hmax", "hlmucp", "hlmocp", "hlmcut", "hpdb"] as const) expect(r.summary.find((s) => s.key === k)!.overestimates).toBe(0);
+    expect(r.summary.map((s) => s.key)).toEqual(["hmax", "hlmucp", "hlmocp", "hlmcut", "hpdb", "hplus", "hadd", "hffFirst", "hffFF"]);
+    for (const k of ["hmax", "hlmucp", "hlmocp", "hlmcut", "hpdb", "hplus"] as const) expect(r.summary.find((s) => s.key === k)!.overestimates).toBe(0);
     for (const row of r.rows) {
       expect(row.hlevel).toBeNull();
-      expect(row.hplus).toBeNull();
+      // h_max ≤ LM-cut ≤ h⁺ ≤ h_FF and h⁺ ≤ h_add, with costs too
       expect(row.hlmcut!).toBeGreaterThanOrEqual(row.hmax);
+      expect(row.hplus!).toBeGreaterThanOrEqual(row.hlmcut!);
+      expect(row.hplus!).toBeLessThanOrEqual(row.hffFirst);
+      expect(row.hplus!).toBeLessThanOrEqual(row.hadd);
     }
     // costs decrease along the plan by each action's cost
     for (let i = 1; i < r.rows.length; i++) expect(r.rows[i - 1].remaining - r.rows[i].remaining).toBe(r.plan![i - 1].cost ?? 1);
@@ -177,6 +180,39 @@ describe("costs on schemas", () => {
       const d = randomRoad(6, 2, 2, seed, true);
       const g = planCost(plan(prob(d), "ucs", 20000).plan!);
       for (const s of ["astar-hmax", "astar-lmcut"] as const) expect(planCost(liftedPlan(d, s, 3000).plan!)).toBe(g);
+    }
+  });
+});
+
+import { explainState } from "@/lib/algorithms/explainHeuristics";
+import { hPlus } from "@/lib/algorithms/relaxedHeuristics";
+
+describe("explain and h⁺ with costs", () => {
+  it("h⁺ is the cheapest relaxed plan: never above h* and never below h_max, and its plan costs h⁺", () => {
+    const d = roadDeliveryDomain(6, 2, 2, true);
+    const p = prob(d);
+    const r = hPlus(p, p.init, 20000);
+    expect(r.h).toBe(planCost(r.plan));
+    expect(r.h!).toBeGreaterThanOrEqual(hMax(p, p.init));
+    expect(r.h!).toBeLessThanOrEqual(17);
+  });
+
+  it("every number in the explanation matches its accuracy row", () => {
+    const d = roadDeliveryDomain(6, 2, 2, true);
+    const rep = heuristicAccuracy(d, {});
+    for (const row of rep.rows) {
+      const ex = explainState(d, row.state);
+      expect(ex.costs).toBe(true);
+      expect(ex.hmax).toBe(row.hmax);
+      expect(Math.max(0, ...ex.goals.map((g) => g.layer ?? 0))).toBe(row.hmax);
+      expect(ex.hadd).toBe(row.hadd);
+      expect(ex.hffFirst).toBe(row.hffFirst);
+      expect(ex.hffFF).toBe(row.hffFF);
+      expect(ex.relaxedFirst.reduce((a, x) => a + x.cost, 0)).toBe(row.hffFirst);
+      expect(ex.hplus).toBe(row.hplus);
+      expect(ex.lmcutValue).toBe(row.hlmcut);
+      expect(Math.max(0, Math.ceil(ex.optimalValue - 1e-6))).toBe(row.hlmocp);
+      expect(ex.pdbValue).toBe(row.hpdb);
     }
   });
 });
