@@ -8,7 +8,7 @@ import { buttonClass } from "@/components/simulation/Controls";
 
 const W = 150,
   H = 30,
-  GX = 60,
+  GX = 110,
   GY = 26;
 
 /** Layer = longest chain of orderings from START; edges drawn are the transitive reduction of the orderings. */
@@ -90,11 +90,11 @@ export function PopPanel({ problem }: { problem: PlanningProblem }) {
                   return (
                     <g key={`${a}-${b}`}>
                       <line x1={A.x + W} y1={A.y + H / 2} x2={B.x} y2={B.y + H / 2} stroke={hi ? "var(--current)" : linked.length ? "var(--accent)" : "var(--muted)"} strokeWidth={hi ? 2.2 : linked.length ? 1.4 : 1} strokeDasharray={linked.length ? undefined : "3 3"} markerEnd="url(#pop-arrow)" />
-                      {linked.length > 0 && (
-                        <text x={(A.x + W + B.x) / 2} y={(A.y + B.y) / 2 + H / 2 - 4} textAnchor="middle" fontSize="9" fill={hi ? "var(--current)" : "var(--accent)"} fontFamily="var(--font-mono)">
-                          {linked.map((l) => l.cond).join(", ")}
+                      {linked.map((l, i) => (
+                        <text key={l.cond} x={(A.x + W + B.x) / 2} y={(A.y + B.y) / 2 + H / 2 - 5 - (linked.length - 1 - i) * 10} textAnchor="middle" fontSize="8.5" fill={sameLink(l) ? "var(--current)" : "var(--accent)"} fontFamily="var(--font-mono)">
+                          {l.cond}
                         </text>
-                      )}
+                      ))}
                     </g>
                   );
                 })}
@@ -114,7 +114,7 @@ export function PopPanel({ problem }: { problem: PlanningProblem }) {
               </svg>
             </div>
           )}
-          <p className="mt-1 font-mono text-[10.5px] text-muted">{t("Solid green arrows are causal links (labelled with the condition they protect); dashed arrows are ordering constraints with no link. Only the transitive reduction of the orderings is drawn.", "绿色实线是因果链接（标注其保护的条件）；虚线是没有链接的顺序约束。只画出顺序关系的传递约简。")}</p>
+          <p className="mt-1 font-mono text-[10.5px] text-muted">{t("Arrows show the ordering constraints (only the transitive reduction is drawn). A solid green arrow also carries a causal link, labelled with the condition it protects; a dashed arrow is an ordering with no link between those two steps. Links that span several steps are listed below.", "箭头表示顺序约束（只画出传递约简）。绿色实线箭头同时承载一条因果链接，并标注其保护的条件；虚线箭头表示这两步之间只有顺序、没有链接。跨越多个步骤的链接列在下方。")}</p>
           <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div>
               <div className="mb-1 font-mono text-[11px] uppercase tracking-wider text-muted">{t("Refinements on the solution path (select one to highlight)", "解路径上的细化（选择一项以高亮）")}</div>
@@ -129,6 +129,14 @@ export function PopPanel({ problem }: { problem: PlanningProblem }) {
               </ol>
             </div>
             <div className="space-y-2 text-[13px]">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t("Causal links", "因果链接")}</div>
+              <ul className="flex list-none flex-wrap gap-1 pl-0 font-mono text-[11px]" aria-label={t("Causal links", "因果链接")}>
+                {p.links.map((l, i) => (
+                  <li key={i} className={`border px-1.5 py-0.5 ${sameLink(l) ? "border-[var(--current)] text-fg" : "border-line text-muted"}`}>
+                    {name(l.from)} —{l.cond}→ {name(l.to)}
+                  </li>
+                ))}
+              </ul>
               <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t("One linearization", "一种线性化")}</div>
               <ol className="list-decimal pl-5 font-mono text-[12px]">
                 {res.linearization!.map((a, i) => (
