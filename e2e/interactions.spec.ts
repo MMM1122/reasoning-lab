@@ -388,3 +388,40 @@ test("several experiments can be shared in one link and added one by one or all 
   await expect.poll(() => p2.evaluate(() => (localStorage.getItem("rl-notebook") ?? "").match(/\(shared\)/g)?.length ?? 0)).toBe(2);
   await other.close();
 });
+
+test("a question in a share link can be tried out before adding anything, without recording progress", async ({ page }) => {
+  const bi = (s: string) => ({ en: s, zh: s });
+  const payload = {
+    v: 1,
+    entry: { name: "A* vs BFS", module: "search", configuration: null, results: "", resultRows: [{ algorithm: "A*", expanded: 5 }, { algorithm: "BFS", expanded: 12 }], researchQuestion: "", hypothesis: "", observations: "", interpretation: "", alternatives: "", nextExperiment: "" },
+    question: {
+      id: "search-my-try1", module: "search", kind: "mcq", tags: ["comparison"], experimentId: "shared",
+      prompt: bi("In the shared run, which algorithm expanded fewer nodes?"), options: [bi("A*"), bi("BFS")], answer: 0,
+      why: bi("See the expanded column."), whyNot: bi("BFS expanded 12."), assumption: bi("Same graph."), misconception: bi("BFS is always cheapest."),
+      answerSource: { kind: "argbest", column: "expanded", best: "min", label: "algorithm" },
+    },
+  };
+  const hash = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  await page.goto(`/notebook#share=${hash}`);
+  const q = page.locator("[data-shared-question]");
+  await q.getByRole("button", { name: "✎ Try answering it here" }).click();
+  await q.getByRole("button", { name: "A*", exact: true }).click();
+  await q.getByRole("button", { name: "Check answer" }).click();
+  await expect(q.getByText("Correct.")).toBeVisible();
+  await expect(q.locator("[data-linked-experiment]")).toContainText("of the shared experiment");
+  await expect(q.getByText(/Try-out only/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("rl-progress") ?? "")).not.toContain("search-my-try1");
+  expect(await page.evaluate(() => localStorage.getItem("rl-my-questions") ?? "")).not.toContain("search-my-try1");
+});
+
+test("the schema panel compares h_max, the GraphPlan level and h_FF, and h_FF overestimates on a tower of 4", async ({ page }) => {
+  await page.goto("/planning");
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  const box = page.locator("[data-heuristics-at-start]");
+  await expect(box).toContainText("h_FF5");
+  await expect(box).toContainText("h_max4");
+  await expect(box).toContainText("GraphPlan level4");
+  await box.getByText(/The relaxed plan behind h_FF/).click();
+  await expect(box.getByRole("list", { name: "Relaxed plan" })).toContainText("Move(C, D, B)");
+});

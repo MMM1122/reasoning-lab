@@ -30,7 +30,20 @@ const TAG: Record<string, { en: string; zh: string }> = {
   failure: { en: "when does it fail?", zh: "何时失效？" },
 };
 
-export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered?: (correct: boolean) => void; index?: number }) {
+/** An experiment shown outside the notebook (a shared link): enough to compute a linked answer and reopen it. */
+export interface PreviewEntry {
+  name: string;
+  module: string;
+  configuration: unknown;
+  results: string;
+  resultRows?: Record<string, string | number | boolean>[];
+}
+
+/**
+ * One question with its four-part explanation. With `preview`, the card is a try-out: the answer is checked but
+ * not recorded in progress, and a linked question takes its experiment from `preview` instead of the notebook.
+ */
+export function QuestionCard({ q, onAnswered, index, preview }: { q: Question; onAnswered?: (correct: boolean) => void; index?: number; preview?: PreviewEntry }) {
   const { tb, t } = useT();
   const record = useProgress((s) => s.recordAnswer);
   const [resp, setResp] = useState<number | boolean | null>(null);
@@ -43,7 +56,7 @@ export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered
     if (resp === null) return;
     setSubmitted(true);
     const ok = isCorrect(q, resp);
-    record(q.id, ok, confidence, ok ? undefined : q.misconception.en);
+    if (!preview) record(q.id, ok, confidence, ok ? undefined : q.misconception.en);
     onAnswered?.(ok);
   };
 
@@ -123,7 +136,8 @@ export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered
           <p>
             <b className="font-mono text-[11px] uppercase text-accent-2">4 · {t("Misconception targeted", "针对的误解")}</b> {tb(q.misconception)}
           </p>
-          {q.experimentId && <LinkedExperiment q={q} />}
+          {preview ? <LinkedExperiment q={q} preview={preview} /> : q.experimentId && <LinkedExperiment q={q} />}
+          {preview && <p className="font-mono text-[11px] text-muted">{t("Try-out only: this answer was not recorded in your progress. Add the experiment to your notebook to practise the question in the Exam Lab.", "仅供试答：这次作答没有记入你的进度。把实验加入笔记本后，可在练习实验室中练习这道题。")}</p>}
           {!correct && !q.learner && <Remedy q={q} />}
         </div>
       )}
@@ -132,10 +146,11 @@ export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered
 }
 
 /** For a learner question linked to a saved experiment: show where the answer came from and reopen the experiment. */
-function LinkedExperiment({ q }: { q: Question }) {
+function LinkedExperiment({ q, preview }: { q: Question; preview?: PreviewEntry }) {
   const { t } = useT();
   const router = useRouter();
-  const entry = useNotebook((s) => s.entries.find((e) => e.id === q.experimentId));
+  const saved = useNotebook((s) => s.entries.find((e) => e.id === q.experimentId));
+  const entry = preview ?? saved;
   if (!entry) return <p className="font-mono text-[11.5px] text-warn">{t("The linked experiment is no longer in your notebook.", "关联的实验已不在你的笔记本中。")}</p>;
   const mod = moduleById(entry.module);
   const now = q.answerSource ? computeLinked(q.answerSource, entry) : null;
@@ -146,7 +161,9 @@ function LinkedExperiment({ q }: { q: Question }) {
       <b className="font-mono text-[11px] uppercase text-accent-2">{t("Check it in the lab", "在实验室中核对")}</b> {entry.name}
       {q.answerSource && (
         <span className="block font-mono text-[11.5px] text-muted">
-          {t(`The answer is the ${describeSource(q.answerSource)} of this saved experiment.`, `答案取自该保存实验的 ${describeSource(q.answerSource)}。`)}
+          {preview
+            ? t(`The answer is the ${describeSource(q.answerSource)} of the shared experiment.`, `答案取自所分享实验的 ${describeSource(q.answerSource)}。`)
+            : t(`The answer is the ${describeSource(q.answerSource)} of this saved experiment.`, `答案取自该保存实验的 ${describeSource(q.answerSource)}。`)}
           {stale && <span className="ml-1 text-warn">{t(`Its stored results now give ${shownNow ?? "no single answer"}, so the experiment changed after the question was written.`, `其保存结果现在给出 ${shownNow ?? "无唯一答案"}，说明出题后实验已改变。`)}</span>}
         </span>
       )}

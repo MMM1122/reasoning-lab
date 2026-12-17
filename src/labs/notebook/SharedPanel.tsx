@@ -7,6 +7,8 @@ import { stashReopen, useNotebook } from "@/store/notebook";
 import { useMyQuestions } from "@/store/myQuestions";
 import { describeSource } from "@/lib/assessment/learnerQuestions";
 import { useState } from "react";
+import type { Question } from "@/data/questions/types";
+import { QuestionCard } from "@/components/assessment/QuestionCard";
 import { shareItems, type ShareData, type ShareItem } from "@/lib/persistence/share";
 
 /** Read-only view of shared experiments, with "reopen in the lab" and "add a copy to my notebook" for each. */
@@ -121,12 +123,7 @@ function SharedItem({ item, many, added, onAdd, onDismiss }: { item: ShareItem; 
         </dl>
       )}
       {questions.map((question) => (
-        <div key={question.id} className="mt-3 border-l-2 border-accent pl-3 text-[13px]" data-shared-question>
-          <div className="font-mono text-[10.5px] uppercase tracking-wider text-accent-2">{t("A question about this experiment", "关于这个实验的题目")}</div>
-          <p>{question.prompt.en}</p>
-          {question.answerSource && <p className="font-mono text-[11.5px] text-muted">{t(`Its answer is the ${describeSource(question.answerSource)} of the experiment.`, `答案取自该实验的 ${describeSource(question.answerSource)}。`)}</p>}
-          <p className="text-[12px] text-muted">{t("Add a copy to answer it in the Exam Lab (your own questions are practice; they do not count as demonstrated mastery).", "添加副本后可在练习实验室中作答（自己的题目算练习，不计入“已证明掌握”）。")}</p>
-        </div>
+        <SharedQuestion key={question.id} question={question} entry={entry} />
       ))}
       <div className="mt-3 flex flex-wrap gap-2">
         {mod && entry.configuration !== null && (
@@ -155,6 +152,33 @@ function SharedItem({ item, many, added, onAdd, onDismiss }: { item: ShareItem; 
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A question that came with the shared experiment: read it, or try answering it here without recording anything. */
+function SharedQuestion({ question, entry }: { question: Question; entry: ShareItem["entry"] }) {
+  const { t } = useT();
+  const [trying, setTrying] = useState(false);
+  return (
+    <div className="mt-3 border-l-2 border-accent pl-3 text-[13px]" data-shared-question>
+      <div className="font-mono text-[10.5px] uppercase tracking-wider text-accent-2">{t("A question about this experiment", "关于这个实验的题目")}</div>
+      {trying ? (
+        <div className="mt-1">
+          <QuestionCard q={question} preview={entry} />
+        </div>
+      ) : (
+        <>
+          <p>{question.prompt.en}</p>
+          {question.answerSource && <p className="font-mono text-[11.5px] text-muted">{t(`Its answer is the ${describeSource(question.answerSource)} of the experiment.`, `答案取自该实验的 ${describeSource(question.answerSource)}。`)}</p>}
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <button className={buttonClass} onClick={() => setTrying(true)}>
+              ✎ {t("Try answering it here", "在这里试答")}
+            </button>
+            <span className="text-[12px] text-muted">{t("Nothing is recorded. Add a copy to practise it in the Exam Lab (your own questions are practice; they do not count as demonstrated mastery).", "不会记录任何内容。添加副本后可在练习实验室中练习（自己的题目算练习，不计入“已证明掌握”）。")}</span>
+          </div>
+        </>
+      )}
     </div>
   );
 }
