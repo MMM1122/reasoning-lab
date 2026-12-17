@@ -7,14 +7,16 @@ const COLORS: Record<HeuristicKey | "remaining", string> = {
   hmax: "var(--frontier)",
   hlevel: "var(--explored)",
   hplus: "var(--solution)",
-  hlmhs: "var(--current)",
+  hlmhs: "var(--frontier)",
   hlm: "var(--unvisited)",
+  hlmucp: "var(--muted)",
+  hlmocp: "var(--current)",
   hadd: "var(--error)",
   hffFirst: "var(--warning)",
   hffFF: "var(--accent)",
 };
 
-const SHAPES = ["circle", "square", "diamond", "triangle", "cross", "star", "wye", "circle"] as const;
+const SHAPES = ["circle", "square", "diamond", "triangle", "cross", "star", "wye", "circle", "square", "diamond"] as const;
 
 /**
  * Along a plan: h* and each heuristic at every state (step chart).

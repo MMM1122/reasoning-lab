@@ -1,6 +1,6 @@
 import { apply, hAdd, simulatePlan, stateKey, type AchieverRule, type PlanningProblem, type StripsAction } from "./planning";
 import { hPlus } from "./relaxedHeuristics";
-import { minHittingSet, relaxedLandmarks } from "./landmarks";
+import { minHittingSet, optimalCostPartition, relaxedLandmarks, uniformCostPartition } from "./landmarks";
 import { liftedHmax, liftedHff, liftedMutexLevel, liftedPlan, liftedSuccessors, prepare, toProblem, typeSetsOf, type Domain, type PreparedSchema } from "./schemas";
 import { mulberry32 } from "@/lib/random/rng";
 
@@ -11,12 +11,12 @@ import { mulberry32 } from "@/lib/random/rng";
  * (otherwise the whole plan could be shortened), so with unit action costs h*(s_i) = plan length − i.
  * On sampled states: random walks from the initial state (seeded), each state solved optimally by A* with h_max.
  */
-export type HeuristicKey = "hmax" | "hlevel" | "hlmhs" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
+export type HeuristicKey = "hmax" | "hlevel" | "hlmucp" | "hlmocp" | "hlmhs" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
 
-export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmhs", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
+export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
 
-/** The heuristics that never overestimate (h_max ≤ GraphPlan level ≤ h*, h_max ≤ h⁺ ≤ h*, landmark hitting set ≤ h⁺). */
-export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmhs", "hplus"]);
+/** The heuristics that never overestimate (h_max ≤ GraphPlan level ≤ h*; landmark uniform ≤ optimal partitioning ≤ hitting set ≤ h⁺ ≤ h*). */
+export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hplus"]);
 
 export type HeuristicValues = Record<HeuristicKey, number | null>;
 
@@ -26,6 +26,8 @@ export interface AccuracyRow extends HeuristicValues {
   action: string;
   /** h*(s): actions still needed */
   remaining: number;
+  /** the state itself (sorted facts), so one row can be explained later */
+  state: string[];
   hmax: number;
   hadd: number;
   hffFirst: number;
@@ -38,6 +40,9 @@ export interface AccuracyRow extends HeuristicValues {
   hlm: number | null;
   /** smallest hitting set of the landmarks' achiever sets; null when switched off or capped */
   hlmhs: number | null;
+  /** landmark cost partitioning, uniform and optimal (LP), rounded up; null when landmarks were switched off */
+  hlmucp: number | null;
+  hlmocp: number | null;
 }
 
 export interface AccuracySummary {
@@ -116,9 +121,9 @@ class Evaluator {
     this.problem = toProblem(domain);
   }
   keys(): HeuristicKey[] {
-    return HEURISTIC_KEYS.filter((k) => (k !== "hlevel" || this.opts.withLevel) && (k !== "hplus" || this.opts.withHPlus) && ((k !== "hlm" && k !== "hlmhs") || this.opts.withLandmarks));
+    return HEURISTIC_KEYS.filter((k) => (k !== "hlevel" || this.opts.withLevel) && (k !== "hplus" || this.opts.withHPlus) && (!k.startsWith("hlm") || this.opts.withLandmarks));
   }
-  evaluate(s: Set<string>): Omit<AccuracyRow, "step" | "action" | "remaining"> {
+  evaluate(s: Set<string>): Omit<AccuracyRow, "step" | "action" | "remaining" | "state"> {
     const { domain, prepared, typeSets, counter } = this;
     const ff = (rule: AchieverRule) => liftedHff(domain, s, counter, prepared, typeSets, rule);
     let hplus: number | null = null;
@@ -130,14 +135,20 @@ class Evaluator {
     }
     let hlm: number | null = null;
     let hlmhs: number | null = null;
+    let hlmucp: number | null = null;
+    let hlmocp: number | null = null;
     if (this.opts.withLandmarks) {
       const info = relaxedLandmarks(this.problem, s);
       hlm = info.unreachable ? Infinity : info.landmarks.length;
       hlmhs = info.unreachable ? Infinity : minHittingSet(info.landmarks.map((l) => info.achievers[l])).size;
+      hlmucp = uniformCostPartition(info).h;
+      hlmocp = optimalCostPartition(info).h;
     }
     return {
       hlm,
       hlmhs,
+      hlmucp,
+      hlmocp,
       hmax: liftedHmax(domain, s, counter, prepared, typeSets),
       hlevel: this.opts.withLevel ? liftedMutexLevel(domain, s, counter, prepared, typeSets, 30, this.mutex) : null,
       hplus,
@@ -164,6 +175,7 @@ export function heuristicAccuracy(domain: Domain, opts: AccuracyOptions = {}): A
     step: i,
     action: plan[i]?.name ?? "",
     remaining: plan.length - i,
+    state: [...st].sort(),
     ...ev.evaluate(new Set(st)),
   }));
   return ev.report(plan, rows, false);
@@ -222,9 +234,9 @@ export function sampledAccuracy(domain: Domain, opts: SampleOptions = {}, onProg
       if (found.truncated) unsolved++;
       else {
         deadEnds++;
-        rows.push({ step: i, action: `walk of ${steps}`, remaining: Infinity, ...ev.evaluate(s) });
+        rows.push({ step: i, action: `walk of ${steps}`, remaining: Infinity, state: [...s].sort(), ...ev.evaluate(s) });
       }
-    } else rows.push({ step: i, action: `walk of ${steps}`, remaining: found.plan.length, ...ev.evaluate(s) });
+    } else rows.push({ step: i, action: `walk of ${steps}`, remaining: found.plan.length, state: [...s].sort(), ...ev.evaluate(s) });
     onProgress?.(i + 1, states.length);
   });
   rows.sort((a, b) => a.remaining - b.remaining || a.step - b.step);

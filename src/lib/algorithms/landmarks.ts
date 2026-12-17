@@ -1,4 +1,5 @@
 import type { PlanningProblem, StripsAction } from "./planning";
+import { maximize } from "./lp";
 
 /**
  * Landmarks of the delete relaxation.
@@ -134,3 +135,58 @@ export function hLandmarkHittingSet(problem: PlanningProblem, state: Iterable<st
   if (info.unreachable) return Infinity;
   return minHittingSet(info.landmarks.map((l) => info.achievers[l]), maxNodes).size;
 }
+
+/**
+ * Cost partitioning over the landmarks' achiever sets A(L) (unit action costs).
+ * Each action's cost 1 is split among the landmarks it can achieve; landmark L then costs at least the cheapest
+ * share among its achievers, and because every plan uses some achiever of every landmark, the sum of the landmark
+ * costs never exceeds the cost of a plan, as long as no action's shares add up to more than 1.
+ *
+ *  - uniform: each action gives 1 / (number of landmarks it achieves) to each of them;
+ *  - optimal: the shares that maximise the sum, a linear program
+ *        maximise Σ_L c_L   subject to   Σ_{L : a ∈ A(L)} c_L ≤ 1 for every action a,  c_L ≥ 0,
+ *    which is the fractional relaxation of the hitting set, so uniform ≤ optimal ≤ hitting set ≤ h⁺.
+ * Plan costs are whole numbers, so the heuristic rounds the sum up (minus a tolerance): still admissible.
+ */
+export interface CostPartition {
+  /** the sum of landmark costs before rounding */
+  value: number;
+  /** each landmark's cost */
+  costs: Record<string, number>;
+  /** the rounded-up heuristic value */
+  h: number;
+  pivots?: number;
+}
+
+const roundUp = (v: number) => Math.max(0, Math.ceil(v - 1e-6));
+
+export function uniformCostPartition(info: LandmarkInfo): CostPartition {
+  if (info.unreachable) return { value: Infinity, costs: {}, h: Infinity };
+  const uses = new Map<string, number>();
+  for (const l of info.landmarks) for (const a of info.achievers[l]) uses.set(a, (uses.get(a) ?? 0) + 1);
+  const costs: Record<string, number> = {};
+  let value = 0;
+  for (const l of info.landmarks) {
+    const c = Math.min(...info.achievers[l].map((a) => 1 / uses.get(a)!));
+    costs[l] = c;
+    value += c;
+  }
+  return { value, costs, h: roundUp(value) };
+}
+
+export function optimalCostPartition(info: LandmarkInfo): CostPartition {
+  if (info.unreachable) return { value: Infinity, costs: {}, h: Infinity };
+  if (!info.landmarks.length) return { value: 0, costs: {}, h: 0, pivots: 0 };
+  const actions = [...new Set(info.landmarks.flatMap((l) => info.achievers[l]))].sort();
+  const A = actions.map((a) => info.landmarks.map((l) => (info.achievers[l].includes(a) ? 1 : 0)));
+  const r = maximize(
+    info.landmarks.map(() => 1),
+    A,
+    actions.map(() => 1),
+  );
+  const costs = Object.fromEntries(info.landmarks.map((l, i) => [l, r.x[i]]));
+  return { value: r.value, costs, h: roundUp(r.value), pivots: r.pivots };
+}
+
+/** A* heuristic: the optimal landmark cost partitioning, rounded up. Admissible. */
+export const hLandmarkOCP = (problem: PlanningProblem, state: Iterable<string>) => optimalCostPartition(relaxedLandmarks(problem, state)).h;

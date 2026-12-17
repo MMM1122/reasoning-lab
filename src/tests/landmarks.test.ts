@@ -98,3 +98,47 @@ describe("question planning-18", () => {
     expect(q.options![q.answer as number].en).toBe("h_add");
   });
 });
+
+describe("linear programming and landmark cost partitioning", () => {
+  it("the simplex solver matches hand-solved LPs", async () => {
+    const { maximize } = await import("@/lib/algorithms/lp");
+    // max 3x + 2y, x + y ≤ 4, x + 3y ≤ 6, x ≤ 3 → x = 3, y = 1, value 11
+    const r = maximize([3, 2], [[1, 1], [1, 3], [1, 0]], [4, 6, 3]);
+    expect(r.status).toBe("optimal");
+    expect(r.value).toBeCloseTo(11);
+    expect(r.x[0]).toBeCloseTo(3);
+    expect(r.x[1]).toBeCloseTo(1);
+    // the fractional hitting set of a triangle: three sets {a,b}, {b,c}, {a,c} → 1.5
+    const tri = maximize([1, 1, 1], [[1, 0, 1], [1, 1, 0], [0, 1, 1]], [1, 1, 1]);
+    expect(tri.value).toBeCloseTo(1.5);
+    expect(maximize([1], [[0]], [1]).status).toBe("unbounded");
+  });
+
+  it("uniform ≤ optimal ≤ hitting set; the tower of 4 gives 3.5 → 4 uniform and 4 optimal", async () => {
+    const { uniformCostPartition, optimalCostPartition } = await import("@/lib/algorithms/landmarks");
+    const d = blocksDomain(4);
+    const info = relaxedLandmarks(toProblem(d), d.init);
+    const u = uniformCostPartition(info);
+    const o = optimalCostPartition(info);
+    expect(u.value).toBeCloseTo(3.5);
+    expect(u.h).toBe(4);
+    expect(o.value).toBeCloseTo(4);
+    expect(o.h).toBe(4);
+    // the LP's shares respect every action's budget of 1
+    const actions = new Set(info.landmarks.flatMap((l) => info.achievers[l]));
+    for (const a of actions) expect(info.landmarks.filter((l) => info.achievers[l].includes(a)).reduce((s, l) => s + o.costs[l], 0)).toBeLessThanOrEqual(1 + 1e-9);
+  });
+
+  it.each(domains)("A* with the optimal landmark partitioning returns shortest plans (%s)", (_, make) => {
+    const p = toProblem(make());
+    const lm = plan(p, "astar-hlm");
+    expect(lm.plan!.length).toBe(plan(p, "bfs").plan!.length);
+  });
+
+  it("is not always the better guide: on road 6/2/3 A* with landmarks expands more states than with h_max, on package delivery fewer", () => {
+    const road = toProblem(roadDeliveryDomain(6, 2, 3));
+    expect(plan(road, "astar-hlm").expanded).toBeGreaterThan(plan(road, "astar-hmax").expanded);
+    const pkg = toProblem(packageDeliverySchemas());
+    expect(plan(pkg, "astar-hlm").expanded).toBeLessThan(plan(pkg, "astar-hmax").expanded);
+  });
+});

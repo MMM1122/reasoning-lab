@@ -1,11 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { ADMISSIBLE, type AccuracyReport, type HeuristicKey, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 import type { PlanJobResult, SchemaConfig } from "@/lib/simulation/planJobs";
+import type { AccuracyRow } from "@/lib/algorithms/heuristicAccuracy";
+import type { HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { Metric, Slider } from "@/components/simulation/StatePanel";
 import { btnActive, buttonClass } from "@/components/simulation/Controls";
 
@@ -37,6 +39,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<"" | "states" | "summary">("");
+  const [explained, setExplained] = useState<number | null>(null);
   const running = jobs.busy === "accuracy" || jobs.busy === "sampled";
 
   const names: Record<HeuristicKey, string> = {
@@ -45,6 +48,8 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
     hplus: "h⁺",
     hlm: t("landmark count", "地标计数"),
     hlmhs: t("landmark hitting set", "地标命中集"),
+    hlmucp: t("landmarks · uniform split", "地标 · 均匀划分"),
+    hlmocp: t("landmarks · optimal split (LP)", "地标 · 最优划分（LP）"),
     hadd: "h_add",
     hffFirst: t("h_FF · first found", "h_FF · 最先找到"),
     hffFF: t("h_FF · serves most", "h_FF · 服务最多"),
@@ -53,6 +58,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
   const measure = () => {
     setError(null);
     setSaved("");
+    setExplained(null);
     const common = { cfg, withLevel, withHPlus, withLandmarks, maxExpanded: MAX_EXPANDED };
     const done = (r: PlanJobResult) => {
       if (r.kind === "accuracy") setRes({ mode: "plan", report: r.report, ms: r.ms, seed, samples, walkLength });
@@ -103,6 +109,8 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
         hplus: r.hplus ?? "",
         hlm: r.hlm ?? "",
         hlmhs: r.hlmhs ?? "",
+        hlmucp: r.hlmucp ?? "",
+        hlmocp: r.hlmocp ?? "",
         hadd: r.hadd,
         hffFirst: r.hffFirst,
         hffFF: r.hffFF,
@@ -136,6 +144,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
   };
 
   const keys = report?.summary.map((s) => s.key) ?? [];
+  const explainedRow = explained === null ? undefined : report?.rows.find((r) => r.step === explained);
 
   return (
     <div className="mt-3 space-y-2 border-t border-line pt-3 text-[13px]" data-heuristic-accuracy>
@@ -282,7 +291,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
             />
           </div>
           <details className="border border-line" open={report.rows.length <= 8}>
-            <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{shown.mode === "plan" ? t(`Every state on the plan (${report.rows.length})`, `规划上的每个状态（${report.rows.length}）`) : t(`Every sampled state, by h* (${report.rows.length})`, `每个采样状态，按 h* 排序（${report.rows.length}）`)}</summary>
+            <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{shown.mode === "plan" ? t(`Every state on the plan (${report.rows.length}) · click a number to explain it`, `规划上的每个状态（${report.rows.length}）· 点击编号查看解释`) : t(`Every sampled state, by h* (${report.rows.length}) · click a number to explain it`, `每个采样状态，按 h* 排序（${report.rows.length}）· 点击编号查看解释`)}</summary>
             <div className="max-h-64 overflow-auto" tabIndex={0} role="region" aria-label={t("Heuristic values per state", "每个状态的启发式值")}>
               <table className="w-full border-collapse font-mono text-[11.5px]">
                 <thead>
@@ -300,7 +309,11 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
                 <tbody>
                   {report.rows.map((r) => (
                     <tr key={r.step} className="border-b border-line/40">
-                      <td className="px-2 py-0.5 text-muted">{r.step}</td>
+                      <td className="px-2 py-0.5 text-muted">
+                        <button className={`underline decoration-dotted ${explained === r.step ? "text-accent" : ""}`} onClick={() => setExplained(r.step)} aria-label={t(`Explain the numbers of state ${r.step}`, `解释状态 ${r.step} 的数值`)}>
+                          {r.step}
+                        </button>
+                      </td>
                       <td className="px-2 py-0.5">{shown.mode === "plan" ? r.action || t("(goal)", "（目标）") : t(r.action, r.action.replace(/^walk of (\d+)$/, "$1 步游走"))}</td>
                       <td className="px-2 py-0.5">{fmt(r.remaining)}</td>
                       {keys.map((k) => {
@@ -319,6 +332,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
               </table>
             </div>
           </details>
+          {explainedRow && <ExplainState key={`${shown.mode}-${explainedRow.step}-${shown.ms}`} cfg={cfg} row={explainedRow} />}
           <p className="text-xs text-muted">
             {t(
               "▲ marks an overestimate. A handful of states is a sample, not a proof: a heuristic can look exact here and still mislead the search elsewhere, and other plans or seeds can give different numbers. On towers of blocks the “serves most” rule removes every overestimate of “first found”; on the road-delivery domain it does not, although h⁺ there equals h* on every state of the optimal plan, so the error comes from extracting a relaxed plan greedily, not from the relaxation itself. Comparing them is an experiment, not a verdict.",
@@ -326,6 +340,124 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
             )}
           </p>
         </>
+      )}
+    </div>
+  );
+}
+
+/** Everything behind one row's numbers, computed in its own worker so the table stays usable. */
+function ExplainState({ cfg, row }: { cfg: SchemaConfig; row: AccuracyRow }) {
+  const { t } = useT();
+  const jobs = usePlanJobs();
+  const { run } = jobs;
+  const [ex, setEx] = useState<HeuristicExplanation | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    run({ kind: "explain", cfg, state: row.state }).then(
+      (r) => r.kind === "explain" && setEx(r.explanation),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  }, [cfg, row.state, run]);
+  const n = (x: number | null) => (x === null ? "—" : Number.isFinite(x) ? String(+x.toFixed(3)) : "∞");
+  const list = (xs: { action: string; layer: number }[]) => (
+    <ol className="list-none pl-0">
+      {xs.map((x) => (
+        <li key={x.action}>
+          <span className="text-muted">{t(`layer ${x.layer}`, `第 ${x.layer} 层`)}</span> {x.action}
+        </li>
+      ))}
+    </ol>
+  );
+  return (
+    <div className="space-y-2 border border-line p-2 text-[12px]" data-explain-state>
+      <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+        {t(`Why these numbers? State ${row.step} (h* = ${n(row.remaining)})`, `为什么是这些数？状态 ${row.step}（h* = ${n(row.remaining)}）`)}
+      </div>
+      {error && <p className="text-err">{error}</p>}
+      {!ex && !error && <p className="font-mono text-[11px] text-muted">{t("Working it out in the background…", "正在后台计算…")}</p>}
+      {ex && (
+        <div className="grid gap-3 font-mono text-[11.5px] md:grid-cols-2">
+          <section>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{t("Goals: h_max takes the largest layer, h_add sums the costs", "目标：h_max 取最大层，h_add 把代价相加")}</h4>
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="text-left text-muted">
+                  <th className="pr-2 font-normal">{t("goal", "目标")}</th>
+                  <th className="pr-2 font-normal">{t("layer", "层")}</th>
+                  <th className="font-normal">{t("h_add cost", "h_add 代价")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ex.goals.map((g) => (
+                  <tr key={g.goal}>
+                    <td className="pr-2">{g.goal}{g.holds ? t(" ✓ holds", " ✓ 已成立") : ""}</td>
+                    <td className="pr-2">{n(g.layer)}</td>
+                    <td>{n(g.addCost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-1 text-muted">
+              h_max = {n(ex.hmax)} · h_add = {ex.goals.map((g) => n(g.addCost)).join(" + ")} = {n(ex.hadd)}
+            </p>
+          </section>
+          <section>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`h⁺: a shortest relaxed plan (${ex.hplusPlan ? ex.hplusPlan.length : "search capped"})`, `h⁺：最短松弛规划（${ex.hplusPlan ? ex.hplusPlan.length : "搜索达上限"}）`)}</h4>
+            {ex.hplusPlan ? <p>{ex.hplusPlan.join(" · ") || t("(nothing to do)", "（无需动作）")}</p> : <p className="text-muted">—</p>}
+          </section>
+          <section>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`h_FF, first found (${ex.relaxedFirst.length})`, `h_FF，最先找到（${ex.relaxedFirst.length}）`)}</h4>
+            {list(ex.relaxedFirst)}
+          </section>
+          <section>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`h_FF, serves most (${ex.relaxedFF.length})`, `h_FF，服务最多（${ex.relaxedFF.length}）`)}</h4>
+            {list(ex.relaxedFF)}
+          </section>
+          <section className="md:col-span-2">
+            <h4 className="mb-1 font-sans text-[12px] text-fg">
+              {t(
+                `Landmarks (${ex.landmarks.length}): uniform split ${n(ex.uniformValue)}, optimal split ${n(ex.optimalValue)}, hitting set ${ex.hittingSet ? ex.hittingSet.length : "—"}`,
+                `地标（${ex.landmarks.length}）：均匀划分 ${n(ex.uniformValue)}，最优划分 ${n(ex.optimalValue)}，命中集 ${ex.hittingSet ? ex.hittingSet.length : "—"}`,
+              )}
+            </h4>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="text-left text-muted">
+                    <th className="pr-2 font-normal">{t("landmark", "地标")}</th>
+                    <th className="pr-2 font-normal">{t("layer", "层")}</th>
+                    <th className="pr-2 font-normal">{t("uniform", "均匀")}</th>
+                    <th className="pr-2 font-normal">{t("optimal", "最优")}</th>
+                    <th className="font-normal">{t("achievers (one must be used)", "达成动作（必须用其一）")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ex.landmarks.map((l) => (
+                    <tr key={l.fact} className="align-top">
+                      <td className="pr-2">{l.fact}</td>
+                      <td className="pr-2">{l.layer}</td>
+                      <td className="pr-2">{n(l.uniform)}</td>
+                      <td className="pr-2">{n(l.optimal)}</td>
+                      <td>
+                        {l.achievers.map((a) => (
+                          <span key={a} className={`mr-1 inline-block ${ex.hittingSet?.includes(a) ? "text-accent" : "text-muted"}`}>
+                            {a}
+                          </span>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-1 font-sans text-xs text-muted">
+              {t(
+                "Highlighted achievers form a smallest hitting set: they meet every landmark's set. The uniform split gives each action's cost 1 in equal shares to the landmarks it can achieve, and each landmark takes its cheapest share; the optimal split chooses the shares by linear programming. Both sums are rounded up, since plans have whole lengths.",
+                "高亮的达成动作构成一个最小命中集：它们与每个地标的集合都相交。均匀划分把每个动作的代价 1 平均分给它能达成的地标，每个地标取最便宜的份额；最优划分用线性规划选择份额。两个和都向上取整，因为规划长度是整数。",
+              )}
+            </p>
+          </section>
+        </div>
       )}
     </div>
   );

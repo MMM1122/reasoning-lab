@@ -529,3 +529,25 @@ test("landmarks are marked on the relaxed planning graph, and a question can nam
   await editor.getByLabel("Result column").selectOption("worstOver");
   await expect(editor.locator("[data-linked-preview]")).toContainText("= h_add");
 });
+
+test("A* with landmarks plans ground-first only, and one state's numbers can be explained", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  await page.getByLabel("Schema planner").selectOption("astar-hlm");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await expect(page.locator("[data-ground-only]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "▶ Plan without grounding" })).toBeDisabled();
+
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator('[data-accuracy-summary="hlmocp"]')).toContainText("0 / 5");
+  await acc.getByRole("button", { name: "Explain the numbers of state 0" }).click();
+  const ex = acc.locator("[data-explain-state]");
+  await expect(ex).toContainText("h_add = 2 + 4 + 6 = 12");
+  await expect(ex).toContainText("Landmarks (7): uniform split 3.5, optimal split 4, hitting set 4");
+  await expect(ex).toContainText("h⁺: a shortest relaxed plan (4)");
+});

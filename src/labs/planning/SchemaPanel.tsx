@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { simulatePlan, satisfiesGoal, type AchieverRule } from "@/lib/algorithms/planning";
 import { formatSchemaHead, liftedHmax, liftedMutexLevel, liftedRelaxedPlan, groundReachable, type Domain } from "@/lib/algorithms/schemas";
-import { boundHolds, buildSchemaDomain, isWeighted, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
+import { boundHolds, buildSchemaDomain, groundOnly, isWeighted, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { HeuristicAccuracyPanel } from "./HeuristicAccuracyPanel";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
@@ -14,8 +14,8 @@ type DomainId = SchemaConfig["domain"];
 type Strategy = SchemaStrategy;
 type Mode = SchemaMode;
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000 },
-  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500 },
+  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000 },
+  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 0 },
 };
 
 interface RunResult extends PlanRun {
@@ -88,6 +88,7 @@ export function SchemaPanel() {
     "astar-hlevel": t("Forward A* with the GraphPlan level", "前向 A*（GraphPlan 层数）"),
     "greedy-hff": t("Greedy best-first with h_FF", "贪心最佳优先（h_FF）"),
     "astar-hff": t("Forward A* with h_FF (not admissible)", "前向 A*（h_FF，不可采纳）"),
+    "astar-hlm": t("Forward A* with landmarks (optimal cost partitioning)", "前向 A*（地标，最优代价划分）"),
   };
 
   const save = () => {
@@ -220,8 +221,8 @@ export function SchemaPanel() {
           {t("Planner", "规划器")}
           <select className={`${selectClass} max-w-full`} value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)} aria-label={t("Schema planner", "模式规划器")}>
             {(Object.keys(strategyLabel) as Strategy[]).map((s) => (
-              <option key={s} value={s} disabled={s === "astar-hlevel" && levelTooBig}>
-                {strategyLabel[s]} · {s === "astar-hlevel" && levelTooBig ? t(`too slow above ${AUTO_LEVEL_LIMIT} ground actions`, `超过 ${AUTO_LEVEL_LIMIT} 个基动作时太慢`) : t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
+              <option key={s} value={s} disabled={(s === "astar-hlevel" && levelTooBig) || (mode === "lifted" && groundOnly(s))}>
+                {strategyLabel[s]} · {s === "astar-hlevel" && levelTooBig ? t(`too slow above ${AUTO_LEVEL_LIMIT} ground actions`, `超过 ${AUTO_LEVEL_LIMIT} 个基动作时太慢`) : mode === "lifted" && groundOnly(s) ? t("ground first only", "仅限先实例化") : t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
               </option>
             ))}
           </select>
@@ -250,7 +251,7 @@ export function SchemaPanel() {
             ))}
           </div>
         </div>
-        <button className={buttonClass} onClick={run} disabled={running || (strategy === "astar-hlevel" && levelTooBig)}>
+        <button className={buttonClass} onClick={run} disabled={running || (strategy === "astar-hlevel" && levelTooBig) || (mode === "lifted" && groundOnly(strategy))}>
           {running ? t("Planning…", "规划中…") : mode === "ground" ? t("▶ Ground and plan", "▶ 实例化并规划") : t("▶ Plan without grounding", "▶ 不实例化直接规划")}
         </button>
         {running && (
@@ -262,6 +263,11 @@ export function SchemaPanel() {
           {t("Save to notebook", "保存到笔记本")}
         </button>
       </div>
+      {mode === "lifted" && groundOnly(strategy) && (
+        <p className="mt-1 text-xs text-warn" data-ground-only>
+          {t("The landmark heuristic finds landmarks by removing every ground action that adds a fact, so it needs the ground actions: switch to “Ground first”, or pick another planner.", "地标启发式通过删去所有添加某事实的基动作来找地标，因此需要基动作：请切换到“先实例化”，或选择别的规划器。")}
+        </p>
+      )}
       <p className="mt-1 font-mono text-[11px] text-muted" aria-live="polite">
         {running
           ? t(jobs.supported ? "Searching in a background worker: the page stays usable, and Stop ends the search." : "Searching on the main thread (this browser has no workers).", jobs.supported ? "正在后台 worker 中搜索：页面仍可使用，“停止”会结束搜索。" : "正在主线程中搜索（此浏览器不支持 worker）。")

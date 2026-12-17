@@ -81,3 +81,29 @@ describe("accuracy on sampled states", () => {
     expect(r.rows.length).toBeLessThanOrEqual(13);
   });
 });
+
+describe("explaining one state's numbers", () => {
+  it.each([
+    ["blocks 4", () => blocksDomain(4)],
+    ["gripper 3", () => gripperDomain(3)],
+    ["road 4/2/2", () => roadDeliveryDomain(4, 2, 2)],
+  ] as const)("agrees with every value in its accuracy row (%s)", async (_, make) => {
+    const { heuristicAccuracy } = await import("@/lib/algorithms/heuristicAccuracy");
+    const { explainState } = await import("@/lib/algorithms/explainHeuristics");
+    const d = make();
+    for (const row of heuristicAccuracy(d, { withLevel: false }).rows) {
+      const ex = explainState(d, row.state);
+      expect(ex.hmax).toBe(row.hmax);
+      expect(ex.hadd).toBe(row.hadd);
+      expect(ex.goals.reduce((s, g) => s + (g.addCost ?? 0), 0)).toBe(row.hadd);
+      expect(ex.relaxedFirst.length).toBe(row.hffFirst);
+      expect(ex.relaxedFF.length).toBe(row.hffFF);
+      expect(ex.hplusPlan!.length).toBe(row.hplus);
+      expect(ex.landmarks.length).toBe(row.hlm);
+      expect(ex.hittingSet!.length).toBe(row.hlmhs);
+      expect(Math.max(0, Math.ceil(ex.optimalValue - 1e-6))).toBe(row.hlmocp);
+      // the hitting set meets every landmark's achievers
+      for (const l of ex.landmarks) expect(l.achievers.some((a) => ex.hittingSet!.includes(a))).toBe(true);
+    }
+  });
+});
