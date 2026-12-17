@@ -23,6 +23,11 @@ import { work } from "./work";
  *       c_switch is lower; otherwise it switches to the cheapest tried member, or, when the current one has also
  *       stalled (no fall in best h for `stagnation` expansions) and nothing tried looks cheaper, to an untried one. Unlike C it counts the budget left and
  *       the switch cost, and in the work unit its pace is per unit of work, so an expensive heuristic pays for it.
+ *   E · Learned: D's estimates, but with a prior for each member learned on other seeds (the budget each member
+ *       alone spent per unit of its own starting h). It starts with the member whose h(start) × prior is lowest,
+ *       uses the prior until a member has had k expansions of its own, then its observed pace, and switches
+ *       whenever another member's estimate plus c_switch is lower. The prior is learned on training seeds and
+ *       the controller is tested on different seeds, so what it learned is kept apart from what it is tested on.
  * Everything is charged to one budget B: expansions + c_meta · evaluations + c_switch · switches ≤ B.
  * The budget unit is a choice. "expansions" charges one unit per expansion, so an LM-cut expansion costs the same
  * as a goal-count one, which favours the expensive heuristic. "work" charges what an expansion really costs, in
@@ -34,8 +39,8 @@ import { work } from "./work";
 
 export type MemberId = "gc" | "ff" | "lmcut";
 export const MEMBERS: MemberId[] = ["gc", "ff", "lmcut"];
-export type ControllerId = "fixed" | "round-robin" | "meta" | "cost";
-export const CONTROLLERS: ControllerId[] = ["fixed", "round-robin", "meta", "cost"];
+export type ControllerId = "fixed" | "round-robin" | "meta" | "cost" | "learned";
+export const CONTROLLERS: ControllerId[] = ["fixed", "round-robin", "meta", "cost", "learned"];
 
 const goalCount = (p: PlanningProblem, s: Iterable<string>) => {
   const set = s instanceof Set ? (s as Set<string>) : new Set(s);
@@ -153,6 +158,8 @@ export interface PortfolioParams {
   switchCost: number;
   /** expansions without a fall in best h before the meta controller considers switching */
   stagnation: number;
+  /** learned controller: budget per unit of starting h for each member, learned on other seeds (default 1 each) */
+  prior?: Record<MemberId, number>;
 }
 
 export const DEFAULT_PORTFOLIO: PortfolioParams = { budget: 400, fixedMember: "gc", slice: 20, metaEvery: 10, metaCost: 1, switchCost: 5, stagnation: 20 };
@@ -198,6 +205,13 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
   const spent = () => (byWork ? workDone : expansions) + p.metaCost * evaluations + p.switchCost * switches;
   const order: MemberId[] = controller === "fixed" ? [p.fixedMember] : MEMBERS;
   let cur: MemberId = controller === "fixed" ? p.fixedMember : MEMBERS[0];
+  const prior = p.prior ?? { gc: 1, ff: 1, lmcut: 1 };
+  if (controller === "learned") {
+    // the cheapest expected start: h(start) × learned budget per unit of h
+    const startEst = (m: MemberId) => searches[m].h0 * prior[m];
+    cur = [...MEMBERS].filter((m) => Number.isFinite(searches[m].h0)).sort((a, b) => startEst(a) - startEst(b) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0] ?? MEMBERS[0];
+    events.push({ at: 0, kind: "evaluate", member: cur, note: `start: ${MEMBERS.map((m) => `${m} ≈${Math.round(startEst(m))}`).join(", ")}` });
+  }
   let sliceUsed = 0;
   // the meta controller's observed rate per member (progress per expansion over its last window); untried = Infinity
   const rate: Record<MemberId, number> = { gc: Infinity, ff: Infinity, lmcut: Infinity };
@@ -286,6 +300,33 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
         continue;
       }
       events.push({ at: spent(), kind: "evaluate", member: cur, note });
+    } else if (controller === "learned" && expansions % p.metaEvery === 0) {
+      if (spent() + p.metaCost > p.budget) return finish(null);
+      evaluations++;
+      const spentOn = (m: MemberId) => (byWork ? searches[m].work : share[m]);
+      const estimate = (m: MemberId) => {
+        const s = searches[m];
+        if (s.bestH === 0) return 0;
+        // the prior until the member has had k expansions of its own, then what it showed
+        if (share[m] < p.metaEvery) return s.bestH * prior[m];
+        const removed = s.h0 - s.bestH;
+        if (removed > 0) return (s.bestH * spentOn(m)) / removed;
+        return s.expanded - s.lastImprovement >= p.stagnation ? Infinity : s.bestH * prior[m];
+      };
+      const fmt = (x: number) => (Number.isFinite(x) ? String(Math.round(x)) : "∞");
+      const estCur = estimate(cur);
+      const alt = live()
+        .filter((m) => m !== cur)
+        .map((m) => ({ m, est: estimate(m) + p.switchCost }))
+        .sort((a, b) => a.est - b.est || MEMBERS.indexOf(a.m) - MEMBERS.indexOf(b.m))[0];
+      const note = `needs ≈${fmt(estCur)}` + (alt ? `; ${alt.m} ≈${fmt(alt.est)} with the switch` : "");
+      if (alt && alt.est < estCur && spent() + p.switchCost <= p.budget) {
+        switches++;
+        events.push({ at: spent(), kind: "switch", member: cur, to: alt.m, note });
+        cur = alt.m;
+        continue;
+      }
+      events.push({ at: spent(), kind: "evaluate", member: cur, note });
     } else if (controller === "meta" && expansions % p.metaEvery === 0) {
       if (spent() + p.metaCost > p.budget) return finish(null);
       evaluations++;
@@ -346,10 +387,35 @@ export interface PortfolioReport {
   common: number;
   /** the members alone with the full budget: how often each would have solved the instance */
   memberAlone: Record<MemberId, number>;
+  /** the learned controller's prior and the seeds it was learned on (never the test seeds) */
+  prior: Record<MemberId, number>;
+  trainSeeds: number[];
 }
 
-/** Run all four controllers (and every member alone, as a reference) on identical seeded instances. */
-export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, onProgress?: (done: number, total: number) => void): PortfolioReport {
+/**
+ * Learn the prior: run each member alone with the full budget on the training seeds and record the budget it
+ * spent per unit of its own h(start) (an unsolved run counts the whole budget, so a member that runs out looks
+ * expensive). The prior is the mean of that ratio over the seeds.
+ */
+export function learnPrior(cfg: LeagueInstanceConfig, trainSeeds: number[], p: PortfolioParams): Record<MemberId, number> {
+  const sum: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
+  let n = 0;
+  for (const seed of trainSeeds) {
+    const d = leagueInstance(cfg, seed);
+    const problem = toProblem(d, groundReachable(d));
+    const runs = MEMBERS.map((m) => ({ m, r: runPortfolio(problem, "fixed", { ...p, fixedMember: m }), h0: new ResumableSearch(problem, m).h0 }));
+    if (runs.some((x) => !Number.isFinite(x.h0))) continue;
+    for (const { m, r, h0 } of runs) sum[m] += (r.solved ? r.total : p.budget) / Math.max(1, h0);
+    n++;
+  }
+  return { gc: sum.gc / Math.max(1, n), ff: sum.ff / Math.max(1, n), lmcut: sum.lmcut / Math.max(1, n) };
+}
+
+/** Run all five controllers (and every member alone, as a reference) on identical seeded instances; the learned controller's prior comes from other seeds. */
+export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, onProgress?: (done: number, total: number) => void, trainSeeds = seeds.map((s) => s + 100)): PortfolioReport {
+  if (trainSeeds.some((s) => seeds.includes(s))) throw new Error("training seeds must differ from the test seeds");
+  const prior = p.prior ?? learnPrior(cfg, trainSeeds, p);
+  p = { ...p, prior };
   const rows: PortfolioRow[] = [];
   const memberAlone: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
   seeds.forEach((seed, i) => {
@@ -377,5 +443,5 @@ export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: Po
       meanSwitches: mean(mine.map((r) => r.switches)) ?? 0,
     };
   });
-  return { seeds, rows, summary, common: commonSeeds.length, memberAlone };
+  return { seeds, rows, summary, common: commonSeeds.length, memberAlone, prior, trainSeeds };
 }

@@ -41,6 +41,7 @@ export function PortfolioPanel() {
     "round-robin": t("B · Round-robin", "B · 轮转"),
     meta: t("C · Meta-controller", "C · 元控制器"),
     cost: t("D · Cost-aware", "D · 成本感知"),
+    learned: t("E · Learned prior", "E · 学到的先验"),
   };
 
   const run = () => {
@@ -61,7 +62,7 @@ export function PortfolioPanel() {
     if (!shown) return null;
     const d = leagueInstance(shown.cfg, traceSeed);
     const problem = toProblem(d, groundReachable(d));
-    return CONTROLLERS.map((c) => runPortfolio(problem, c, shown.params));
+    return CONTROLLERS.map((c) => runPortfolio(problem, c, { ...shown.params, prior: shown.report.prior }));
   }, [shown, traceSeed]);
 
   // most instances solved; ties broken by the least mean work on the instances all three solved
@@ -80,8 +81,8 @@ export function PortfolioPanel() {
       <div className="space-y-3 text-[13px]" data-portfolio>
         <p className="max-w-3xl text-xs text-muted">
           {t(
-            "The same research question, asked of real planners. Three searches run on the same planning problem: goal-count greedy (cheap, easily misled), h_FF greedy (informed, not optimal) and A* with LM-cut (optimal, cautious). Each can be paused after any expansion and resumed. A controller decides who gets the next expansion, and everything is paid from one budget: expansions + c_meta · evaluations + c_switch · switches. The meta-controller looks every k expansions at how far the current search's best h has fallen; if it has stagnated and another search's last observed rate is higher (an untried one counts as promising), it switches. Round-robin is the control: it diversifies without monitoring anything. The cost-aware controller estimates, for each search it has tried, the budget it still needs (best h divided by the h removed per unit of budget so far) and compares that with the budget left and the switch cost.",
-            "同一个研究问题，放到真实的规划器上。三个搜索在同一个规划问题上运行：目标计数贪心（便宜、易被误导）、h_FF 贪心（有信息量、不保证最优）、LM-cut A*（最优、谨慎）。每个搜索都能在任意一次扩展后暂停并恢复。控制器决定下一次扩展给谁，所有开销都从同一预算中支付：扩展 + c_meta · 评估 + c_switch · 切换。元控制器每 k 次扩展查看当前搜索的最佳 h 下降了多少；若已停滞且另一个搜索上次观察到的速率更高（未尝试过的视为有希望），就切换。轮转是对照组：它分散投入但不监控任何东西。成本感知控制器为每个试过的搜索估计它还需要的预算（最佳 h 除以迄今每单位预算去掉的 h），并与剩余预算和切换成本比较。",
+            "The same research question, asked of real planners. Three searches run on the same planning problem: goal-count greedy (cheap, easily misled), h_FF greedy (informed, not optimal) and A* with LM-cut (optimal, cautious). Each can be paused after any expansion and resumed. A controller decides who gets the next expansion, and everything is paid from one budget: expansions + c_meta · evaluations + c_switch · switches. The meta-controller looks every k expansions at how far the current search's best h has fallen; if it has stagnated and another search's last observed rate is higher (an untried one counts as promising), it switches. Round-robin is the control: it diversifies without monitoring anything. The cost-aware controller estimates, for each search it has tried, the budget it still needs (best h divided by the h removed per unit of budget so far) and compares that with the budget left and the switch cost. The learned controller starts from a prior learned on 30 other seeds (each search's budget per unit of its own h(start)), so its advantage, if any, is something it learned rather than something tuned on the test seeds.",
+            "同一个研究问题，放到真实的规划器上。三个搜索在同一个规划问题上运行：目标计数贪心（便宜、易被误导）、h_FF 贪心（有信息量、不保证最优）、LM-cut A*（最优、谨慎）。每个搜索都能在任意一次扩展后暂停并恢复。控制器决定下一次扩展给谁，所有开销都从同一预算中支付：扩展 + c_meta · 评估 + c_switch · 切换。元控制器每 k 次扩展查看当前搜索的最佳 h 下降了多少；若已停滞且另一个搜索上次观察到的速率更高（未尝试过的视为有希望），就切换。轮转是对照组：它分散投入但不监控任何东西。成本感知控制器为每个试过的搜索估计它还需要的预算（最佳 h 除以迄今每单位预算去掉的 h），并与剩余预算和切换成本比较。学到先验的控制器从另外 30 个种子上学到的先验出发（每个搜索每单位自身 h(start) 所需的预算），所以它若有优势，也是学到的，而不是在测试种子上调出来的。",
           )}
         </p>
         <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -145,7 +146,7 @@ export function PortfolioPanel() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button className={buttonClass} onClick={run} disabled={running || !prediction}>
-            {running ? t("Running…", "运行中…") : t("▶ Run 4 controllers on 30 seeds", "▶ 在 30 个种子上运行 4 个控制器")}
+            {running ? t("Running…", "运行中…") : t("▶ Run 5 controllers on 30 seeds", "▶ 在 30 个种子上运行 5 个控制器")}
           </button>
           {running && (
             <button className={buttonClass} onClick={jobs.cancel}>
@@ -184,8 +185,8 @@ export function PortfolioPanel() {
             {winner && (
               <p className={shown.prediction === winner ? "text-solution" : "text-warn"} data-portfolio-verdict>
                 {t(
-                  `Here ${ctrlName[winner]} came out ahead${shown.prediction === winner ? ", as you predicted" : `, not ${ctrlName[shown.prediction]} as you predicted`}. Before crediting monitoring, compare C with B: if round-robin does as well, the gain came from diversification, not from noticing anything.`,
-                  `这里 ${ctrlName[winner]} 领先${shown.prediction === winner ? "，与你的预测一致" : `，而不是你预测的 ${ctrlName[shown.prediction]}`}。在把功劳归于监控之前，先比较 C 和 B：如果轮转一样好，收益来自分散投入，而不是来自察觉到了什么。`,
+                  `Here ${ctrlName[winner]} came out ahead${shown.prediction === winner ? ", as you predicted" : `, not ${ctrlName[shown.prediction]} as you predicted`}. Before crediting monitoring, compare C with B: if round-robin does as well, the gain came from diversification, not from noticing anything. And compare E with D: they decide by the same estimates, so E's edge, if any, comes from its prior, learned on other seeds.`,
+                  `这里 ${ctrlName[winner]} 领先${shown.prediction === winner ? "，与你的预测一致" : `，而不是你预测的 ${ctrlName[shown.prediction]}`}。在把功劳归于监控之前，先比较 C 和 B：如果轮转一样好，收益来自分散投入，而不是来自察觉到了什么。再比较 E 和 D：它们用同样的估计做决定，所以 E 若有优势，来自它在其他种子上学到的先验。`,
                 )}
               </p>
             )}
@@ -219,6 +220,13 @@ export function PortfolioPanel() {
               {t("Each search alone with the whole budget would solve: ", "每个搜索单独使用全部预算能解出：")}
               {MEMBERS.map((m) => `${memberName[m]} ${shown.report.memberAlone[m]}/30`).join(" · ")}
             </p>
+            <p className="font-mono text-[11px] text-muted" data-portfolio-prior>
+              {t(
+                `E's prior, learned on seeds ${shown.report.trainSeeds[0]}–${shown.report.trainSeeds.at(-1)} (never the test seeds 1–30), in budget per unit of each search's own h(start): `,
+                `E 的先验在种子 ${shown.report.trainSeeds[0]}–${shown.report.trainSeeds.at(-1)} 上学到（从不使用测试种子 1–30），单位是每单位自身 h(start) 所需的预算：`,
+              )}
+              {MEMBERS.map((m) => `${memberName[m]} ${round(shown.report.prior[m], 1)}`).join(" · ")}
+            </p>
             {trace && (
               <div className="space-y-2 border-t border-line pt-2">
                 <label className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
@@ -231,7 +239,7 @@ export function PortfolioPanel() {
                     ))}
                   </select>
                 </label>
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                   {trace.map((r) => (
                     <div key={r.controller} className="border border-line p-2" data-portfolio-trace={r.controller}>
                       <div className="font-mono text-[11px] text-accent-2">{ctrlName[r.controller]}</div>
@@ -245,8 +253,8 @@ export function PortfolioPanel() {
                           .map((m) => `${memberName[m]} ${r.share[m]}`)
                           .join(" · ") || "0"}
                       </div>
-                      {(r.controller === "meta" || r.controller === "cost") && (
-                        <ol className="mt-1 max-h-40 overflow-auto font-mono text-[11px]" aria-label={r.controller === "meta" ? t("Meta-level decisions", "元层决策") : t("Cost-aware decisions", "成本感知决策")}>
+                      {(r.controller === "meta" || r.controller === "cost" || r.controller === "learned") && (
+                        <ol className="mt-1 max-h-40 overflow-auto font-mono text-[11px]" aria-label={r.controller === "meta" ? t("Meta-level decisions", "元层决策") : r.controller === "cost" ? t("Cost-aware decisions", "成本感知决策") : t("Learned-prior decisions", "学到先验的决策")}>
                           {r.events.map((e, i) => (
                             <li key={i} className={e.kind === "switch" ? "text-warn" : e.kind === "solved" ? "text-solution" : "text-muted"}>
                               @{Math.round(e.at)}{" "}

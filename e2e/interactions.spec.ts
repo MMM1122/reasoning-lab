@@ -732,15 +732,17 @@ test("merge-and-shrink: predict, build at six bounds, and see h* recovered with 
   await expect(m.locator("[data-mas-steps]")).toContainText("different h combined (lossy)");
 });
 
-test("heuristic portfolio: predict, run four controllers on 30 seeds, and inspect the meta-level decisions", async ({ page }) => {
+test("heuristic portfolio: predict, run five controllers on 30 seeds, and inspect the meta-level decisions", async ({ page }) => {
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const p = page.locator("[data-portfolio]");
-  const go = p.getByRole("button", { name: "▶ Run 4 controllers on 30 seeds" });
+  const go = p.getByRole("button", { name: "▶ Run 5 controllers on 30 seeds" });
   await expect(go).toBeDisabled();
-  await p.getByLabel("Portfolio prediction").selectOption("round-robin");
+  await p.getByLabel("Portfolio prediction").selectOption("learned");
   await go.click();
-  await expect(p.locator("[data-portfolio-verdict]")).toContainText("B · Round-robin came out ahead, as you predicted", { timeout: 30000 });
+  await expect(p.locator("[data-portfolio-verdict]")).toContainText("E · Learned prior came out ahead, as you predicted", { timeout: 60000 });
+  await expect(p.locator("[data-portfolio-prior]")).toContainText("learned on seeds 101–130");
+  await expect(p.locator('[data-portfolio-trace="learned"]').getByRole("list", { name: "Learned-prior decisions" })).toBeVisible();
   await expect(p.locator('[data-portfolio-row="fixed"]')).toContainText("30 / 30");
   await expect(p.locator("[data-portfolio-alone]")).toContainText("A* · LM-cut 30/30");
   await expect(p.locator('[data-portfolio-trace="meta"]').getByRole("list", { name: "Meta-level decisions" })).toBeVisible();
@@ -779,7 +781,7 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   const p = page.locator("[data-portfolio]");
   await p.getByLabel("Budget unit").selectOption("work");
   await p.getByLabel("Portfolio prediction").selectOption("fixed");
-  await p.getByRole("button", { name: "▶ Run 4 controllers on 30 seeds" }).click();
+  await p.getByRole("button", { name: "▶ Run 5 controllers on 30 seeds" }).click();
   await expect(p.locator("[data-portfolio-verdict]")).toContainText("came out ahead, as you predicted", { timeout: 30000 });
   await expect(p.locator("[data-portfolio-alone]")).toContainText("A* · LM-cut 4/30");
   await expect(p.locator('[data-portfolio-row="cost"]')).toContainText("30 / 30");
