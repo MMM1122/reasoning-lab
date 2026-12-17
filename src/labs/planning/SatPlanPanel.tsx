@@ -1,0 +1,190 @@
+"use client";
+import { useState } from "react";
+import { useT } from "@/hooks/useT";
+import { useLab } from "@/hooks/useLab";
+import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
+import type { SatSource } from "@/lib/simulation/planJobs";
+import type { SatPlanResult } from "@/lib/algorithms/satplan";
+import { Metric, Panel } from "@/components/simulation/StatePanel";
+import { buttonClass, selectClass } from "@/components/simulation/Controls";
+
+const SOURCES: Record<string, SatSource> = {
+  sussman: { preset: "sussman" },
+  delivery: { preset: "delivery" },
+  key: { preset: "key" },
+  robot: { preset: "robot" },
+  blocks4: { cfg: { domain: "blocks", blocks: 4, balls: 2, locations: 5, trucks: 1, packages: 1 } },
+  gripper2: { cfg: { domain: "gripper", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 1 } },
+  gripper3: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } },
+  road: { cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } },
+};
+
+type Result = { r: SatPlanResult; bfs: number | null; ms: number; source: string; prediction: string };
+
+/** Planning as satisfiability: grow the horizon, encode, run DPLL, decode the first model into parallel steps. */
+export function SatPlanPanel() {
+  const { t } = useT();
+  const lab = useLab("planning");
+  const jobs = usePlanJobs();
+  const [source, setSource] = useState("delivery");
+  const [prediction, setPrediction] = useState("");
+  const [res, setRes] = useState<Result | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const running = jobs.busy === "satplan";
+  const label: Record<string, string> = {
+    sussman: t("Sussman anomaly (3 blocks)", "Sussman 异常（3 块积木）"),
+    delivery: t("Package Delivery", "包裹配送"),
+    key: t("Key and Door", "钥匙与门"),
+    robot: t("Robot Navigation", "机器人导航"),
+    blocks4: t("Reverse a tower of 4 blocks", "翻转 4 块积木的塔"),
+    gripper2: t("Two-handed robot, 2 balls", "双手机器人，2 个球"),
+    gripper3: t("Two-handed robot, 3 balls", "双手机器人，3 个球"),
+    road: t("Road delivery, 5 places, 1 truck, 2 packages", "道路配送，5 个地点、1 辆卡车、2 个包裹"),
+  };
+  const run = () => {
+    setError(null);
+    const src = source;
+    const pred = prediction;
+    jobs.run({ kind: "satplan", source: SOURCES[src], maxHorizon: 14 }).then(
+      (r) => r.kind === "satplan" && setRes({ r: r.result, bfs: r.bfsLength, ms: r.ms, source: src, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const shown = res && res.source === source ? res : null;
+  const first = shown?.r.attempts.find((a) => a.sat);
+  return (
+    <Panel title={t("Planning as satisfiability · the logic lab meets the planning lab", "规划即可满足性 · 逻辑实验室遇见规划实验室")}>
+      <div className="space-y-3 text-[13px]" data-satplan>
+        <p className="max-w-3xl text-xs text-muted">
+          {t(
+            "Ask a different question: is there a plan of at most T steps? Give every fact a variable for each time 0..T and every action one for each step, then write clauses: the initial state holds at time 0, the goals at time T, an action implies its preconditions before and its effects after, nothing changes unless an action changes it (frame axioms), and two actions that interfere cannot share a step. Each model of the formula is a plan. DPLL (unit propagation, then a decision, then backtracking on a conflict) answers the question for T = 0, 1, 2, … and the first satisfiable T gives the plan. A step may hold several independent actions, so T counts parallel steps, like GraphPlan's levels.",
+            "换一个问题：是否存在至多 T 步的规划？为每个事实在每个时刻 0..T 设一个变量，为每个动作在每一步设一个变量，然后写子句：初始状态在时刻 0 成立，目标在时刻 T 成立，动作蕴含其之前的前提条件和之后的效果，除非有动作改变否则什么都不变（框架公理），互相干扰的两个动作不能在同一步。公式的每个模型都是一个规划。DPLL（单元传播、决策、遇冲突回溯）依次回答 T = 0, 1, 2, … 的问题，第一个可满足的 T 给出规划。一步可以包含多个独立动作，所以 T 计的是并行步数，就像 GraphPlan 的层。",
+          )}
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+            {t("Problem", "问题")}
+            <select className={selectClass} value={source} onChange={(e) => setSource(e.target.value)} aria-label={t("SAT problem", "SAT 问题")}>
+              {Object.keys(SOURCES).map((k) => (
+                <option key={k} value={k}>
+                  {label[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="border border-line bg-surface/70 p-3">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</div>
+          <label className="mt-1 flex flex-wrap items-center gap-2">
+            <span>{t("Compared with BFS's plan length, the first satisfiable horizon will be…", "与 BFS 的规划长度相比，第一个可满足的步数会……")}</span>
+            <select className={selectClass} value={prediction} onChange={(e) => setPrediction(e.target.value)} aria-label={t("SAT prediction", "SAT 预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="equal">{t("always equal", "总是相等")}</option>
+              <option value="le">{t("never larger, sometimes smaller", "从不更大，有时更小")}</option>
+              <option value="ge">{t("never smaller, sometimes larger", "从不更小，有时更大")}</option>
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={buttonClass} onClick={run} disabled={running || !prediction}>
+            {running ? t("Solving…", "求解中…") : t("▶ Encode and solve, horizon 0, 1, 2, …", "▶ 编码并求解，步数 0, 1, 2, …")}
+          </button>
+          {running && (
+            <button className={buttonClass} onClick={jobs.cancel}>
+              {t("■ Stop", "■ 停止")}
+            </button>
+          )}
+          {shown && (
+            <button
+              className={buttonClass}
+              onClick={() =>
+                lab.save(
+                  `Planning · as satisfiability · ${label[shown.source]}`,
+                  { experiment: "satplan", problem: shown.source },
+                  shown.r.steps ? `First satisfiable horizon ${shown.r.steps.length}; ${shown.r.plan!.length} actions; BFS plan ${shown.bfs ?? "—"} actions.` : "No plan found within the horizons tried.",
+                  shown.r.attempts.map((a) => ({ horizon: a.horizon, vars: a.vars, clauses: a.clauses, satisfiable: a.sat, decisions: a.decisions, conflicts: a.conflicts, ms: Math.round(a.ms) })),
+                )
+              }
+            >
+              {t("Save to notebook", "保存到笔记本")}
+            </button>
+          )}
+        </div>
+        {running && jobs.progress && (
+          <p className="font-mono text-[11px] text-muted" aria-live="polite">
+            {t(`horizon ${jobs.progress.done - 1} done…`, `已完成步数 ${jobs.progress.done - 1}…`)}
+          </p>
+        )}
+        {error && <p className="text-err">{error}</p>}
+        {shown && (
+          <div className="space-y-2" data-satplan-result>
+            {shown.prediction && first && shown.bfs !== null && (
+              <p className={shown.prediction === "le" ? "text-solution" : "text-warn"} data-satplan-verdict>
+                {t(
+                  `Here the first satisfiable horizon is ${first.horizon} and BFS needs ${shown.bfs} actions. In general it is never larger, because a sequential plan is also a plan of one action per step, and it is smaller whenever independent actions can share a step. The right answer is “never larger, sometimes smaller”.`,
+                  `这里第一个可满足的步数是 ${first.horizon}，BFS 需要 ${shown.bfs} 个动作。一般来说它从不更大，因为顺序规划也是每步一个动作的规划；只要独立动作能共享一步，它就更小。正确答案是“从不更大，有时更小”。`,
+                )}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Metric label={t("parallel steps", "并行步数")} value={shown.r.steps ? shown.r.steps.length : "—"} tone="accent" />
+              <Metric label={t("actions", "动作")} value={shown.r.plan ? shown.r.plan.length : "—"} />
+              <Metric label={t("BFS plan", "BFS 规划")} value={shown.bfs ?? "—"} />
+              <Metric label={t("plan replays", "规划重放")} value={shown.r.valid ? t("valid", "有效") : "—"} tone={shown.r.valid ? "accent" : "warn"} />
+              <Metric label={t("time (this device)", "耗时（本设备）")} value={`${Math.round(shown.ms)} ms`} />
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Horizons tried", "尝试过的步数")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">T</th>
+                    <th className="px-2 py-1 font-normal">{t("variables", "变量")}</th>
+                    <th className="px-2 py-1 font-normal">{t("clauses", "子句")}</th>
+                    <th className="px-2 py-1 font-normal">{t("result", "结果")}</th>
+                    <th className="px-2 py-1 font-normal">{t("decisions", "决策")}</th>
+                    <th className="px-2 py-1 font-normal">{t("conflicts", "冲突")}</th>
+                    <th className="px-2 py-1 font-normal">ms</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.r.attempts.map((a) => (
+                    <tr key={a.horizon} className={`border-b border-line/40 ${a.sat ? "text-accent" : ""}`} data-satplan-horizon={a.horizon}>
+                      <td className="px-2 py-0.5">{a.horizon}</td>
+                      <td className="px-2 py-0.5">{a.vars.toLocaleString()}</td>
+                      <td className="px-2 py-0.5">{a.clauses.toLocaleString()}</td>
+                      <td className="px-2 py-0.5">{a.capped ? t("stopped", "已停止") : a.sat ? t("satisfiable", "可满足") : t("unsatisfiable", "不可满足")}</td>
+                      <td className="px-2 py-0.5">{a.decisions.toLocaleString()}</td>
+                      <td className="px-2 py-0.5">{a.conflicts.toLocaleString()}</td>
+                      <td className="px-2 py-0.5 text-muted">{Math.round(a.ms)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {shown.r.counts && (
+              <p className="font-mono text-[11px] text-muted">
+                {t(
+                  `Clauses at the last horizon: initial state ${shown.r.counts.init}, goal ${shown.r.counts.goal}, preconditions ${shown.r.counts.pre}, effects ${shown.r.counts.effects}, frame axioms ${shown.r.counts.frame}, interference ${shown.r.counts.exclusion}.`,
+                  `最后一个步数的子句：初始状态 ${shown.r.counts.init}，目标 ${shown.r.counts.goal}，前提条件 ${shown.r.counts.pre}，效果 ${shown.r.counts.effects}，框架公理 ${shown.r.counts.frame}，干扰 ${shown.r.counts.exclusion}。`,
+                )}
+              </p>
+            )}
+            {shown.r.steps && (
+              <ol className="list-decimal pl-8 font-mono text-[11.5px]" aria-label={t("Parallel plan", "并行规划")}>
+                {shown.r.steps.map((st, i) => (
+                  <li key={i}>{st.map((a) => a.name).join("  ‖  ") || t("(no action)", "（无动作）")}</li>
+                ))}
+              </ol>
+            )}
+            <p className="max-w-3xl text-xs text-muted">
+              {t(
+                "Notice where the time goes: the unsatisfiable horizons just below the answer are usually the hardest, because DPLL must refute every partial plan before it can say no, while a satisfiable formula can be finished by one lucky branch.",
+                "注意时间花在哪里：紧挨答案之下的不可满足步数通常最难，因为 DPLL 必须驳倒所有部分规划才能说“不”，而可满足的公式可能靠一条幸运的分支就完成。",
+              )}
+            </p>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}

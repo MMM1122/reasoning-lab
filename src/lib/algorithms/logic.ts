@@ -302,3 +302,80 @@ export function forwardChain(facts: string[], rules: HornRule[]): { steps: FCSte
   }
   return { steps, inferred, justification };
 }
+
+/** A CNF literal over named variables. */
+export interface CnfResult {
+  vars: string[];
+  /** clauses over 1-based variable indices into `vars` (+i true, −i negated) */
+  clauses: number[][];
+  /** true when distribution would exceed the clause cap */
+  tooLarge: boolean;
+}
+
+/**
+ * Conjunctive normal form by the textbook route: (1) replace α↔β by (α→β)∧(β→α) and α→β by ¬α∨β,
+ * (2) push ¬ inwards (De Morgan, double negation), (3) distribute ∨ over ∧. Tautological clauses (P ∨ ¬P) and
+ * duplicates are dropped. Step 3 can blow up exponentially, so it stops at `cap` clauses.
+ */
+export function toCNF(e: Expr, cap = 256): CnfResult {
+  const vars = variables(e);
+  const idx = new Map(vars.map((v, i) => [v, i + 1]));
+  let tooLarge = false;
+  type C = number[][]; // [] = true, [[]] = false
+  const norm = (c: number[]): number[] | null => {
+    const s = [...new Set(c)].sort((a, b) => Math.abs(a) - Math.abs(b) || a - b);
+    for (const l of s) if (s.includes(-l)) return null;
+    return s;
+  };
+  const dedupe = (cs: C): C => {
+    const seen = new Set<string>();
+    return cs.filter((c) => {
+      const k = c.join(",");
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+  const go = (x: Expr, neg: boolean): C => {
+    if (tooLarge) return [];
+    switch (x.type) {
+      case "var":
+        return [[neg ? -idx.get(x.name)! : idx.get(x.name)!]];
+      case "const":
+        return x.value !== neg ? [] : [[]];
+      case "not":
+        return go(x.arg, !neg);
+      case "implies":
+        return go({ type: "or", left: { type: "not", arg: x.left }, right: x.right }, neg);
+      case "iff":
+        return go(
+          { type: "and", left: { type: "implies", left: x.left, right: x.right }, right: { type: "implies", left: x.right, right: x.left } },
+          neg,
+        );
+      case "and":
+      case "or": {
+        const conj = (x.type === "and") !== neg; // De Morgan
+        const a = go(x.left, neg),
+          b = go(x.right, neg);
+        if (conj) return dedupe([...a, ...b]);
+        const out: C = [];
+        for (const ca of a)
+          for (const cb of b) {
+            const c = norm([...ca, ...cb]);
+            if (c) out.push(c);
+            if (out.length > cap) {
+              tooLarge = true;
+              return [];
+            }
+          }
+        return dedupe(out);
+      }
+    }
+  };
+  const clauses = go(e, false).map((c) => norm(c)!).filter(Boolean);
+  if (!tooLarge && clauses.length > cap) tooLarge = true;
+  return { vars, clauses: tooLarge ? [] : dedupe(clauses), tooLarge };
+}
+
+/** Show a clause with variable names. */
+export const showClause = (c: number[], vars: string[]) => (c.length ? c.map((l) => (l > 0 ? vars[l - 1] : `¬${vars[-l - 1]}`)).join(" ∨ ") : "□");

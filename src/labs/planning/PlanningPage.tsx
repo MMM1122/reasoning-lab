@@ -8,6 +8,7 @@ import { PlanningLab } from "./PlanningLab";
 import { SchemaPanel } from "./SchemaPanel";
 import { HeuristicLeaguePanel } from "./HeuristicLeaguePanel";
 import { PatternDesignerPanel } from "./PatternDesignerPanel";
+import { SatPlanPanel } from "./SatPlanPanel";
 
 export function PlanningPage() {
   const { t } = useT();
@@ -92,6 +93,9 @@ export function PlanningPage() {
         </div>
         <div className="mt-4">
           <PatternDesignerPanel />
+        </div>
+        <div className="mt-4">
+          <SatPlanPanel />
         </div>
       </Section>
       <Section id="predict">

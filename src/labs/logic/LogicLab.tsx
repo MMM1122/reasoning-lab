@@ -9,6 +9,7 @@ import { usePlayer } from "@/hooks/usePlayer";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, show, truthTable, valid, models, variables, evaluate, type Expr } from "@/lib/algorithms/logic";
 import { SimControls, buttonClass, btnActive } from "@/components/simulation/Controls";
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
+import { DpllLab } from "./DpllLab";
 
 function tryParse(s: string): { e: Expr | null; err: string | null } {
   try {
@@ -287,7 +288,7 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
 
 export function LogicTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"expr" | "eq" | "fc">("expr");
+  const [tab, setTab] = useState<"expr" | "eq" | "dpll" | "fc">("expr");
   const [init, setInit] = useState<{ k: number; text?: string }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<{ text: string }>("logic");
@@ -305,11 +306,14 @@ export function LogicTabs() {
         <button className={tab === "eq" ? btnActive : buttonClass} onClick={() => setTab("eq")}>
           {t("Equivalence & entailment", "等价与蕴涵")}
         </button>
+        <button className={tab === "dpll" ? btnActive : buttonClass} onClick={() => setTab("dpll")}>
+          {t("DPLL on clauses (CNF)", "子句上的 DPLL（CNF）")}
+        </button>
         <button className={tab === "fc" ? btnActive : buttonClass} onClick={() => setTab("fc")}>
           {t("Horn KB forward chaining", "Horn 知识库前向链接")}
         </button>
       </div>
-      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
+      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? <DpllLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
     </div>
   );
 }

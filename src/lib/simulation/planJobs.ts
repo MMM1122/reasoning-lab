@@ -1,6 +1,7 @@
-import { plan, planCost, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
+import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, planCost, type PlanningProblem, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
+import { satPlan, type SatPlanResult } from "@/lib/algorithms/satplan";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueSweep, runLeague, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -35,6 +36,7 @@ export type PlanJob =
   | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number }
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
   | { kind: "pattern"; cfg: SchemaConfig; facts: string[] }
+  | { kind: "satplan"; source: SatSource; maxHorizon: number }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -64,6 +66,7 @@ export type PlanJobResult =
   | { kind: "explain"; explanation: HeuristicExplanation; ms: number }
   | { kind: "league"; report: LeagueReport; ms: number }
   | { kind: "pattern"; result: PatternExperiment; ms: number }
+  | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
@@ -78,8 +81,22 @@ const now = () => (typeof performance !== "undefined" ? performance.now() : Date
 /** done of total (sampled states, or expansions of the cap); for plan searches also the frontier size and the f just expanded */
 export type JobProgress = (done: number, total: number, search?: { frontier: number; f: number }) => void;
 
+/** The problems the SAT panel offers: the hand-written presets, or a schema domain. */
+export type SatSource = { preset: "sussman" | "delivery" | "key" | "robot" } | { cfg: SchemaConfig };
+export function satProblem(src: SatSource): PlanningProblem {
+  if ("preset" in src) return { sussman: sussmanAnomaly, delivery: packageDelivery, key: keyAndDoor, robot: robotNavigation }[src.preset]();
+  const d = buildSchemaDomain(src.cfg);
+  return toProblem(d, groundReachable(d));
+}
+
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {
   const t0 = now();
+  if (job.kind === "satplan") {
+    const p = satProblem(job.source);
+    const result = satPlan(p, job.maxHorizon, 200000, onProgress);
+    const b = plan(p, "bfs", 50000);
+    return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms: now() - t0 };
+  }
   if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };
   if (job.kind === "sweep") return { kind: "sweep", ...leagueSweep(job.cfg, job.guides, job.seeds, job.cap, job.sizes, onProgress), ms: now() - t0 };
   const domain = buildSchemaDomain(job.cfg);

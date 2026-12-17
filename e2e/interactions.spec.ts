@@ -658,3 +658,32 @@ test("pattern designer: pick the goal pattern, build its table and run A* with i
   await d.getByRole("button", { name: "▶ Build the table and run A* (5 facts)" }).click();
   await expect(d.locator("[data-pattern-history]")).toBeVisible();
 });
+
+test("planning as SAT: predict, encode Package Delivery and decode a 5-step parallel plan", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const s = page.locator("[data-satplan]");
+  await s.getByLabel("SAT problem").selectOption("delivery");
+  const go = s.getByRole("button", { name: "▶ Encode and solve, horizon 0, 1, 2, …" });
+  await expect(go).toBeDisabled();
+  await s.getByLabel("SAT prediction").selectOption("le");
+  await go.click();
+  await expect(s.locator("[data-satplan-verdict]")).toContainText("first satisfiable horizon is 5 and BFS needs 6 actions");
+  await expect(s.locator('[data-satplan-horizon="4"]')).toContainText("unsatisfiable");
+  await expect(s.locator('[data-satplan-horizon="5"]')).toContainText("satisfiable");
+  await expect(s.getByRole("list", { name: "Parallel plan" }).locator("li")).toHaveCount(5);
+});
+
+test("logic DPLL tab: predict, reveal, and replay propagation to the conflict", async ({ page }) => {
+  await page.goto("/logic");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const d = page.locator("[data-dpll]");
+  await d.getByLabel("DPLL prediction").selectOption("unsat");
+  await d.getByRole("button", { name: "Reveal" }).click();
+  await expect(d.locator("[data-dpll-verdict]")).toContainText("Unsatisfiable");
+  await expect(d.locator("[data-dpll-verdict]")).toContainText("Your prediction was right.");
+  await d.getByRole("button", { name: "Run to end" }).click();
+  await expect(d.locator("[data-dpll-step]")).toContainText("Conflict");
+  await expect(d.locator('[data-dpll-clause="1"]')).toHaveAttribute("data-status", "conflict");
+});
