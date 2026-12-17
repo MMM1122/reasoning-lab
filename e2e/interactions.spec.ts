@@ -416,12 +416,63 @@ test("a question in a share link can be tried out before adding anything, withou
 
 test("the schema panel compares h_max, the GraphPlan level and h_FF, and h_FF overestimates on a tower of 4", async ({ page }) => {
   await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   await page.getByLabel("Schema domain").selectOption("blocks");
   await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
   const box = page.locator("[data-heuristics-at-start]");
-  await expect(box).toContainText("h_FF5");
+  await expect(box).toContainText("h_FF · first found5");
+  await expect(box).toContainText("h_FF · serves most4");
   await expect(box).toContainText("h_max4");
   await expect(box).toContainText("GraphPlan level4");
-  await box.getByText(/The relaxed plan behind h_FF/).click();
-  await expect(box.getByRole("list", { name: "Relaxed plan" })).toContainText("Move(C, D, B)");
+  await box.getByText(/Relaxed plan, achievers first found/).click();
+  await expect(box.getByRole("list", { name: "Relaxed plan (first found)" })).toContainText("Move(C, D, A)");
+  await box.getByText(/Relaxed plan, achievers serves most/).click();
+  const best = box.getByRole("list", { name: "Relaxed plan (serves most subgoals, then easiest)" });
+  await expect(best).toContainText("Move(C, D, B)");
+  await expect(best).not.toContainText("Move(C, D, A)");
+});
+
+test("heuristic accuracy along an optimal plan: h_FF's overestimates are flagged, and the table goes to the notebook", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc).toContainText("4 actions");
+  await expect(acc.locator('[data-accuracy-summary="hmax"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hlevel"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hffFirst"]')).toContainText("2 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hffFF"]')).toContainText("0 / 5");
+  await expect(acc.getByRole("region", { name: "Heuristic values per state" })).toContainText("▲");
+  await acc.getByRole("button", { name: "Save table to notebook" }).click();
+  await expect(acc.getByRole("button", { name: "Saved ✓" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-notebook") ?? "")).toContain("heuristic accuracy");
+  const stored = await page.evaluate(() => localStorage.getItem("rl-notebook") ?? "");
+  expect(stored).toContain('"hffFF"');
+});
+
+test("schema planning runs in a background worker and can be stopped; the h_FF achiever rule is selectable", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("slider", { name: "locations", exact: true }).fill("16");
+  await page.getByRole("slider", { name: "packages", exact: true }).fill("8");
+  await page.getByRole("slider", { name: "trucks", exact: true }).fill("4");
+  await page.getByLabel("Schema planner").selectOption("bfs");
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.getByText("Searching in a background worker")).toBeVisible();
+  // the page still answers while the search runs
+  await page.getByLabel("Schema planner").selectOption("astar-hff");
+  await expect(page.getByLabel("h_FF achiever choice")).toBeVisible();
+  await page.getByRole("button", { name: "■ Stop planning" }).click();
+  await expect(page.getByRole("button", { name: "▶ Plan without grounding" })).toBeEnabled();
+  await expect(page.locator("[data-schema-result]")).toHaveCount(0);
+  // a small instance with the "serves most" rule finishes and says which rule it used
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  await page.getByLabel("h_FF achiever choice").selectOption("ff");
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  await expect(page.locator("[data-schema-result]")).toContainText("serves most open subgoals");
 });

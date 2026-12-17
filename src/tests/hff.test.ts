@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, liftedHff, liftedHmax, liftedPlan, liftedRelaxedPlan, liftedSuccessors, packageDeliverySchemas, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { sussmanSchemas } from "@/lib/algorithms/liftedPop";
-import { apply, hFF, hMax, plan, relaxedPlan, satisfiesGoal, simulatePlan, type RelaxedPlan } from "@/lib/algorithms/planning";
+import { apply, hFF, hFFBest, hMax, plan, relaxedPlan, satisfiesGoal, simulatePlan, type RelaxedPlan } from "@/lib/algorithms/planning";
+import { heuristicAccuracy, summarize } from "@/lib/algorithms/heuristicAccuracy";
 import { graphPlan } from "@/lib/algorithms/graphplan";
 import { groundGraphPlan, liftedGraphPlan } from "@/lib/algorithms/liftedGraphplan";
 import { mulberry32 } from "@/lib/random/rng";
@@ -110,5 +111,97 @@ describe("mutex checks are counted", () => {
     const d = packageDeliverySchemas();
     expect(liftedPlan(d, "astar-hlevel").heuristicMutexChecks).toBeGreaterThan(0);
     for (const st of ["bfs", "astar-hmax", "astar-hff", "greedy-hff"] as const) expect(liftedPlan(d, st).heuristicMutexChecks).toBe(0);
+  });
+});
+
+describe("the FF achiever rule (prefer an action serving several open subgoals, then the easiest)", () => {
+  it.each(domains)("still extracts valid relaxed plans, ground and lifted equal, never below h_max (%s)", (_, make) => {
+    const d = make();
+    const p = toProblem(d);
+    for (const s of walkStates(d)) {
+      const g = relaxedPlan(p, s, "ff");
+      const l = liftedRelaxedPlan(d, s, undefined, undefined, undefined, "ff");
+      const hm = hMax(p, s);
+      if (!Number.isFinite(hm)) {
+        expect(g.h).toBe(Infinity);
+        expect(l.h).toBe(Infinity);
+        continue;
+      }
+      expect(relaxedRunReaches(s, g, d.goal)).toBe(true);
+      expect(relaxedRunReaches(s, l, d.goal)).toBe(true);
+      expect(g.h).toBeGreaterThanOrEqual(hm);
+      expect(l.h).toBe(g.h);
+      expect(new Set(l.actions.map((a) => a.name)).size).toBe(l.h);
+    }
+  });
+
+  it("removes the tower-of-4 overestimate: one Move(C, D, B) gives both Clear(D) and On(C,B)", () => {
+    const d = blocksDomain(4);
+    const p = toProblem(d);
+    expect(hFFBest(p, d.init)).toBe(4);
+    const l = liftedRelaxedPlan(d, d.init, undefined, undefined, undefined, "ff");
+    expect(l.h).toBe(4);
+    expect(l.actions.map((a) => a.name)).toContain("Move(C, D, B)");
+    expect(l.actions.map((a) => a.name)).not.toContain("Move(C, D, A)");
+  });
+
+  it.each([4, 5])("never overestimates along the optimal plan for a tower of %i, where the first-found rule does", (n) => {
+    const r = heuristicAccuracy(blocksDomain(n), { withLevel: false });
+    const first = r.summary.find((x) => x.key === "hffFirst")!;
+    const ff = r.summary.find((x) => x.key === "hffFF")!;
+    expect(first.overestimates).toBeGreaterThan(0);
+    expect(ff.overestimates).toBe(0);
+    expect(ff.meanAbsError).toBeLessThan(first.meanAbsError);
+  });
+
+  it("is not better everywhere: on road 6/2/3, A* with it still overestimates and returns a longer plan", () => {
+    const d = roadDeliveryDomain(6, 2, 3);
+    const r = heuristicAccuracy(d, { withLevel: false });
+    expect(r.summary.find((x) => x.key === "hffFF")!).toMatchObject({ states: 12, overestimates: 6, maxOver: 4 });
+    const opt = r.plan!.length;
+    expect(opt).toBe(11);
+    const ffPlan = liftedPlan(d, "astar-hff", 20000, "ff").plan!;
+    expect(ffPlan.length).toBe(14);
+    expect(liftedPlan(d, "astar-hff").plan!.length).toBe(12);
+    expect(QUESTIONS.find((q) => q.id === "planning-16")!.answer).toBe(false);
+    expect(plan(toProblem(d), "astar-hff", 20000, "ff").plan!.length).toBe(ffPlan.length);
+    expect(satisfiesGoal(new Set(simulatePlan(d.init, ffPlan).at(-1)), d.goal)).toBe(true);
+  });
+});
+
+describe("heuristic accuracy along an optimal plan", () => {
+  it.each(domains)("h* is read off the plan, h_max and the GraphPlan level never overestimate (%s)", (_, make) => {
+    const d = make();
+    const r = heuristicAccuracy(d);
+    const p = toProblem(d);
+    expect(r.plan!.length).toBe(plan(p, "bfs").plan!.length);
+    expect(r.rows.length).toBe(r.plan!.length + 1);
+    expect(r.rows.at(-1)!).toMatchObject({ remaining: 0, hmax: 0, hlevel: 0, hffFirst: 0, hffFF: 0, action: "" });
+    for (const row of r.rows) {
+      expect(row.hmax).toBeLessThanOrEqual(row.remaining);
+      expect(row.hlevel!).toBeLessThanOrEqual(row.remaining);
+      expect(row.hlevel!).toBeGreaterThanOrEqual(row.hmax);
+    }
+    for (const k of ["hmax", "hlevel"] as const) expect(r.summary.find((x) => x.key === k)!.overestimates).toBe(0);
+    expect(r.matches).toBeGreaterThan(0);
+    expect(r.mutexChecks).toBeGreaterThan(0);
+  });
+
+  it("summaries count overestimates, the worst one, exact hits and the mean absolute error", () => {
+    const rows = [
+      { step: 0, action: "a", remaining: 3, hmax: 2, hlevel: null, hffFirst: 5, hffFF: 3 },
+      { step: 1, action: "b", remaining: 2, hmax: 2, hlevel: null, hffFirst: 2, hffFF: 1 },
+      { step: 2, action: "", remaining: 0, hmax: 0, hlevel: null, hffFirst: 0, hffFF: 0 },
+    ];
+    expect(summarize(rows, "hffFirst")).toEqual({ key: "hffFirst", states: 3, overestimates: 1, maxOver: 2, meanAbsError: 2 / 3, exact: 2 });
+    expect(summarize(rows, "hmax")).toMatchObject({ overestimates: 0, maxOver: 0, meanAbsError: 1 / 3, exact: 2 });
+    expect(summarize(rows, "hlevel")).toMatchObject({ states: 0, meanAbsError: 0 });
+  });
+
+  it("leaves the GraphPlan level out when asked", () => {
+    const r = heuristicAccuracy(blocksDomain(4), { withLevel: false });
+    expect(r.rows.every((x) => x.hlevel === null)).toBe(true);
+    expect(r.summary.map((x) => x.key)).toEqual(["hmax", "hffFirst", "hffFF"]);
+    expect(r.mutexChecks).toBe(0);
   });
 });

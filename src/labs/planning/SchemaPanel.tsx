@@ -1,52 +1,34 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
-import { plan, simulatePlan, satisfiesGoal, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
-import { blocksDomain, formatSchemaHead, liftedHmax, liftedMutexLevel, liftedPlan, liftedRelaxedPlan, gripperDomain, groundReachable, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
+import { simulatePlan, satisfiesGoal, type AchieverRule } from "@/lib/algorithms/planning";
+import { formatSchemaHead, liftedHmax, liftedMutexLevel, liftedRelaxedPlan, groundReachable, type Domain } from "@/lib/algorithms/schemas";
+import { buildSchemaDomain, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
+import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
+import { HeuristicAccuracyPanel } from "./HeuristicAccuracyPanel";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
 
-type DomainId = "blocks" | "gripper" | "road";
-type Strategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff">;
-type Mode = "ground" | "lifted";
+type DomainId = SchemaConfig["domain"];
+type Strategy = SchemaStrategy;
+type Mode = SchemaMode;
 const CAPS: Record<Mode, Record<Strategy, number>> = {
   ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000 },
   lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500 },
 };
 
-interface RunResult {
+interface RunResult extends PlanRun {
   key: string;
   strategy: Strategy;
   mode: Mode;
-  plan: StripsAction[] | null;
-  expanded: number;
-  generated: number;
-  maxFrontier: number;
-  truncated: boolean;
-  ms: number;
+  ffRule: AchieverRule;
   valid: boolean;
-  /** ground: applicability tests (expanded × ground actions); lifted: precondition–fact unifications */
-  work: number;
-  heuristicWork: number;
-  mutexChecks: number;
-  instantiated: number;
 }
 
-interface Config {
-  domain: DomainId;
-  blocks: number;
-  balls: number;
-  locations: number;
-  trucks: number;
-  packages: number;
-}
-
-function build(c: Config): Domain {
-  if (c.domain === "blocks") return blocksDomain(c.blocks);
-  if (c.domain === "gripper") return gripperDomain(c.balls);
-  return roadDeliveryDomain(c.locations, c.trucks, c.packages);
-}
+type Config = SchemaConfig;
+const build = buildSchemaDomain;
+const isFF = (s: Strategy) => s === "astar-hff" || s === "greedy-hff";
 
 export function SchemaPanel() {
   const { t } = useT();
@@ -54,8 +36,11 @@ export function SchemaPanel() {
   const [cfg, setCfg] = useState<Config>({ domain: "road", blocks: 6, balls: 4, locations: 8, trucks: 2, packages: 3 });
   const [strategy, setStrategy] = useState<Strategy>("greedy");
   const [mode, setMode] = useState<Mode>("ground");
+  const [ffRule, setFfRule] = useState<AchieverRule>("first");
   const [result, setResult] = useState<RunResult | null>(null);
-  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const jobs = usePlanJobs();
+  const running = jobs.busy === "plan";
   const set = (patch: Partial<Config>) => setCfg((c) => ({ ...c, ...patch }));
 
   const domain = useMemo(() => build(cfg), [cfg]);
@@ -65,34 +50,30 @@ export function SchemaPanel() {
   const shown = result && result.key === key ? result : null;
   const totals = g.perSchema.reduce((acc, s) => ({ untyped: acc.untyped + s.untyped, naive: acc.naive + s.naive, reachable: acc.reachable + s.reachable }), { untyped: 0, naive: 0, reachable: 0 });
   const objectCount = new Set(Object.values(domain.objects).flat()).size;
-  const levelTooBig = g.actions.length > AUTO_LEVEL_LIMIT;
+  // With a worker the page stays responsive, so the slow GraphPlan level is only refused when there is none.
+  const levelTooBig = !jobs.supported && g.actions.length > AUTO_LEVEL_LIMIT;
 
   const run = () => {
-    setRunning(true);
-    // Let the "running" state paint before the synchronous search starts.
-    setTimeout(() => {
-      const t0 = performance.now();
-      const cap = CAPS[mode][strategy];
-      let res: Omit<RunResult, "key" | "strategy" | "mode" | "ms" | "valid">;
-      if (mode === "lifted") {
-        const r = liftedPlan(domain, strategy, cap);
-        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated };
-      } else {
-        const r = plan(toProblem(domain, g), strategy, cap);
-        res = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, mutexChecks: 0, instantiated: g.actions.length };
-      }
-      const ms = performance.now() - t0;
-      let valid = false;
-      if (res.plan) {
-        try {
-          valid = satisfiesGoal(new Set(simulatePlan(domain.init, res.plan).at(-1)), domain.goal);
-        } catch {
-          valid = false;
+    setError(null);
+    const job = { kind: "plan" as const, cfg, mode, strategy, cap: CAPS[mode][strategy], ffRule };
+    jobs.run(job).then(
+      (r) => {
+        if (r.kind !== "plan") return;
+        const res = r.run;
+        let valid = false;
+        if (res.plan) {
+          try {
+            valid = satisfiesGoal(new Set(simulatePlan(domain.init, res.plan).at(-1)), domain.goal);
+          } catch {
+            valid = false;
+          }
         }
-      }
-      setResult({ key, strategy, mode, ...res, ms, valid });
-      setRunning(false);
-    }, 20);
+        setResult({ key, strategy, mode, ffRule, ...res, valid });
+      },
+      (e: Error) => {
+        if (e.message !== CANCELLED) setError(e.message);
+      },
+    );
   };
 
   const strategyLabel: Record<Strategy, string> = {
@@ -108,8 +89,8 @@ export function SchemaPanel() {
     const summary = t(
       `${domain.name}: ${objectCount} objects; ground actions untyped ${totals.untyped}, typed ${totals.naive}, reachable ${totals.reachable}; ${g.facts.length} reachable facts in ${g.layers} relaxed layers.`,
       `${domain.name}：${objectCount} 个对象；基动作 无类型 ${totals.untyped}、有类型 ${totals.naive}、可达 ${totals.reachable}；${g.layers} 个松弛层中 ${g.facts.length} 个可达事实。`,
-    ) + (shown ? ` ${strategyLabel[shown.strategy]} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
-    lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
+    ) + (shown ? ` ${strategyLabel[shown.strategy]}${isFF(shown.strategy) ? ` [${shown.ffRule} achiever]` : ""} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
+    lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy, ffRule }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
   };
 
   return (
@@ -226,7 +207,8 @@ export function SchemaPanel() {
         </div>
       </div>
 
-      <HeuristicsAtStart key={key} domain={domain} groundActions={g.actions.length} />
+      <HeuristicsAtStart key={key} cfg={cfg} domain={domain} groundActions={g.actions.length} />
+      <HeuristicAccuracyPanel key={`acc-${key}`} cfg={cfg} domainName={domain.name} groundActions={g.actions.length} />
 
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
         <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
@@ -239,6 +221,15 @@ export function SchemaPanel() {
             ))}
           </select>
         </label>
+        {isFF(strategy) && (
+          <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
+            {t("h_FF achiever choice", "h_FF 达成动作选择")}
+            <select className={`${selectClass} max-w-full`} value={ffRule} onChange={(e) => setFfRule(e.target.value as AchieverRule)} aria-label={t("h_FF achiever choice", "h_FF 达成动作选择")}>
+              <option value="first">{t("first found", "最先找到的")}</option>
+              <option value="ff">{t("serves most subgoals, then easiest", "服务最多子目标，其次最容易")}</option>
+            </select>
+          </label>
+        )}
         <div className="flex flex-col gap-1 font-mono text-[11px] text-muted">
           {t("Successor generation", "后继生成")}
           <div role="group" aria-label={t("Successor generation", "后继生成")} className="flex gap-1">
@@ -252,10 +243,20 @@ export function SchemaPanel() {
         <button className={buttonClass} onClick={run} disabled={running || (strategy === "astar-hlevel" && levelTooBig)}>
           {running ? t("Planning…", "规划中…") : mode === "ground" ? t("▶ Ground and plan", "▶ 实例化并规划") : t("▶ Plan without grounding", "▶ 不实例化直接规划")}
         </button>
+        {running && (
+          <button className={buttonClass} onClick={jobs.cancel}>
+            {t("■ Stop planning", "■ 停止规划")}
+          </button>
+        )}
         <button className={buttonClass} onClick={save}>
           {t("Save to notebook", "保存到笔记本")}
         </button>
       </div>
+      <p className="mt-1 font-mono text-[11px] text-muted" aria-live="polite">
+        {running
+          ? t(jobs.supported ? "Searching in a background worker: the page stays usable, and Stop ends the search." : "Searching on the main thread (this browser has no workers).", jobs.supported ? "正在后台 worker 中搜索：页面仍可使用，“停止”会结束搜索。" : "正在主线程中搜索（此浏览器不支持 worker）。")
+          : error && <span className="text-err">{error}</span>}
+      </p>
       {shown && (
         <div className="mt-2 space-y-2 text-[13px]" data-schema-result>
           <div className="flex flex-wrap gap-2">
@@ -287,7 +288,8 @@ export function SchemaPanel() {
                 {shown.valid ? t("Replayed from the initial state: every action was applicable and every goal holds at the end.", "已从初始状态重放：每个动作都可执行，结束时所有目标都成立。") : t("Replay failed: the plan does not reach the goal.", "重放失败：规划未达成目标。")}{" "}
                 {shown.strategy === "greedy" && t("Greedy goal-count search does not promise the shortest plan.", "贪心目标计数搜索不保证最短规划。")}
                 {shown.strategy === "greedy-hff" && t("Greedy search on h_FF is how the FF planner finds plans quickly; it does not promise the shortest one.", "以 h_FF 做贪心搜索正是 FF 规划器快速找到规划的方式；它不保证最短。")}
-                {shown.strategy === "astar-hff" && t("h_FF can overestimate, so A* with it may return a longer plan than BFS or A* with h_max would.", "h_FF 可能高估，所以用它的 A* 可能返回比 BFS 或 h_max 的 A* 更长的规划。")}
+                {shown.strategy === "astar-hff" && t("h_FF can overestimate, so A* with it may return a longer plan than BFS or A* with h_max would.", "h_FF 可能高估，所以用它的 A* 可能返回比 BFS 或 h_max 的 A* 更长的规划。")}{" "}
+                {isFF(shown.strategy) && (shown.ffRule === "ff" ? t("Achievers chosen by: serves most open subgoals, then easiest.", "达成动作选择：服务最多未完成子目标，其次最容易。") : t("Achievers chosen by: first found.", "达成动作选择：最先找到的。"))}
               </p>
               <details className="border border-line" open={shown.plan.length <= 12}>
                 <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`Plan (${shown.plan.length} actions)`, `规划（${shown.plan.length} 个动作）`)}</summary>
@@ -317,61 +319,95 @@ export function SchemaPanel() {
   );
 }
 
-/** The three relaxation heuristics from the initial state, each with the work it took. */
-/** Above this many reachable ground actions the GraphPlan level (quadratic mutex tests per layer) waits for a click. */
+/** The relaxation heuristics from the initial state, each with the work it took. */
+/** Without a worker, above this many reachable ground actions the GraphPlan level (quadratic mutex tests per layer) waits for a click. */
 const AUTO_LEVEL_LIMIT = 300;
 
-function HeuristicsAtStart({ domain, groundActions }: { domain: Domain; groundActions: number }) {
+type LevelInfo = { level: number; work: number; mutex: number; ms?: number };
+
+function HeuristicsAtStart({ cfg, domain, groundActions }: { cfg: SchemaConfig; domain: Domain; groundActions: number }) {
   const { t } = useT();
+  const jobs = usePlanJobs();
   const [wantLevel, setWantLevel] = useState(groundActions <= AUTO_LEVEL_LIMIT);
+  const [workerLevel, setWorkerLevel] = useState<LevelInfo | null>(null);
   const h = useMemo(() => {
     const hm = { n: 0 };
     const ff = { n: 0 };
+    const ff2 = { n: 0 };
     const hmax = liftedHmax(domain, domain.init, hm);
     const rp = liftedRelaxedPlan(domain, domain.init, ff);
-    return { hmax, rp, work: { hmax: hm.n, ff: ff.n } };
+    const rpFF = liftedRelaxedPlan(domain, domain.init, ff2, undefined, undefined, "ff");
+    return { hmax, rp, rpFF, work: { hmax: hm.n, ff: ff.n } };
   }, [domain]);
-  const lvl = useMemo(() => {
-    if (!wantLevel) return null;
+  // Small domains: compute the level right here. Larger ones: in a worker when there is one, otherwise on request.
+  const inline = groundActions <= AUTO_LEVEL_LIMIT;
+  const syncLevel = useMemo<LevelInfo | null>(() => {
+    if (!inline && (jobs.supported || !wantLevel)) return null;
     const lv = { n: 0 };
     const mx = { n: 0 };
     const level = liftedMutexLevel(domain, domain.init, lv, undefined, undefined, 30, mx);
     return { level, work: lv.n, mutex: mx.n };
-  }, [domain, wantLevel]);
+  }, [domain, inline, jobs.supported, wantLevel]);
+  const { run, supported } = jobs;
+  useEffect(() => {
+    if (inline || !supported) return;
+    run({ kind: "level", cfg }).then(
+      (r) => r.kind === "level" && setWorkerLevel(r),
+      () => undefined,
+    );
+  }, [cfg, inline, supported, run]);
+  const lvl = syncLevel ?? workerLevel;
   const fmt = (x: number) => (Number.isFinite(x) ? x : "∞");
   return (
     <div className="mt-3 space-y-2 border-t border-line pt-3 text-[13px]" data-heuristics-at-start>
-      <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t("Three relaxation heuristics from the initial state (computed from schemas)", "初始状态下的三种松弛启发式（由模式计算）")}</div>
+      <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t("Relaxation heuristics from the initial state (computed from schemas)", "初始状态下的松弛启发式（由模式计算）")}</div>
       <div className="flex flex-wrap gap-2">
         <Metric label="h_max" value={fmt(h.hmax)} />
         {lvl ? (
           <Metric label={t("GraphPlan level", "GraphPlan 层数")} value={fmt(lvl.level)} />
+        ) : jobs.busy === "level" ? (
+          <span className="flex items-center gap-2 font-mono text-[11px] text-muted" aria-live="polite">
+            {t(`GraphPlan level: computing in the background (${groundActions} ground actions)…`, `GraphPlan 层数：后台计算中（${groundActions} 个基动作）…`)}
+            <button className={buttonClass} onClick={jobs.cancel}>
+              {t("■ Stop", "■ 停止")}
+            </button>
+          </span>
         ) : (
-          <button className={buttonClass} onClick={() => setWantLevel(true)}>
+          <button className={buttonClass} onClick={() => (supported ? run({ kind: "level", cfg }).then((r) => r.kind === "level" && setWorkerLevel(r), () => undefined) : setWantLevel(true))}>
             {t(`Compute the GraphPlan level (${groundActions} ground actions: mutex tests grow with their square)`, `计算 GraphPlan 层数（${groundActions} 个基动作：互斥检查随其平方增长）`)}
           </button>
         )}
-        <Metric label="h_FF" value={fmt(h.rp.h)} tone="accent" />
+        <Metric label={t("h_FF · first found", "h_FF · 最先找到")} value={fmt(h.rp.h)} tone="accent" />
+        <Metric label={t("h_FF · serves most", "h_FF · 服务最多")} value={fmt(h.rpFF.h)} tone="accent" />
         <Metric label={t("h_max unifications", "h_max 合一")} value={h.work.hmax.toLocaleString()} />
         {lvl && <Metric label={t("level unifications + mutex checks", "层数合一 + 互斥检查")} value={`${lvl.work.toLocaleString()} + ${lvl.mutex.toLocaleString()}`} />}
         <Metric label={t("h_FF unifications", "h_FF 合一")} value={h.work.ff.toLocaleString()} />
       </div>
       {Number.isFinite(h.rp.h) && h.rp.h > 0 && (
-        <details className="border border-line">
-          <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`The relaxed plan behind h_FF (${h.rp.h} actions, delete lists ignored)`, `h_FF 背后的松弛规划（${h.rp.h} 个动作，忽略删除表）`)}</summary>
-          <ol className="max-h-48 list-none overflow-auto px-2 py-1 pl-2 font-mono text-[11.5px]" tabIndex={0} aria-label={t("Relaxed plan", "松弛规划")}>
-            {h.rp.actions.map((a, i) => (
-              <li key={a.name}>
-                <span className="text-muted">{t(`layer ${h.rp.layers[i]}`, `第 ${h.rp.layers[i]} 层`)}</span> {a.name}
-              </li>
-            ))}
-          </ol>
-        </details>
+        <div className="grid gap-2 md:grid-cols-2">
+          {(
+            [
+              ["first", h.rp, t("first found", "最先找到")],
+              ["ff", h.rpFF, t("serves most subgoals, then easiest", "服务最多子目标，其次最容易")],
+            ] as const
+          ).map(([rule, rp, label]) => (
+            <details key={rule} className="border border-line">
+              <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`Relaxed plan, achievers ${label} (${rp.h} actions)`, `松弛规划，达成动作：${label}（${rp.h} 个动作）`)}</summary>
+              <ol className="max-h-48 list-none overflow-auto px-2 py-1 pl-2 font-mono text-[11.5px]" tabIndex={0} aria-label={t(`Relaxed plan (${label})`, `松弛规划（${label}）`)}>
+                {rp.actions.map((a, i) => (
+                  <li key={a.name}>
+                    <span className="text-muted">{t(`layer ${rp.layers[i]}`, `第 ${rp.layers[i]} 层`)}</span> {a.name}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ))}
+        </div>
       )}
       <p className="text-xs text-muted">
         {t(
-          "h_max is the layer by which every goal has appeared, and the GraphPlan level also waits until no two goals are mutex: both never overestimate. h_FF counts the actions of one relaxed plan, extracted backwards by giving each subgoal the first action that achieved it. It is usually far more informative, but it can overestimate: two achievers chosen for different subgoals may each have made the other unnecessary. Reverse a tower of 4 blocks to see h_FF = 5 when 4 moves suffice. Each unification tries one precondition against one fact; each mutex check tests one pair of actions or facts.",
-          "h_max 是所有目标都已出现的层；GraphPlan 层数还要等到任意两个目标都不互斥：二者都不会高估。h_FF 计算一个松弛规划中的动作数，该规划从后往前提取，为每个子目标选取最先达成它的动作。它通常信息量大得多，但可能高估：为不同子目标选出的两个达成动作，可能各自都让对方变得多余。翻转 4 块积木的塔即可看到 h_FF = 5，而实际 4 步就够。每次合一是把一个前提条件与一个事实比较；每次互斥检查测试一对动作或一对事实。",
+          "h_max is the layer by which every goal has appeared, and the GraphPlan level also waits until no two goals are mutex: both never overestimate. h_FF counts the actions of one relaxed plan (delete lists ignored), extracted backwards from the goals. With “first found”, each subgoal gets the first action that achieved it; two achievers chosen for different subgoals may each have made the other unnecessary, so h_FF can overestimate: reverse a tower of 4 blocks to see 5 when 4 moves suffice. “Serves most” is closer to what the FF planner does: among the actions that first achieved a subgoal it prefers one that also achieves other open subgoals at that layer, then the one whose preconditions appear earliest, and crosses off every subgoal it adds. On the tower it gives 4. It is still not admissible (finding the shortest relaxed plan is NP-hard), and it is not better everywhere: use the accuracy table below to check. Each unification tries one precondition against one fact; each mutex check tests one pair of actions or facts.",
+          "h_max 是所有目标都已出现的层；GraphPlan 层数还要等到任意两个目标都不互斥：二者都不会高估。h_FF 计算一个松弛规划（忽略删除表）中的动作数，该规划从目标往回提取。“最先找到”为每个子目标选取最先达成它的动作；为不同子目标选出的两个达成动作可能各自都让对方变得多余，所以 h_FF 可能高估：翻转 4 块积木的塔，它给出 5，而 4 步就够。“服务最多”更接近 FF 规划器的做法：在最先达成某子目标的动作中，优先选也能达成该层其他未完成子目标的动作，其次选前提条件出现最早的，并划掉它添加的所有子目标。在这座塔上它给出 4。它仍不可采纳（求最短松弛规划是 NP 难的），也并非处处更好：用下面的准确度表来检验。每次合一是把一个前提条件与一个事实比较；每次互斥检查测试一对动作或一对事实。",
         )}
       </p>
     </div>
