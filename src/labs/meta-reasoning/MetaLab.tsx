@@ -174,6 +174,7 @@ export function MetaLab() {
             <Slider label={t("signal reliability P(signal → true goal)", "信号可靠性 P(信号指向真目标)")} value={cfg.ep.reliability} min={0} max={1} step={0.05} onChange={(v) => setEp("reliability", v)} format={(v) => v.toFixed(2)} />
             <Slider label={t("global information availability", "全局信息可得概率")} value={cfg.ep.globalInfo} min={0} max={1} step={0.05} onChange={(v) => setEp("globalInfo", v)} format={(v) => v.toFixed(2)} />
             <Slider label={t("local observation radius", "局部观测半径")} value={cfg.ep.radius} min={0} max={5} onChange={(v) => setEp("radius", v)} />
+            <Slider label={t("environment size (grid side)", "环境大小（网格边长）")} value={cfg.ep.size} min={12} max={32} step={4} onChange={(v) => setEp("size", v)} />
             <Slider label={t("wall density", "障碍密度")} value={cfg.ep.wallDensity} min={0} max={0.3} step={0.02} onChange={(v) => setEp("wallDensity", v)} format={(v) => v.toFixed(2)} />
           </div>
         </Panel>
@@ -331,7 +332,7 @@ export function MetaLab() {
 }
 
 function flatCfg(c: Cfg) {
-  return { reliability: c.ep.reliability, globalInfo: c.ep.globalInfo, radius: c.ep.radius, wallDensity: c.ep.wallDensity, budget: c.ap.budget, metaFrequency: c.ap.metaFrequency, metaCost: c.ap.metaCost, switchCost: c.ap.switchCost };
+  return { reliability: c.ep.reliability, globalInfo: c.ep.globalInfo, radius: c.ep.radius, size: c.ep.size, wallDensity: c.ep.wallDensity, budget: c.ap.budget, metaFrequency: c.ap.metaFrequency, metaCost: c.ap.metaCost, switchCost: c.ap.switchCost };
 }
 
 function ChartBox({ title, data, unit }: { title: string; data: { name: string; v: number; e: number }[]; unit?: string }) {
