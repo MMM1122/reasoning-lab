@@ -50,6 +50,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
     hlmhs: t("landmark hitting set", "地标命中集"),
     hlmucp: t("landmarks · uniform split", "地标 · 均匀划分"),
     hlmocp: t("landmarks · optimal split (LP)", "地标 · 最优划分（LP）"),
+    hlmcut: "LM-cut",
     hadd: "h_add",
     hffFirst: t("h_FF · first found", "h_FF · 最先找到"),
     hffFF: t("h_FF · serves most", "h_FF · 服务最多"),
@@ -111,6 +112,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
         hlmhs: r.hlmhs ?? "",
         hlmucp: r.hlmucp ?? "",
         hlmocp: r.hlmocp ?? "",
+        hlmcut: r.hlmcut ?? "",
         hadd: r.hadd,
         hffFirst: r.hffFirst,
         hffFF: r.hffFF,
@@ -412,6 +414,16 @@ function ExplainState({ cfg, row }: { cfg: SchemaConfig; row: AccuracyRow }) {
           <section>
             <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`h_FF, serves most (${ex.relaxedFF.length})`, `h_FF，服务最多（${ex.relaxedFF.length}）`)}</h4>
             {list(ex.relaxedFF)}
+          </section>
+          <section className="md:col-span-2">
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`LM-cut = ${n(ex.lmcutValue)}: one per cut, each cut a set of actions of which every plan must use one`, `LM-cut = ${n(ex.lmcutValue)}：每个割计 1，每个割都是一组每个规划必须用到其一的动作`)}</h4>
+            <ol className="list-decimal pl-6">
+              {ex.lmcut.map((c, i) => (
+                <li key={i}>
+                  <span className="text-muted">+{c.cost}</span> {c.actions.join(" | ")}
+                </li>
+              ))}
+            </ol>
           </section>
           <section className="md:col-span-2">
             <h4 className="mb-1 font-sans text-[12px] text-fg">

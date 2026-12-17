@@ -1,6 +1,7 @@
 import { plan, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
+import { runLeague, type LeagueGuide, type LeagueReport } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
@@ -19,10 +20,10 @@ export function buildSchemaDomain(c: SchemaConfig): Domain {
   return roadDeliveryDomain(c.locations, c.trucks, c.packages);
 }
 
-export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm">;
+export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut">;
 
 /** Strategies whose heuristic needs the ground actions (landmarks are found by removing a fact's achievers). */
-export const groundOnly = (s: SchemaStrategy) => s === "astar-hlm";
+export const groundOnly = (s: SchemaStrategy) => s === "astar-hlm" || s === "astar-lmcut";
 export type SchemaMode = "ground" | "lifted";
 
 export type PlanJob =
@@ -30,6 +31,7 @@ export type PlanJob =
   | { kind: "level"; cfg: SchemaConfig }
   | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; maxExpanded: number }
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
+  | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
 
 export interface PlanRun {
@@ -54,10 +56,11 @@ export type PlanJobResult =
   | { kind: "level"; level: number; work: number; mutex: number; ms: number }
   | { kind: "accuracy"; report: AccuracyReport; ms: number }
   | { kind: "sampled"; report: SampledReport; ms: number }
-  | { kind: "explain"; explanation: HeuristicExplanation; ms: number };
+  | { kind: "explain"; explanation: HeuristicExplanation; ms: number }
+  | { kind: "league"; report: LeagueReport; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
-export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm";
+export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut";
 
 /** w × optimal bounds the length only when h is admissible (h_max, the GraphPlan level), not for h_FF. */
 export const boundHolds = (length: number, optimal: number, weight: number) => length <= weight * optimal + 1e-9;
@@ -69,8 +72,9 @@ const now = () => (typeof performance !== "undefined" ? performance.now() : Date
 export type JobProgress = (done: number, total: number, search?: { frontier: number; f: number }) => void;
 
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {
-  const domain = buildSchemaDomain(job.cfg);
   const t0 = now();
+  if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };
+  const domain = buildSchemaDomain(job.cfg);
   if (job.kind === "level") {
     const lv = { n: 0 };
     const mx = { n: 0 };
@@ -92,7 +96,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   const progress = onProgress && ((expanded: number, frontier: number, f: number) => onProgress(expanded, job.cap, { frontier, f }));
   if (job.mode === "lifted") {
     const strategy = job.strategy;
-    if (strategy === "astar-hlm") throw new Error("The landmark heuristic needs the ground actions: use ground-first mode.");
+    if (strategy === "astar-hlm" || strategy === "astar-lmcut") throw new Error("The landmark heuristic needs the ground actions: use ground-first mode.");
     const r = liftedPlan(domain, strategy, job.cap, job.ffRule, weight, progress);
     run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated, ms: now() - t0 };
     base = () => {

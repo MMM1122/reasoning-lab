@@ -1,6 +1,7 @@
 import { hAddCosts, relaxedPlanningGraph } from "./planning";
 import { hPlus } from "./relaxedHeuristics";
 import { minHittingSet, optimalCostPartition, relaxedLandmarks, uniformCostPartition } from "./landmarks";
+import { lmCut } from "./lmcut";
 import { liftedRelaxedPlan, toProblem, type Domain } from "./schemas";
 
 /** Everything behind the heuristic values of one state, for the "explain this number" view. */
@@ -17,6 +18,9 @@ export interface HeuristicExplanation {
   hittingSet: string[] | null;
   uniformValue: number;
   optimalValue: number;
+  /** LM-cut's cuts, in the order found, each with the cost it added */
+  lmcut: { actions: string[]; cost: number }[];
+  lmcutValue: number;
 }
 
 export function explainState(domain: Domain, state: string[], hPlusCap = 20000): HeuristicExplanation {
@@ -33,6 +37,7 @@ export function explainState(domain: Domain, state: string[], hPlusCap = 20000):
   const info = relaxedLandmarks(p, state);
   const u = uniformCostPartition(info);
   const o = optimalCostPartition(info);
+  const lc = lmCut(p, state);
   const hs = info.unreachable ? null : minHittingSet(info.landmarks.map((l) => info.achievers[l]));
   return {
     state: [...state].sort(),
@@ -46,5 +51,7 @@ export function explainState(domain: Domain, state: string[], hPlusCap = 20000):
     hittingSet: hs && hs.size !== null ? hs.actions : null,
     uniformValue: u.value,
     optimalValue: o.value,
+    lmcut: lc.cuts,
+    lmcutValue: lc.h,
   };
 }

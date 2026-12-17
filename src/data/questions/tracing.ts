@@ -476,6 +476,33 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Unit action costs; h* is read off an optimal plan; every heuristic is computed on the delete relaxation of the same ground actions.", "单位动作代价；h* 从最优规划读出；所有启发式都在相同基动作的删除松弛上计算。"),
     misconception: B("“Every relaxation heuristic is a lower bound.” Only h⁺ itself (and bounds below it, like h_max) is; h_add and counting heuristics add up shared work.", "“所有松弛启发式都是下界。”只有 h⁺ 本身（以及在它之下的界，如 h_max）才是；h_add 和计数类启发式会把共享的工作重复累加。"),
   },
+  {
+    id: "planning-19",
+    module: "planning",
+    kind: "mcq",
+    tags: ["comparison", "failure"],
+    prompt: B(
+      "In the heuristic league, 10 random 5-block instances (seeds 1–10) are solved by four guides. Mean expansions: BFS 223.7, A* with h_max 22.1, A* with LM-cut 6.5, A* with h_FF 6.0. h_FF returned a shortest plan on 8 of the 10; the others on all 10. Which conclusion do these results support?",
+      "在启发式联赛中，10 个随机的 5 块积木实例（种子 1–10）由四种引导求解。平均扩展次数：BFS 223.7，h_max 的 A* 22.1，LM-cut 的 A* 6.5，h_FF 的 A* 6.0。h_FF 在 10 个中有 8 个返回最短规划；其他引导全部 10 个都是最短。这些结果支持哪个结论？",
+    ),
+    options: [
+      B("h_FF is the best heuristic for optimal planning, because it expanded the fewest states", "h_FF 是最优规划的最佳启发式，因为它扩展的状态最少"),
+      B("Among the guides that guarantee a shortest plan, LM-cut expanded the fewest states on these instances", "在保证最短规划的引导中，LM-cut 在这些实例上扩展的状态最少"),
+      B("h_max is useless, since it expands more than three times as many states as LM-cut", "h_max 没有用，因为它扩展的状态是 LM-cut 的三倍多"),
+      B("BFS returned longer plans than A*, which is why it expanded more", "BFS 返回的规划比 A* 更长，这就是它扩展更多的原因"),
+    ],
+    answer: 1,
+    why: B(
+      "BFS (unit costs) and A* with an admissible heuristic return shortest plans, so for optimal planning only they are in the running, and among them LM-cut has the lowest mean (6.5). h_FF expands slightly fewer states (6.0) but returned a longer plan on 2 of 10 instances: it is not admissible, so A* with it carries no optimality guarantee.",
+      "BFS（单位代价）和使用可采纳启发式的 A* 返回最短规划，因此在最优规划中只有它们可以比较，其中 LM-cut 的平均值最低（6.5）。h_FF 扩展得稍少（6.0），但在 10 个实例中有 2 个返回了更长的规划：它不可采纳，所以使用它的 A* 没有最优性保证。",
+    ),
+    whyNot: B(
+      "h_FF wins on expansions but not on the question asked (optimal plans). h_max still saves a factor of 10 over BFS and is much cheaper to compute per state than LM-cut, so wall-clock time can favour it. BFS returns shortest plans; it expands more because it has no estimate of the distance to the goal.",
+      "h_FF 在扩展次数上胜出，但不符合所问的问题（最优规划）。h_max 相对 BFS 仍节省 10 倍，而且每个状态的计算远比 LM-cut 便宜，所以实际耗时可能更有利于它。BFS 返回最短规划；它扩展更多是因为它对到目标的距离没有任何估计。",
+    ),
+    assumption: B("Unit action costs; every guide runs on the same seeded instances, and the means are over the instances all of them solved.", "单位动作代价；所有引导都在相同的带种子实例上运行，平均值只取所有引导都解出的实例。"),
+    misconception: B("“Fewer expansions means a better heuristic.” It depends on the goal: for shortest plans the heuristic must be admissible, and expansions also hide the cost per state.", "“扩展越少，启发式越好。”这取决于目标：要求最短规划时启发式必须可采纳，而且扩展次数还掩盖了每个状态的计算代价。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

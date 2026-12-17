@@ -14,8 +14,8 @@ type DomainId = SchemaConfig["domain"];
 type Strategy = SchemaStrategy;
 type Mode = SchemaMode;
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000 },
-  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 0 },
+  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000 },
+  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 0, "astar-lmcut": 0 },
 };
 
 interface RunResult extends PlanRun {
@@ -89,6 +89,7 @@ export function SchemaPanel() {
     "greedy-hff": t("Greedy best-first with h_FF", "贪心最佳优先（h_FF）"),
     "astar-hff": t("Forward A* with h_FF (not admissible)", "前向 A*（h_FF，不可采纳）"),
     "astar-hlm": t("Forward A* with landmarks (optimal cost partitioning)", "前向 A*（地标，最优代价划分）"),
+    "astar-lmcut": t("Forward A* with LM-cut", "前向 A*（LM-cut）"),
   };
 
   const save = () => {

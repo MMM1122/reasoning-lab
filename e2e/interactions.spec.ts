@@ -551,3 +551,38 @@ test("A* with landmarks plans ground-first only, and one state's numbers can be 
   await expect(ex).toContainText("Landmarks (7): uniform split 3.5, optimal split 4, hitting set 4");
   await expect(ex).toContainText("h⁺: a shortest relaxed plan (4)");
 });
+
+test("LM-cut plans ground-first and explains its cuts", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  await page.getByLabel("Schema planner").selectOption("astar-lmcut");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator('[data-accuracy-summary="hlmcut"]')).toContainText("0 / 5");
+  await acc.getByRole("button", { name: "Explain the numbers of state 0" }).click();
+  await expect(acc.locator("[data-explain-state]")).toContainText("LM-cut = 4");
+});
+
+test("heuristic league: predict first, then every guide on the same seeded instances", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const league = page.locator("[data-league]");
+  await league.getByRole("slider", { name: "instances" }).fill("5");
+  const runButton = league.getByRole("button", { name: "▶ Run 5 guides on 5 instances" });
+  await expect(runButton).toBeDisabled();
+  await league.getByLabel("Predicted winner").selectOption("astar-lmcut");
+  await runButton.click();
+  await expect(league.locator("[data-league-verdict]")).toContainText("You predicted A* · LM-cut; the fewest expansions on average came from A* · h_FF (inadmissible).");
+  await expect(league.locator('[data-league-row="bfs"]')).toContainText("27.2");
+  await expect(league.locator('[data-league-row="astar-lmcut"]')).toContainText("3.0");
+  await expect(league.locator('[data-league-row="astar-hff"]')).toContainText("2.8");
+  const dl = page.waitForEvent("download");
+  await league.getByRole("button", { name: "Export per-seed CSV" }).click();
+  expect((await dl).suggestedFilename()).toBe("planning-league-blocks-seeds-1-5.csv");
+  await league.getByRole("button", { name: "Save summary to notebook" }).click();
+  await expect(league.getByRole("button", { name: "Saved ✓" })).toBeVisible();
+});

@@ -1,5 +1,6 @@
 import { apply, hAdd, simulatePlan, stateKey, type AchieverRule, type PlanningProblem, type StripsAction } from "./planning";
 import { hPlus } from "./relaxedHeuristics";
+import { hLmCut } from "./lmcut";
 import { minHittingSet, optimalCostPartition, relaxedLandmarks, uniformCostPartition } from "./landmarks";
 import { liftedHmax, liftedHff, liftedMutexLevel, liftedPlan, liftedSuccessors, prepare, toProblem, typeSetsOf, type Domain, type PreparedSchema } from "./schemas";
 import { mulberry32 } from "@/lib/random/rng";
@@ -11,12 +12,12 @@ import { mulberry32 } from "@/lib/random/rng";
  * (otherwise the whole plan could be shortened), so with unit action costs h*(s_i) = plan length − i.
  * On sampled states: random walks from the initial state (seeded), each state solved optimally by A* with h_max.
  */
-export type HeuristicKey = "hmax" | "hlevel" | "hlmucp" | "hlmocp" | "hlmhs" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
+export type HeuristicKey = "hmax" | "hlevel" | "hlmucp" | "hlmocp" | "hlmhs" | "hlmcut" | "hplus" | "hlm" | "hadd" | "hffFirst" | "hffFF";
 
-export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
+export const HEURISTIC_KEYS: HeuristicKey[] = ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hplus", "hlm", "hadd", "hffFirst", "hffFF"];
 
 /** The heuristics that never overestimate (h_max ≤ GraphPlan level ≤ h*; landmark uniform ≤ optimal partitioning ≤ hitting set ≤ h⁺ ≤ h*). */
-export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hplus"]);
+export const ADMISSIBLE: ReadonlySet<HeuristicKey> = new Set(["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hplus"]);
 
 export type HeuristicValues = Record<HeuristicKey, number | null>;
 
@@ -43,6 +44,8 @@ export interface AccuracyRow extends HeuristicValues {
   /** landmark cost partitioning, uniform and optimal (LP), rounded up; null when landmarks were switched off */
   hlmucp: number | null;
   hlmocp: number | null;
+  /** LM-cut; null when landmarks were switched off */
+  hlmcut: number | null;
 }
 
 export interface AccuracySummary {
@@ -137,18 +140,21 @@ class Evaluator {
     let hlmhs: number | null = null;
     let hlmucp: number | null = null;
     let hlmocp: number | null = null;
+    let hlmcut: number | null = null;
     if (this.opts.withLandmarks) {
       const info = relaxedLandmarks(this.problem, s);
       hlm = info.unreachable ? Infinity : info.landmarks.length;
       hlmhs = info.unreachable ? Infinity : minHittingSet(info.landmarks.map((l) => info.achievers[l])).size;
       hlmucp = uniformCostPartition(info).h;
       hlmocp = optimalCostPartition(info).h;
+      hlmcut = hLmCut(this.problem, s);
     }
     return {
       hlm,
       hlmhs,
       hlmucp,
       hlmocp,
+      hlmcut,
       hmax: liftedHmax(domain, s, counter, prepared, typeSets),
       hlevel: this.opts.withLevel ? liftedMutexLevel(domain, s, counter, prepared, typeSets, 30, this.mutex) : null,
       hplus,

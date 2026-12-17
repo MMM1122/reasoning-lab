@@ -1,6 +1,7 @@
 import { mutexLevel } from "./graphplan";
 import { MinHeap } from "./heap";
 import { hLandmarkOCP } from "./landmarks";
+import { hLmCut } from "./lmcut";
 
 /**
  * Simplified STRIPS planning: ground actions with preconditions, add and delete lists.
@@ -41,7 +42,7 @@ export interface PlanResult {
   truncated: boolean;
 }
 
-export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm";
+export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut";
 
 /**
  * `weight` (w ≥ 1) turns the A* strategies into weighted A*: f = g + w·h. With an admissible h the plan found is
@@ -58,6 +59,7 @@ export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", m
   if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel, 1, weight, onProgress);
   if (strategy === "astar-hff") return astarPlan(problem, maxExpanded, ff, 1, weight, onProgress);
   if (strategy === "astar-hlm") return astarPlan(problem, maxExpanded, hLandmarkOCP, 1, weight, onProgress);
+  if (strategy === "astar-lmcut") return astarPlan(problem, maxExpanded, hLmCut, 1, weight, onProgress);
   if (strategy === "greedy-hff") return astarPlan(problem, maxExpanded, ff, 0, 1, onProgress);
   const start = new Set(problem.init);
   const unsatisfied = (s: Set<string>) => problem.goal.filter((g) => !s.has(g)).length;
