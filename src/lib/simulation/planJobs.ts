@@ -2,6 +2,7 @@ import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, pla
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { satPlan, type SatPlanResult } from "@/lib/algorithms/satplan";
+import { masSweep, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueSweep, runLeague, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -24,10 +25,10 @@ export function buildSchemaDomain(c: SchemaConfig): Domain {
   return roadDeliveryDomain(c.locations, c.trucks, c.packages, !!c.costs);
 }
 
-export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "ucs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut" | "astar-pdb" | "astar-pdbg">;
+export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "ucs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut" | "astar-pdb" | "astar-pdbg" | "astar-mas">;
 
 /** Strategies whose heuristic needs the ground actions (landmarks are found by removing a fact's achievers). */
-export const groundOnly = (s: SchemaStrategy) => s === "ucs" || s === "astar-pdb" || s === "astar-pdbg";
+export const groundOnly = (s: SchemaStrategy) => s === "ucs" || s === "astar-pdb" || s === "astar-pdbg" || s === "astar-mas";
 export type SchemaMode = "ground" | "lifted";
 
 export type PlanJob =
@@ -37,6 +38,7 @@ export type PlanJob =
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
   | { kind: "pattern"; cfg: SchemaConfig; facts: string[] }
   | { kind: "satplan"; source: SatSource; maxHorizon: number }
+  | { kind: "mas"; source: SatSource; bounds: number[] }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -67,10 +69,11 @@ export type PlanJobResult =
   | { kind: "league"; report: LeagueReport; ms: number }
   | { kind: "pattern"; result: PatternExperiment; ms: number }
   | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number }
+  | { kind: "mas"; result: MasSweep; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
-export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut" || s === "astar-pdb" || s === "astar-pdbg";
+export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut" || s === "astar-pdb" || s === "astar-pdbg" || s === "astar-mas";
 
 /** w × optimal bounds the length only when h is admissible (h_max, the GraphPlan level), not for h_FF. */
 export const boundHolds = (length: number, optimal: number, weight: number) => length <= weight * optimal + 1e-9;
@@ -97,6 +100,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     const b = plan(p, "bfs", 50000);
     return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms: now() - t0 };
   }
+  if (job.kind === "mas") return { kind: "mas", result: masSweep(satProblem(job.source), job.bounds, 20000, onProgress), ms: now() - t0 };
   if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };
   if (job.kind === "sweep") return { kind: "sweep", ...leagueSweep(job.cfg, job.guides, job.seeds, job.cap, job.sizes, onProgress), ms: now() - t0 };
   const domain = buildSchemaDomain(job.cfg);
@@ -122,7 +126,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   const progress = onProgress && ((expanded: number, frontier: number, f: number) => onProgress(expanded, job.cap, { frontier, f }));
   if (job.mode === "lifted") {
     const strategy = job.strategy;
-    if (strategy === "ucs" || strategy === "astar-pdb" || strategy === "astar-pdbg") throw new Error("This planner runs over ground actions: use ground-first mode.");
+    if (groundOnly(strategy)) throw new Error("This planner runs over ground actions: use ground-first mode.");
     const r = liftedPlan(domain, strategy, job.cap, job.ffRule, weight, progress);
     run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated, ms: now() - t0 };
     base = () => {

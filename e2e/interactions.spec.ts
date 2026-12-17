@@ -687,3 +687,17 @@ test("logic DPLL tab: predict, reveal, and replay propagation to the conflict", 
   await expect(d.locator("[data-dpll-step]")).toContainText("Conflict");
   await expect(d.locator('[data-dpll-clause="1"]')).toHaveAttribute("data-status", "conflict");
 });
+
+test("merge-and-shrink: predict, build at six bounds, and see h* recovered with no bound", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const m = page.locator("[data-mas]");
+  await m.getByLabel("Merge-and-shrink problem").selectOption("gripper3");
+  await m.getByLabel("Merge-and-shrink prediction").selectOption("exact");
+  await m.getByRole("button", { name: /Build with N = 4, 16, 64, 256, 1024, ∞/ }).click();
+  await expect(m.locator("[data-mas-verdict]")).toContainText("h(start) = 9 and h* = 9");
+  await expect(m.locator('[data-mas-row="∞"]')).toContainText("2,032");
+  await expect(m.locator('[data-mas-row="4"]')).toContainText("yes");
+  await m.locator('[data-mas-row="4"]').getByRole("button", { name: "steps" }).click();
+  await expect(m.locator("[data-mas-steps]")).toContainText("different h combined (lossy)");
+});

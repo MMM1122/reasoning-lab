@@ -3,27 +3,18 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
-import type { SatSource } from "@/lib/simulation/planJobs";
+import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import type { SatPlanResult } from "@/lib/algorithms/satplan";
 import { Metric, Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 
-const SOURCES: Record<string, SatSource> = {
-  sussman: { preset: "sussman" },
-  delivery: { preset: "delivery" },
-  key: { preset: "key" },
-  robot: { preset: "robot" },
-  blocks4: { cfg: { domain: "blocks", blocks: 4, balls: 2, locations: 5, trucks: 1, packages: 1 } },
-  gripper2: { cfg: { domain: "gripper", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 1 } },
-  gripper3: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } },
-  road: { cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } },
-};
+const SOURCES = PROBLEM_SOURCES;
 
 type Result = { r: SatPlanResult; bfs: number | null; ms: number; source: string; prediction: string };
 
 /** Planning as satisfiability: grow the horizon, encode, run DPLL, decode the first model into parallel steps. */
 export function SatPlanPanel() {
-  const { t } = useT();
+  const { t, tb } = useT();
   const lab = useLab("planning");
   const jobs = usePlanJobs();
   const [source, setSource] = useState("delivery");
@@ -31,16 +22,7 @@ export function SatPlanPanel() {
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const running = jobs.busy === "satplan";
-  const label: Record<string, string> = {
-    sussman: t("Sussman anomaly (3 blocks)", "Sussman 异常（3 块积木）"),
-    delivery: t("Package Delivery", "包裹配送"),
-    key: t("Key and Door", "钥匙与门"),
-    robot: t("Robot Navigation", "机器人导航"),
-    blocks4: t("Reverse a tower of 4 blocks", "翻转 4 块积木的塔"),
-    gripper2: t("Two-handed robot, 2 balls", "双手机器人，2 个球"),
-    gripper3: t("Two-handed robot, 3 balls", "双手机器人，3 个球"),
-    road: t("Road delivery, 5 places, 1 truck, 2 packages", "道路配送，5 个地点、1 辆卡车、2 个包裹"),
-  };
+  const label = Object.fromEntries(Object.entries(PROBLEM_LABELS).map(([k, v]) => [k, tb(v)]));
   const run = () => {
     setError(null);
     const src = source;

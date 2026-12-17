@@ -7,8 +7,8 @@ import { randomBlocks, randomGripper, randomRoad } from "./instances";
  * expansions come from the guide and not from a lucky choice of problem.
  */
 
-export type LeagueGuide = Extract<PlanStrategy, "bfs" | "ucs" | "astar-hmax" | "astar-hlevel" | "astar-hlm" | "astar-lmcut" | "astar-pdb" | "astar-hff">;
-export const LEAGUE_GUIDES: LeagueGuide[] = ["bfs", "ucs", "astar-hmax", "astar-hlevel", "astar-hlm", "astar-lmcut", "astar-pdb", "astar-hff"];
+export type LeagueGuide = Extract<PlanStrategy, "bfs" | "ucs" | "astar-hmax" | "astar-hlevel" | "astar-hlm" | "astar-lmcut" | "astar-pdb" | "astar-mas" | "astar-hff">;
+export const LEAGUE_GUIDES: LeagueGuide[] = ["bfs", "ucs", "astar-hmax", "astar-hlevel", "astar-hlm", "astar-lmcut", "astar-pdb", "astar-mas", "astar-hff"];
 /**
  * Guides guaranteed to return a cheapest plan. BFS finds the fewest actions, which is the cheapest plan only with
  * unit costs; uniform-cost search and A* with an admissible heuristic are optimal for any costs ≥ 0 (the GraphPlan

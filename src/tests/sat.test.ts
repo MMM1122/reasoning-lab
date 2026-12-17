@@ -82,6 +82,8 @@ describe("planning as satisfiability", () => {
   it("Package Delivery: 5 parallel steps hold the 6 actions; the Sussman anomaly needs 3", () => {
     const d = satPlan(packageDelivery(), 10);
     expect([d.steps!.length, d.plan!.length]).toEqual([5, 6]);
+    // quoted in question planning-21: one step holds two actions, every other step one
+    expect(d.steps!.map((s) => s.length).sort()).toEqual([1, 1, 1, 1, 2]);
     expect(satPlan(sussmanAnomaly(), 10).steps!.length).toBe(3);
   });
 

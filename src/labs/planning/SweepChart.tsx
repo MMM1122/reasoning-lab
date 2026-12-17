@@ -11,6 +11,8 @@ const COLOR: Record<LeagueGuide, string> = {
   "astar-hlm": "var(--series-5)",
   "astar-lmcut": "var(--series-6)",
   "astar-pdb": "var(--series-8)",
+  // a ninth guide never gets a generated ninth hue: it shares the other abstraction heuristic's hue, dotted
+  "astar-mas": "var(--series-8)",
   "astar-hff": "var(--series-7)",
 };
 
@@ -36,7 +38,7 @@ export function SweepChart({ points, guides, names, xLabel, yLabel }: { points: 
         <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} itemStyle={{ color: "var(--text)" }} labelStyle={{ color: "var(--muted)" }} formatter={(v) => (typeof v === "number" ? v.toFixed(1) : String(v))} labelFormatter={(l) => `${xLabel} ${l}`} />
         <Legend wrapperStyle={{ fontSize: 11 }} formatter={(value) => <span style={{ color: "var(--text)" }}>{value}</span>} />
         {ordered.map((g) => (
-          <Line key={g} dataKey={g} name={names[g]} stroke={COLOR[g]} strokeWidth={2} strokeDasharray={g === "astar-hff" ? "5 3" : undefined} dot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)", fill: COLOR[g] }} activeDot={{ r: 6 }} connectNulls={false} isAnimationActive={false} />
+          <Line key={g} dataKey={g} name={names[g]} stroke={COLOR[g]} strokeWidth={2} strokeDasharray={g === "astar-hff" ? "5 3" : g === "astar-mas" ? "1 3" : undefined} dot={g === "astar-mas" ? { r: 4, strokeWidth: 2, stroke: COLOR[g], fill: "var(--surface)" } : { r: 4, strokeWidth: 2, stroke: "var(--surface)", fill: COLOR[g] }} activeDot={{ r: 6 }} connectNulls={false} isAnimationActive={false} />
         ))}
       </LineChart>
     </ResponsiveContainer>
