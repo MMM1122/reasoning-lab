@@ -530,6 +530,54 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Unit action costs; one pattern per goal fact, values combined by taking the maximum.", "单位动作代价；每个目标事实一个模式，取最大值组合。"),
     misconception: B("“Abstractions are always more informed than relaxations” (or the reverse). Each loses different information; which one wins depends on the domain and the pattern.", "“抽象总比松弛更有信息量”（或反之）。两者丢失的信息不同；谁更好取决于领域和模式。"),
   },
+  {
+    id: "planning-21",
+    module: "planning",
+    kind: "numeric",
+    tags: ["tracing", "comparison"],
+    prompt: B(
+      "Package Delivery is solved as satisfiability: for T = 0, 1, 2, … encode “a plan of T steps exists” (initial state, goal, preconditions, effects, frame axioms, and no two interfering actions in one step) and run DPLL. BFS finds a plan of 6 actions. The plan decoded from the first model also has 6 actions; exactly one of its steps holds two independent actions, and every other step holds one. What is the first satisfiable horizon T?",
+      "把包裹配送当作可满足性问题求解：对 T = 0, 1, 2, … 编码“存在 T 步的规划”（初始状态、目标、前提条件、效果、框架公理、同一步中没有两个互相干扰的动作）并运行 DPLL。BFS 找到 6 个动作的规划。从第一个模型解码出的规划也有 6 个动作；恰有一步包含两个相互独立的动作，其余每步一个动作。第一个可满足的步数 T 是多少？",
+    ),
+    answer: 5,
+    why: B(
+      "A step may hold several actions as long as none deletes another's precondition or add effect. Six actions, one step with two and the rest with one, make 6 − 1 = 5 steps. Because DPLL tries T = 0, 1, 2, … in order and T = 0…4 were all refuted, 5 is the first satisfiable horizon. The lab's SAT panel shows exactly this.",
+      "一步可以包含多个动作，只要没有动作删除另一个动作的前提条件或添加效果。6 个动作，一步含两个、其余每步一个，共 6 − 1 = 5 步。由于 DPLL 依次尝试 T = 0, 1, 2, …，且 T = 0…4 都被驳倒，5 就是第一个可满足的步数。实验室的 SAT 面板正是如此显示。",
+    ),
+    whyNot: B(
+      "6 counts actions, not parallel steps: the SAT encoding's T counts steps. A smaller T would need more independent actions sharing steps, but most steps here need what the step before produced.",
+      "6 计的是动作数而不是并行步数：SAT 编码中的 T 计的是步数。如果所有动作都独立，答案才会更小，但这里大多数步骤都需要前一步产生的结果。",
+    ),
+    assumption: B("Parallel steps with interference exclusion (the GraphPlan notion of independence); the horizon grows one step at a time.", "带干扰排斥的并行步（GraphPlan 的独立性概念）；步数一次增加一步。"),
+    misconception: B("“The first satisfiable horizon is the length of the shortest sequential plan.” It is never larger, and smaller whenever independent actions can share a step.", "“第一个可满足的步数就是最短顺序规划的长度。”它从不更大，只要独立动作能共享一步就更小。"),
+  },
+  {
+    id: "planning-22",
+    module: "planning",
+    kind: "mcq",
+    tags: ["assumption", "counterexample"],
+    prompt: B(
+      "Merge-and-shrink on the two-handed robot with 3 balls (h* = 9). With a bound of N = 4 abstract states, h(start) = 1 and some shrink steps combine states with different goal distances. With no bound, h(start) = 9 and the largest system has 2,032 states. Which statement is true?",
+      "在 3 个球的双手机器人上运行合并与收缩（h* = 9）。界限 N = 4 个抽象状态时，h(start) = 1，并且有些收缩步骤合并了目标距离不同的状态。没有界限时，h(start) = 9，最大的系统有 2,032 个状态。哪个说法正确？",
+    ),
+    options: [
+      B("With N = 4 the heuristic may overestimate, because combining states with different distances is lossy", "N = 4 时启发式可能高估，因为合并不同距离的状态是有损的"),
+      B("At any bound h never exceeds h*, because combining abstract states only adds paths; with no bound it equals h* on every reachable state", "在任何界限下 h 都不超过 h*，因为合并抽象状态只会增加路径；没有界限时它在每个可达状态上都等于 h*"),
+      B("With no bound h equals h* only at the start state; elsewhere it can still be lower", "没有界限时 h 只在初始状态等于 h*；其他地方仍可能更低"),
+      B("A larger bound always gives a larger h(start)", "更大的界限总会给出更大的 h(start)"),
+    ],
+    answer: 1,
+    why: B(
+      "Every real transition maps to an abstract transition, so every real plan maps to an abstract plan of the same cost: abstract distances never overestimate. Shrinking combines states, which can only add abstract paths, so it keeps admissibility even when it is lossy. Without shrinking, the product of all relevant facts' two-state systems is the real state space (with unreachable and dead states pruned), so the abstract distance of every reachable state is its true distance.",
+      "每个真实转移都对应一个抽象转移，所以每个真实规划都对应一个代价相同的抽象规划：抽象距离从不高估。收缩合并状态，只会增加抽象路径，所以即使有损也保持可采纳。不收缩时，所有相关事实的两状态系统之积就是真实状态空间（剪去不可达和死状态），所以每个可达状态的抽象距离就是其真实距离。",
+    ),
+    whyNot: B(
+      "Lossy means less informed, not inadmissible. The exactness without a bound holds for every reachable state, not only the start (the lab's tests check all of them). A larger bound usually helps but is not guaranteed to: which states are combined depends on the bound at every step, and in this run N = 64 and N = 256 give the same h(start) of 4.",
+      "有损意味着信息更少，而不是不可采纳。没有界限时的精确性对每个可达状态都成立，而不仅是初始状态（实验室的测试检查了全部状态）。更大的界限通常有帮助但并不保证：每一步合并哪些状态取决于界限，在这次运行中 N = 64 和 N = 256 给出相同的 h(start) = 4。",
+    ),
+    assumption: B("Linear merge order fixed in advance; shrinking by goal distance and bisimulation; unit costs here.", "预先固定的线性合并顺序；按目标距离和互模拟收缩；这里为单位代价。"),
+    misconception: B("“A lossy abstraction can overestimate.” Abstractions lose precision by adding shortcuts, which can only make distances shorter.", "“有损抽象可能高估。”抽象通过增加捷径丢失精度，这只会让距离变短。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

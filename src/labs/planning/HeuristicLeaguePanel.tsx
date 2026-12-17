@@ -50,6 +50,7 @@ export function HeuristicLeaguePanel() {
     "astar-hlm": t("A* · landmarks (optimal split)", "A* · 地标（最优划分）"),
     "astar-lmcut": "A* · LM-cut",
     "astar-pdb": t("A* · pattern databases", "A* · 模式数据库"),
+    "astar-mas": t("A* · merge-and-shrink", "A* · 合并与收缩"),
     "astar-hff": t("A* · h_FF (inadmissible)", "A* · h_FF（不可采纳）"),
   };
   const sizeText = cfg.domain === "blocks" ? `${cfg.blocks} blocks` : cfg.domain === "gripper" ? `${cfg.balls} balls` : `${cfg.locations}/${cfg.trucks}/${cfg.packages}`;

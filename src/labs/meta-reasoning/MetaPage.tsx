@@ -4,6 +4,7 @@ import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, Secti
 import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { MetaLab } from "./MetaLab";
+import { PortfolioPanel } from "./PortfolioPanel";
 
 export function MetaPage() {
   const { t } = useT();
@@ -53,6 +54,9 @@ export function MetaPage() {
       <Section id="experiment" title={t("D–E · Three Agents, Identical Worlds", "D–E · 三个智能体，相同世界")}>
         <MetaLab />
         <Callout kind="example">{t("Seed 5 (default) has a misleading signal: agents A and B exhaust the budget near the decoy, while C switches to the global heuristic once and succeeds. Now try seed 13: there is no global information, C abandons the signal and runs out of budget, while the fixed agent eventually escapes the pocket and succeeds. Then run the 30-seed batch before drawing any conclusion.", "种子 5（默认）的信号具有误导性：A 与 B 在诱饵附近耗尽预算，而 C 切换一次到全局启发式后成功。再试种子 13：没有全局信息，C 放弃信号后耗尽预算，而固定策略最终逃出口袋并成功。在得出任何结论之前，先运行 30 种子的批量实验。")}</Callout>
+        <div className="mt-4">
+          <PortfolioPanel />
+        </div>
       </Section>
       <Section id="predict">
         <Predict
