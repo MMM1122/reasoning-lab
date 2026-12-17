@@ -3,7 +3,17 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { PATHS } from "@/data/paths";
-import { pathProgress, type ProgressSnapshot } from "@/lib/learning/paths";
+import { pathProgress, reviewSuggestions, type ProgressSnapshot } from "@/lib/learning/paths";
+import { QUESTIONS } from "@/data/questions/bank";
+
+const QUESTION_BY_ID = new Map(QUESTIONS.map((q) => [q.id, q]));
+const lookup = (id: string) => QUESTION_BY_ID.get(id);
+
+/** Experiment steps to revisit, ranked by the questions whose latest answer was wrong. */
+export function useReviewSuggestions(limit = 3) {
+  const questions = useProgress((s) => s.questions);
+  return useMemo(() => reviewSuggestions(PATHS, questions, lookup, limit), [questions, limit]);
+}
 import { useProgress } from "@/store/progress";
 import { moduleById } from "@/data/modules";
 
@@ -65,6 +75,7 @@ export function LearningPaths() {
           );
         })}
       </div>
+      <ReviewBox />
       <div className="border border-line bg-surface/60 p-4">
         <div className="font-serif text-lg">{tb(path.title)}</div>
         <p className="mt-1 text-sm italic text-muted">{tb(path.question)}</p>
@@ -103,10 +114,45 @@ export function LearningPaths() {
   );
 }
 
+/** Steps to revisit because of recent wrong answers (shown only when there are some). */
+function ReviewBox() {
+  const { t, tb } = useT();
+  const sugg = useReviewSuggestions();
+  if (!sugg.length) return null;
+  return (
+    <div className="border border-warn/50 bg-surface/60 p-3" data-review-suggestions>
+      <div className="font-mono text-[11px] uppercase tracking-widest text-warn">{t("Revisit after mistakes", "根据错题回顾")}</div>
+      <p className="mt-1 text-[12.5px] text-muted">{t("Each question whose latest answer was wrong points to the experiment that revisits its idea; confident mistakes count twice. A question drops out once you answer it correctly.", "每道最近一次答错的题目都会指向复习其思想的实验；高信心的错误计两次。题目一旦答对就不再计入。")}</p>
+      <ol className="mt-2 list-none space-y-2 pl-0">
+        {sugg.map((s) => (
+          <li key={s.step.id} className="border-l-2 border-warn pl-3" data-review-step={s.step.id}>
+            <Link href={s.step.href} className="text-[14px] font-medium text-accent underline">
+              {tb(s.step.title)}
+            </Link>
+            <span className="ml-2 font-mono text-[10.5px] text-muted">
+              {t(`${s.missed.length} missed: ${s.missed.join(", ")}`, `答错 ${s.missed.length} 题：${s.missed.join("、")}`)} · {tb(s.path.title)}
+            </span>
+            <p className="text-[12.5px] text-muted">{tb(s.step.instruction)}</p>
+            {QUESTION_BY_ID.get(s.missed[0]) && <p className="text-[12px] italic text-muted">{t("Misconception to check: ", "需要检查的误解：")}{tb(QUESTION_BY_ID.get(s.missed[0])!.misconception)}</p>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** Compact "next step" card for the home page. */
 export function NextPathStep() {
   const { t, tb } = useT();
   const { p, prog } = useCurrentPath();
+  const review = useReviewSuggestions(1)[0];
+  if (review)
+    return (
+      <Link href={review.step.href} className="block hover:text-accent" data-review-step={review.step.id}>
+        <div className="font-mono text-warn">{t("Revisit", "回顾")} · {tb(review.step.title)} →</div>
+        <div className="text-xs text-muted">{t(`Suggested by ${review.missed.length} recently missed question${review.missed.length > 1 ? "s" : ""}`, `由最近答错的 ${review.missed.length} 道题推荐`)}</div>
+      </Link>
+    );
   if (!prog.next)
     return (
       <Link href="/knowledge-map#paths" className="block hover:text-accent">

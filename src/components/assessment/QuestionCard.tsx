@@ -7,6 +7,9 @@ import { useRouter } from "next/navigation";
 import { stashReopen, useNotebook } from "@/store/notebook";
 import { moduleById } from "@/data/modules";
 import { computeAnswer, describeSource } from "@/lib/assessment/learnerQuestions";
+import Link from "next/link";
+import { PATHS } from "@/data/paths";
+import { remedyFor } from "@/lib/learning/paths";
 
 export function isCorrect(q: Question, response: number | boolean | null): boolean {
   if (response === null) return false;
@@ -119,6 +122,7 @@ export function QuestionCard({ q, onAnswered, index }: { q: Question; onAnswered
             <b className="font-mono text-[11px] uppercase text-accent-2">4 · {t("Misconception targeted", "针对的误解")}</b> {tb(q.misconception)}
           </p>
           {q.experimentId && <LinkedExperiment q={q} />}
+          {!correct && !q.learner && <Remedy q={q} />}
         </div>
       )}
     </div>
@@ -154,6 +158,23 @@ function LinkedExperiment({ q }: { q: Question }) {
           ↗ {t("Reopen the experiment", "重新打开该实验")}
         </button>
       )}
+    </div>
+  );
+}
+
+/** After a wrong answer to a built-in question: the learning-path experiment that revisits the same idea. */
+function Remedy({ q }: { q: Question }) {
+  const { t, tb } = useT();
+  const r = remedyFor(q, PATHS);
+  if (!r) return null;
+  return (
+    <div className="border-l-2 border-current pl-3 text-[13px]" data-remedy={r.step.id}>
+      <b className="font-mono text-[11px] uppercase text-accent-2">{t("Revisit in the lab", "回到实验室复习")}</b> {tb(r.step.title)}
+      <span className="block text-muted">{tb(r.step.instruction)}</span>
+      <Link href={r.step.href} className="font-mono text-[11.5px] text-accent underline">
+        {t("Open the experiment →", "打开实验 →")}
+      </Link>
+      <span className="ml-2 font-mono text-[10.5px] text-muted">{t(`from the path “${r.path.title.en}”`, `来自学习路径“${r.path.title.zh}”`)}</span>
     </div>
   );
 }

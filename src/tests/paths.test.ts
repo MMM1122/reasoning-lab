@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PATHS } from "@/data/paths";
-import { pathProgress, stepDone, type ProgressSnapshot } from "@/lib/learning/paths";
+import { pathProgress, remedyFor, reviewSuggestions, stepDone, type ProgressSnapshot } from "@/lib/learning/paths";
 import { MODULES } from "@/data/modules";
 import { QUESTIONS } from "@/data/questions/bank";
 import type { QuestionRecord } from "@/store/progress";
@@ -54,5 +54,45 @@ describe("learning paths", () => {
     p.questions["search-4"] = rec(true);
     expect(pathProgress(search, p).done).toEqual([true, true, false, true, true]);
     expect(pathProgress(search, p).next!.id).toBe("search-heuristic");
+  });
+});
+
+describe("suggestions from mistakes", () => {
+  const rec = (lastCorrect: boolean, confidence = 2) => ({ attempts: 1, correct: lastCorrect ? 1 : 0, lastCorrect, confidence, box: 1, due: 0 });
+  const byId = new Map(QUESTIONS.map((q) => [q.id, q]));
+  const lookup = (id: string) => byId.get(id);
+
+  it("every built-in question has a remedy experiment in its own module", () => {
+    for (const q of QUESTIONS) {
+      const r = remedyFor(q, PATHS);
+      expect(r, q.id).not.toBeNull();
+      expect(r!.step.kind).toBe("experiment");
+      expect(r!.step.module).toBe(q.module);
+    }
+  });
+
+  it("heuristic questions point to the heuristic experiment, uninformed-search questions to the comparison", () => {
+    expect(remedyFor(byId.get("search-7")!, PATHS)!.step.id).toBe("search-heuristic");
+    expect(remedyFor(byId.get("search-4")!, PATHS)!.step.id).toBe("search-heuristic");
+    expect(remedyFor(byId.get("search-6")!, PATHS)!.step.id).toBe("search-compare");
+  });
+
+  it("ranks steps by wrong latest answers, counts confident errors twice, and forgets questions answered correctly since", () => {
+    const qs = {
+      "search-7": rec(false, 3), // heuristic, confident → 2
+      "search-4": rec(true), // answered correctly last time → no vote
+      "search-6": rec(false), // compare → 1
+      "search-1": rec(false), // compare → 1 (total 2)
+      "bayesian-1": rec(false), // → 1
+      "search-my-1": rec(false), // learner question → ignored
+    };
+    const s = reviewSuggestions(PATHS, qs, lookup);
+    expect(s.map((x) => [x.step.id, x.weight])).toEqual([
+      ["search-compare", 2],
+      ["search-heuristic", 2],
+      ["bn-query", 1],
+    ]);
+    expect(s[0].missed.sort()).toEqual(["search-1", "search-6"]);
+    expect(reviewSuggestions(PATHS, { "search-7": rec(true) }, lookup)).toEqual([]);
   });
 });
