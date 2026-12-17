@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
-import { LEAGUE_GUIDES, leagueAdmissible, type LeagueGuide, type LeagueReport } from "@/lib/algorithms/league";
+import { LEAGUE_GUIDES, usesCosts, sweepDimension, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import type { SchemaConfig } from "@/lib/simulation/planJobs";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
@@ -11,6 +12,9 @@ import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 
 const CAP = 3000;
+const SWEEP_MIN = { blocks: 3, balls: 2, packages: 1 } as const;
+const SweepChart = dynamic(() => import("./SweepChart").then((m) => m.SweepChart), { ssr: false });
+type Sweep = { points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number; key: string; guides: LeagueGuide[] };
 type Result = { report: LeagueReport; ms: number; cfg: SchemaConfig; prediction: LeagueGuide; key: string };
 
 /**
@@ -31,6 +35,8 @@ export function HeuristicLeaguePanel() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const running = jobs.busy === "league";
+  const sweeping = jobs.busy === "sweep";
+  const [sweep, setSweep] = useState<Sweep | null>(null);
   const set = (patch: Partial<SchemaConfig>) => setCfg((c) => ({ ...c, ...patch }));
   const seeds = Array.from({ length: count }, (_, i) => firstSeed + i);
   const key = JSON.stringify({ cfg, guides, count, firstSeed });
@@ -38,6 +44,7 @@ export function HeuristicLeaguePanel() {
 
   const name: Record<LeagueGuide, string> = {
     bfs: t("BFS (no heuristic)", "BFS（无启发式）"),
+    ucs: t("Uniform-cost search", "一致代价搜索"),
     "astar-hmax": "A* · h_max",
     "astar-hlevel": t("A* · GraphPlan level", "A* · GraphPlan 层数"),
     "astar-hlm": t("A* · landmarks (optimal split)", "A* · 地标（最优划分）"),
@@ -68,7 +75,28 @@ export function HeuristicLeaguePanel() {
     );
   };
 
+  const dim = sweepDimension(cfg);
+  const sweepSizes = Array.from({ length: cfg[dim] - SWEEP_MIN[dim] + 1 }, (_, i) => SWEEP_MIN[dim] + i);
+  const shownSweep = sweep && sweep.key === key ? sweep : null;
+  const dimName = { blocks: t("blocks", "积木数"), balls: t("balls", "球数"), packages: t("packages", "包裹数") };
+  const runSweep = () => {
+    setError(null);
+    const k = key;
+    const gs = guides;
+    jobs.run({ kind: "sweep", cfg, guides: gs, seeds, cap: CAP, sizes: sweepSizes }).then(
+      (r) => {
+        if (r.kind === "sweep") setSweep({ points: r.points, dimension: r.dimension, sizes: r.sizes, ms: r.ms, key: k, guides: gs });
+      },
+      (e: Error) => {
+        if (e.message !== CANCELLED) setError(e.message);
+      },
+    );
+  };
+  const sweepRows = () => shownSweep!.points.map((p) => ({ [shownSweep!.dimension]: p.size, guide: p.guide, solved: p.solved, solvedByAll: p.common, meanExpanded: p.meanExpanded === null ? "" : Math.round(p.meanExpanded * 10) / 10, meanMs: p.meanMs === null ? "" : Math.round(p.meanMs * 100) / 100 }));
+
   const report = shown?.report;
+  const costs = usesCosts(cfg);
+  const best = costs ? t("cheapest plan", "最便宜规划") : t("shortest plan", "最短规划");
   const summaryRows = () =>
     report!.summary.map((s) => ({
       guide: name[s.guide],
@@ -78,7 +106,7 @@ export function HeuristicLeaguePanel() {
       meanExpanded: s.meanExpandedCommon === null ? "" : Math.round(s.meanExpandedCommon * 10) / 10,
       totalMs: Math.round(s.totalMs),
     }));
-  const perSeedRows = () => report!.rows.map((r) => ({ seed: r.seed, guide: r.guide, solved: r.solved, length: r.length ?? "", optimal: r.optimal ?? "", expanded: r.expanded, truncated: r.truncated, ms: Math.round(r.ms * 10) / 10 }));
+  const perSeedRows = () => report!.rows.map((r) => ({ seed: r.seed, guide: r.guide, solved: r.solved, length: r.length ?? "", cost: r.cost ?? "", optimal: r.optimal ?? "", expanded: r.expanded, truncated: r.truncated, ms: Math.round(r.ms * 10) / 10 }));
 
   const save = () => {
     if (!shown || !report) return;
@@ -114,6 +142,18 @@ export function HeuristicLeaguePanel() {
               <div className="w-28"><Slider label={t("locations per instance", "每个实例的地点")} value={cfg.locations} min={4} max={8} onChange={(v) => set({ locations: v })} /></div>
               <div className="w-28"><Slider label={t("trucks per instance", "每个实例的卡车")} value={cfg.trucks} min={1} max={3} onChange={(v) => set({ trucks: v })} /></div>
               <div className="w-28"><Slider label={t("packages per instance", "每个实例的包裹")} value={cfg.packages} min={1} max={3} onChange={(v) => set({ packages: v })} /></div>
+              <label className="flex items-center gap-1 self-center font-mono text-[11px] text-muted">
+                <input
+                  type="checkbox"
+                  checked={!!cfg.costs}
+                  onChange={(e) => {
+                    set({ costs: e.target.checked });
+                    if (e.target.checked) setGuides((gs) => (gs.includes("ucs") ? gs : LEAGUE_GUIDES.filter((x) => x === "ucs" || gs.includes(x))));
+                  }}
+                  aria-label={t("Road lengths as costs (league)", "道路长度作为代价（联赛）")}
+                />
+                {t("road lengths as costs (1–5, seeded)", "道路长度作为代价（1–5，带种子）")}
+              </label>
             </>
           )}
           <div className="w-28"><Slider label={t("instances", "实例数")} value={count} min={5} max={30} onChange={setCount} /></div>
@@ -144,10 +184,13 @@ export function HeuristicLeaguePanel() {
           </label>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button className={buttonClass} onClick={start} disabled={running || !prediction}>
+          <button className={buttonClass} onClick={start} disabled={running || sweeping || !prediction}>
             {running ? t("Running the league…", "联赛运行中…") : t(`▶ Run ${guides.length} guides on ${count} instances`, `▶ 在 ${count} 个实例上运行 ${guides.length} 种引导`)}
           </button>
-          {running && (
+          <button className={buttonClass} onClick={runSweep} disabled={running || sweeping || sweepSizes.length < 2}>
+            {sweeping ? t("Sweeping…", "扫描中…") : t(`▶ Sweep ${dimName[dim]} ${sweepSizes[0]}–${sweepSizes.at(-1)}`, `▶ 扫描${dimName[dim]} ${sweepSizes[0]}–${sweepSizes.at(-1)}`)}
+          </button>
+          {(running || sweeping) && (
             <button className={buttonClass} onClick={jobs.cancel}>
               {t("■ Stop", "■ 停止")}
             </button>
@@ -163,7 +206,7 @@ export function HeuristicLeaguePanel() {
             </>
           )}
         </div>
-        {running && jobs.progress && (
+        {(running || sweeping) && jobs.progress && (
           <p className="font-mono text-[11px] text-muted" aria-live="polite" data-league-progress>
             {t(`${jobs.progress.done} of ${jobs.progress.total} searches done…`, `已完成 ${jobs.progress.done} / ${jobs.progress.total} 次搜索…`)}
           </p>
@@ -190,7 +233,7 @@ export function HeuristicLeaguePanel() {
                   <tr className="border-b border-line text-left text-muted">
                     <th className="px-2 py-1 font-normal">{t("guide", "引导")}</th>
                     <th className="px-2 py-1 font-normal">{t("solved", "解出")}</th>
-                    <th className="px-2 py-1 font-normal">{t("shortest plan", "最短规划")}</th>
+                    <th className="px-2 py-1 font-normal">{best}</th>
                     <th className="px-2 py-1 font-normal">{t("mean expanded (solved by all)", "平均扩展（全部解出的）")}</th>
                     <th className="px-2 py-1 font-normal">{t("total ms", "总毫秒")}</th>
                   </tr>
@@ -215,6 +258,20 @@ export function HeuristicLeaguePanel() {
                 </tbody>
               </table>
             </div>
+            {costs && (
+              <p className="max-w-3xl text-xs" data-league-costs>
+                {(() => {
+                  const bfs = report.rows.filter((r) => r.guide === "bfs" && r.cost !== null && r.optimal !== null);
+                  const worse = bfs.filter((r) => r.cost! > r.optimal!).length;
+                  return bfs.length
+                    ? t(
+                        `With road lengths, BFS still finds the fewest actions, and that plan was costlier than the cheapest on ${worse} of ${bfs.length} instances. Uniform-cost search and A* with cost-aware h_max, landmarks or LM-cut always return a cheapest plan.`,
+                        `有了道路长度，BFS 仍然找动作最少的规划，而该规划在 ${bfs.length} 个实例中有 ${worse} 个比最便宜的更贵。一致代价搜索以及基于代价的 h_max、地标或 LM-cut 的 A* 总是返回最便宜的规划。`,
+                      )
+                    : t("With road lengths, only uniform-cost search and A* with an admissible heuristic promise a cheapest plan; BFS finds the fewest actions.", "有了道路长度，只有一致代价搜索和使用可采纳启发式的 A* 保证最便宜的规划；BFS 找的是动作最少的规划。");
+                })()}
+              </p>
+            )}
             <p className="max-w-3xl text-xs text-muted">
               {t(
                 "Read the columns together. Fewer expansions is not the same as faster: LM-cut and the landmark split do much more work per state than h_max, so compare total ms as well. A heuristic that expands few states but returns longer plans (h_FF, marked when some plans are not shortest) is answering a different question: how to find a plan quickly, not a shortest one.",
@@ -222,13 +279,13 @@ export function HeuristicLeaguePanel() {
               )}
             </p>
             <details className="border border-line">
-              <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{t(`Every instance (${report.seeds.length}) · expansions, plan length`, `每个实例（${report.seeds.length}）· 扩展次数、规划长度`)}</summary>
+              <summary className="cursor-pointer px-2 py-1 font-mono text-[11px] text-muted">{costs ? t(`Every instance (${report.seeds.length}) · expansions · plan cost (actions)`, `每个实例（${report.seeds.length}）· 扩展次数 · 规划代价（动作数）`) : t(`Every instance (${report.seeds.length}) · expansions, plan length`, `每个实例（${report.seeds.length}）· 扩展次数、规划长度`)}</summary>
               <div className="max-h-64 overflow-auto" tabIndex={0} role="region" aria-label={t("League results per instance", "每个实例的联赛结果")}>
                 <table className="w-full border-collapse font-mono text-[11.5px]">
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
                       <th className="px-2 py-1 font-normal">{t("seed", "种子")}</th>
-                      <th className="px-2 py-1 font-normal">{t("shortest", "最短")}</th>
+                      <th className="px-2 py-1 font-normal">{costs ? t("cheapest", "最便宜") : t("shortest", "最短")}</th>
                       {report.guides.map((g) => (
                         <th key={g} className="px-2 py-1 font-normal">
                           {name[g]}
@@ -244,9 +301,9 @@ export function HeuristicLeaguePanel() {
                           <td className="px-2 py-0.5 text-muted">{seed}</td>
                           <td className="px-2 py-0.5">{rs[0]?.optimal ?? "—"}</td>
                           {rs.map((r) => (
-                            <td key={r.guide} className={`px-2 py-0.5 ${r.length !== null && r.optimal !== null && r.length > r.optimal ? "text-warn" : ""}`}>
-                              {r.solved ? `${r.expanded} · ${r.length}` : r.truncated ? t(`cap (${r.expanded})`, `上限（${r.expanded}）`) : t("no plan", "无规划")}
-                              {!leagueAdmissible(r.guide) && r.length !== null && r.optimal !== null && r.length > r.optimal ? " ▲" : ""}
+                            <td key={r.guide} className={`px-2 py-0.5 ${r.cost !== null && r.optimal !== null && r.cost > r.optimal ? "text-warn" : ""}`}>
+                              {r.solved ? `${r.expanded} · ${costs ? `${r.cost} (${r.length})` : r.length}` : r.truncated ? t(`cap (${r.expanded})`, `上限（${r.expanded}）`) : t("no plan", "无规划")}
+                              {r.cost !== null && r.optimal !== null && r.cost > r.optimal ? " ▲" : ""}
                             </td>
                           ))}
                         </tr>
@@ -257,6 +314,75 @@ export function HeuristicLeaguePanel() {
               </div>
             </details>
           </>
+        )}
+        {shownSweep && (
+          <div className="space-y-2 border-t border-line pt-3" data-sweep>
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t(`How the gap grows with ${dimName[shownSweep.dimension]}`, `差距如何随${dimName[shownSweep.dimension]}增长`)}</div>
+            <p className="max-w-3xl text-xs text-muted">
+              {t(
+                `The same ${seeds.length} seeds at every size. The vertical axis is logarithmic: equal steps mean equal ratios, so parallel lines grow at the same rate and a widening gap means one guide's advantage multiplies as the problem grows. Each point averages only the seeds every guide solved at that size (the table shows how many).`,
+                `每个规模都使用同样的 ${seeds.length} 个种子。纵轴是对数刻度：相同的间距表示相同的比例，所以平行的线增长速度相同，而差距变大说明某个引导的优势随问题规模成倍增加。每个点只对该规模下所有引导都解出的种子取平均（表中给出数量）。`,
+              )}
+            </p>
+            <div className="h-64 border border-line bg-surface/50 p-2" aria-hidden>
+              <SweepChart points={shownSweep.points} guides={shownSweep.guides} names={name} xLabel={dimName[shownSweep.dimension]} yLabel={t("mean expanded (log)", "平均扩展（对数）")} />
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Size sweep: mean expanded and mean ms per search", "规模扫描：平均扩展与每次搜索的平均毫秒")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{dimName[shownSweep.dimension]}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved by all", "全部解出")}</th>
+                    {shownSweep.guides.map((g) => (
+                      <th key={g} className="px-2 py-1 font-normal">
+                        {name[g]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownSweep.sizes.map((size) => {
+                    const ps = shownSweep.points.filter((p) => p.size === size);
+                    return (
+                      <tr key={size} className="border-b border-line/40" data-sweep-size={size}>
+                        <td className="px-2 py-0.5 text-muted">{size}</td>
+                        <td className={`px-2 py-0.5 ${ps[0].common < seeds.length ? "text-warn" : ""}`}>
+                          {ps[0].common} / {seeds.length}
+                        </td>
+                        {ps.map((p) => (
+                          <td key={p.guide} className="px-2 py-0.5" data-sweep-cell={`${size}-${p.guide}`}>
+                            {p.meanExpanded === null ? "—" : p.meanExpanded.toFixed(1)}
+                            <span className="text-muted">{p.meanMs === null ? "" : ` · ${p.meanMs < 10 ? p.meanMs.toFixed(1) : Math.round(p.meanMs)} ms`}</span>
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button className={buttonClass} onClick={() => download(`planning-league-sweep-${cfg.domain}-${shownSweep.dimension}-${shownSweep.sizes[0]}-${shownSweep.sizes.at(-1)}.csv`, toCSV(sweepRows()), "text/csv")}>
+                {t("Export sweep CSV", "导出扫描 CSV")}
+              </button>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Planning · league size sweep · ${cfg.domain} ${shownSweep.dimension} ${shownSweep.sizes[0]}–${shownSweep.sizes.at(-1)}`,
+                    { ...cfg, experiment: "heuristic-league-sweep", guides: shownSweep.guides, seeds, cap: CAP, sizes: shownSweep.sizes },
+                    shownSweep.sizes
+                      .map((size) => `${shownSweep.dimension} ${size}: ` + shownSweep.points.filter((p) => p.size === size).map((p) => `${name[p.guide]} ${p.meanExpanded === null ? "—" : p.meanExpanded.toFixed(1)}`).join(", "))
+                      .join("; "),
+                    sweepRows(),
+                  )
+                }
+              >
+                {t("Save sweep to notebook", "保存扫描到笔记本")}
+              </button>
+            </div>
+            <p className="font-mono text-[11px] text-muted">{t(`time (this device): ${Math.round(shownSweep.ms)} ms`, `耗时（本设备）：${Math.round(shownSweep.ms)} ms`)}</p>
+          </div>
         )}
       </div>
     </Panel>

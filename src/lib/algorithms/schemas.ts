@@ -1,6 +1,8 @@
 import { apply, PROGRESS_EVERY, relaxedPlanFrom, satisfiesGoal, stateKey, type AchieverRule, type SearchProgress, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
 import { MinHeap } from "./heap";
 import { mutexLevelWith } from "./graphplan";
+import { hLandmarkOCP } from "./landmarks";
+import { hLmCut } from "./lmcut";
 
 /**
  * Action schemas (operators with typed parameters) and two ways to turn them into ground STRIPS actions.
@@ -37,6 +39,8 @@ export interface Domain {
   schemas: ActionSchema[];
   init: string[];
   goal: string[];
+  /** costs of ground actions that do not cost 1, by ground action name (planning over the ground actions only) */
+  actionCosts?: Record<string, number>;
 }
 
 export interface Atom {
@@ -495,7 +499,19 @@ export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, count
 export const liftedHff = (domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain), rule: AchieverRule = "first") =>
   liftedRelaxedPlan(domain, state, counter, prepared, typeSets, rule).h;
 
-export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff";
+export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut";
+
+/**
+ * The actions the delete relaxation can reach from `state`, instantiated by lifted (semi-naive) matching from that
+ * state: the local problem the landmark heuristics need. No grounding pass over the whole domain is made, but each
+ * state instantiates its own relaxed-reachable actions, so this pays only when most ground actions are irrelevant.
+ */
+export function localRelaxedProblem(domain: Domain, state: Iterable<string>, counter = { n: 0 }): PlanningProblem {
+  const init = [...state];
+  const g = groundReachable({ ...domain, init }, "semi-naive");
+  counter.n += g.matchAttempts;
+  return { name: domain.name, init, goal: domain.goal, actions: g.actions };
+}
 
 export interface LiftedResult {
   plan: StripsAction[] | null;
@@ -535,8 +551,12 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
           ? liftedMutexLevel(domain, s, heur, prepared, typeSets, 30, mutex)
           : strategy === "astar-hff" || strategy === "greedy-hff"
             ? liftedHff(domain, s, heur, prepared, typeSets, ffRule)
-            : 0;
-  const astar = strategy === "astar-hmax" || strategy === "astar-hlevel" || strategy === "astar-hff";
+            : strategy === "astar-hlm"
+              ? hLandmarkOCP(localRelaxedProblem(domain, s, heur), s)
+              : strategy === "astar-lmcut"
+                ? hLmCut(localRelaxedProblem(domain, s, heur), s)
+                : 0;
+  const astar = strategy === "astar-hmax" || strategy === "astar-hlevel" || strategy === "astar-hff" || strategy === "astar-hlm" || strategy === "astar-lmcut";
   type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
   const cmp =
     strategy === "bfs"
@@ -580,7 +600,9 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
 
 /** A ground planning problem whose actions come from reachability grounding. */
 export function toProblem(domain: Domain, grounding: ReachableGrounding = groundReachable(domain)): PlanningProblem {
-  return { name: domain.name, init: domain.init, goal: domain.goal, actions: grounding.actions };
+  const costs = domain.actionCosts;
+  const actions = costs ? grounding.actions.map((a) => (costs[a.name] !== undefined ? { ...a, cost: costs[a.name] } : a)) : grounding.actions;
+  return { name: domain.name, init: domain.init, goal: domain.goal, actions };
 }
 
 export const formatSchemaHead = (s: ActionSchema) => `${s.name}(${s.params.map((p) => `${p.name}: ${p.type}`).join(", ")})`;
@@ -629,15 +651,31 @@ export function gripperDomain(n: number): Domain {
  * Trucks on a road network. Locations L1…Ln lie on a ring with no other roads, so Drive(t, x, y) is only
  * reachable for adjacent x, y: the static Road facts prune most of the naive substitutions.
  */
-export function roadDeliveryDomain(locations: number, trucks: number, packages: number): Domain {
+/** A road's length, 1 to 5, the same both ways: a fixed pattern around the ring so the costs are reproducible. */
+export const ringRoadLength = (i: number) => 1 + ((i * 7 + 3) % 5);
+
+/** Drive costs the length of its road (`lengths["L1,L2"]`); Load and Unload cost 1. */
+export function roadCosts(trucks: string[], lengths: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of trucks)
+    for (const [k, v] of Object.entries(lengths)) {
+      const [x, y] = k.split(",");
+      out[`Drive(${t}, ${x}, ${y})`] = v;
+    }
+  return out;
+}
+
+export function roadDeliveryDomain(locations: number, trucks: number, packages: number, withCosts = false): Domain {
   const locs = Array.from({ length: locations }, (_, i) => `L${i + 1}`);
   const ts = Array.from({ length: trucks }, (_, i) => `T${i + 1}`);
   const ps = Array.from({ length: packages }, (_, i) => `P${i + 1}`);
   const roads: string[] = [];
+  const lengths: Record<string, number> = {};
   for (let i = 0; i < locations; i++) {
     const a = locs[i];
     const b = locs[(i + 1) % locations];
     if (a !== b) roads.push(`Road(${a},${b})`, `Road(${b},${a})`);
+    if (a !== b && lengths[`${a},${b}`] === undefined) lengths[`${a},${b}`] = lengths[`${b},${a}`] = ringRoadLength(i);
   }
   const init = [...new Set(roads)];
   // Trucks start spread around the ring; package i starts at L(i+1) and must go to the opposite side.
@@ -648,10 +686,11 @@ export function roadDeliveryDomain(locations: number, trucks: number, packages: 
     goal.push(`PkgAt(${p},${locs[(i + Math.floor(locations / 2)) % locations]})`);
   });
   return {
-    name: `Road delivery · ${locations} locations, ${trucks} trucks, ${packages} packages`,
+    name: `Road delivery · ${locations} locations, ${trucks} trucks, ${packages} packages${withCosts ? " · road lengths" : ""}`,
     objects: { truck: ts, loc: locs, pkg: ps },
     init,
     goal,
+    ...(withCosts ? { actionCosts: roadCosts(ts, lengths) } : {}),
     schemas: [
       { name: "Drive", params: [{ name: "?t", type: "truck" }, { name: "?x", type: "loc" }, { name: "?y", type: "loc" }], pre: ["TruckAt(?t,?x)", "Road(?x,?y)"], add: ["TruckAt(?t,?y)"], del: ["TruckAt(?t,?x)"], distinct: true },
       { name: "Load", params: [{ name: "?p", type: "pkg" }, { name: "?t", type: "truck" }, { name: "?l", type: "loc" }], pre: ["TruckAt(?t,?l)", "PkgAt(?p,?l)"], add: ["In(?p,?t)"], del: ["PkgAt(?p,?l)"] },

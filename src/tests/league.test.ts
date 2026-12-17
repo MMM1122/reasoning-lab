@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { randomBlocks, randomGripper, randomRoad } from "@/lib/algorithms/instances";
-import { runLeague, LEAGUE_GUIDES, leagueInstance } from "@/lib/algorithms/league";
+import { runLeague, LEAGUE_GUIDES, leagueInstance, leagueSweep } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
 import { runPlanJob } from "@/lib/simulation/planJobs";
@@ -105,5 +105,41 @@ describe("numbers quoted in question planning-19", () => {
     expect(s["astar-hff"].meanExpandedCommon).toBeCloseTo(6.0, 1);
     expect(s["astar-hff"].optimalCount).toBe(8);
     expect(r.winner).toBe("astar-hff");
+  });
+});
+
+describe("league size sweep", () => {
+  it("matches the league run at each size, and reports progress over all sizes", () => {
+    const seen: number[] = [];
+    const sw = leagueSweep(cfg, ["bfs", "astar-lmcut"], [1, 2, 3], 3000, [3, 4], (d, t) => seen.push(d / t));
+    expect(sw.dimension).toBe("blocks");
+    expect(sw.points).toHaveLength(4);
+    for (const size of [3, 4]) {
+      const r = runLeague({ ...cfg, blocks: size }, ["bfs", "astar-lmcut"], [1, 2, 3], 3000);
+      for (const s of r.summary) {
+        const p = sw.points.find((q) => q.size === size && q.guide === s.guide)!;
+        expect(p.meanExpanded).toBe(s.meanExpandedCommon);
+        expect(p.solved).toBe(s.solved);
+        expect(p.common).toBe(r.common.length);
+      }
+    }
+    expect(seen).toHaveLength(12);
+    expect(seen.at(-1)).toBe(1);
+    expect([...seen].sort((a, b) => a - b)).toEqual(seen);
+  });
+
+  it("varies balls for the robot and packages for the road", () => {
+    const g = leagueSweep({ ...cfg, domain: "gripper" }, ["astar-hmax"], [1], 3000, [2, 3]);
+    expect(g.dimension).toBe("balls");
+    const r = leagueSweep({ ...cfg, domain: "road", locations: 5, trucks: 1 }, ["astar-hmax"], [1], 3000, [1, 2]);
+    expect(r.dimension).toBe("packages");
+    expect(r.points.map((p) => p.size)).toEqual([1, 2]);
+  });
+
+  it("the gap between BFS and LM-cut widens with the number of blocks", () => {
+    const sw = leagueSweep(cfg, ["bfs", "astar-lmcut"], [1, 2, 3, 4, 5], 3000, [3, 4, 5]);
+    const ratio = (n: number) => sw.points.find((p) => p.size === n && p.guide === "bfs")!.meanExpanded! / sw.points.find((p) => p.size === n && p.guide === "astar-lmcut")!.meanExpanded!;
+    expect(ratio(4)).toBeGreaterThan(ratio(3));
+    expect(ratio(5)).toBeGreaterThan(ratio(4));
   });
 });

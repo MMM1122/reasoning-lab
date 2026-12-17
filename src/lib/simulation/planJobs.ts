@@ -1,7 +1,7 @@
-import { plan, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
+import { plan, planCost, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
-import { runLeague, type LeagueGuide, type LeagueReport } from "@/lib/algorithms/league";
+import { leagueSweep, runLeague, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
@@ -12,18 +12,20 @@ export interface SchemaConfig {
   locations: number;
   trucks: number;
   packages: number;
+  /** road delivery only: Drive costs the road length (ground planning only) */
+  costs?: boolean;
 }
 
 export function buildSchemaDomain(c: SchemaConfig): Domain {
   if (c.domain === "blocks") return blocksDomain(c.blocks);
   if (c.domain === "gripper") return gripperDomain(c.balls);
-  return roadDeliveryDomain(c.locations, c.trucks, c.packages);
+  return roadDeliveryDomain(c.locations, c.trucks, c.packages, !!c.costs);
 }
 
-export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut">;
+export type SchemaStrategy = Extract<PlanStrategy, "bfs" | "ucs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut">;
 
 /** Strategies whose heuristic needs the ground actions (landmarks are found by removing a fact's achievers). */
-export const groundOnly = (s: SchemaStrategy) => s === "astar-hlm" || s === "astar-lmcut";
+export const groundOnly = (s: SchemaStrategy) => s === "ucs";
 export type SchemaMode = "ground" | "lifted";
 
 export type PlanJob =
@@ -32,6 +34,7 @@ export type PlanJob =
   | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; maxExpanded: number }
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
+  | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
 
 export interface PlanRun {
@@ -47,7 +50,7 @@ export interface PlanRun {
   instantiated: number;
   /** milliseconds spent in the search itself (excludes messaging) */
   ms: number;
-  /** weighted A* only (w > 1): the same search with w = 1, to check the bound */
+  /** weighted A* only (w > 1): the same search with w = 1, to check the bound (plan = its cost, the length with unit costs) */
   baseline?: { plan: number | null; expanded: number; truncated: boolean };
 }
 
@@ -57,7 +60,8 @@ export type PlanJobResult =
   | { kind: "accuracy"; report: AccuracyReport; ms: number }
   | { kind: "sampled"; report: SampledReport; ms: number }
   | { kind: "explain"; explanation: HeuristicExplanation; ms: number }
-  | { kind: "league"; report: LeagueReport; ms: number };
+  | { kind: "league"; report: LeagueReport; ms: number }
+  | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
 export const isWeighted = (s: SchemaStrategy) => s === "astar-hmax" || s === "astar-hlevel" || s === "astar-hff" || s === "astar-hlm" || s === "astar-lmcut";
@@ -74,6 +78,7 @@ export type JobProgress = (done: number, total: number, search?: { frontier: num
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {
   const t0 = now();
   if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };
+  if (job.kind === "sweep") return { kind: "sweep", ...leagueSweep(job.cfg, job.guides, job.seeds, job.cap, job.sizes, onProgress), ms: now() - t0 };
   const domain = buildSchemaDomain(job.cfg);
   if (job.kind === "level") {
     const lv = { n: 0 };
@@ -96,7 +101,8 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   const progress = onProgress && ((expanded: number, frontier: number, f: number) => onProgress(expanded, job.cap, { frontier, f }));
   if (job.mode === "lifted") {
     const strategy = job.strategy;
-    if (strategy === "astar-hlm" || strategy === "astar-lmcut") throw new Error("The landmark heuristic needs the ground actions: use ground-first mode.");
+    if (strategy === "ucs") throw new Error("Uniform-cost search runs over ground actions: use ground-first mode.");
+    if (domain.actionCosts) throw new Error("Action costs are attached to ground actions: use ground-first mode.");
     const r = liftedPlan(domain, strategy, job.cap, job.ffRule, weight, progress);
     run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.successorMatches, heuristicWork: r.heuristicMatches, mutexChecks: r.heuristicMutexChecks, instantiated: r.instantiated, ms: now() - t0 };
     base = () => {
@@ -110,7 +116,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     run = { plan: r.plan, expanded: r.expanded, generated: r.generated, maxFrontier: r.maxFrontier, truncated: r.truncated, work: r.expanded * g.actions.length, heuristicWork: 0, mutexChecks: 0, instantiated: g.actions.length, ms: now() - t0 };
     base = () => {
       const b = plan(problem, job.strategy, job.cap, job.ffRule, 1);
-      return { plan: b.plan?.length ?? null, expanded: b.expanded, truncated: b.truncated };
+      return { plan: b.plan ? planCost(b.plan) : null, expanded: b.expanded, truncated: b.truncated };
     };
   }
   // Timed separately: ms above is the weighted search alone.

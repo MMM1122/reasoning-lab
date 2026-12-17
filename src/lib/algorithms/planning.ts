@@ -13,6 +13,18 @@ export interface StripsAction {
   pre: string[];
   add: string[];
   del: string[];
+  /** action cost; 1 when absent (unit costs) */
+  cost?: number;
+}
+
+export const actionCost = (a: StripsAction) => a.cost ?? 1;
+export const planCost = (plan: StripsAction[]) => plan.reduce((s, a) => s + actionCost(a), 0);
+const costCache = new WeakMap<PlanningProblem, boolean>();
+/** true when some action costs other than 1 (then h_max is computed from costs, not from layers) */
+export function hasCosts(problem: PlanningProblem): boolean {
+  let v = costCache.get(problem);
+  if (v === undefined) costCache.set(problem, (v = problem.actions.some((a) => actionCost(a) !== 1)));
+  return v;
 }
 
 export interface PlanningProblem {
@@ -42,7 +54,7 @@ export interface PlanResult {
   truncated: boolean;
 }
 
-export type PlanStrategy = "bfs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut";
+export type PlanStrategy = "bfs" | "ucs" | "greedy" | "regression" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut";
 
 /**
  * `weight` (w ≥ 1) turns the A* strategies into weighted A*: f = g + w·h. With an admissible h the plan found is
@@ -55,6 +67,7 @@ export const PROGRESS_EVERY = 50;
 export function plan(problem: PlanningProblem, strategy: PlanStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first", weight = 1, onProgress?: SearchProgress): PlanResult {
   const ff = ffRule === "ff" ? hFFBest : hFF;
   if (strategy === "regression") return regressionPlan(problem, maxExpanded);
+  if (strategy === "ucs") return astarPlan(problem, maxExpanded, () => 0, 1, 1, onProgress);
   if (strategy === "astar-hmax") return astarPlan(problem, maxExpanded, hMax, 1, weight, onProgress);
   if (strategy === "astar-hlevel") return astarPlan(problem, maxExpanded, mutexLevel, 1, weight, onProgress);
   if (strategy === "astar-hff") return astarPlan(problem, maxExpanded, ff, 1, weight, onProgress);
@@ -204,7 +217,7 @@ export function hAddCosts(problem: PlanningProblem, state: Iterable<string>): Ma
   while (changed) {
     changed = false;
     for (const a of problem.actions) {
-      let c = 1;
+      let c = actionCost(a);
       for (const p of a.pre) {
         const cp = cost.get(p);
         if (cp === undefined) {
@@ -236,8 +249,50 @@ export function hAdd(problem: PlanningProblem, state: Iterable<string>): number 
   return h;
 }
 
-/** h_max from the relaxed planning graph. Admissible: the relaxed problem can only be easier than the real one. */
-export const hMax = (problem: PlanningProblem, state: Iterable<string>) => relaxedPlanningGraph(problem, state).hMax;
+/** h_max with action costs: the cost of a fact is the cheapest action adding it, plus its costliest precondition. */
+export function hMaxCosts(problem: PlanningProblem, state: Iterable<string>): Map<string, number> {
+  const cost = new Map<string, number>();
+  for (const f of state) cost.set(f, 0);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const a of problem.actions) {
+      let m = 0;
+      for (const p of a.pre) {
+        const cp = cost.get(p);
+        if (cp === undefined) {
+          m = Infinity;
+          break;
+        }
+        if (cp > m) m = cp;
+      }
+      if (!Number.isFinite(m)) continue;
+      const c = m + actionCost(a);
+      for (const f of a.add)
+        if (c < (cost.get(f) ?? Infinity)) {
+          cost.set(f, c);
+          changed = true;
+        }
+    }
+  }
+  return cost;
+}
+
+/**
+ * h_max. Admissible: the relaxed problem can only be easier than the real one. With unit costs it is the last
+ * layer of the relaxed planning graph where a goal first appears; with costs, the cost fixpoint above.
+ */
+export const hMax = (problem: PlanningProblem, state: Iterable<string>) => {
+  if (!hasCosts(problem)) return relaxedPlanningGraph(problem, state).hMax;
+  const cost = hMaxCosts(problem, state);
+  let h = 0;
+  for (const g of problem.goal) {
+    const c = cost.get(g);
+    if (c === undefined) return Infinity;
+    if (c > h) h = c;
+  }
+  return h;
+};
 
 /**
  * The FF heuristic. Build the relaxed planning graph, remembering for each fact the first action (in action
@@ -291,7 +346,8 @@ export function relaxedPlanFrom(goal: string[], state: Iterable<string>, factLev
     }
   }
   const list = [...chosen.values()].sort((x, y) => x.layer - y.layer || x.a.name.localeCompare(y.a.name));
-  return { actions: list.map((x) => x.a), layers: list.map((x) => x.layer), h: list.length };
+  // h_FF is the cost of the relaxed plan: its length with unit costs
+  return { actions: list.map((x) => x.a), layers: list.map((x) => x.layer), h: list.reduce((acc, x) => acc + actionCost(x.a), 0) };
 }
 
 export function relaxedPlan(problem: PlanningProblem, state: Iterable<string>, rule: AchieverRule = "first"): RelaxedPlan {
@@ -331,13 +387,13 @@ export const hFFBest = (problem: PlanningProblem, state: Iterable<string>) => re
  * States whose relaxed graph cannot reach the goal are pruned (h = ∞): they are dead ends.
  */
 export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heuristic: (p: PlanningProblem, s: Iterable<string>) => number = hMax, gWeight = 1, hWeight = 1, onProgress?: SearchProgress): PlanResult {
-  type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
+  type Node = { s: Set<string>; path: StripsAction[]; g: number; h: number; order: number };
   const start = new Set(problem.init);
   let order = 0;
   const h0 = heuristic(problem, start);
   // gWeight 1: A* (f = g + h); gWeight 0: greedy best-first on h alone; hWeight w > 1: weighted A* (f = g + w·h).
-  const frontier = new MinHeap<Node>((a, b) => gWeight * a.path.length + hWeight * a.h - (gWeight * b.path.length + hWeight * b.h) || a.h - b.h || a.order - b.order);
-  if (Number.isFinite(h0)) frontier.push({ s: start, path: [], h: h0, order: order++ });
+  const frontier = new MinHeap<Node>((a, b) => gWeight * a.g + hWeight * a.h - (gWeight * b.g + hWeight * b.h) || a.h - b.h || a.order - b.order);
+  if (Number.isFinite(h0)) frontier.push({ s: start, path: [], g: 0, h: h0, order: order++ });
   const bestG = new Map<string, number>([[stateKey(start), 0]]);
   let expanded = 0,
     generated = 1,
@@ -345,23 +401,23 @@ export function astarPlan(problem: PlanningProblem, maxExpanded = 20000, heurist
   const expansionOrder: PlanResult["expansionOrder"] = [];
   while (frontier.size) {
     const node = frontier.pop()!;
-    if (node.path.length > (bestG.get(stateKey(node.s)) ?? Infinity)) continue; // stale entry
+    if (node.g > (bestG.get(stateKey(node.s)) ?? Infinity)) continue; // stale entry
     expansionOrder.push({ state: [...node.s].sort(), depth: node.path.length, via: node.path.at(-1)?.name ?? null });
     if (satisfiesGoal(node.s, problem.goal)) return { plan: node.path, expanded, generated, maxFrontier, expansionOrder, truncated: false };
     if (expanded >= maxExpanded) return { plan: null, expanded, generated, maxFrontier, expansionOrder, truncated: true };
     expanded++;
-    if (onProgress && expanded % PROGRESS_EVERY === 0) onProgress(expanded, frontier.size, gWeight * node.path.length + hWeight * node.h);
+    if (onProgress && expanded % PROGRESS_EVERY === 0) onProgress(expanded, frontier.size, gWeight * node.g + hWeight * node.h);
     for (const a of problem.actions) {
       if (!applicable(node.s, a)) continue;
       const n = apply(node.s, a);
       const k = stateKey(n);
-      const g = node.path.length + 1;
+      const g = node.g + actionCost(a);
       if (g >= (bestG.get(k) ?? Infinity)) continue;
       const h = heuristic(problem, n);
       bestG.set(k, g);
       if (!Number.isFinite(h)) continue;
       generated++;
-      frontier.push({ s: n, path: [...node.path, a], h, order: order++ });
+      frontier.push({ s: n, path: [...node.path, a], g, h, order: order++ });
     }
     maxFrontier = Math.max(maxFrontier, frontier.size);
   }

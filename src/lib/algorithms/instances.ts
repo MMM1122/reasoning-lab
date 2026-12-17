@@ -1,5 +1,5 @@
 import { mulberry32, type RNG } from "@/lib/random/rng";
-import { blocksDomain, gripperDomain, roadDeliveryDomain, type Domain } from "./schemas";
+import { blocksDomain, gripperDomain, roadCosts, roadDeliveryDomain, type Domain } from "./schemas";
 
 /**
  * Seeded random instances of the schema domains, so that heuristics can be compared on many problems of the same
@@ -58,7 +58,8 @@ export function randomGripper(n: number, seed: number): Domain {
   };
 }
 
-export function randomRoad(locations: number, trucks: number, packages: number, seed: number): Domain {
+/** With `withCosts`, each road gets a seeded length from 1 to 5 (the same both ways), and Drive costs that length. */
+export function randomRoad(locations: number, trucks: number, packages: number, seed: number, withCosts = false): Domain {
   const base = roadDeliveryDomain(locations, trucks, packages);
   const rng = mulberry32(seed * 15485863 + locations * 31 + trucks * 7 + packages);
   const locs = base.objects.loc;
@@ -73,5 +74,14 @@ export function randomRoad(locations: number, trucks: number, packages: number, 
     init.push(`PkgAt(${p},${from})`);
     goal.push(`PkgAt(${p},${to})`);
   }
-  return { ...base, name: `Road delivery · ${locations}/${trucks}/${packages} · seed ${seed}`, init, goal };
+  const out: Domain = { ...base, name: `Road delivery · ${locations}/${trucks}/${packages} · seed ${seed}${withCosts ? " · road lengths" : ""}`, init, goal };
+  if (!withCosts) return out;
+  // a separate stream, so the instance itself is the same with and without costs
+  const lr = mulberry32(seed * 7907 + locations);
+  const lengths: Record<string, number> = {};
+  for (const r of roads) {
+    const [x, y] = r.slice(5, -1).split(",");
+    if (lengths[`${x},${y}`] === undefined) lengths[`${x},${y}`] = lengths[`${y},${x}`] = 1 + Math.floor(lr() * 5);
+  }
+  return { ...out, actionCosts: roadCosts(base.objects.truck, lengths) };
 }

@@ -530,7 +530,7 @@ test("landmarks are marked on the relaxed planning graph, and a question can nam
   await expect(editor.locator("[data-linked-preview]")).toContainText("= h_add");
 });
 
-test("A* with landmarks plans ground-first only, and one state's numbers can be explained", async ({ page }) => {
+test("A* with landmarks plans ground-first and lifted, and one state's numbers can be explained", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   await page.getByLabel("Schema domain").selectOption("blocks");
@@ -538,6 +538,13 @@ test("A* with landmarks plans ground-first only, and one state's numbers can be 
   await page.getByLabel("Schema planner").selectOption("astar-hlm");
   await page.getByRole("button", { name: "▶ Ground and plan" }).click();
   await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await expect(page.locator("[data-lifted-landmarks]")).toBeVisible();
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  await expect(page.locator("[data-schema-result]")).toContainText("unifications for each state's relaxed actions");
+  await page.getByRole("button", { name: "Ground first" }).click();
+  await page.getByLabel("Schema planner").selectOption("ucs");
   await page.getByRole("button", { name: "Lifted" }).click();
   await expect(page.locator("[data-ground-only]")).toBeVisible();
   await expect(page.getByRole("button", { name: "▶ Plan without grounding" })).toBeDisabled();
@@ -585,4 +592,43 @@ test("heuristic league: predict first, then every guide on the same seeded insta
   expect((await dl).suggestedFilename()).toBe("planning-league-blocks-seeds-1-5.csv");
   await league.getByRole("button", { name: "Save summary to notebook" }).click();
   await expect(league.getByRole("button", { name: "Saved ✓" })).toBeVisible();
+});
+
+test("league size sweep: the same seeds at each size, chart and table", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const league = page.locator("[data-league]");
+  await league.getByRole("slider", { name: "instances" }).fill("5");
+  await league.getByRole("button", { name: "▶ Sweep blocks 3–4" }).click();
+  const sweep = league.locator("[data-sweep]");
+  await expect(sweep.locator('[data-sweep-cell="4-bfs"]')).toContainText("27.2");
+  await expect(sweep.locator('[data-sweep-size="3"]')).toContainText("5 / 5");
+  await expect(sweep.locator(".recharts-line")).toHaveCount(5);
+  const dl = page.waitForEvent("download");
+  await sweep.getByRole("button", { name: "Export sweep CSV" }).click();
+  expect((await dl).suggestedFilename()).toBe("planning-league-sweep-blocks-blocks-3-4.csv");
+});
+
+test("road lengths as costs: BFS finds the fewest actions, uniform-cost search the cheapest plan", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("slider", { name: "locations", exact: true }).fill("6");
+  await page.getByRole("slider", { name: "packages", exact: true }).fill("2");
+  await page.getByText("Drive costs the road length (1–5)").click();
+  await expect(page.locator("[data-road-costs]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Lifted" })).toBeDisabled();
+  await page.getByLabel("Schema planner").selectOption("ucs");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  const res = page.locator("[data-schema-result]");
+  await expect(res).toContainText("plan cost17");
+
+  const league = page.locator("[data-league]");
+  await league.getByLabel("League domain").selectOption("road");
+  await league.getByRole("slider", { name: "instances" }).fill("6");
+  await league.getByLabel("Road lengths as costs (league)").check();
+  await league.getByLabel("Predicted winner").selectOption("ucs");
+  await league.getByRole("button", { name: "▶ Run 6 guides on 6 instances" }).click();
+  await expect(league.locator("[data-league-costs]")).toContainText("costlier than the cheapest on 2 of 6 instances");
+  await expect(league.locator('[data-league-row="bfs"]')).toContainText("4 / 6");
+  await expect(league.locator('[data-league-row="ucs"]')).toContainText("6 / 6");
 });

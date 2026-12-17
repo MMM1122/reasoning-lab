@@ -125,11 +125,13 @@ describe("live search progress", () => {
   });
 });
 
-describe("the landmark planner needs ground actions", () => {
-  it("runs ground first and refuses the lifted mode with a reason", () => {
+describe("the landmark planner, ground and lifted", () => {
+  it("runs ground first and lifted with the same plan length", () => {
     const g = runPlanJob({ kind: "plan", cfg: tower4, mode: "ground", strategy: "astar-hlm", cap: 1000, ffRule: "first" });
     if (g.kind !== "plan") throw new Error("wrong kind");
     expect(g.run.plan!.length).toBe(4);
-    expect(() => runPlanJob({ kind: "plan", cfg: tower4, mode: "lifted", strategy: "astar-hlm", cap: 1000, ffRule: "first" })).toThrow(/ground actions/);
+    const l = runPlanJob({ kind: "plan", cfg: tower4, mode: "lifted", strategy: "astar-hlm", cap: 1000, ffRule: "first" });
+    if (l.kind !== "plan") throw new Error("wrong kind");
+    expect(l.run.plan!.length).toBe(4);
   });
 });

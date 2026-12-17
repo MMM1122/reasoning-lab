@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
-import { simulatePlan, satisfiesGoal, type AchieverRule } from "@/lib/algorithms/planning";
+import { planCost, simulatePlan, satisfiesGoal, type AchieverRule } from "@/lib/algorithms/planning";
 import { formatSchemaHead, liftedHmax, liftedMutexLevel, liftedRelaxedPlan, groundReachable, type Domain } from "@/lib/algorithms/schemas";
 import { boundHolds, buildSchemaDomain, groundOnly, isWeighted, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
@@ -14,8 +14,8 @@ type DomainId = SchemaConfig["domain"];
 type Strategy = SchemaStrategy;
 type Mode = SchemaMode;
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000 },
-  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 0, "astar-lmcut": 0 },
+  ground: { bfs: 20000, ucs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000 },
+  lifted: { bfs: 10000, ucs: 0, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 500, "astar-lmcut": 1000 },
 };
 
 interface RunResult extends PlanRun {
@@ -50,6 +50,7 @@ export function SchemaPanel() {
   const g = useMemo(() => groundReachable(domain), [domain]);
   const semiAttempts = useMemo(() => groundReachable(domain, "semi-naive").matchAttempts, [domain]);
   const key = JSON.stringify(cfg);
+  const costs = cfg.domain === "road" && !!cfg.costs;
   const shown = result && result.key === key ? result : null;
   const totals = g.perSchema.reduce((acc, s) => ({ untyped: acc.untyped + s.untyped, naive: acc.naive + s.naive, reachable: acc.reachable + s.reachable }), { untyped: 0, naive: 0, reachable: 0 });
   const objectCount = new Set(Object.values(domain.objects).flat()).size;
@@ -84,6 +85,7 @@ export function SchemaPanel() {
   const strategyLabel: Record<Strategy, string> = {
     greedy: t("Greedy goal-count", "贪心目标计数"),
     bfs: t("Forward BFS", "前向 BFS"),
+    ucs: t("Uniform-cost search (cheapest plan, no heuristic)", "一致代价搜索（最便宜规划，无启发式）"),
     "astar-hmax": t("Forward A* with h_max", "前向 A*（h_max）"),
     "astar-hlevel": t("Forward A* with the GraphPlan level", "前向 A*（GraphPlan 层数）"),
     "greedy-hff": t("Greedy best-first with h_FF", "贪心最佳优先（h_FF）"),
@@ -124,6 +126,17 @@ export function SchemaPanel() {
             <Slider label={t("locations", "地点")} value={cfg.locations} min={4} max={16} onChange={(v) => set({ locations: v })} />
             <Slider label={t("trucks", "卡车")} value={cfg.trucks} min={1} max={4} onChange={(v) => set({ trucks: v })} />
             <Slider label={t("packages", "包裹")} value={cfg.packages} min={1} max={8} onChange={(v) => set({ packages: v })} />
+            <label className="flex items-center gap-1 self-center font-mono text-[11px] text-muted">
+              <input
+                type="checkbox"
+                checked={!!cfg.costs}
+                onChange={(e) => {
+                  set({ costs: e.target.checked });
+                  if (e.target.checked) setMode("ground");
+                }}
+              />
+              {t("Drive costs the road length (1–5)", "Drive 的代价为道路长度（1–5）")}
+            </label>
           </>
         )}
       </div>
@@ -214,8 +227,31 @@ export function SchemaPanel() {
         </div>
       </div>
 
-      <HeuristicsAtStart key={key} cfg={cfg} domain={domain} groundActions={g.actions.length} />
-      <HeuristicAccuracyPanel key={`acc-${key}`} cfg={cfg} domainName={domain.name} groundActions={g.actions.length} />
+      {costs ? (
+        <div className="mt-3 space-y-1 border-t border-line pt-3 text-xs" data-road-costs>
+          <p className="max-w-3xl text-muted">
+            {t(
+              "With road lengths, a plan's cost is the sum of its actions' costs, and the cheapest plan can have more actions than the shortest. BFS still finds the fewest actions, so it is no longer optimal; uniform-cost search (A* with h = 0) and A* with h_max, landmarks or LM-cut, all computed from the costs, return a cheapest plan. The GraphPlan level counts steps, which stays admissible only because every action costs at least 1. Costs belong to ground actions, so planning is ground-first only, and the unit-cost comparisons (heuristics at the start, accuracy) are hidden until road lengths are off.",
+              "有了道路长度后，规划的代价是其动作代价之和，最便宜的规划可能比最短的规划动作更多。BFS 仍然找动作最少的规划，因此不再最优；一致代价搜索（h = 0 的 A*）以及基于代价计算的 h_max、地标或 LM-cut 的 A* 都返回最便宜的规划。GraphPlan 层数计的是步数，只因为每个动作代价至少为 1 才仍然可采纳。代价属于基动作，所以只能先实例化再规划；单位代价下的比较（初始状态的启发式、准确度）在关闭道路长度前隐藏。",
+            )}
+          </p>
+          <p className="font-mono text-[11px]" aria-label={t("Road lengths", "道路长度")}>
+            {Object.entries(domain.actionCosts ?? {})
+              .filter(([n]) => n.startsWith("Drive(T1,"))
+              .map(([n, c]) => n.replace(/^Drive\(T1, (\w+), (\w+)\)$/, "$1→$2") + ` ${c}`)
+              .filter((x, i, a) => {
+                const [from, to] = x.split(" ")[0].split("→");
+                return from < to || !a.some((y) => y.startsWith(`${to}→${from} `));
+              })
+              .join(" · ")}
+          </p>
+        </div>
+      ) : (
+        <>
+          <HeuristicsAtStart key={key} cfg={cfg} domain={domain} groundActions={g.actions.length} />
+          <HeuristicAccuracyPanel key={`acc-${key}`} cfg={cfg} domainName={domain.name} groundActions={g.actions.length} />
+        </>
+      )}
 
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
         <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
@@ -246,7 +282,7 @@ export function SchemaPanel() {
           {t("Successor generation", "后继生成")}
           <div role="group" aria-label={t("Successor generation", "后继生成")} className="flex gap-1">
             {(["ground", "lifted"] as Mode[]).map((m) => (
-              <button key={m} className={m === mode ? btnActive : buttonClass} aria-pressed={m === mode} onClick={() => setMode(m)}>
+              <button key={m} className={m === mode ? btnActive : buttonClass} aria-pressed={m === mode} onClick={() => setMode(m)} disabled={m === "lifted" && costs}>
                 {m === "ground" ? t("Ground first", "先实例化") : t("Lifted", "提升式 (lifted)")}
               </button>
             ))}
@@ -266,7 +302,7 @@ export function SchemaPanel() {
       </div>
       {mode === "lifted" && groundOnly(strategy) && (
         <p className="mt-1 text-xs text-warn" data-ground-only>
-          {t("The landmark heuristic finds landmarks by removing every ground action that adds a fact, so it needs the ground actions: switch to “Ground first”, or pick another planner.", "地标启发式通过删去所有添加某事实的基动作来找地标，因此需要基动作：请切换到“先实例化”，或选择别的规划器。")}
+          {t("Uniform-cost search is offered over ground actions, where action costs live: switch to “Ground first”, or pick another planner.", "一致代价搜索只在基动作上提供（动作代价附在基动作上）：请切换到“先实例化”，或选择别的规划器。")}
         </p>
       )}
       <p className="mt-1 font-mono text-[11px] text-muted" aria-live="polite">
@@ -283,10 +319,19 @@ export function SchemaPanel() {
           </span>
         )}
       </p>
+      {mode === "lifted" && (strategy === "astar-hlm" || strategy === "astar-lmcut") && (
+        <p className="mt-1 max-w-3xl text-xs text-muted" data-lifted-landmarks>
+          {t(
+            "Lifted landmarks: no grounding pass over the whole domain. At each state, lifted matching instantiates only the actions the delete relaxation can reach from that state, and the landmark test (or LM-cut) runs on that local set. The heuristic values, and so the expansions, are the same as ground-first; the price is rebuilding the local actions at every state, which pays only when most ground actions are never relevant.",
+            "提升式地标：不对整个领域做实例化。在每个状态，提升式匹配只实例化删除松弛能从该状态到达的动作，再在这个局部集合上做地标测试（或 LM-cut）。启发式值以及扩展次数与先实例化相同；代价是每个状态都要重建局部动作，只有在大部分基动作都无关时才划算。",
+          )}
+        </p>
+      )}
       {shown && (
         <div className="mt-2 space-y-2 text-[13px]" data-schema-result>
           <div className="flex flex-wrap gap-2">
             <Metric label={t("plan length", "规划长度")} value={shown.plan ? shown.plan.length : "—"} tone={shown.plan ? "accent" : "err"} />
+            {costs && shown.plan && <Metric label={t("plan cost", "规划代价")} value={planCost(shown.plan)} tone="accent" />}
             <Metric label={t("expanded", "扩展")} value={shown.expanded.toLocaleString()} />
             <Metric label={t("generated", "生成")} value={shown.generated.toLocaleString()} />
             <Metric label={t("max frontier", "最大前沿")} value={shown.maxFrontier.toLocaleString()} />
@@ -304,6 +349,7 @@ export function SchemaPanel() {
                   </>
                 )}
                 {(shown.strategy === "astar-hff" || shown.strategy === "greedy-hff") && <Metric label={t("h_FF unifications", "h_FF 合一次数")} value={shown.heuristicWork.toLocaleString()} />}
+                {(shown.strategy === "astar-hlm" || shown.strategy === "astar-lmcut") && <Metric label={t("unifications for each state's relaxed actions", "每个状态松弛动作的合一次数")} value={shown.heuristicWork.toLocaleString()} />}
                 <Metric label={t("ground actions ever built", "实际构建的基动作")} value={`${shown.instantiated} / ${totals.reachable}`} tone="accent" />
               </>
             )}
@@ -352,7 +398,7 @@ function WeightedCheck({ shown }: { shown: RunResult }) {
   const b = shown.baseline;
   if (!b) return null;
   const admissible = shown.strategy !== "astar-hff";
-  const len = shown.plan?.length ?? null;
+  const len = shown.plan ? planCost(shown.plan) : null;
   const holds = len !== null && b.plan !== null ? boundHolds(len, b.plan, shown.weight) : null;
   return (
     <div className="space-y-1 border border-line p-2" data-weighted-check>

@@ -1,7 +1,7 @@
-import type { PlanningProblem } from "./planning";
+import { actionCost, type PlanningProblem } from "./planning";
 
 /**
- * LM-cut (Helmert & Domshlak, 2009), for unit action costs.
+ * LM-cut (Helmert & Domshlak, 2009), for nonnegative action costs (unit costs unless an action says otherwise).
  *
  * Repeat until h_max of the goal is 0:
  *  1. compute h_max with the current (reduced) action costs;
@@ -26,7 +26,7 @@ export function lmCut(problem: PlanningProblem, state: Iterable<string>, maxRoun
   const start = new Set(state);
   // the goal becomes one artificial action END: pre = goals, add = GOAL, cost 0
   type Act = { name: string; pre: string[]; add: string[]; cost: number };
-  const acts: Act[] = problem.actions.map((a) => ({ name: a.name, pre: a.pre.length ? a.pre : [TOP], add: a.add, cost: 1 }));
+  const acts: Act[] = problem.actions.map((a) => ({ name: a.name, pre: a.pre.length ? a.pre : [TOP], add: a.add, cost: actionCost(a) }));
   acts.push({ name: "END", pre: problem.goal.length ? problem.goal : [TOP], add: [GOAL], cost: 0 });
   const cuts: LmCutResult["cuts"] = [];
   let h = 0;

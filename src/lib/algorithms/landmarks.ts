@@ -1,4 +1,4 @@
-import type { PlanningProblem, StripsAction } from "./planning";
+import { actionCost, type PlanningProblem, type StripsAction } from "./planning";
 import { maximize } from "./lp";
 
 /**
@@ -46,7 +46,11 @@ export interface LandmarkInfo {
   tests: number;
   /** the goals cannot be reached even in P⁺: every heuristic is ∞ */
   unreachable: boolean;
+  /** costs of the achievers that do not cost 1 (absent with unit costs) */
+  cost?: Record<string, number>;
 }
+
+const costOf = (info: LandmarkInfo, a: string) => info.cost?.[a] ?? 1;
 
 export function relaxedLandmarks(problem: PlanningProblem, state: Iterable<string>): LandmarkInfo {
   const start = new Set(state);
@@ -64,7 +68,9 @@ export function relaxedLandmarks(problem: PlanningProblem, state: Iterable<strin
     if (!problem.goal.every((g) => without.has(g))) landmarks.push(f);
   }
   landmarks.sort((x, y) => level.get(x)! - level.get(y)! || x.localeCompare(y));
+  const priced = reachableActions.filter((a) => actionCost(a) !== 1);
   return {
+    ...(priced.length ? { cost: Object.fromEntries(priced.map((a) => [a.name, actionCost(a)])) } : {}),
     landmarks,
     layer: Object.fromEntries(landmarks.map((l) => [l, level.get(l)!])),
     achievers: Object.fromEntries(landmarks.map((l) => [l, [...(addersOf.get(l) ?? [])].sort()])),
@@ -137,14 +143,14 @@ export function hLandmarkHittingSet(problem: PlanningProblem, state: Iterable<st
 }
 
 /**
- * Cost partitioning over the landmarks' achiever sets A(L) (unit action costs).
- * Each action's cost 1 is split among the landmarks it can achieve; landmark L then costs at least the cheapest
+ * Cost partitioning over the landmarks' achiever sets A(L).
+ * Each action's cost (1 with unit costs) is split among the landmarks it can achieve; landmark L then costs at least the cheapest
  * share among its achievers, and because every plan uses some achiever of every landmark, the sum of the landmark
  * costs never exceeds the cost of a plan, as long as no action's shares add up to more than 1.
  *
  *  - uniform: each action gives 1 / (number of landmarks it achieves) to each of them;
  *  - optimal: the shares that maximise the sum, a linear program
- *        maximise Σ_L c_L   subject to   Σ_{L : a ∈ A(L)} c_L ≤ 1 for every action a,  c_L ≥ 0,
+ *        maximise Σ_L c_L   subject to   Σ_{L : a ∈ A(L)} c_L ≤ cost(a) for every action a,  c_L ≥ 0,
  *    which is the fractional relaxation of the hitting set, so uniform ≤ optimal ≤ hitting set ≤ h⁺.
  * Plan costs are whole numbers, so the heuristic rounds the sum up (minus a tolerance): still admissible.
  */
@@ -167,7 +173,7 @@ export function uniformCostPartition(info: LandmarkInfo): CostPartition {
   const costs: Record<string, number> = {};
   let value = 0;
   for (const l of info.landmarks) {
-    const c = Math.min(...info.achievers[l].map((a) => 1 / uses.get(a)!));
+    const c = Math.min(...info.achievers[l].map((a) => costOf(info, a) / uses.get(a)!));
     costs[l] = c;
     value += c;
   }
@@ -182,7 +188,7 @@ export function optimalCostPartition(info: LandmarkInfo): CostPartition {
   const r = maximize(
     info.landmarks.map(() => 1),
     A,
-    actions.map(() => 1),
+    actions.map((a) => costOf(info, a)),
   );
   const costs = Object.fromEntries(info.landmarks.map((l, i) => [l, r.x[i]]));
   return { value: r.value, costs, h: roundUp(r.value), pivots: r.pivots };
