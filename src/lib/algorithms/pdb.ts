@@ -1,4 +1,4 @@
-import { actionCost, stateKey, type PlanningProblem } from "./planning";
+import { actionCost, astarPlan, hMax, planCost, stateKey, type PlanningProblem } from "./planning";
 import { MinHeap } from "./heap";
 
 /**
@@ -155,4 +155,134 @@ export function hPDB(problem: PlanningProblem, state: Iterable<string>): number 
     if (v > h) h = v;
   }
   return h;
+}
+
+/* ---------------- Grown, additive pattern collections ---------------- */
+
+/** Two patterns are additive when no action changes facts in both: the abstract plans then never share the cost of an action. */
+export function additive(problem: PlanningProblem, a: Pattern, b: Pattern): boolean {
+  const A = new Set(a.facts);
+  const B = new Set(b.facts);
+  for (const x of problem.actions) {
+    const eff = [...x.add, ...x.del];
+    if (eff.some((f) => A.has(f)) && eff.some((f) => B.has(f))) return false;
+  }
+  return true;
+}
+
+/** Candidate groups for growing a pattern: facts in preconditions of actions that change the pattern, grouped by predicate and first argument. */
+function growthCandidates(problem: PlanningProblem, facts: Set<string>): string[][] {
+  const groups = new Map<string, Set<string>>();
+  for (const a of problem.actions) {
+    if (![...a.add, ...a.del].some((f) => facts.has(f))) continue;
+    for (const p of a.pre) {
+      if (facts.has(p)) continue;
+      const key = `${p.slice(0, p.indexOf("("))}(${argsOf(p)[0] ?? ""}`;
+      (groups.get(key) ?? groups.set(key, new Set()).get(key)!).add(p);
+    }
+  }
+  // a group brings in every fact of its predicate and first argument, not only those seen in preconditions
+  const all = allFacts(problem);
+  return [...groups.keys()].sort().map((key) => all.filter((f) => f.startsWith(key + ",") || f === key + ")"));
+}
+
+export interface GrownCollection {
+  patterns: Pattern[];
+  /** groups of mutually additive patterns: h = the largest group sum */
+  groups: number[][];
+  /** abstract states explored while choosing and building patterns */
+  builtStates: number;
+  /** growth steps that were kept */
+  steps: { goal: string; added: string[]; hInit: number }[];
+}
+
+/**
+ * Hill climbing on each goal pattern: try adding each candidate group, keep the one that raises the pattern's
+ * value at the initial state the most (ties: the smaller pattern), stop when nothing raises it or the abstract
+ * space would pass `maxStates`. The grown patterns are then split greedily into additive groups.
+ */
+export function grownCollection(problem: PlanningProblem, maxStates = 5000, maxSteps = 4): GrownCollection {
+  let builtStates = 0;
+  const steps: GrownCollection["steps"] = [];
+  const patterns = goalPatterns(problem).map(({ goal, facts }) => {
+    let best = buildPattern(problem, goal, facts, maxStates);
+    builtStates += best.states;
+    for (let step = 0; step < maxSteps && !best.dropped; step++) {
+      let next: Pattern | null = null;
+      for (const group of growthCandidates(problem, new Set(best.facts))) {
+        const cand = buildPattern(problem, goal, [...new Set([...best.facts, ...group])].sort(), maxStates);
+        builtStates += cand.states;
+        if (cand.dropped || cand.hInit <= best.hInit) continue;
+        if (!next || cand.hInit > next.hInit || (cand.hInit === next.hInit && cand.states < next.states)) next = cand;
+      }
+      if (!next) break;
+      steps.push({ goal, added: next.facts.filter((f) => !best.facts.includes(f)), hInit: next.hInit });
+      best = next;
+    }
+    return best;
+  });
+  const groups: number[][] = [];
+  patterns.forEach((p, i) => {
+    if (p.dropped) return;
+    const g = groups.find((grp) => grp.every((j) => additive(problem, patterns[j], p)));
+    if (g) g.push(i);
+    else groups.push([i]);
+  });
+  return { patterns, groups, builtStates, steps };
+}
+
+const grownCache = new WeakMap<PlanningProblem, GrownCollection>();
+export function grownDatabase(problem: PlanningProblem): GrownCollection {
+  let c = grownCache.get(problem);
+  if (!c) grownCache.set(problem, (c = grownCollection(problem)));
+  return c;
+}
+
+/** Grown, additive pattern databases: the largest sum over a group of additive patterns. Admissible. */
+export function hPDBGrown(problem: PlanningProblem, state: Iterable<string>): number {
+  const c = grownDatabase(problem);
+  const s = [...state];
+  const vals = c.patterns.map((p) => patternValue(p, s));
+  let h = 0;
+  for (const g of c.groups) {
+    const sum = g.reduce((acc, i) => acc + vals[i], 0);
+    if (sum > h) h = sum;
+  }
+  // a single pattern is a group on its own only if it was additive with nothing earlier; the max is still covered
+  for (const v of vals) if (v > h) h = v;
+  return h;
+}
+
+/* ---------------- One hand-picked pattern ---------------- */
+
+export interface PatternExperiment {
+  states: number;
+  dropped: boolean;
+  hInit: number;
+  /** abstract states by their goal distance ("∞" for those that cannot reach the abstract goal) */
+  histogram: { distance: number; count: number }[];
+  /** A* guided by this one pattern, and the baselines on the same problem */
+  astar: { cost: number | null; expanded: number; truncated: boolean };
+  hmax: { expanded: number };
+  ucs: { cost: number | null; expanded: number };
+}
+
+/** Build a pattern from the given facts and run A* with it alone, next to A* with h_max and uniform-cost search. */
+export function patternExperiment(problem: PlanningProblem, facts: string[], cap = 5000, maxStates = 20000): PatternExperiment {
+  const pat = buildPattern(problem, "(hand-picked)", [...new Set(facts)].sort(), maxStates);
+  const counts = new Map<number, number>();
+  for (const d of pat.table.values()) counts.set(d, (counts.get(d) ?? 0) + 1);
+  const histogram = [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([distance, count]) => ({ distance, count }));
+  const a = astarPlan(problem, cap, (_p, s) => patternValue(pat, s));
+  const h = astarPlan(problem, cap, hMax);
+  const u = astarPlan(problem, cap, () => 0);
+  return {
+    states: pat.states,
+    dropped: pat.dropped,
+    hInit: pat.dropped ? 0 : pat.hInit,
+    histogram,
+    astar: { cost: a.plan ? planCost(a.plan) : null, expanded: a.expanded, truncated: a.truncated },
+    hmax: { expanded: h.expanded },
+    ucs: { cost: u.plan ? planCost(u.plan) : null, expanded: u.expanded },
+  };
 }

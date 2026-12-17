@@ -33,6 +33,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
   const [withLevel, setWithLevel] = useState(groundActions <= LEVEL_LIMIT);
   const [withHPlus, setWithHPlus] = useState(true);
   const [withLandmarks, setWithLandmarks] = useState(true);
+  const [withGrownPDB, setWithGrownPDB] = useState(false);
   const [samples, setSamples] = useState(20);
   const [walkLength, setWalkLength] = useState(12);
   const [seed, setSeed] = useState(1);
@@ -52,6 +53,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
     hlmocp: t("landmarks · optimal split (LP)", "地标 · 最优划分（LP）"),
     hlmcut: "LM-cut",
     hpdb: t("pattern databases", "模式数据库"),
+    hpdbg: t("pattern databases · grown", "模式数据库 · 扩展"),
     hadd: "h_add",
     hffFirst: t("h_FF · first found", "h_FF · 最先找到"),
     hffFF: t("h_FF · serves most", "h_FF · 服务最多"),
@@ -61,7 +63,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
     setError(null);
     setSaved("");
     setExplained(null);
-    const common = { cfg, withLevel, withHPlus, withLandmarks, maxExpanded: MAX_EXPANDED };
+    const common = { cfg, withLevel, withHPlus, withLandmarks, withGrownPDB, maxExpanded: MAX_EXPANDED };
     const done = (r: PlanJobResult) => {
       if (r.kind === "accuracy") setRes({ mode: "plan", report: r.report, ms: r.ms, seed, samples, walkLength });
       else if (r.kind === "sampled") setRes({ mode: "sampled", report: r.report, sampled: r.report, ms: r.ms, seed, samples, walkLength });
@@ -89,7 +91,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
         : t(`On ${report.rows.length} states sampled by random walks of 1–${shown.walkLength} steps (seed ${shown.seed}), each solved optimally.`, `在 ${report.rows.length} 个由 1–${shown.walkLength} 步随机游走采样的状态上（种子 ${shown.seed}），每个都求出最优解。`);
     return {
       name: `Planning · heuristic accuracy${shown.mode === "sampled" ? " (sampled)" : ""} · ${domainName}`,
-      config: { ...cfg, experiment: shown.mode === "plan" ? "heuristic-accuracy" : "heuristic-accuracy-sampled", withLevel, withHPlus, withLandmarks, ...(shown.mode === "sampled" ? { samples: shown.samples, walkLength: shown.walkLength, seed: shown.seed } : {}) },
+      config: { ...cfg, experiment: shown.mode === "plan" ? "heuristic-accuracy" : "heuristic-accuracy-sampled", withLevel, withHPlus, withLandmarks, withGrownPDB, ...(shown.mode === "sampled" ? { samples: shown.samples, walkLength: shown.walkLength, seed: shown.seed } : {}) },
       text: `${head} ${summary}.`,
     };
   };
@@ -115,6 +117,7 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
         hlmocp: r.hlmocp ?? "",
         hlmcut: r.hlmcut ?? "",
         hpdb: r.hpdb ?? "",
+        hpdbg: r.hpdbg ?? "",
         hadd: r.hadd,
         hffFirst: r.hffFirst,
         hffFF: r.hffFF,
@@ -194,6 +197,10 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
           <input type="checkbox" checked={withLandmarks} onChange={(e) => setWithLandmarks(e.target.checked)} />
           {t("include landmarks", "包含地标")}
         </label>
+        <label className="flex items-center gap-1 font-mono text-[11px] text-muted">
+          <input type="checkbox" checked={withGrownPDB} onChange={(e) => setWithGrownPDB(e.target.checked)} />
+          {t("include grown pattern databases (patterns chosen by hill climbing first)", "包含扩展后的模式数据库（先用爬山法选择模式）")}
+        </label>
         <button className={buttonClass} onClick={measure} disabled={running}>
           {running ? t("Measuring…", "测量中…") : mode === "plan" ? t("▶ Measure along an optimal plan", "▶ 沿最优规划测量") : t("▶ Measure on sampled states", "▶ 在采样状态上测量")}
         </button>
@@ -240,8 +247,8 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
           {report.costs && (
             <p className="text-xs text-muted" data-accuracy-costs>
               {t(
-                "Road lengths are on: h* is the cheapest remaining cost (read off a cheapest plan, or from A* with the cost-aware h_max on sampled states), and every heuristic adds up costs. The explain view works with unit costs only.",
-                "道路长度已开启：h* 是最便宜的剩余代价（从最便宜规划读出，采样状态则用考虑代价的 h_max 的 A* 求得），每个启发式都累加代价。解释视图只支持单位代价。",
+                "Road lengths are on: h* is the cheapest remaining cost (read off a cheapest plan, or from A* with the cost-aware h_max on sampled states), and every heuristic adds up costs, including h⁺ (a cheapest relaxed plan) and the explain view.",
+                "道路长度已开启：h* 是最便宜的剩余代价（从最便宜规划读出，采样状态则用考虑代价的 h_max 的 A* 求得），每个启发式都累加代价，包括 h⁺（最便宜松弛规划）和解释视图。",
               )}
             </p>
           )}
@@ -322,13 +329,9 @@ export function HeuristicAccuracyPanel({ cfg, domainName, groundActions }: { cfg
                   {report.rows.map((r) => (
                     <tr key={r.step} className="border-b border-line/40">
                       <td className="px-2 py-0.5 text-muted">
-                        {report.costs ? (
-                          r.step
-                        ) : (
-                          <button className={`underline decoration-dotted ${explained === r.step ? "text-accent" : ""}`} onClick={() => setExplained(r.step)} aria-label={t(`Explain the numbers of state ${r.step}`, `解释状态 ${r.step} 的数值`)}>
-                            {r.step}
-                          </button>
-                        )}
+                        <button className={`underline decoration-dotted ${explained === r.step ? "text-accent" : ""}`} onClick={() => setExplained(r.step)} aria-label={t(`Explain the numbers of state ${r.step}`, `解释状态 ${r.step} 的数值`)}>
+                          {r.step}
+                        </button>
                       </td>
                       <td className="px-2 py-0.5">{shown.mode === "plan" ? r.action || t("(goal)", "（目标）") : t(r.action, r.action.replace(/^walk of (\d+)$/, "$1 步游走"))}</td>
                       <td className="px-2 py-0.5">{fmt(r.remaining)}</td>
@@ -375,11 +378,12 @@ function ExplainState({ cfg, row }: { cfg: SchemaConfig; row: AccuracyRow }) {
     );
   }, [cfg, row.state, run]);
   const n = (x: number | null) => (x === null ? "—" : Number.isFinite(x) ? String(+x.toFixed(3)) : "∞");
-  const list = (xs: { action: string; layer: number }[]) => (
+  const list = (xs: { action: string; layer: number; cost: number }[]) => (
     <ol className="list-none pl-0">
       {xs.map((x) => (
         <li key={x.action}>
           <span className="text-muted">{t(`layer ${x.layer}`, `第 ${x.layer} 层`)}</span> {x.action}
+          {ex?.costs && <span className="text-muted">{t(` · cost ${x.cost}`, ` · 代价 ${x.cost}`)}</span>}
         </li>
       ))}
     </ol>
@@ -399,7 +403,7 @@ function ExplainState({ cfg, row }: { cfg: SchemaConfig; row: AccuracyRow }) {
               <thead>
                 <tr className="text-left text-muted">
                   <th className="pr-2 font-normal">{t("goal", "目标")}</th>
-                  <th className="pr-2 font-normal">{t("layer", "层")}</th>
+                  <th className="pr-2 font-normal">{ex.costs ? t("h_max cost", "h_max 代价") : t("layer", "层")}</th>
                   <th className="font-normal">{t("h_add cost", "h_add 代价")}</th>
                 </tr>
               </thead>
@@ -418,19 +422,23 @@ function ExplainState({ cfg, row }: { cfg: SchemaConfig; row: AccuracyRow }) {
             </p>
           </section>
           <section>
-            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`h⁺: a shortest relaxed plan (${ex.hplusPlan ? ex.hplusPlan.length : "search capped"})`, `h⁺：最短松弛规划（${ex.hplusPlan ? ex.hplusPlan.length : "搜索达上限"}）`)}</h4>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">
+              {ex.costs
+                ? t(`h⁺: a cheapest relaxed plan (${ex.hplusPlan ? `cost ${n(ex.hplus)}, ${ex.hplusPlan.length} actions` : "search capped"})`, `h⁺：最便宜松弛规划（${ex.hplusPlan ? `代价 ${n(ex.hplus)}，${ex.hplusPlan.length} 个动作` : "搜索达上限"}）`)
+                : t(`h⁺: a shortest relaxed plan (${ex.hplusPlan ? ex.hplusPlan.length : "search capped"})`, `h⁺：最短松弛规划（${ex.hplusPlan ? ex.hplusPlan.length : "搜索达上限"}）`)}
+            </h4>
             {ex.hplusPlan ? <p>{ex.hplusPlan.join(" · ") || t("(nothing to do)", "（无需动作）")}</p> : <p className="text-muted">—</p>}
           </section>
           <section>
-            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`h_FF, first found (${ex.relaxedFirst.length})`, `h_FF，最先找到（${ex.relaxedFirst.length}）`)}</h4>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{ex.costs ? t(`h_FF, first found (cost ${ex.hffFirst}, ${ex.relaxedFirst.length} actions)`, `h_FF，最先找到（代价 ${ex.hffFirst}，${ex.relaxedFirst.length} 个动作）`) : t(`h_FF, first found (${ex.relaxedFirst.length})`, `h_FF，最先找到（${ex.relaxedFirst.length}）`)}</h4>
             {list(ex.relaxedFirst)}
           </section>
           <section>
-            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`h_FF, serves most (${ex.relaxedFF.length})`, `h_FF，服务最多（${ex.relaxedFF.length}）`)}</h4>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{ex.costs ? t(`h_FF, serves most (cost ${ex.hffFF}, ${ex.relaxedFF.length} actions)`, `h_FF，服务最多（代价 ${ex.hffFF}，${ex.relaxedFF.length} 个动作）`) : t(`h_FF, serves most (${ex.relaxedFF.length})`, `h_FF，服务最多（${ex.relaxedFF.length}）`)}</h4>
             {list(ex.relaxedFF)}
           </section>
           <section className="md:col-span-2">
-            <h4 className="mb-1 font-sans text-[12px] text-fg">{t(`LM-cut = ${n(ex.lmcutValue)}: one per cut, each cut a set of actions of which every plan must use one`, `LM-cut = ${n(ex.lmcutValue)}：每个割计 1，每个割都是一组每个规划必须用到其一的动作`)}</h4>
+            <h4 className="mb-1 font-sans text-[12px] text-fg">{ex.costs ? t(`LM-cut = ${n(ex.lmcutValue)}: each cut, a set of actions of which every plan must use one, adds the cheapest remaining cost in it`, `LM-cut = ${n(ex.lmcutValue)}：每个割（每个规划必须用到其一的一组动作）加上其中最便宜的剩余代价`) : t(`LM-cut = ${n(ex.lmcutValue)}: one per cut, each cut a set of actions of which every plan must use one`, `LM-cut = ${n(ex.lmcutValue)}：每个割计 1，每个割都是一组每个规划必须用到其一的动作`)}</h4>
             <ol className="list-decimal pl-6">
               {ex.lmcut.map((c, i) => (
                 <li key={i}>

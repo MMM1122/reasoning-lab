@@ -640,3 +640,21 @@ test("road lengths as costs: BFS finds the fewest actions, uniform-cost search t
   await expect(league.locator('[data-league-row="bfs"]')).toContainText("4 / 6");
   await expect(league.locator('[data-league-row="ucs"]')).toContainText("6 / 6");
 });
+
+test("pattern designer: pick the goal pattern, build its table and run A* with it", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const d = page.locator("[data-pattern-designer]");
+  await d.getByRole("button", { name: "Start from the first goal's pattern" }).click();
+  await d.getByLabel("Pattern prediction").selectOption("never");
+  await expect(d.locator("[data-pattern-prediction]")).toContainText("It never falls");
+  await d.getByRole("button", { name: "▶ Build the table and run A* (6 facts)" }).click();
+  const res = d.locator("[data-pattern-result]");
+  await expect(res).toContainText("abstract states16");
+  await expect(res).toContainText("h(start)4");
+  await expect(res).toContainText("A* with this pattern10 expanded");
+  await expect(res).toContainText("uniform-cost search24 expanded");
+  await d.getByLabel("Robot(RoomB)").uncheck();
+  await d.getByRole("button", { name: "▶ Build the table and run A* (5 facts)" }).click();
+  await expect(d.locator("[data-pattern-history]")).toBeVisible();
+});
