@@ -25,6 +25,7 @@ import { buttonClass, btnActive, selectClass } from "@/components/simulation/Con
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { useEasterEggs } from "@/store/eastereggs";
 import { takeReopen } from "@/store/notebook";
+import { readPresetParam } from "@/lib/learning/presetParam";
 import { TeX } from "@/components/mathematics/TeX";
 import { clamp, freeSpot, keyAction } from "@/components/visualization/keyboard";
 
@@ -99,6 +100,14 @@ export function BayesLab() {
     if (re) {
       setCfg(re);
       setPresetId("");
+    } else {
+      const id = readPresetParam(BN_PRESETS.map((p) => p.id));
+      if (id) {
+        const p = BN_PRESETS.find((x) => x.id === id)!;
+        setPresetId(id);
+        setCfg({ net: p.net, query: p.query, evidence: p.evidence });
+        setSelected(p.query);
+      }
     }
   }, []);
 

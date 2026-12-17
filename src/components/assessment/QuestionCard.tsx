@@ -172,8 +172,8 @@ function Remedy({ q }: { q: Question }) {
     <div className="border-l-2 border-current pl-3 text-[13px]" data-remedy={r.step.id}>
       <b className="font-mono text-[11px] uppercase text-accent-2">{t("Revisit in the lab", "回到实验室复习")}</b> {tb(r.step.title)}
       <span className="block text-muted">{tb(r.step.instruction)}</span>
-      <Link href={r.step.href} className="font-mono text-[11.5px] text-accent underline">
-        {t("Open the experiment →", "打开实验 →")}
+      <Link href={r.href} className="font-mono text-[11.5px] text-accent underline">
+        {r.preset ? t(`Open it on the “${r.preset}” preset →`, `在“${r.preset}”预设上打开 →`) : t("Open the experiment →", "打开实验 →")}
       </Link>
       <span className="ml-2 font-mono text-[10.5px] text-muted">{t(`from the path “${r.path.title.en}”`, `来自学习路径“${r.path.title.zh}”`)}</span>
     </div>

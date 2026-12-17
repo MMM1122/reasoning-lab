@@ -260,3 +260,53 @@ test("learning paths tick steps from evidence and point to the next one", async 
   await page.goto("/");
   await expect(page.getByText("Compare two algorithms on one graph →")).toBeVisible();
 });
+
+test("a remedy opens the search lab on the preset the missed question is about", async ({ page }) => {
+  await page.goto("/exam?topic=search");
+  const card = page.locator("fieldset").filter({ hasText: "Greedy best-first search returns an optimal path whenever its heuristic is admissible." });
+  await card.getByRole("button", { name: "True", exact: true }).click();
+  await card.getByRole("button", { name: "Check answer" }).click();
+  await card.getByRole("link", { name: "Open it on the “misleading” preset →" }).click();
+  await expect(page).toHaveURL(/\/search\?preset=misleading#experiment/);
+  await expect(page.getByLabel("Experiment preset")).toHaveValue("misleading");
+});
+
+test("a saved experiment can be shared as a link and added to another browser's notebook", async ({ page, browser }) => {
+  await page.goto("/search");
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("astar");
+  await page.getByLabel("Compare with").selectOption("bfs");
+  await page.getByRole("button", { name: "✎ Save experiment" }).first().click();
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "⧉ Share link" }).click();
+  const url = await page.getByLabel("Share link").inputValue();
+  expect(url).toMatch(/\/notebook#share=[A-Za-z0-9_-]+$/);
+
+  // a different person: a fresh browser context with an empty notebook
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await p2.goto(url);
+  const panel = p2.locator("[data-shared-experiment]");
+  await expect(panel).toContainText("astar vs bfs");
+  await expect(panel.getByLabel("Shared result rows")).toContainText("BFS");
+  await panel.getByRole("button", { name: "+ Add a copy to my notebook" }).click();
+  await expect(p2.getByText("Added a copy of the shared experiment to your notebook.")).toBeVisible();
+  await expect(p2.getByLabel("Experiment name")).toHaveValue(/\(shared\)$/);
+  await p2.getByRole("button", { name: "↗ Reopen this experiment in its laboratory" }).click();
+  await expect(p2).toHaveURL(/\/search/);
+  await expect(p2.getByLabel("Compare with")).toHaveValue("bfs");
+  // a damaged link loads nothing
+  await p2.goto(url.slice(0, -10) + "%%");
+  await expect(p2.getByText("This share link is damaged or incomplete")).toBeVisible();
+  await other.close();
+});
+
+test("lifted partial-order planning separates a variable instead of binding it", async ({ page }) => {
+  await page.goto("/planning");
+  await page.getByLabel("Lifted POP domain").selectOption("separation");
+  const metrics = page.locator("[data-lifted-pop]");
+  await expect(metrics).toContainText("separations used1");
+  await expect(page.getByRole("list", { name: "Lifted refinement history" })).toContainText("require ?z#2 ≠ A");
+  await expect(page.getByText(/Still free when the plan was complete: \?z#2/)).toBeVisible();
+  await page.getByLabel("Lifted POP domain").selectOption("sussman");
+  await expect(metrics).toContainText("steps3");
+});

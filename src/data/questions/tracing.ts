@@ -370,6 +370,21 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("STRIPS semantics: an action is applicable when its preconditions are a subset of the state, and the relaxed fact set only grows.", "STRIPS 语义：当前提条件是状态的子集时动作可执行，而松弛事实集只增不减。"),
     misconception: B("“A relaxation can lose solutions.” Delete relaxation loses information about what becomes false, never about what can become true.", "“松弛会丢失解。”删除松弛丢失的是“什么会变假”的信息，而不是“什么能变真”的信息。"),
   },
+  {
+    id: "planning-13",
+    module: "planning",
+    kind: "tf",
+    tags: ["failure", "concept"],
+    prompt: B(
+      "Lifted partial-order planning. START adds Clear(A), FINISH needs Clear(A) and Covered(B), and a new step Cover(?z, B) deletes Clear(?z), with ?z not yet bound. The threat to the link START —Clear(A)→ FINISH can be resolved by ordering the Cover step (demotion or promotion).",
+      "提升式偏序规划。START 添加 Clear(A)，FINISH 需要 Clear(A) 与 Covered(B)，新步骤 Cover(?z, B) 删除 Clear(?z)，且 ?z 尚未绑定。对链接 START —Clear(A)→ FINISH 的威胁可以通过给 Cover 步骤排序（降级或升级）来消解。",
+    ),
+    answer: false,
+    why: B("Demotion would put Cover before START and promotion would put it after FINISH; neither is allowed. The threat is only possible, because ?z might be A, so the planner resolves it by separation: it adds ?z ≠ A and leaves ?z otherwise free, to be grounded at the end (B or C).", "降级会把 Cover 放到 START 之前，升级会把它放到 FINISH 之后，两者都不允许。这个威胁只是“可能”的，因为 ?z 可能是 A，所以规划器用分离消解：加入 ?z ≠ A，其余保持 ?z 自由，最后再实例化（B 或 C）。"),
+    whyNot: B("“True” assumes every threat can be fixed by ordering. That holds for ground POP's definite threats between ordinary steps, but a link from START to FINISH spans the whole plan, so ordering cannot move a step outside it.", "“对”假设每个威胁都能靠排序修复。对于普通步骤之间的确定威胁这在基 POP 中成立，但从 START 到 FINISH 的链接覆盖整个规划，排序无法把步骤移到它外面。"),
+    assumption: B("START precedes and FINISH follows every step; a lifted delete effect threatens a link whenever it can unify with the link's condition.", "START 在所有步骤之前，FINISH 在所有步骤之后；只要提升式删除效果能与链接条件合一，就构成对该链接的威胁。"),
+    misconception: B("“Least commitment means never adding constraints on variables.” Separation is a commitment too, but a weaker one than choosing a value.", "“最少承诺就是从不给变量加约束。”分离也是一种承诺，但比选定一个值要弱。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

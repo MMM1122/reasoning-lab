@@ -126,7 +126,7 @@ function ReviewBox() {
       <ol className="mt-2 list-none space-y-2 pl-0">
         {sugg.map((s) => (
           <li key={s.step.id} className="border-l-2 border-warn pl-3" data-review-step={s.step.id}>
-            <Link href={s.step.href} className="text-[14px] font-medium text-accent underline">
+            <Link href={s.href} className="text-[14px] font-medium text-accent underline">
               {tb(s.step.title)}
             </Link>
             <span className="ml-2 font-mono text-[10.5px] text-muted">
@@ -148,7 +148,7 @@ export function NextPathStep() {
   const review = useReviewSuggestions(1)[0];
   if (review)
     return (
-      <Link href={review.step.href} className="block hover:text-accent" data-review-step={review.step.id}>
+      <Link href={review.href} className="block hover:text-accent" data-review-step={review.step.id}>
         <div className="font-mono text-warn">{t("Revisit", "回顾")} · {tb(review.step.title)} →</div>
         <div className="text-xs text-muted">{t(`Suggested by ${review.missed.length} recently missed question${review.missed.length > 1 ? "s" : ""}`, `由最近答错的 ${review.missed.length} 道题推荐`)}</div>
       </Link>

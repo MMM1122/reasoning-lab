@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PATHS } from "@/data/paths";
 import { pathProgress, remedyFor, reviewSuggestions, stepDone, type ProgressSnapshot } from "@/lib/learning/paths";
+import { withPreset } from "@/lib/learning/presetParam";
+import { GRAPH_PRESETS } from "@/data/presets/search";
+import { BN_PRESETS } from "@/data/presets/bayes";
+import { MDP_PRESETS } from "@/lib/algorithms/mdp";
 import { MODULES } from "@/data/modules";
 import { QUESTIONS } from "@/data/questions/bank";
 import type { QuestionRecord } from "@/store/progress";
@@ -94,5 +98,40 @@ describe("suggestions from mistakes", () => {
     ]);
     expect(s[0].missed.sort()).toEqual(["search-1", "search-6"]);
     expect(reviewSuggestions(PATHS, { "search-7": rec(true) }, lookup)).toEqual([]);
+  });
+});
+
+describe("remedies open the lab on a preset", () => {
+  const byId = new Map(QUESTIONS.map((q) => [q.id, q]));
+
+  it("every preset a path step names exists in its lab", () => {
+    const valid: Record<string, string[]> = {
+      search: GRAPH_PRESETS.map((p) => p.id),
+      bayesian: BN_PRESETS.map((p) => p.id),
+      mdp: Object.keys(MDP_PRESETS),
+      constraints: ["australia", "queens", "schedule"],
+      planning: ["blocks", "sussman", "robot", "keydoor", "delivery"],
+    };
+    for (const path of PATHS)
+      for (const step of path.steps)
+        for (const p of step.presets ?? []) {
+          expect(valid[step.module], `${step.id} in ${step.module}`).toBeDefined();
+          expect(valid[step.module]).toContain(p.id);
+        }
+  });
+
+  it("puts the preset into the link before the fragment", () => {
+    expect(withPreset("/search#experiment", "misleading")).toBe("/search?preset=misleading#experiment");
+    expect(withPreset("/exam?topic=search", "x")).toBe("/exam?topic=search&preset=x");
+    expect(withPreset("/mdp#experiment", null)).toBe("/mdp#experiment");
+  });
+
+  it("routes missed questions to a fitting preset", () => {
+    const r = remedyFor(byId.get("search-7")!, PATHS)!;
+    expect(r.preset).toBe("misleading");
+    expect(r.href).toBe("/search?preset=misleading#experiment");
+    expect(remedyFor(byId.get("constraints-5")!, PATHS)!.preset).toBe("queens");
+    const s = reviewSuggestions(PATHS, { "search-7": rec(false) }, (id) => byId.get(id));
+    expect(s[0].href).toBe("/search?preset=misleading#experiment");
   });
 });

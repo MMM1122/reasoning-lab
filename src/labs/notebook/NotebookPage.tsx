@@ -14,6 +14,12 @@ import { useMyQuestions } from "@/store/myQuestions";
 import { isLearnerQuestion } from "@/lib/assessment/learnerQuestions";
 import { QuestionEditor } from "@/components/assessment/QuestionEditor";
 import type { Question } from "@/data/questions/types";
+import { MODULES } from "@/data/modules";
+import { decodeShare, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
+import { ShareLink } from "@/components/learning/ShareLink";
+import { SharedPanel } from "./SharedPanel";
+
+const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
 
 type Field = "researchQuestion" | "hypothesis" | "observations" | "results" | "interpretation" | "alternatives" | "nextExperiment";
 const FIELDS: { key: Field; en: string; zh: string; hint: { en: string; zh: string } }[] = [
@@ -58,9 +64,18 @@ export function NotebookPage() {
   const [confirmDel, setConfirmDel] = useState(false);
   const [msg, setMsg] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [shared, setShared] = useState<SharePayload | null>(null);
+  const [badShare, setBadShare] = useState(false);
 
   useEffect(() => {
     const pick = () => {
+      const share = shareFromHash(window.location.hash);
+      if (share !== null || window.location.hash.startsWith("#share=")) {
+        const p = share ? decodeShare(share, SHARE_MODULES) : null;
+        setShared(p);
+        setBadShare(!p);
+        return;
+      }
       const h = window.location.hash.slice(1);
       if (h) setSel(h);
     };
@@ -98,6 +113,20 @@ export function NotebookPage() {
   return (
     <article>
       <ModuleHeader kicker={t("IV · Research · Experiment Notebook", "IV · 研究 · 实验笔记本")} title={t("Experiment Notebook", "实验笔记本 (Notebook)")} subtitle={t("A local-first research notebook. Save configurations from any laboratory, write down what you expected and what happened, and reopen the exact experiment later.", "本地优先的研究笔记本。从任何实验室保存配置，记下你的预期与实际结果，日后可重新打开完全相同的实验。")} />
+      {shared && (
+        <SharedPanel
+          payload={shared}
+          onDone={(id) => {
+            setShared(null);
+            history.replaceState(null, "", id ? `#${id}` : window.location.pathname);
+            if (id) {
+              setSel(id);
+              setMsg(t("Added a copy of the shared experiment to your notebook.", "已把分享的实验副本加入你的笔记本。"));
+            }
+          }}
+        />
+      )}
+      {badShare && <p className="mb-4 border border-warn p-2 font-mono text-xs text-warn">{t("This share link is damaged or incomplete, so nothing was loaded.", "这个分享链接已损坏或不完整，因此没有加载任何内容。")}</p>}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <button className={buttonClass} onClick={() => setSel(add({ name: t("Untitled experiment", "未命名实验"), module: "notebook" }))}>
           + {t("New entry", "新建条目")}
@@ -150,6 +179,7 @@ export function NotebookPage() {
                     ↗ {t("Reopen this experiment in its laboratory", "在实验室中重新打开此实验")}
                   </button>
                 )}
+                <ShareLink key={cur.id} label={t("Share link", "分享链接")} payload={() => ({ v: 1, entry: toSharedEntry(cur) })} />
                 {cur.resultRows?.length ? (
                   <button className={buttonClass} onClick={() => download(`${cur.name.replace(/[^\w-]+/g, "_")}.csv`, toCSV(cur.resultRows!), "text/csv")}>
                     ⤓ {t(`Results CSV (${cur.resultRows.length} rows)`, `结果 CSV（${cur.resultRows.length} 行）`)}

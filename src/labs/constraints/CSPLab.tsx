@@ -27,6 +27,7 @@ import { Pseudocode } from "@/components/simulation/Pseudocode";
 import { Explanation, Metric, Panel, Slider, Toggle } from "@/components/simulation/StatePanel";
 import { useEasterEggs } from "@/store/eastereggs";
 import { takeReopen } from "@/store/notebook";
+import { readPresetParam } from "@/lib/learning/presetParam";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 
@@ -196,6 +197,10 @@ export function CSPLab() {
   useEffect(() => {
     const re = takeReopen<Cfg>("constraints");
     if (re) setCfg({ ...INITIAL, ...re });
+    else {
+      const id = readPresetParam(["australia", "queens", "schedule"]);
+      if (id) setCfg({ ...INITIAL, problem: id as ProblemKind });
+    }
   }, []);
 
   const csp = useMemo(() => buildCSP(cfg), [cfg]);
