@@ -72,6 +72,7 @@ export function LiftedGraphPlanPanel() {
         <Metric label={t("ground: grounding unifications", "基础版：实例化合一次数")} value={ground.groundingWork.toLocaleString()} />
         <Metric label={t("ground: action checks", "基础版：动作检查次数")} value={(ground.work - ground.groundingWork).toLocaleString()} />
         <Metric label={t("ground actions", "基动作数")} value={ground.groundActions} />
+        <Metric label={t("mutex checks (both)", "互斥检查（两者相同）")} value={lifted.mutexChecks.toLocaleString()} tone="warn" />
       </div>
       <p className={diff ? "mb-2 font-mono text-[12px] text-err" : "mb-2 font-mono text-[12px] text-solution"} role="status" data-graph-identical={diff ? "0" : "1"}>
         {diff

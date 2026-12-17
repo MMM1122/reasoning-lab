@@ -1,4 +1,4 @@
-import { apply, satisfiesGoal, stateKey, type PlanningProblem, type StripsAction } from "./planning";
+import { apply, relaxedPlanFrom, satisfiesGoal, stateKey, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
 import { MinHeap } from "./heap";
 import { mutexLevelWith } from "./graphplan";
 
@@ -440,11 +440,57 @@ export function liftedHmax(domain: Domain, state: Iterable<string>, counter = { 
  * incremental schema matching and return the first layer where every goal is present and pairwise
  * non-mutex (∞ if it levels off first). Same value as mutexLevel over the reachable ground actions.
  */
-export function liftedMutexLevel(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared: PreparedSchema[] = prepare(domain), typeSets = typeSetsOf(domain), maxLevels = 30): number {
-  return mutexLevelWith(state, domain.goal, liftedLayerMatcher(domain, "semi-naive", counter, prepared, typeSets), maxLevels);
+export function liftedMutexLevel(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared: PreparedSchema[] = prepare(domain), typeSets = typeSetsOf(domain), maxLevels = 30, mutex: { n: number } = { n: 0 }): number {
+  return mutexLevelWith(state, domain.goal, liftedLayerMatcher(domain, "semi-naive", counter, prepared, typeSets), maxLevels, mutex);
 }
 
-export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel";
+/**
+ * The FF relaxed plan computed without grounding: the semi-naive relaxed fixpoint over schemas, recording for
+ * each new fact the substitution that first added it (only those few ground actions are ever built), then the
+ * same backward extraction as the ground h_FF.
+ */
+export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)): RelaxedPlan {
+  const start = [...state];
+  const facts = new Set(start);
+  const byPred = indexFacts(facts);
+  const factLevel: Record<string, number> = {};
+  for (const f of facts) factLevel[f] = 0;
+  const achiever = new Map<string, StripsAction>();
+  const goalsIn = () => domain.goal.every((g) => facts.has(g));
+  let previous = new Map<string, number>();
+  for (let layer = 1; !goalsIn(); layer++) {
+    const snapshot = sizes(byPred);
+    const added: string[] = [];
+    for (const prep of prepared) {
+      const emit = (theta: Record<string, string>) => {
+        let action: StripsAction | null = null;
+        for (const a of prep.schema.add) {
+          const f = substitute(a, theta);
+          if (facts.has(f)) continue;
+          action ??= instantiate(prep.schema, theta);
+          facts.add(f);
+          factLevel[f] = layer;
+          achiever.set(f, action);
+          added.push(f);
+        }
+      };
+      if (layer === 1 && prep.pre.length === 0) forEachMatch(domain, prep, typeSets, byPred, frozen(snapshot), counter, emit);
+      else forEachNewMatch(domain, prep, typeSets, byPred, previous, snapshot, counter, emit);
+    }
+    previous = snapshot;
+    if (!added.length) break;
+    for (const f of added) {
+      const a = parseAtom(f);
+      if (!byPred.has(a.pred)) byPred.set(a.pred, []);
+      byPred.get(a.pred)!.push(a.args);
+    }
+  }
+  return relaxedPlanFrom(domain.goal, start, factLevel, achiever);
+}
+
+export const liftedHff = (domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)) => liftedRelaxedPlan(domain, state, counter, prepared, typeSets).h;
+
+export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff";
 
 export interface LiftedResult {
   plan: StripsAction[] | null;
@@ -454,8 +500,10 @@ export interface LiftedResult {
   truncated: boolean;
   /** unifications of a precondition with a fact, during successor generation */
   successorMatches: number;
-  /** unifications spent computing the heuristic (A* only) */
+  /** unifications spent computing the heuristic */
   heuristicMatches: number;
+  /** mutex tests spent computing the heuristic (GraphPlan level only; the other heuristics make none) */
+  heuristicMutexChecks: number;
   /** distinct ground actions the search actually instantiated */
   instantiated: number;
 }
@@ -472,14 +520,23 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
   const heur = { n: 0 };
   const seenActions = new Set<string>();
   const unsatisfied = (s: Set<string>) => domain.goal.filter((g) => !s.has(g)).length;
+  const mutex = { n: 0 };
   const h = (s: Set<string>) =>
-    strategy === "greedy" ? unsatisfied(s) : strategy === "astar-hmax" ? liftedHmax(domain, s, heur, prepared, typeSets) : strategy === "astar-hlevel" ? liftedMutexLevel(domain, s, heur, prepared, typeSets) : 0;
-  const astar = strategy === "astar-hmax" || strategy === "astar-hlevel";
+    strategy === "greedy"
+      ? unsatisfied(s)
+      : strategy === "astar-hmax"
+        ? liftedHmax(domain, s, heur, prepared, typeSets)
+        : strategy === "astar-hlevel"
+          ? liftedMutexLevel(domain, s, heur, prepared, typeSets, 30, mutex)
+          : strategy === "astar-hff" || strategy === "greedy-hff"
+            ? liftedHff(domain, s, heur, prepared, typeSets)
+            : 0;
+  const astar = strategy === "astar-hmax" || strategy === "astar-hlevel" || strategy === "astar-hff";
   type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
   const cmp =
     strategy === "bfs"
       ? (a: Node, b: Node) => a.order - b.order
-      : strategy === "greedy"
+      : strategy === "greedy" || strategy === "greedy-hff"
         ? (a: Node, b: Node) => a.h - b.h || a.order - b.order
         : (a: Node, b: Node) => a.path.length + a.h - (b.path.length + b.h) || a.h - b.h || a.order - b.order;
   const frontier = new MinHeap<Node>(cmp);
@@ -491,7 +548,7 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
   let expanded = 0,
     generated = 1,
     maxFrontier = frontier.size;
-  const result = (plan: StripsAction[] | null, truncated: boolean): LiftedResult => ({ plan, expanded, generated, maxFrontier, truncated, successorMatches: succ.n, heuristicMatches: heur.n, instantiated: seenActions.size });
+  const result = (plan: StripsAction[] | null, truncated: boolean): LiftedResult => ({ plan, expanded, generated, maxFrontier, truncated, successorMatches: succ.n, heuristicMatches: heur.n, heuristicMutexChecks: mutex.n, instantiated: seenActions.size });
   while (frontier.size) {
     const node = frontier.pop()!;
     if (astar && node.path.length > (best.get(stateKey(node.s)) ?? Infinity)) continue;

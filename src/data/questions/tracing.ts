@@ -403,6 +403,24 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("An action enters A0 only when all its preconditions are in P0 (and, at later layers, pairwise non-mutex); parameters of one schema bind different blocks.", "只有当一个动作的所有前提都在 P0 中（在后面的层还要两两不互斥）时，它才进入 A0；同一模式的参数绑定不同的积木。"),
     misconception: B("“Lifted planning considers fewer actions, so it can miss some.” Matching enumerates every substitution whose preconditions hold; it only skips the ones that cannot apply.", "“提升式规划考虑的动作更少，所以可能漏掉一些。”匹配会枚举所有前提成立的代换，只是跳过那些不可能执行的。"),
   },
+  {
+    id: "planning-15",
+    module: "planning",
+    kind: "tf",
+    tags: ["failure", "counterexample"],
+    prompt: B(
+      "The FF heuristic h_FF counts the actions of a relaxed plan (delete lists ignored), so like h_max it never exceeds the length of the shortest real plan.",
+      "FF 启发式 h_FF 计算一个松弛规划（忽略删除表）中的动作数，因此它和 h_max 一样，永远不会超过最短真实规划的长度。",
+    ),
+    answer: false,
+    why: B(
+      "Reverse a tower of 4 blocks (A on B on C on D): 4 moves suffice. Extracting the relaxed plan backwards gives each subgoal the first action that achieved it. Clear(D) gets Move(C, D, A) and On(C,B) gets Move(C, D, B); in the relaxation either one alone would also make D clear, but both are counted, so h_FF = 5 > 4. A* with h_FF can therefore return longer plans: on a road network with 6 locations, 2 trucks and 3 packages it returns 12 actions where 11 suffice.",
+      "翻转 4 块积木的塔（A 在 B 上，B 在 C 上，C 在 D 上）：4 步即可。从后往前提取松弛规划时，为每个子目标选择最先达成它的动作。Clear(D) 得到 Move(C, D, A)，On(C,B) 得到 Move(C, D, B)；在松弛问题中任意一个都足以让 D 变为 clear，但两个都被计入，所以 h_FF = 5 > 4。因此用 h_FF 的 A* 可能返回更长的规划：在 6 个地点、2 辆卡车、3 个包裹的道路网络上，它返回 12 个动作，而 11 个就够了。",
+    ),
+    whyNot: B("“True” confuses h_FF with h+, the length of the shortest relaxed plan, which is admissible but NP-hard to compute. h_FF is a quick approximation of h+ from above, not a lower bound on the real cost.", "“对”把 h_FF 与 h+（最短松弛规划的长度）混为一谈。h+ 是可采纳的，但计算它是 NP 难的；h_FF 是从上方快速逼近 h+ 的值，而不是真实代价的下界。"),
+    assumption: B("Achievers are chosen one subgoal at a time, without looking for actions that serve several subgoals at once.", "达成动作是一个子目标一个子目标地选择的，不会寻找能同时服务多个子目标的动作。"),
+    misconception: B("“Every heuristic built from a relaxation is admissible.” The relaxed problem's optimal cost is a lower bound; a particular relaxed plan's length need not be.", "“由松弛问题得到的启发式都是可采纳的。”松弛问题的最优代价是下界，但某一个具体松弛规划的长度未必是。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {
