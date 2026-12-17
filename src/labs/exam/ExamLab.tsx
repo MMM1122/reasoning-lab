@@ -9,6 +9,8 @@ import { buttonClass, btnActive, selectClass } from "@/components/simulation/Con
 import { Metric, Panel } from "@/components/simulation/StatePanel";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
 import { adaptiveSet, type AdaptiveReason } from "@/lib/assessment/adaptive";
+import { useRemedyPrefs } from "@/store/remedyPrefs";
+import { sanitizePrefs } from "@/lib/learning/paths";
 import { useProgress, moduleMastery, LEITNER_INTERVALS } from "@/store/progress";
 import { mulberry32, shuffle } from "@/lib/random/rng";
 import { downloadJSON } from "@/lib/persistence/download";
@@ -259,6 +261,7 @@ function ProgressPanel() {
       const data = JSON.parse(await f.text());
       if (typeof data !== "object" || !data || !("questions" in data)) throw new Error("bad");
       s.importState({ concepts: data.concepts ?? {}, experiments: data.experiments ?? {}, questions: data.questions ?? {}, lastVisited: data.lastVisited ?? null });
+      if ("remedyPrefs" in data) useRemedyPrefs.getState().replace(sanitizePrefs(data.remedyPrefs));
       setMsg(t("Progress imported.", "进度已导入。"));
     } catch {
       setMsg(t("That file is not a Reasoning Lab progress export.", "该文件不是 Reasoning Lab 的进度导出文件。"));
@@ -334,7 +337,7 @@ function ProgressPanel() {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button className={buttonClass} onClick={() => downloadJSON("reasoning-lab-progress.json", { concepts: s.concepts, experiments: s.experiments, questions: s.questions, lastVisited: s.lastVisited, exportedAt: new Date().toISOString() })}>
+        <button className={buttonClass} onClick={() => downloadJSON("reasoning-lab-progress.json", { concepts: s.concepts, experiments: s.experiments, questions: s.questions, lastVisited: s.lastVisited, remedyPrefs: { byQuestion: useRemedyPrefs.getState().byQuestion, byStep: useRemedyPrefs.getState().byStep }, exportedAt: new Date().toISOString() })}>
           ⤓ {t("Export progress (JSON)", "导出进度（JSON）")}
         </button>
         <button className={buttonClass} onClick={() => fileRef.current?.click()}>
@@ -347,11 +350,12 @@ function ProgressPanel() {
           </button>
         ) : (
           <>
-            <span className="font-mono text-xs text-warn">{t("Erase all progress on this device?", "清除本设备上的所有进度？")}</span>
+            <span className="font-mono text-xs text-warn">{t("Erase all progress on this device, including remembered “revisit” setups?", "清除本设备上的所有进度（包括记住的复习设置）？")}</span>
             <button
               className={buttonClass}
               onClick={() => {
                 s.reset();
+                useRemedyPrefs.getState().reset();
                 setConfirmReset(false);
                 setMsg(t("Progress reset.", "进度已重置。"));
               }}

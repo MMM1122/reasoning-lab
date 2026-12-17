@@ -9,6 +9,7 @@ import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { Pseudocode } from "@/components/simulation/Pseudocode";
 import { takeReopen } from "@/store/notebook";
 import { LiftedPopPanel } from "./LiftedPopPanel";
+import { LiftedGraphPlanPanel } from "./LiftedGraphPlanPanel";
 import { readPresetParam } from "@/lib/learning/presetParam";
 import { PopPanel } from "./PopPanel";
 import { GraphPlanPanel } from "./GraphPlanPanel";
@@ -383,6 +384,7 @@ export function PlanningLab() {
 
       {problem && <PopPanel problem={problem} />}
       <LiftedPopPanel />
+      <LiftedGraphPlanPanel />
 
       {problem && <ManualPlanner problem={problem} blocks={isBlocks ? blocksUsed : null} />}
     </div>

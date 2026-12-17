@@ -15,7 +15,7 @@ import { isLearnerQuestion } from "@/lib/assessment/learnerQuestions";
 import { QuestionEditor } from "@/components/assessment/QuestionEditor";
 import type { Question } from "@/data/questions/types";
 import { MODULES } from "@/data/modules";
-import { decodeShare, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
+import { decodeShareAny, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
 
@@ -68,12 +68,19 @@ export function NotebookPage() {
   const [badShare, setBadShare] = useState(false);
 
   useEffect(() => {
+    let alive = true;
+    let ticket = 0;
     const pick = () => {
       const share = shareFromHash(window.location.hash);
       if (share !== null || window.location.hash.startsWith("#share=")) {
-        const p = share ? decodeShare(share, SHARE_MODULES) : null;
-        setShared(p);
-        setBadShare(!p);
+        const mine = ++ticket;
+        const done = (p: SharePayload | null) => {
+          if (!alive || mine !== ticket) return;
+          setShared(p);
+          setBadShare(!p);
+        };
+        if (!share) done(null);
+        else decodeShareAny(share, SHARE_MODULES).then(done, () => done(null));
         return;
       }
       const h = window.location.hash.slice(1);
@@ -81,7 +88,10 @@ export function NotebookPage() {
     };
     pick();
     window.addEventListener("hashchange", pick);
-    return () => window.removeEventListener("hashchange", pick);
+    return () => {
+      alive = false;
+      window.removeEventListener("hashchange", pick);
+    };
   }, []);
   const cur = entries.find((e) => e.id === sel) ?? entries[0] ?? null;
   useEffect(() => setConfirmDel(false), [cur?.id]);

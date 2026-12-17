@@ -9,7 +9,9 @@ import { moduleById } from "@/data/modules";
 import { computeLinked, describeSource, linkedAnswerHolds } from "@/lib/assessment/learnerQuestions";
 import Link from "next/link";
 import { PATHS } from "@/data/paths";
-import { remedyFor } from "@/lib/learning/paths";
+import { presetLabel, remedyFor } from "@/lib/learning/paths";
+import { useRemedyPrefs } from "@/store/remedyPrefs";
+import { selectClass } from "@/components/simulation/Controls";
 
 export function isCorrect(q: Question, response: number | boolean | null): boolean {
   if (response === null) return false;
@@ -166,16 +168,62 @@ function LinkedExperiment({ q }: { q: Question }) {
 /** After a wrong answer to a built-in question: the learning-path experiment that revisits the same idea. */
 function Remedy({ q }: { q: Question }) {
   const { t, tb } = useT();
-  const r = remedyFor(q, PATHS);
+  const byQuestion = useRemedyPrefs((s) => s.byQuestion);
+  const byStep = useRemedyPrefs((s) => s.byStep);
+  const choose = useRemedyPrefs((s) => s.choose);
+  const forget = useRemedyPrefs((s) => s.forget);
+  const r = remedyFor(q, PATHS, { byQuestion, byStep });
   if (!r) return null;
+  const label = presetLabel(r.step, r.preset);
+  const presets = r.step.presets ?? [];
   return (
-    <div className="border-l-2 border-current pl-3 text-[13px]" data-remedy={r.step.id}>
-      <b className="font-mono text-[11px] uppercase text-accent-2">{t("Revisit in the lab", "回到实验室复习")}</b> {tb(r.step.title)}
-      <span className="block text-muted">{tb(r.step.instruction)}</span>
-      <Link href={r.href} className="font-mono text-[11.5px] text-accent underline">
-        {r.preset ? t(`Open it on the “${r.preset}” preset →`, `在“${r.preset}”预设上打开 →`) : t("Open the experiment →", "打开实验 →")}
-      </Link>
-      <span className="ml-2 font-mono text-[10.5px] text-muted">{t(`from the path “${r.path.title.en}”`, `来自学习路径“${r.path.title.zh}”`)}</span>
+    <div className="space-y-1 border-l-2 border-current pl-3 text-[13px]" data-remedy={r.step.id} data-remedy-preset={r.preset ?? ""} data-remedy-source={r.source}>
+      <div>
+        <b className="font-mono text-[11px] uppercase text-accent-2">{t("Revisit in the lab", "回到实验室复习")}</b> {tb(r.step.title)}
+        <span className="block text-muted">{tb(r.step.instruction)}</span>
+      </div>
+      <div>
+        <Link href={r.href} className="font-mono text-[11.5px] text-accent underline">
+          {label ? t(`Open it on the “${label.en}” preset →`, `在“${label.zh}”预设上打开 →`) : t("Open the experiment →", "打开实验 →")}
+        </Link>
+        <span className="ml-2 font-mono text-[10.5px] text-muted">{t(`from the path “${r.path.title.en}”`, `来自学习路径“${r.path.title.zh}”`)}</span>
+      </div>
+      {presets.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
+          <label className="flex items-center gap-2">
+            {t("setup to open", "要打开的设置")}
+            <select
+              className={`${selectClass} max-w-full`}
+              value={r.preset ?? ""}
+              onChange={(e) => choose(r, q.id, e.target.value)}
+            >
+              {presets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {tb(p.label)}
+                  {p.id === r.suggested ? t(" · suggested", " · 推荐") : r.suggested && r.candidates.includes(p.id) ? t(" · also fits", " · 同样相关") : ""}
+                </option>
+              ))}
+              <option value="">{t("the lab's default setup", "实验室默认设置")}</option>
+            </select>
+          </label>
+          {r.source === "question" && (
+            <button type="button" className="underline" onClick={() => forget(q.id)}>
+              {t("forget my choice", "忘记我的选择")}
+            </button>
+          )}
+          <span className="basis-full">
+            {r.source === "question"
+              ? t("Your choice for this question, remembered on this device.", "你为这道题做的选择，已保存在本设备上。")
+              : r.source === "step"
+                ? t("Your earlier choice for this experiment: this question's wording fits several setups equally.", "沿用你之前为该实验做的选择：这道题的措辞同样适合多个设置。")
+                : r.ambiguous
+                  ? r.suggested
+                    ? t("The question's wording fits several setups equally, so the first was picked. Choose one and it is remembered for similar questions.", "题目的措辞同样适合多个设置，因此选了第一个。选择一个后，类似的题目会沿用它。")
+                    : t("The question names none of these setups. Choose one and it is remembered for similar questions.", "题目没有提到这些设置。选择一个后，类似的题目会沿用它。")
+                  : t("Picked from the words in the question. You can choose another; it is remembered for this question.", "根据题目中的词语选出。你可以换一个；该选择会为这道题保存。")}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

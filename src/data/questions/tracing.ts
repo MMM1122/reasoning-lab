@@ -385,6 +385,24 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("START precedes and FINISH follows every step; a lifted delete effect threatens a link whenever it can unify with the link's condition.", "START 在所有步骤之前，FINISH 在所有步骤之后；只要提升式删除效果能与链接条件合一，就构成对该链接的威胁。"),
     misconception: B("“Least commitment means never adding constraints on variables.” Separation is a commitment too, but a weaker one than choosing a value.", "“最少承诺就是从不给变量加约束。”分离也是一种承诺，但比选定一个值要弱。"),
   },
+  {
+    id: "planning-14",
+    module: "planning",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    prompt: B(
+      "Lifted GraphPlan on the Sussman anomaly. P0 = {OnTable(A), OnTable(B), On(C,A), Clear(C), Clear(B)}. The schemas are Move(?b, ?x, ?y) with pre On(?b,?x), Clear(?b), Clear(?y); ToTable(?b, ?x) with pre On(?b,?x), Clear(?b); FromTable(?b, ?y) with pre OnTable(?b), Clear(?b), Clear(?y); all parameters are blocks and must be distinct. How many real (non-no-op) actions does matching the schemas against P0 put into action layer A0?",
+      "在 Sussman 异常上运行提升式 GraphPlan。P0 = {OnTable(A), OnTable(B), On(C,A), Clear(C), Clear(B)}。模式为：Move(?b, ?x, ?y)，前提 On(?b,?x)、Clear(?b)、Clear(?y)；ToTable(?b, ?x)，前提 On(?b,?x)、Clear(?b)；FromTable(?b, ?y)，前提 OnTable(?b)、Clear(?b)、Clear(?y)；所有参数都是积木且必须互不相同。把模式与 P0 匹配后，动作层 A0 中有多少个真实（非保持）动作？",
+    ),
+    answer: 3,
+    why: B(
+      "Move: the only On fact is On(C,A), so ?b = C, ?x = A; Clear(C) holds; ?y must be clear and differ from C and A, so ?y = B: Move(C, A, B). ToTable: again ?b = C, ?x = A, and Clear(C) holds: ToTable(C, A). FromTable: ?b must be on the table and clear, so ?b = B (A is not clear); ?y must be clear and differ from B, so ?y = C: FromTable(B, C). That is 3 actions, plus 5 no-ops, one per fact. Ground GraphPlan finds the same 3 by testing all 18 ground actions.",
+      "Move：唯一的 On 事实是 On(C,A)，所以 ?b = C、?x = A；Clear(C) 成立；?y 必须是清空的且不同于 C 和 A，所以 ?y = B：Move(C, A, B)。ToTable：同样 ?b = C、?x = A，且 Clear(C) 成立：ToTable(C, A)。FromTable：?b 必须在桌上且清空，所以 ?b = B（A 不清空）；?y 必须清空且不同于 B，所以 ?y = C：FromTable(B, C)。共 3 个动作，另加 5 个保持动作（每个事实一个）。基础 GraphPlan 通过检查全部 18 个基动作得到同样的 3 个。",
+    ),
+    whyNot: B("8 counts the no-ops too. 18 is the number of ground actions before any precondition is checked. 4 would include Move(C, A, C) or FromTable(B, B), which the distinctness constraint rules out.", "8 把保持动作也算进去了。18 是检查前提之前的基动作总数。4 会把 Move(C, A, C) 或 FromTable(B, B) 算进去，而互异约束排除了它们。"),
+    assumption: B("An action enters A0 only when all its preconditions are in P0 (and, at later layers, pairwise non-mutex); parameters of one schema bind different blocks.", "只有当一个动作的所有前提都在 P0 中（在后面的层还要两两不互斥）时，它才进入 A0；同一模式的参数绑定不同的积木。"),
+    misconception: B("“Lifted planning considers fewer actions, so it can miss some.” Matching enumerates every substitution whose preconditions hold; it only skips the ones that cannot apply.", "“提升式规划考虑的动作更少，所以可能漏掉一些。”匹配会枚举所有前提成立的代换，只是跳过那些不可能执行的。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

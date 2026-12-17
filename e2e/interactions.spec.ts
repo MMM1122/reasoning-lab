@@ -266,8 +266,37 @@ test("a remedy opens the search lab on the preset the missed question is about",
   const card = page.locator("fieldset").filter({ hasText: "Greedy best-first search returns an optimal path whenever its heuristic is admissible." });
   await card.getByRole("button", { name: "True", exact: true }).click();
   await card.getByRole("button", { name: "Check answer" }).click();
-  await card.getByRole("link", { name: "Open it on the “misleading” preset →" }).click();
+  await card.getByRole("link", { name: "Open it on the “Misleading Heuristic” preset →" }).click();
   await expect(page).toHaveURL(/\/search\?preset=misleading#experiment/);
+  await expect(page.getByLabel("Experiment preset")).toHaveValue("misleading");
+});
+
+test("the learner can choose which preset a remedy opens, and the choice is remembered", async ({ page }) => {
+  const prompt = "Greedy best-first search returns an optimal path whenever its heuristic is admissible.";
+  const answerWrong = async () => {
+    const card = page.locator("fieldset").filter({ hasText: prompt });
+    await card.getByRole("button", { name: "True", exact: true }).click();
+    await card.getByRole("button", { name: "Check answer" }).click();
+    return card;
+  };
+  await page.goto("/exam?topic=search");
+  let card = await answerWrong();
+  const remedy = card.locator('[data-remedy="search-heuristic"]');
+  await expect(remedy).toHaveAttribute("data-remedy-source", "keywords");
+  await remedy.getByLabel("setup to open").selectOption("inconsistent");
+  await expect(remedy).toHaveAttribute("data-remedy-source", "question");
+  await expect(remedy.getByRole("link", { name: "Open it on the “Inconsistent Heuristic” preset →" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-remedy-prefs") ?? "")).toContain('"search-7":"inconsistent"');
+  await page.reload();
+  card = await answerWrong();
+  await expect(card.getByText("Your choice for this question, remembered on this device.")).toBeVisible();
+  await page.goto("/");
+  await expect(page.locator('a[data-review-step="search-heuristic"]')).toHaveAttribute("href", /preset=inconsistent/);
+  await page.goto("/exam?topic=search");
+  card = await answerWrong();
+  await card.getByRole("button", { name: "forget my choice" }).click();
+  await expect(card.locator('[data-remedy="search-heuristic"]')).toHaveAttribute("data-remedy-preset", "misleading");
+  await card.getByRole("link", { name: "Open it on the “Misleading Heuristic” preset →" }).click();
   await expect(page.getByLabel("Experiment preset")).toHaveValue("misleading");
 });
 
@@ -279,7 +308,7 @@ test("a saved experiment can be shared as a link and added to another browser's 
   await page.goto("/notebook");
   await page.getByRole("button", { name: "⧉ Share link" }).click();
   const url = await page.getByLabel("Share link").inputValue();
-  expect(url).toMatch(/\/notebook#share=[A-Za-z0-9_-]+$/);
+  expect(url).toMatch(/\/notebook#share=(z\.)?[A-Za-z0-9_-]+$/);
 
   // a different person: a fresh browser context with an empty notebook
   const other = await browser.newContext();
@@ -309,4 +338,17 @@ test("lifted partial-order planning separates a variable instead of binding it",
   await expect(page.getByText(/Still free when the plan was complete: \?z#2/)).toBeVisible();
   await page.getByLabel("Lifted POP domain").selectOption("sussman");
   await expect(metrics).toContainText("steps3");
+});
+
+test("lifted GraphPlan builds the same graph as ground GraphPlan and reports both costs", async ({ page }) => {
+  await page.goto("/planning");
+  const status = page.locator("[data-graph-identical]");
+  await expect(status).toHaveAttribute("data-graph-identical", "1");
+  await expect(status).toContainText("Graph identical to ground GraphPlan");
+  await expect(page.locator("[data-lifted-graphplan]")).toContainText("parallel steps3");
+  await expect(page.getByRole("list", { name: "Lifted GraphPlan plan" })).toContainText("ToTable(C, A)");
+  await page.getByLabel("Lifted GraphPlan domain").selectOption("gripper");
+  await expect(status).toHaveAttribute("data-graph-identical", "1");
+  await expect(page.locator("[data-lifted-graphplan]")).toContainText("ground actions18");
+  await expect(page.getByRole("table", { name: "Lifted GraphPlan layers" }).locator("tbody tr")).toHaveCount(4);
 });

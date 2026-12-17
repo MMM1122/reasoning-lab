@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeShare, encodeShare, MAX_SHARE_CHARS, shareFragment, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
+import { decodeShare, decodeShareAny, encodeShare, encodeShareCompressed, MAX_INFLATED_BYTES, MAX_SHARE_CHARS, shareFragment, shareFragmentCompressed, shareFromHash, toSharedEntry, type SharePayload } from "@/lib/persistence/share";
+import { deflateRawSync } from "node:zlib";
 import { draftToQuestion, emptyDraft } from "@/lib/assessment/learnerQuestions";
 
 const MODS = ["search", "bayesian", "notebook"];
@@ -54,5 +55,62 @@ describe("share links", () => {
     const e = toSharedEntry({ name: "x", module: "search", id: "exp-1", createdAt: 1 } as never);
     expect(Object.keys(e).sort()).toEqual(["alternatives", "configuration", "hypothesis", "interpretation", "module", "name", "nextExperiment", "observations", "researchQuestion", "results"]);
     expect(decodeShare(encodeShare({ v: 1, entry: e } as SharePayload), MODS)!.entry).toEqual(e);
+  });
+
+  describe("compressed links", () => {
+    // A meta-reasoning batch: 30 seeds × 3 agents of repetitive rows, the kind of payload that outgrows a plain link.
+    const big = toSharedEntry({
+      ...entry,
+      module: "bayesian",
+      resultRows: Array.from({ length: 90 }, (_, i) => ({ seed: Math.floor(i / 3) + 1, agent: ["A fixed", "B local", "C meta"][i % 3], success: i % 4 !== 0, steps: 100 + ((i * 37) % 60), cost: 120 + ((i * 13) % 40), switches: i % 3 === 2 ? i % 5 : 0 })),
+    });
+
+    it("round-trips through the z. format and is much shorter for a large payload", async () => {
+      const z = await encodeShareCompressed({ v: 1, entry: big });
+      const plain = encodeShare({ v: 1, entry: big });
+      expect(z.startsWith("z.")).toBe(true);
+      expect(z.length).toBeLessThan(plain.length / 2);
+      expect(await decodeShareAny(z, MODS)).toEqual({ v: 1, entry: big });
+      expect(shareFromHash(await shareFragmentCompressed({ v: 1, entry: big }))).toBe(z);
+    });
+
+    it("still reads plain links made before compression existed", async () => {
+      const plain = encodeShare({ v: 1, entry });
+      expect(await decodeShareAny(plain, MODS)).toEqual({ v: 1, entry });
+    });
+
+    it("falls back to the plain format when compression would not make the link shorter", async () => {
+      const tiny = toSharedEntry({ name: "x", module: "search" });
+      const s = await encodeShareCompressed({ v: 1, entry: tiny });
+      expect(s.length).toBeLessThanOrEqual(encodeShare({ v: 1, entry: tiny }).length);
+      expect(await decodeShareAny(s, MODS)).toEqual({ v: 1, entry: tiny });
+    });
+
+    it("validates a compressed payload exactly like a plain one", async () => {
+      const z = await encodeShareCompressed({ v: 1, entry: big });
+      expect(await decodeShareAny(z, ["search"])).toBeNull();
+      const zip = (x: unknown) => "z." + deflateRawSync(Buffer.from(JSON.stringify(x), "utf8")).toString("base64url");
+      expect(await decodeShareAny(zip({ v: 1, entry }), MODS)).toEqual({ v: 1, entry });
+      expect(await decodeShareAny(zip({ v: 2, entry }), MODS)).toBeNull();
+      expect(await decodeShareAny(zip({ v: 1, entry: { ...entry, results: 5 } }), MODS)).toBeNull();
+    });
+
+    it("rejects damaged and garbage compressed links", async () => {
+      const z = await encodeShareCompressed({ v: 1, entry: big });
+      expect(await decodeShareAny(z.slice(0, Math.floor(z.length / 2)), MODS)).toBeNull();
+      expect(await decodeShareAny("z.not-deflate-data", MODS)).toBeNull();
+      expect(await decodeShareAny("z.", MODS)).toBeNull();
+      expect(await decodeShareAny("z.abc!", MODS)).toBeNull();
+      expect(await decodeShareAny("z." + Buffer.from("plain text, not deflate").toString("base64url"), MODS)).toBeNull();
+    });
+
+    it("refuses a link that would inflate past the size limit (a decompression bomb)", async () => {
+      // Valid JSON that would be accepted if it were small: only the inflate limit can reject it.
+      const zipJson = (pad: number) => "z." + deflateRawSync(Buffer.from(JSON.stringify({ v: 1, entry, pad: " ".repeat(pad) }), "utf8")).toString("base64url");
+      expect(await decodeShareAny(zipJson(1000), MODS)).toEqual({ v: 1, entry });
+      const bomb = zipJson(MAX_INFLATED_BYTES);
+      expect(bomb.length).toBeLessThan(MAX_SHARE_CHARS);
+      expect(await decodeShareAny(bomb, MODS)).toBeNull();
+    });
   });
 });
