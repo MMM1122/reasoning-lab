@@ -12,9 +12,12 @@ const lookup = (id: string) => QUESTION_BY_ID.get(id);
 /** Experiment steps to revisit, ranked by the questions whose latest answer was wrong. */
 export function useReviewSuggestions(limit = 3) {
   const questions = useProgress((s) => s.questions);
-  return useMemo(() => reviewSuggestions(PATHS, questions, lookup, limit), [questions, limit]);
+  const byQuestion = useRemedyPrefs((s) => s.byQuestion);
+  const byStep = useRemedyPrefs((s) => s.byStep);
+  return useMemo(() => reviewSuggestions(PATHS, questions, lookup, limit, { byQuestion, byStep }), [questions, limit, byQuestion, byStep]);
 }
 import { useProgress } from "@/store/progress";
+import { useRemedyPrefs } from "@/store/remedyPrefs";
 import { moduleById } from "@/data/modules";
 
 const KIND: Record<string, { en: string; zh: string }> = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PATHS } from "@/data/paths";
-import { pathProgress, remedyFor, reviewSuggestions, stepDone, type ProgressSnapshot } from "@/lib/learning/paths";
+import { choosePreset, forgetPreset, NO_PREFS, pathProgress, presetLabel, remedyFor, reviewSuggestions, stepDone, type LearningPath, type ProgressSnapshot, type QuestionText } from "@/lib/learning/paths";
 import { withPreset } from "@/lib/learning/presetParam";
 import { GRAPH_PRESETS } from "@/data/presets/search";
 import { BN_PRESETS } from "@/data/presets/bayes";
@@ -133,5 +133,86 @@ describe("remedies open the lab on a preset", () => {
     expect(remedyFor(byId.get("constraints-5")!, PATHS)!.preset).toBe("queens");
     const s = reviewSuggestions(PATHS, { "search-7": rec(false) }, (id) => byId.get(id));
     expect(s[0].href).toBe("/search?preset=misleading#experiment");
+  });
+});
+
+describe("the learner chooses which preset a remedy opens", () => {
+  const path: LearningPath = {
+    id: "p",
+    title: { en: "P", zh: "P" },
+    question: { en: "?", zh: "?" },
+    steps: [
+      {
+        id: "s",
+        kind: "experiment",
+        module: "search",
+        href: "/search#experiment",
+        title: { en: "S", zh: "S" },
+        instruction: { en: "", zh: "" },
+        keywords: ["frontier"],
+        presets: [
+          { id: "a", label: { en: "Alpha", zh: "甲" }, keywords: ["alpha"] },
+          { id: "b", label: { en: "Beta", zh: "乙" }, keywords: ["beta"] },
+          { id: "c", label: { en: "Gamma", zh: "丙" }, keywords: ["gamma"] },
+        ],
+      },
+    ],
+  };
+  const q = (id: string, prompt: string): QuestionText => ({ id, module: "search", prompt: { en: prompt }, why: { en: "" }, misconception: { en: "" } });
+  const clear = q("search-90", "the alpha frontier");
+  const tie = q("search-91", "alpha or beta frontier");
+  const none = q("search-92", "the frontier");
+
+  it("says when the keywords cannot decide", () => {
+    expect(remedyFor(clear, [path])).toMatchObject({ preset: "a", suggested: "a", ambiguous: false, candidates: ["a"], source: "keywords" });
+    expect(remedyFor(tie, [path])).toMatchObject({ preset: "a", suggested: "a", ambiguous: true, candidates: ["a", "b"], source: "keywords" });
+    expect(remedyFor(none, [path])).toMatchObject({ preset: null, suggested: null, ambiguous: true, candidates: ["a", "b", "c"], source: "none", href: "/search#experiment" });
+  });
+
+  it("a choice for a question always wins, including the lab's default", () => {
+    const prefs = { byQuestion: { "search-90": "c", "search-92": "" }, byStep: {} };
+    expect(remedyFor(clear, [path], prefs)).toMatchObject({ preset: "c", source: "question", href: "/search?preset=c#experiment", suggested: "a" });
+    expect(remedyFor(none, [path], prefs)).toMatchObject({ preset: null, source: "question", href: "/search#experiment" });
+  });
+
+  it("a step choice applies only where the keywords cannot decide", () => {
+    const prefs = { byQuestion: {}, byStep: { s: "b" } };
+    expect(remedyFor(tie, [path], prefs)).toMatchObject({ preset: "b", source: "step" });
+    expect(remedyFor(none, [path], prefs)).toMatchObject({ preset: "b", source: "step" });
+    expect(remedyFor(clear, [path], prefs)).toMatchObject({ preset: "a", source: "keywords" });
+  });
+
+  it("ignores a remembered preset the step no longer offers", () => {
+    expect(remedyFor(clear, [path], { byQuestion: { "search-90": "gone" }, byStep: { s: "gone" } })).toMatchObject({ preset: "a", source: "keywords" });
+    expect(remedyFor(tie, [path], { byQuestion: {}, byStep: { s: "gone" } })).toMatchObject({ preset: "a", source: "keywords" });
+  });
+
+  it("choosing on an ambiguous question also sets the step default; on a clear one it does not", () => {
+    const afterTie = choosePreset(NO_PREFS, remedyFor(tie, [path])!, tie.id, "b");
+    expect(afterTie).toEqual({ byQuestion: { "search-91": "b" }, byStep: { s: "b" } });
+    const afterClear = choosePreset(NO_PREFS, remedyFor(clear, [path])!, clear.id, "c");
+    expect(afterClear).toEqual({ byQuestion: { "search-90": "c" }, byStep: {} });
+    expect(remedyFor(none, [path], afterTie)!.preset).toBe("b");
+    const forgot = forgetPreset(afterTie, tie.id);
+    expect(forgot).toEqual({ byQuestion: {}, byStep: { s: "b" } });
+    expect(remedyFor(tie, [path], forgot)).toMatchObject({ preset: "b", source: "step" });
+    expect(NO_PREFS).toEqual({ byQuestion: {}, byStep: {} });
+  });
+
+  it("review suggestions follow the remembered choice", () => {
+    const qs = new Map([tie, none].map((x) => [x.id, x]));
+    const recs = { "search-91": rec(false), "search-92": rec(false) };
+    expect(reviewSuggestions([path], recs, (id) => qs.get(id))[0].href).toBe("/search?preset=a#experiment");
+    expect(reviewSuggestions([path], recs, (id) => qs.get(id), 3, { byQuestion: {}, byStep: { s: "c" } })[0].href).toBe("/search?preset=c#experiment");
+  });
+
+  it("every preset in the real paths has a label in both languages", () => {
+    for (const p of PATHS)
+      for (const step of p.steps)
+        for (const preset of step.presets ?? []) {
+          expect(preset.label.en.trim(), preset.id).not.toBe("");
+          expect(preset.label.zh.trim(), preset.id).not.toBe("");
+          expect(presetLabel(step, preset.id)).toBe(preset.label);
+        }
   });
 });

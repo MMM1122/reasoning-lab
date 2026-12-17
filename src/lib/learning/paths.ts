@@ -28,7 +28,7 @@ export interface PathStep {
   /** experiment: lowercase words that tie a missed question to this step (matched against its English text) */
   keywords?: string[];
   /** experiment: lab presets a remedy can open directly (`?preset=id`), each with its own keywords */
-  presets?: { id: string; keywords: string[] }[];
+  presets?: { id: string; label: Bi; keywords: string[] }[];
 }
 
 export interface LearningPath {
@@ -90,11 +90,31 @@ export interface QuestionText {
 export interface Remedy {
   path: LearningPath;
   step: PathStep;
-  /** the lab preset that best matches the question, if any keyword of one appears */
+  /** the lab preset the link opens: the learner's remembered choice, else the best keyword match, else none */
   preset: string | null;
   /** the step's link, opening that preset when there is one */
   href: string;
+  /** what the keywords alone suggest (null when no preset keyword appears) */
+  suggested: string | null;
+  /** true when the keywords cannot decide: two or more presets tie for the most hits, or none matches and the step has several */
+  ambiguous: boolean;
+  /** presets tied for the most hits (all of the step's presets when none matches), in step order */
+  candidates: string[];
+  /** where the preset came from */
+  source: "question" | "step" | "keywords" | "none";
 }
+
+/**
+ * Presets the learner chose for a remedy. A choice for a question always wins for that question; a choice for a
+ * step applies to every question that routes to the step and whose keywords cannot decide between presets.
+ * "" stands for "the lab's default setup, no preset".
+ */
+export interface RemedyPrefs {
+  byQuestion: Record<string, string>;
+  byStep: Record<string, string>;
+}
+
+export const NO_PREFS: RemedyPrefs = { byQuestion: {}, byStep: {} };
 
 const questionText = (q: QuestionText) => `${q.prompt.en} ${q.why.en} ${q.misconception.en}`.toLowerCase();
 const escapeRe = (k: string) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -102,17 +122,21 @@ const escapeRe = (k: string) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const hasKeyword = (text: string, k: string) => new RegExp(`(^|[^a-z0-9])${escapeRe(k)}`).test(text);
 const hits = (text: string, keywords: string[] = []) => keywords.reduce((acc, k) => acc + (hasKeyword(text, k) ? 1 : 0), 0);
 
+/** Keyword hits for each of a step's presets, in step order. */
+export function presetScores(step: PathStep, text: string): { id: string; score: number }[] {
+  return (step.presets ?? []).map((p) => ({ id: p.id, score: hits(text, p.keywords) }));
+}
+
 /** Among a step's presets, the one with the most keyword hits (first wins ties); null when none matches. */
 export function presetFor(step: PathStep, text: string): string | null {
   let best: { id: string; score: number } | null = null;
-  for (const p of step.presets ?? []) {
-    const score = hits(text, p.keywords);
-    if (score > 0 && (!best || score > best.score)) best = { id: p.id, score };
-  }
+  for (const p of presetScores(step, text)) if (p.score > 0 && (!best || p.score > best.score)) best = p;
   return best?.id ?? null;
 }
 
-export function remedyFor(q: QuestionText, paths: LearningPath[]): Remedy | null {
+const validChoice = (step: PathStep, id: string | undefined): id is string => id !== undefined && (id === "" || (step.presets ?? []).some((p) => p.id === id));
+
+export function remedyFor(q: QuestionText, paths: LearningPath[], prefs: RemedyPrefs = NO_PREFS): Remedy | null {
   const text = questionText(q);
   let best: { path: LearningPath; step: PathStep; score: number } | null = null;
   for (const path of paths)
@@ -122,8 +146,42 @@ export function remedyFor(q: QuestionText, paths: LearningPath[]): Remedy | null
       if (!best || score > best.score) best = { path, step, score };
     }
   if (!best) return null;
-  const preset = presetFor(best.step, text);
-  return { path: best.path, step: best.step, preset, href: withPreset(best.step.href, preset) };
+  const { path, step } = best;
+  const scores = presetScores(step, text);
+  const top = Math.max(0, ...scores.map((p) => p.score));
+  const candidates = top > 0 ? scores.filter((p) => p.score === top).map((p) => p.id) : scores.map((p) => p.id);
+  const ambiguous = candidates.length > 1;
+  const suggested = presetFor(step, text);
+  let preset = suggested;
+  let source: Remedy["source"] = suggested ? "keywords" : "none";
+  const qPref = prefs.byQuestion[q.id];
+  const sPref = prefs.byStep[step.id];
+  if (validChoice(step, qPref)) {
+    preset = qPref || null;
+    source = "question";
+  } else if (ambiguous && validChoice(step, sPref)) {
+    preset = sPref || null;
+    source = "step";
+  }
+  return { path, step, preset, href: withPreset(step.href, preset), suggested, ambiguous, candidates, source };
+}
+
+/** A preset's label for display, or null for "no preset". */
+export const presetLabel = (step: PathStep, id: string | null) => (id ? (step.presets ?? []).find((p) => p.id === id)?.label ?? null : null);
+
+/** Remember a remedy choice. Choosing for an ambiguous question also becomes the step's default for other ambiguous questions. */
+export function choosePreset(prefs: RemedyPrefs, r: Pick<Remedy, "step" | "ambiguous">, questionId: string, preset: string): RemedyPrefs {
+  return {
+    byQuestion: { ...prefs.byQuestion, [questionId]: preset },
+    byStep: r.ambiguous ? { ...prefs.byStep, [r.step.id]: preset } : prefs.byStep,
+  };
+}
+
+/** Forget the choice for one question (the step default, if any, stays). */
+export function forgetPreset(prefs: RemedyPrefs, questionId: string): RemedyPrefs {
+  const byQuestion = { ...prefs.byQuestion };
+  delete byQuestion[questionId];
+  return { ...prefs, byQuestion };
 }
 
 export interface ReviewSuggestion {
@@ -144,13 +202,13 @@ export interface ReviewSuggestion {
  * remedy step. A confident wrong answer counts twice, since it signals a misconception rather than a guess.
  * A question answered correctly since then no longer votes.
  */
-export function reviewSuggestions(paths: LearningPath[], questions: Record<string, QuestionRecord>, lookup: (id: string) => QuestionText | undefined, limit = 3): ReviewSuggestion[] {
+export function reviewSuggestions(paths: LearningPath[], questions: Record<string, QuestionRecord>, lookup: (id: string) => QuestionText | undefined, limit = 3, prefs: RemedyPrefs = NO_PREFS): ReviewSuggestion[] {
   const byStep = new Map<string, ReviewSuggestion & { votes: Map<string, number> }>();
   for (const [id, rec] of Object.entries(questions)) {
     if (rec.lastCorrect || rec.attempts === 0 || isLearnerQuestionId(id)) continue;
     const q = lookup(id);
     if (!q) continue;
-    const r = remedyFor(q, paths);
+    const r = remedyFor(q, paths, prefs);
     if (!r) continue;
     const cur = byStep.get(r.step.id) ?? { path: r.path, step: r.step, missed: [], misconceptions: [], weight: 0, href: r.step.href, votes: new Map<string, number>() };
     if (r.preset) cur.votes.set(r.preset, (cur.votes.get(r.preset) ?? 0) + (rec.confidence >= 3 ? 2 : 1));

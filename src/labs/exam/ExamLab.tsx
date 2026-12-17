@@ -9,6 +9,7 @@ import { buttonClass, btnActive, selectClass } from "@/components/simulation/Con
 import { Metric, Panel } from "@/components/simulation/StatePanel";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
 import { adaptiveSet, type AdaptiveReason } from "@/lib/assessment/adaptive";
+import { useRemedyPrefs } from "@/store/remedyPrefs";
 import { useProgress, moduleMastery, LEITNER_INTERVALS } from "@/store/progress";
 import { mulberry32, shuffle } from "@/lib/random/rng";
 import { downloadJSON } from "@/lib/persistence/download";
@@ -347,11 +348,12 @@ function ProgressPanel() {
           </button>
         ) : (
           <>
-            <span className="font-mono text-xs text-warn">{t("Erase all progress on this device?", "清除本设备上的所有进度？")}</span>
+            <span className="font-mono text-xs text-warn">{t("Erase all progress on this device, including remembered “revisit” setups?", "清除本设备上的所有进度（包括记住的复习设置）？")}</span>
             <button
               className={buttonClass}
               onClick={() => {
                 s.reset();
+                useRemedyPrefs.getState().reset();
                 setConfirmReset(false);
                 setMsg(t("Progress reset.", "进度已重置。"));
               }}
