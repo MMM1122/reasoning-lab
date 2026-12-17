@@ -439,6 +439,97 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Achievers are still chosen greedily, layer by layer, without searching over combinations.", "达成动作仍是逐层贪心选择的，没有在组合上做搜索。"),
     misconception: B("“A smarter heuristic is better everywhere.” A change that helps on one domain can hurt on another; measure it.", "“更聪明的启发式处处更好。”在一个领域有帮助的改动在另一个领域可能有害；要去测量。"),
   },
+  {
+    id: "planning-17",
+    module: "planning",
+    kind: "tf",
+    tags: ["failure", "comparison"],
+    prompt: B(
+      "Weighted A* orders the frontier by f = g + w·h. With the admissible h_max, raising w from 3 to 5 always makes the search expand fewer states, at the price of a possibly longer plan.",
+      "加权 A* 按 f = g + w·h 排序前沿。使用可采纳的 h_max 时，把 w 从 3 提高到 5 总会让搜索扩展更少的状态，代价是规划可能更长。",
+    ),
+    answer: false,
+    why: B(
+      "A larger w trusts h more, which often but not always saves work. On a road ring with 8 locations, 2 trucks and 3 packages, A* with h_max expands 912 states (12 actions), w = 3 expands 186 (still 12 actions), and w = 5 expands 339 and returns 16 actions: the greedier search commits to a poor branch and has to recover from it. What is guaranteed is the length bound, 16 ≤ 5 × 12, not the amount of search.",
+      "更大的 w 更信任 h，这通常但并非总能节省工作。在 8 个地点、2 辆卡车、3 个包裹的环形道路上，h_max 的 A* 扩展 912 个状态（12 个动作），w = 3 扩展 186 个（仍是 12 个动作），而 w = 5 扩展 339 个并返回 16 个动作：更贪心的搜索陷入了一个差的分支，还得从中挣脱。有保证的是长度界 16 ≤ 5 × 12，而不是搜索量。",
+    ),
+    whyNot: B("“True” treats the usual trend as a theorem. Weighted A*'s only guarantee is that, with an admissible h, the plan is at most w times longer than optimal.", "“对”把常见趋势当成了定理。加权 A* 唯一的保证是：h 可采纳时，规划长度不超过最优的 w 倍。"),
+    assumption: B("Unit action costs, re-opening a state when a cheaper path to it is found, the same tie-breaking for every w.", "单位动作代价；找到更便宜路径时重新打开状态；对每个 w 使用相同的平局规则。"),
+    misconception: B("“More greedy means less search.” Greediness can lead the search deep into a misleading region before it turns back.", "“越贪心搜索越少。”贪心可能把搜索带进误导性的区域深处，然后才回头。"),
+  },
+  {
+    id: "planning-18",
+    module: "planning",
+    kind: "mcq",
+    tags: ["comparison", "calculation"],
+    prompt: B(
+      "Reverse a tower of 4 blocks (A on B on C on D, table at the bottom; goal: D on C on B on A). Along an optimal plan, which heuristic has the largest single overestimate of the true remaining cost?",
+      "翻转 4 块积木的塔（A 在 B 上，B 在 C 上，C 在 D 上，D 在桌上；目标：D 在 C 上，C 在 B 上，B 在 A 上）。沿一个最优规划，哪个启发式对真实剩余代价的单次高估最大？",
+    ),
+    options: [B("the landmark count", "地标计数"), B("h_add", "h_add"), B("h_FF with first-found achievers", "最先找到达成动作的 h_FF"), B("h⁺", "h⁺")],
+    answer: 1,
+    why: B(
+      "At the start 4 moves are needed. h_add sums each goal's cheapest relaxed cost: On(B,A) costs 2 (ToTable(A, B), then FromTable(B, A)), On(C,B) costs 4 and On(D,C) costs 6, because each goal re-counts the moves that clear the blocks above it: 2 + 4 + 6 = 12, an overestimate of 8. The landmark count is 7 (+3): seven facts must each become true, but one move achieves several of them. h_FF with first-found achievers is 5 (+1). h⁺ is 4, exact.",
+      "开始时需要 4 步。h_add 累加每个目标的最便宜松弛代价：On(B,A) 代价 2（先 ToTable(A, B)，再 FromTable(B, A)），On(C,B) 代价 4，On(D,C) 代价 6，因为每个目标都重复计算了清空其上方积木的动作：2 + 4 + 6 = 12，高估 8。地标计数是 7（+3）：有七个事实必须各自成立，但一步可以同时达成其中几个。最先找到达成动作的 h_FF 是 5（+1）。h⁺ 是 4，精确。",
+    ),
+    whyNot: B("The landmark count does overestimate (7 for 4), but by less. h_FF overestimates by 1. h⁺ never overestimates: any real plan is also a relaxed plan.", "地标计数确实高估（4 步说成 7），但高估得少。h_FF 只高估 1。h⁺ 从不高估：任何真实规划也是松弛规划。"),
+    assumption: B("Unit action costs; h* is read off an optimal plan; every heuristic is computed on the delete relaxation of the same ground actions.", "单位动作代价；h* 从最优规划读出；所有启发式都在相同基动作的删除松弛上计算。"),
+    misconception: B("“Every relaxation heuristic is a lower bound.” Only h⁺ itself (and bounds below it, like h_max) is; h_add and counting heuristics add up shared work.", "“所有松弛启发式都是下界。”只有 h⁺ 本身（以及在它之下的界，如 h_max）才是；h_add 和计数类启发式会把共享的工作重复累加。"),
+  },
+  {
+    id: "planning-19",
+    module: "planning",
+    kind: "mcq",
+    tags: ["comparison", "failure"],
+    prompt: B(
+      "In the heuristic league, 10 random 5-block instances (seeds 1–10) are solved by four guides. Mean expansions: BFS 223.7, A* with h_max 22.1, A* with LM-cut 6.5, A* with h_FF 6.0. h_FF returned a shortest plan on 8 of the 10; the others on all 10. Which conclusion do these results support?",
+      "在启发式联赛中，10 个随机的 5 块积木实例（种子 1–10）由四种引导求解。平均扩展次数：BFS 223.7，h_max 的 A* 22.1，LM-cut 的 A* 6.5，h_FF 的 A* 6.0。h_FF 在 10 个中有 8 个返回最短规划；其他引导全部 10 个都是最短。这些结果支持哪个结论？",
+    ),
+    options: [
+      B("h_FF is the best heuristic for optimal planning, because it expanded the fewest states", "h_FF 是最优规划的最佳启发式，因为它扩展的状态最少"),
+      B("Among the guides that guarantee a shortest plan, LM-cut expanded the fewest states on these instances", "在保证最短规划的引导中，LM-cut 在这些实例上扩展的状态最少"),
+      B("h_max is useless, since it expands more than three times as many states as LM-cut", "h_max 没有用，因为它扩展的状态是 LM-cut 的三倍多"),
+      B("BFS returned longer plans than A*, which is why it expanded more", "BFS 返回的规划比 A* 更长，这就是它扩展更多的原因"),
+    ],
+    answer: 1,
+    why: B(
+      "BFS (unit costs) and A* with an admissible heuristic return shortest plans, so for optimal planning only they are in the running, and among them LM-cut has the lowest mean (6.5). h_FF expands slightly fewer states (6.0) but returned a longer plan on 2 of 10 instances: it is not admissible, so A* with it carries no optimality guarantee.",
+      "BFS（单位代价）和使用可采纳启发式的 A* 返回最短规划，因此在最优规划中只有它们可以比较，其中 LM-cut 的平均值最低（6.5）。h_FF 扩展得稍少（6.0），但在 10 个实例中有 2 个返回了更长的规划：它不可采纳，所以使用它的 A* 没有最优性保证。",
+    ),
+    whyNot: B(
+      "h_FF wins on expansions but not on the question asked (optimal plans). h_max still saves a factor of 10 over BFS and is much cheaper to compute per state than LM-cut, so wall-clock time can favour it. BFS returns shortest plans; it expands more because it has no estimate of the distance to the goal.",
+      "h_FF 在扩展次数上胜出，但不符合所问的问题（最优规划）。h_max 相对 BFS 仍节省 10 倍，而且每个状态的计算远比 LM-cut 便宜，所以实际耗时可能更有利于它。BFS 返回最短规划；它扩展更多是因为它对到目标的距离没有任何估计。",
+    ),
+    assumption: B("Unit action costs; every guide runs on the same seeded instances, and the means are over the instances all of them solved.", "单位动作代价；所有引导都在相同的带种子实例上运行，平均值只取所有引导都解出的实例。"),
+    misconception: B("“Fewer expansions means a better heuristic.” It depends on the goal: for shortest plans the heuristic must be admissible, and expansions also hide the cost per state.", "“扩展越少，启发式越好。”这取决于目标：要求最短规划时启发式必须可采纳，而且扩展次数还掩盖了每个状态的计算代价。"),
+  },
+  {
+    id: "planning-20",
+    module: "planning",
+    kind: "mcq",
+    tags: ["comparison", "assumption"],
+    prompt: B(
+      "Pattern databases here use one pattern per goal: every fact that mentions an object of that goal. At the start of the two-handed robot with 3 balls (optimal plan: 9 actions), h_max = 2 and h_PDB = 5. On road delivery with 6 locations, 2 trucks and 3 packages (optimal: 11), h_max = 4 and h_PDB = 3. What explains the reversal?",
+      "这里的模式数据库每个目标用一个模式：所有提及该目标对象的事实。在 3 个球的双手机器人初始状态（最优规划 9 步），h_max = 2，h_PDB = 5。在 6 个地点、2 辆卡车、3 个包裹的道路配送中（最优 11 步），h_max = 4，h_PDB = 3。如何解释这种反转？",
+    ),
+    options: [
+      B("Pattern databases are inadmissible on the robot domain, so 5 overestimates", "模式数据库在机器人领域不可采纳，所以 5 是高估"),
+      B("Every ball goes to the same room, so one ball's pattern also holds the other balls' goal facts and must place all of them; a package's pattern keeps truck positions only at its goal place, so trucks seem to appear anywhere else for free", "所有球都去同一个房间，所以一个球的模式也包含其他球的目标事实，必须把它们全部放好；一个包裹的模式只保留卡车在其目标地点的位置，所以卡车似乎能免费出现在其他任何地方"),
+      B("h_max ignores delete lists and pattern databases do not, so pattern databases are always at least as large", "h_max 忽略删除表而模式数据库不忽略，所以模式数据库总是至少一样大"),
+      B("Road delivery has more ground actions, and pattern databases always lose on larger domains", "道路配送的基动作更多，而模式数据库在更大的领域总是输"),
+    ],
+    answer: 1,
+    why: B(
+      "A projection keeps exactly the facts in its pattern, and its goal is every goal fact inside the pattern. The pattern for the first ball holds the facts that mention that ball or the goal room, which include the other two balls' goal facts and the robot being in the goal room. So the abstract plan picks the first ball, moves to the goal room and drops all three balls (the others' pick-ups fall outside the pattern and are free): 5. h_max only counts the deepest single goal: 2. For a package, TruckAt survives only at the package's goal place, so Load needs no truck and Drive into the goal place needs none either: Load, Drive, Unload = 3, while h_max still sees the truck's distance (4).",
+      "投影只保留模式中的事实，其目标是模式内的所有目标事实。第一个球的模式包含提及该球或目标房间的事实，其中有另外两个球的目标事实，以及机器人在目标房间。所以抽象规划要拿起第一个球、移到目标房间、放下三个球（其他球的拿起不在模式内，是免费的）：5。h_max 只计最深的单个目标：2。对一个包裹，TruckAt 只在包裹的目标地点保留，所以 Load 不需要卡车，驶入目标地点的 Drive 也不需要：Load、Drive、Unload = 3，而 h_max 仍然看到卡车的距离（4）。",
+    ),
+    whyNot: B(
+      "Both values are admissible: every real plan maps to an abstract plan of the same cost, so 5 ≤ 9 and 3 ≤ 11. A projection does keep the deletes inside its pattern, but it can still lose to h_max where the pattern drops the facts that matter, as on the road. Size is not the issue; the choice of pattern is.",
+      "两个值都可采纳：每个真实规划都对应一个代价相同的抽象规划，所以 5 ≤ 9，3 ≤ 11。投影确实保留了模式内的删除效果，但当模式丢掉关键事实时（如道路配送），它仍可能输给 h_max。问题不在规模，而在模式的选择。",
+    ),
+    assumption: B("Unit action costs; one pattern per goal fact, values combined by taking the maximum.", "单位动作代价；每个目标事实一个模式，取最大值组合。"),
+    misconception: B("“Abstractions are always more informed than relaxations” (or the reverse). Each loses different information; which one wins depends on the domain and the pattern.", "“抽象总比松弛更有信息量”（或反之）。两者丢失的信息不同；谁更好取决于领域和模式。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

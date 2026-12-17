@@ -176,32 +176,52 @@ describe("heuristic accuracy along an optimal plan", () => {
     const p = toProblem(d);
     expect(r.plan!.length).toBe(plan(p, "bfs").plan!.length);
     expect(r.rows.length).toBe(r.plan!.length + 1);
-    expect(r.rows.at(-1)!).toMatchObject({ remaining: 0, hmax: 0, hlevel: 0, hffFirst: 0, hffFF: 0, action: "" });
+    expect(r.rows.at(-1)!).toMatchObject({ remaining: 0, hmax: 0, hlevel: 0, hlm: 0, hlmhs: 0, hlmucp: 0, hlmocp: 0, hlmcut: 0, hpdb: 0, hplus: 0, hadd: 0, hffFirst: 0, hffFF: 0, action: "" });
+    expect(r.hPlusCapped).toBe(0);
     for (const row of r.rows) {
       expect(row.hmax).toBeLessThanOrEqual(row.remaining);
+      // h_max ≤ h⁺ ≤ h*, and h⁺ never exceeds any relaxed plan's length (h_FF) nor h_add
+      expect(row.hplus!).toBeGreaterThanOrEqual(row.hmax);
+      expect(row.hplus!).toBeLessThanOrEqual(row.remaining);
+      expect(row.hplus!).toBeLessThanOrEqual(row.hffFirst);
+      expect(row.hplus!).toBeLessThanOrEqual(row.hffFF);
+      expect(row.hplus!).toBeLessThanOrEqual(row.hadd);
+      // the landmark hitting set is a lower bound on h⁺; the landmark count is not even below h*
+      expect(row.hlmhs!).toBeLessThanOrEqual(row.hplus!);
+      expect(row.hlmhs!).toBeLessThanOrEqual(row.hlm!);
+      // uniform ≤ optimal cost partitioning ≤ hitting set
+      expect(row.hlmucp!).toBeLessThanOrEqual(row.hlmocp!);
+      expect(row.hlmocp!).toBeLessThanOrEqual(row.hlmhs!);
+      // h_max ≤ LM-cut ≤ h⁺
+      expect(row.hlmcut!).toBeGreaterThanOrEqual(row.hmax);
+      expect(row.hlmcut!).toBeLessThanOrEqual(row.hplus!);
       expect(row.hlevel!).toBeLessThanOrEqual(row.remaining);
       expect(row.hlevel!).toBeGreaterThanOrEqual(row.hmax);
     }
-    for (const k of ["hmax", "hlevel"] as const) expect(r.summary.find((x) => x.key === k)!.overestimates).toBe(0);
+    for (const k of ["hmax", "hlevel", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hplus"] as const) expect(r.summary.find((x) => x.key === k)!.overestimates).toBe(0);
     expect(r.matches).toBeGreaterThan(0);
     expect(r.mutexChecks).toBeGreaterThan(0);
   });
 
   it("summaries count overestimates, the worst one, exact hits and the mean absolute error", () => {
     const rows = [
-      { step: 0, action: "a", remaining: 3, hmax: 2, hlevel: null, hffFirst: 5, hffFF: 3 },
-      { step: 1, action: "b", remaining: 2, hmax: 2, hlevel: null, hffFirst: 2, hffFF: 1 },
-      { step: 2, action: "", remaining: 0, hmax: 0, hlevel: null, hffFirst: 0, hffFF: 0 },
+      { step: 0, action: "a", remaining: 3, state: [], hmax: 2, hlevel: null, hlm: null, hlmhs: null, hlmucp: null, hlmocp: null, hlmcut: null, hpdb: null, hplus: 3, hadd: 4, hffFirst: 5, hffFF: 3 },
+      { step: 1, action: "b", remaining: 2, state: [], hmax: 2, hlevel: null, hlm: null, hlmhs: null, hlmucp: null, hlmocp: null, hlmcut: null, hpdb: null, hplus: null, hadd: 2, hffFirst: 2, hffFF: 1 },
+      { step: 2, action: "", remaining: 0, state: [], hmax: 0, hlevel: null, hlm: null, hlmhs: null, hlmucp: null, hlmocp: null, hlmcut: null, hpdb: null, hplus: 0, hadd: 0, hffFirst: 0, hffFF: 0 },
+      { step: 3, action: "dead end", remaining: Infinity, state: [], hmax: Infinity, hlevel: null, hlm: null, hlmhs: null, hlmucp: null, hlmocp: null, hlmcut: null, hpdb: null, hplus: Infinity, hadd: Infinity, hffFirst: Infinity, hffFF: Infinity },
     ];
     expect(summarize(rows, "hffFirst")).toEqual({ key: "hffFirst", states: 3, overestimates: 1, maxOver: 2, meanAbsError: 2 / 3, exact: 2 });
     expect(summarize(rows, "hmax")).toMatchObject({ overestimates: 0, maxOver: 0, meanAbsError: 1 / 3, exact: 2 });
     expect(summarize(rows, "hlevel")).toMatchObject({ states: 0, meanAbsError: 0 });
+    // a state whose h⁺ search hit the cap, and a dead end (h* = ∞), are left out
+    expect(summarize(rows, "hplus")).toMatchObject({ states: 2, exact: 2, meanAbsError: 0 });
   });
 
   it("leaves the GraphPlan level out when asked", () => {
     const r = heuristicAccuracy(blocksDomain(4), { withLevel: false });
     expect(r.rows.every((x) => x.hlevel === null)).toBe(true);
-    expect(r.summary.map((x) => x.key)).toEqual(["hmax", "hffFirst", "hffFF"]);
+    expect(r.summary.map((x) => x.key)).toEqual(["hmax", "hlmucp", "hlmocp", "hlmhs", "hlmcut", "hpdb", "hplus", "hlm", "hadd", "hffFirst", "hffFF"]);
+    expect(heuristicAccuracy(blocksDomain(4), { withLevel: false, withHPlus: false, withLandmarks: false }).summary.map((x) => x.key)).toEqual(["hmax", "hpdb", "hadd", "hffFirst", "hffFF"]);
     expect(r.mutexChecks).toBe(0);
   });
 });

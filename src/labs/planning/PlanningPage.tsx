@@ -6,6 +6,7 @@ import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { PlanningLab } from "./PlanningLab";
 import { SchemaPanel } from "./SchemaPanel";
+import { HeuristicLeaguePanel } from "./HeuristicLeaguePanel";
 
 export function PlanningPage() {
   const { t } = useT();
@@ -84,6 +85,9 @@ export function PlanningPage() {
         <Callout kind="example">{t("Try Package Delivery: BFS finds a 6-action plan, while greedy goal-count search delivers P1 first (a locally satisfying move) and needs 7 actions. In Key and Door, use the manual planner: DropKeyInWell is applicable and looks harmless, but it makes the goal unreachable.", "试试包裹配送：BFS 找到 6 步规划，而贪心目标计数搜索先送 P1（局部看来令人满意的动作），需要 7 步。在钥匙与门中使用手动规划器：DropKeyInWell 可以执行且看似无害，但它让目标不可达。")}</Callout>
         <div className="mt-4">
           <SchemaPanel />
+        </div>
+        <div className="mt-4">
+          <HeuristicLeaguePanel />
         </div>
       </Section>
       <Section id="predict">

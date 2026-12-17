@@ -2,9 +2,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
-import { simulatePlan, satisfiesGoal, type AchieverRule } from "@/lib/algorithms/planning";
+import { planCost, simulatePlan, satisfiesGoal, type AchieverRule } from "@/lib/algorithms/planning";
 import { formatSchemaHead, liftedHmax, liftedMutexLevel, liftedRelaxedPlan, groundReachable, type Domain } from "@/lib/algorithms/schemas";
-import { buildSchemaDomain, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
+import { boundHolds, buildSchemaDomain, groundOnly, isWeighted, type PlanRun, type SchemaConfig, type SchemaMode, type SchemaStrategy } from "@/lib/simulation/planJobs";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { HeuristicAccuracyPanel } from "./HeuristicAccuracyPanel";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
@@ -14,8 +14,8 @@ type DomainId = SchemaConfig["domain"];
 type Strategy = SchemaStrategy;
 type Mode = SchemaMode;
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000 },
-  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500 },
+  ground: { bfs: 20000, ucs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 200, "greedy-hff": 5000, "astar-hff": 2000, "astar-hlm": 1000, "astar-lmcut": 2000, "astar-pdb": 2000 },
+  lifted: { bfs: 10000, ucs: 0, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 120, "greedy-hff": 2000, "astar-hff": 500, "astar-hlm": 500, "astar-lmcut": 1000, "astar-pdb": 0 },
 };
 
 interface RunResult extends PlanRun {
@@ -23,6 +23,7 @@ interface RunResult extends PlanRun {
   strategy: Strategy;
   mode: Mode;
   ffRule: AchieverRule;
+  weight: number;
   valid: boolean;
 }
 
@@ -37,6 +38,8 @@ export function SchemaPanel() {
   const [strategy, setStrategy] = useState<Strategy>("greedy");
   const [mode, setMode] = useState<Mode>("ground");
   const [ffRule, setFfRule] = useState<AchieverRule>("first");
+  const [weight, setWeight] = useState(1);
+  const [runStrategy, setRunStrategy] = useState<Strategy>("greedy");
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const jobs = usePlanJobs();
@@ -47,6 +50,7 @@ export function SchemaPanel() {
   const g = useMemo(() => groundReachable(domain), [domain]);
   const semiAttempts = useMemo(() => groundReachable(domain, "semi-naive").matchAttempts, [domain]);
   const key = JSON.stringify(cfg);
+  const costs = cfg.domain === "road" && !!cfg.costs;
   const shown = result && result.key === key ? result : null;
   const totals = g.perSchema.reduce((acc, s) => ({ untyped: acc.untyped + s.untyped, naive: acc.naive + s.naive, reachable: acc.reachable + s.reachable }), { untyped: 0, naive: 0, reachable: 0 });
   const objectCount = new Set(Object.values(domain.objects).flat()).size;
@@ -55,7 +59,9 @@ export function SchemaPanel() {
 
   const run = () => {
     setError(null);
-    const job = { kind: "plan" as const, cfg, mode, strategy, cap: CAPS[mode][strategy], ffRule };
+    setRunStrategy(strategy);
+    const w = isWeighted(strategy) ? weight : 1;
+    const job = { kind: "plan" as const, cfg, mode, strategy, cap: CAPS[mode][strategy], ffRule, weight: w };
     jobs.run(job).then(
       (r) => {
         if (r.kind !== "plan") return;
@@ -68,7 +74,7 @@ export function SchemaPanel() {
             valid = false;
           }
         }
-        setResult({ key, strategy, mode, ffRule, ...res, valid });
+        setResult({ key, strategy, mode, ffRule, weight: w, ...res, valid });
       },
       (e: Error) => {
         if (e.message !== CANCELLED) setError(e.message);
@@ -79,18 +85,22 @@ export function SchemaPanel() {
   const strategyLabel: Record<Strategy, string> = {
     greedy: t("Greedy goal-count", "贪心目标计数"),
     bfs: t("Forward BFS", "前向 BFS"),
+    ucs: t("Uniform-cost search (cheapest plan, no heuristic)", "一致代价搜索（最便宜规划，无启发式）"),
     "astar-hmax": t("Forward A* with h_max", "前向 A*（h_max）"),
     "astar-hlevel": t("Forward A* with the GraphPlan level", "前向 A*（GraphPlan 层数）"),
     "greedy-hff": t("Greedy best-first with h_FF", "贪心最佳优先（h_FF）"),
     "astar-hff": t("Forward A* with h_FF (not admissible)", "前向 A*（h_FF，不可采纳）"),
+    "astar-hlm": t("Forward A* with landmarks (optimal cost partitioning)", "前向 A*（地标，最优代价划分）"),
+    "astar-lmcut": t("Forward A* with LM-cut", "前向 A*（LM-cut）"),
+    "astar-pdb": t("Forward A* with pattern databases (abstraction)", "前向 A*（模式数据库，抽象）"),
   };
 
   const save = () => {
     const summary = t(
       `${domain.name}: ${objectCount} objects; ground actions untyped ${totals.untyped}, typed ${totals.naive}, reachable ${totals.reachable}; ${g.facts.length} reachable facts in ${g.layers} relaxed layers.`,
       `${domain.name}：${objectCount} 个对象；基动作 无类型 ${totals.untyped}、有类型 ${totals.naive}、可达 ${totals.reachable}；${g.layers} 个松弛层中 ${g.facts.length} 个可达事实。`,
-    ) + (shown ? ` ${strategyLabel[shown.strategy]}${isFF(shown.strategy) ? ` [${shown.ffRule} achiever]` : ""} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
-    lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy, ffRule }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
+    ) + (shown ? ` ${strategyLabel[shown.strategy]}${isFF(shown.strategy) ? ` [${shown.ffRule} achiever]` : ""}${shown.weight !== 1 ? ` [w = ${shown.weight}]` : ""} (${shown.mode}): ${shown.plan ? `${shown.plan.length} actions` : "no plan"}, ${shown.expanded} expanded.` : "");
+    lab.save(`Planning · schemas · ${domain.name}`, { ...cfg, strategy, ffRule, weight: isWeighted(strategy) ? weight : 1 }, summary, g.perSchema.map((s) => ({ schema: s.schema, untyped: s.untyped, typed: s.naive, reachable: s.reachable })));
   };
 
   return (
@@ -117,6 +127,14 @@ export function SchemaPanel() {
             <Slider label={t("locations", "地点")} value={cfg.locations} min={4} max={16} onChange={(v) => set({ locations: v })} />
             <Slider label={t("trucks", "卡车")} value={cfg.trucks} min={1} max={4} onChange={(v) => set({ trucks: v })} />
             <Slider label={t("packages", "包裹")} value={cfg.packages} min={1} max={8} onChange={(v) => set({ packages: v })} />
+            <label className="flex items-center gap-1 self-center font-mono text-[11px] text-muted">
+              <input
+                type="checkbox"
+                checked={!!cfg.costs}
+                onChange={(e) => set({ costs: e.target.checked })}
+              />
+              {t("Drive costs the road length (1–5)", "Drive 的代价为道路长度（1–5）")}
+            </label>
           </>
         )}
       </div>
@@ -207,7 +225,27 @@ export function SchemaPanel() {
         </div>
       </div>
 
-      <HeuristicsAtStart key={key} cfg={cfg} domain={domain} groundActions={g.actions.length} />
+      {costs ? (
+        <div className="mt-3 space-y-1 border-t border-line pt-3 text-xs" data-road-costs>
+          <p className="max-w-3xl text-muted">
+            {t(
+              "With road lengths, a plan's cost is the sum of its actions' costs, and the cheapest plan can have more actions than the shortest. BFS still finds the fewest actions, so it is no longer optimal; uniform-cost search (A* with h = 0) and A* with h_max, landmarks or LM-cut, all computed from the costs, return a cheapest plan. The GraphPlan level counts steps, which stays admissible only because every action costs at least 1. The cost sits on the Drive schema as length(?x, ?y), a static function of its parameters, so lifted planning reads it when it instantiates an action; lifted A* with h_max then computes h_max from costs over the actions it instantiates for each state. The accuracy table below measures the cost-aware heuristics against the cheapest remaining cost; the step-counting ones (h⁺, the GraphPlan level, the landmark count and hitting set) are left out.",
+              "有了道路长度后，规划的代价是其动作代价之和，最便宜的规划可能比最短的规划动作更多。BFS 仍然找动作最少的规划，因此不再最优；一致代价搜索（h = 0 的 A*）以及基于代价计算的 h_max、地标或 LM-cut 的 A* 都返回最便宜的规划。GraphPlan 层数计的是步数，只因为每个动作代价至少为 1 才仍然可采纳。代价写在 Drive 模式上，即其参数的静态函数 length(?x, ?y)，所以提升式规划在实例化动作时读取它；提升式 h_max 的 A* 则在为每个状态实例化的动作上按代价计算 h_max。下方的准确度表将考虑代价的启发式与最便宜的剩余代价比较；按步数计的启发式（h⁺、GraphPlan 层数、地标计数与命中集）不参与。",
+            )}
+          </p>
+          <p className="font-mono text-[11px]" aria-label={t("Road lengths", "道路长度")}>
+            {Object.entries(domain.functions?.length ?? {})
+              .filter(([k]) => {
+                const [x, y] = k.split(",");
+                return Number(x.slice(1)) < Number(y.slice(1));
+              })
+              .map(([k, v]) => `${k.replace(",", "–")} ${v}`)
+              .join(" · ")}
+          </p>
+        </div>
+      ) : (
+        <HeuristicsAtStart key={key} cfg={cfg} domain={domain} groundActions={g.actions.length} />
+      )}
       <HeuristicAccuracyPanel key={`acc-${key}`} cfg={cfg} domainName={domain.name} groundActions={g.actions.length} />
 
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
@@ -215,12 +253,17 @@ export function SchemaPanel() {
           {t("Planner", "规划器")}
           <select className={`${selectClass} max-w-full`} value={strategy} onChange={(e) => setStrategy(e.target.value as Strategy)} aria-label={t("Schema planner", "模式规划器")}>
             {(Object.keys(strategyLabel) as Strategy[]).map((s) => (
-              <option key={s} value={s} disabled={s === "astar-hlevel" && levelTooBig}>
-                {strategyLabel[s]} · {s === "astar-hlevel" && levelTooBig ? t(`too slow above ${AUTO_LEVEL_LIMIT} ground actions`, `超过 ${AUTO_LEVEL_LIMIT} 个基动作时太慢`) : t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
+              <option key={s} value={s} disabled={(s === "astar-hlevel" && levelTooBig) || (mode === "lifted" && groundOnly(s))}>
+                {strategyLabel[s]} · {s === "astar-hlevel" && levelTooBig ? t(`too slow above ${AUTO_LEVEL_LIMIT} ground actions`, `超过 ${AUTO_LEVEL_LIMIT} 个基动作时太慢`) : mode === "lifted" && groundOnly(s) ? t("ground first only", "仅限先实例化") : t(`cap ${CAPS[mode][s].toLocaleString()} expansions`, `上限 ${CAPS[mode][s].toLocaleString()} 次扩展`)}
               </option>
             ))}
           </select>
         </label>
+        {isWeighted(strategy) && (
+          <div className="w-44">
+            <Slider label={t("weight w (f = g + w·h)", "权重 w（f = g + w·h）")} value={weight} min={1} max={5} step={0.5} onChange={setWeight} format={(v) => v.toFixed(1)} />
+          </div>
+        )}
         {isFF(strategy) && (
           <label className="flex max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
             {t("h_FF achiever choice", "h_FF 达成动作选择")}
@@ -240,7 +283,7 @@ export function SchemaPanel() {
             ))}
           </div>
         </div>
-        <button className={buttonClass} onClick={run} disabled={running || (strategy === "astar-hlevel" && levelTooBig)}>
+        <button className={buttonClass} onClick={run} disabled={running || (strategy === "astar-hlevel" && levelTooBig) || (mode === "lifted" && groundOnly(strategy))}>
           {running ? t("Planning…", "规划中…") : mode === "ground" ? t("▶ Ground and plan", "▶ 实例化并规划") : t("▶ Plan without grounding", "▶ 不实例化直接规划")}
         </button>
         {running && (
@@ -252,15 +295,40 @@ export function SchemaPanel() {
           {t("Save to notebook", "保存到笔记本")}
         </button>
       </div>
+      {mode === "lifted" && groundOnly(strategy) && (
+        <p className="mt-1 text-xs text-warn" data-ground-only>
+          {strategy === "ucs"
+            ? t("Uniform-cost search is offered over ground actions, where action costs live: switch to “Ground first”, or pick another planner.", "一致代价搜索只在基动作上提供（动作代价附在基动作上）：请切换到“先实例化”，或选择别的规划器。")
+            : t("Pattern databases are tables computed once over the projected ground actions before the search starts: switch to “Ground first”, or pick another planner.", "模式数据库是在搜索开始前于投影后的基动作上一次性算好的表：请切换到“先实例化”，或选择别的规划器。")}
+        </p>
+      )}
       <p className="mt-1 font-mono text-[11px] text-muted" aria-live="polite">
         {running
           ? t(jobs.supported ? "Searching in a background worker: the page stays usable, and Stop ends the search." : "Searching on the main thread (this browser has no workers).", jobs.supported ? "正在后台 worker 中搜索：页面仍可使用，“停止”会结束搜索。" : "正在主线程中搜索（此浏览器不支持 worker）。")
           : error && <span className="text-err">{error}</span>}
+        {running && jobs.progress?.search && (
+          <span className="mt-1 flex items-center gap-2" data-search-progress>
+            <progress className="h-1.5 w-40" max={jobs.progress.total} value={jobs.progress.done} aria-label={t("Expansions used of the cap", "已用扩展数 / 上限")} />
+            {t(
+              `${jobs.progress.done.toLocaleString()} of ${jobs.progress.total.toLocaleString()} expansions · frontier ${jobs.progress.search.frontier.toLocaleString()} · ${runStrategy === "bfs" ? "depth" : runStrategy === "greedy" || runStrategy === "greedy-hff" ? "h" : "f"} ${+jobs.progress.search.f.toFixed(2)} now`,
+              `已扩展 ${jobs.progress.done.toLocaleString()} / ${jobs.progress.total.toLocaleString()} · 前沿 ${jobs.progress.search.frontier.toLocaleString()} · 当前${runStrategy === "bfs" ? "深度" : runStrategy === "greedy" || runStrategy === "greedy-hff" ? " h" : " f"} ${+jobs.progress.search.f.toFixed(2)}`,
+            )}
+          </span>
+        )}
       </p>
+      {mode === "lifted" && (strategy === "astar-hlm" || strategy === "astar-lmcut") && (
+        <p className="mt-1 max-w-3xl text-xs text-muted" data-lifted-landmarks>
+          {t(
+            "Lifted landmarks: no grounding pass over the whole domain. At each state, lifted matching instantiates only the actions the delete relaxation can reach from that state, and the landmark test (or LM-cut) runs on that local set. The heuristic values, and so the expansions, are the same as ground-first; the price is rebuilding the local actions at every state, which pays only when most ground actions are never relevant.",
+            "提升式地标：不对整个领域做实例化。在每个状态，提升式匹配只实例化删除松弛能从该状态到达的动作，再在这个局部集合上做地标测试（或 LM-cut）。启发式值以及扩展次数与先实例化相同；代价是每个状态都要重建局部动作，只有在大部分基动作都无关时才划算。",
+          )}
+        </p>
+      )}
       {shown && (
         <div className="mt-2 space-y-2 text-[13px]" data-schema-result>
           <div className="flex flex-wrap gap-2">
             <Metric label={t("plan length", "规划长度")} value={shown.plan ? shown.plan.length : "—"} tone={shown.plan ? "accent" : "err"} />
+            {costs && shown.plan && <Metric label={t("plan cost", "规划代价")} value={planCost(shown.plan)} tone="accent" />}
             <Metric label={t("expanded", "扩展")} value={shown.expanded.toLocaleString()} />
             <Metric label={t("generated", "生成")} value={shown.generated.toLocaleString()} />
             <Metric label={t("max frontier", "最大前沿")} value={shown.maxFrontier.toLocaleString()} />
@@ -278,10 +346,12 @@ export function SchemaPanel() {
                   </>
                 )}
                 {(shown.strategy === "astar-hff" || shown.strategy === "greedy-hff") && <Metric label={t("h_FF unifications", "h_FF 合一次数")} value={shown.heuristicWork.toLocaleString()} />}
+                {(shown.strategy === "astar-hlm" || shown.strategy === "astar-lmcut") && <Metric label={t("unifications for each state's relaxed actions", "每个状态松弛动作的合一次数")} value={shown.heuristicWork.toLocaleString()} />}
                 <Metric label={t("ground actions ever built", "实际构建的基动作")} value={`${shown.instantiated} / ${totals.reachable}`} tone="accent" />
               </>
             )}
           </div>
+          {shown.weight !== 1 && <WeightedCheck shown={shown} />}
           {shown.plan ? (
             <>
               <p className={shown.valid ? "text-solution" : "text-err"}>
@@ -316,6 +386,33 @@ export function SchemaPanel() {
         )}
       </p>
     </Panel>
+  );
+}
+
+/** Weighted A*: compares the run with plain A* and checks the w × optimal bound where it is guaranteed. */
+function WeightedCheck({ shown }: { shown: RunResult }) {
+  const { t } = useT();
+  const b = shown.baseline;
+  if (!b) return null;
+  const admissible = shown.strategy !== "astar-hff";
+  const len = shown.plan ? planCost(shown.plan) : null;
+  const holds = len !== null && b.plan !== null ? boundHolds(len, b.plan, shown.weight) : null;
+  return (
+    <div className="space-y-1 border border-line p-2" data-weighted-check>
+      <div className="flex flex-wrap gap-2">
+        <Metric label={t(`w = ${shown.weight}: plan / expanded`, `w = ${shown.weight}：规划 / 扩展`)} value={`${len ?? "—"} / ${shown.expanded.toLocaleString()}`} tone="accent" />
+        <Metric label={t("w = 1: plan / expanded", "w = 1：规划 / 扩展")} value={`${b.plan ?? "—"} / ${b.expanded.toLocaleString()}`} />
+      </div>
+      <p className="text-xs">
+        {b.plan === null
+          ? t("Plain A* found no plan within the cap, so there is nothing to compare with.", "普通 A* 在上限内未找到规划，因此无从比较。")
+          : admissible
+            ? holds
+              ? t(`Bound holds: ${len} ≤ ${shown.weight} × ${b.plan} = ${+(shown.weight * b.plan).toFixed(2)}. With an admissible h, weighted A* (with re-opening) never returns a plan more than w times longer than a shortest one; plain A*'s plan here is a shortest one.`, `界成立：${len} ≤ ${shown.weight} × ${b.plan} = ${+(shown.weight * b.plan).toFixed(2)}。h 可采纳时，（允许重新打开的）加权 A* 返回的规划长度不超过最短规划的 w 倍；这里普通 A* 的规划就是最短的。`)
+              : t("Bound violated: with an admissible heuristic this contradicts the theorem, so it would mean a bug in the planner.", "界被违反：在可采纳启发式下这与定理矛盾，说明规划器有错误。")
+            : t(`h_FF is not admissible, so w × (plain A*'s length) is not a guarantee here; plain A* with h_FF is not guaranteed shortest either.`, `h_FF 不可采纳，因此这里 w ×（普通 A* 的长度）不是保证；用 h_FF 的普通 A* 本身也不保证最短。`)}
+      </p>
+    </div>
   );
 }
 

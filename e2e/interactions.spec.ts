@@ -444,6 +444,8 @@ test("heuristic accuracy along an optimal plan: h_FF's overestimates are flagged
   await expect(acc.locator('[data-accuracy-summary="hlevel"]')).toContainText("0 / 5");
   await expect(acc.locator('[data-accuracy-summary="hffFirst"]')).toContainText("2 / 5");
   await expect(acc.locator('[data-accuracy-summary="hffFF"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hplus"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hadd"]')).toContainText("3 / 5");
   await expect(acc.getByRole("region", { name: "Heuristic values per state" })).toContainText("▲");
   await acc.getByRole("button", { name: "Save table to notebook" }).click();
   await expect(acc.getByRole("button", { name: "Saved ✓" })).toBeVisible();
@@ -462,6 +464,7 @@ test("schema planning runs in a background worker and can be stopped; the h_FF a
   await page.getByRole("button", { name: "Lifted" }).click();
   await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
   await expect(page.getByText("Searching in a background worker")).toBeVisible();
+  await expect(page.locator("[data-search-progress]")).toContainText("expansions · frontier");
   // the page still answers while the search runs
   await page.getByLabel("Schema planner").selectOption("astar-hff");
   await expect(page.getByLabel("h_FF achiever choice")).toBeVisible();
@@ -475,4 +478,165 @@ test("schema planning runs in a background worker and can be stopped; the h_FF a
   await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
   await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
   await expect(page.locator("[data-schema-result]")).toContainText("serves most open subgoals");
+});
+
+test("weighted A* checks the w × optimal bound against plain A*", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema planner").selectOption("astar-hmax");
+  await page.getByRole("slider", { name: "weight w (f = g + w·h)" }).fill("3");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  const check = page.locator("[data-weighted-check]");
+  await expect(check).toContainText("Bound holds: 12 ≤ 3 × 12 = 36");
+  await expect(check).toContainText("w = 1: plan / expanded12 / 912");
+  await expect(check).toContainText("w = 3: plan / expanded12 / 186");
+});
+
+test("heuristic accuracy on sampled states: seeded walks, admissible heuristics never above h*, rows saved", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema domain").selectOption("gripper");
+  await page.getByRole("slider", { name: "balls", exact: true }).fill("3");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "Sampled states" }).click();
+  await acc.getByRole("slider", { name: "samples" }).fill("10");
+  await acc.getByRole("button", { name: "▶ Measure on sampled states" }).click();
+  await expect(acc).toContainText("states measured10");
+  for (const k of ["hmax", "hlevel", "hplus"]) await expect(acc.locator(`[data-accuracy-summary="${k}"]`)).toContainText("0 / 10");
+  await acc.getByRole("button", { name: "Save table to notebook" }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("rl-notebook") ?? "")).toContain("heuristic-accuracy-sampled");
+});
+
+test("landmarks are marked on the relaxed planning graph, and a question can name the worst heuristic from the saved summary", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await expect(page.locator("[data-landmarks-note]").first()).toContainText("landmark");
+  await expect(page.locator("[data-landmark]").first()).toBeVisible();
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator('[data-accuracy-summary="hlmhs"]')).toContainText("0 / 5");
+  await expect(acc.locator('[data-accuracy-summary="hlm"]')).toContainText("3 / 5");
+  await acc.getByRole("button", { name: "Save summary by heuristic" }).click();
+  await expect(acc.locator("[data-summary-saved]")).toBeVisible();
+  await page.goto("/notebook#my-questions");
+  const editor = page.locator("#my-questions");
+  await editor.getByLabel("Question format").selectOption("mcq");
+  await editor.locator("textarea").first().fill("Along the optimal plan, which heuristic had the largest single overestimate?");
+  await editor.getByLabel("Linked experiment").selectOption({ index: 1 });
+  await editor.getByLabel("Lowest or highest").selectOption("max");
+  await editor.getByLabel("Result column").selectOption("worstOver");
+  await expect(editor.locator("[data-linked-preview]")).toContainText("= h_add");
+});
+
+test("A* with landmarks plans ground-first and lifted, and one state's numbers can be explained", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  await page.getByLabel("Schema planner").selectOption("astar-hlm");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await expect(page.locator("[data-lifted-landmarks]")).toBeVisible();
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  await expect(page.locator("[data-schema-result]")).toContainText("unifications for each state's relaxed actions");
+  await page.getByRole("button", { name: "Ground first" }).click();
+  await page.getByLabel("Schema planner").selectOption("ucs");
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await expect(page.locator("[data-ground-only]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "▶ Plan without grounding" })).toBeDisabled();
+
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator('[data-accuracy-summary="hlmocp"]')).toContainText("0 / 5");
+  await acc.getByRole("button", { name: "Explain the numbers of state 0" }).click();
+  const ex = acc.locator("[data-explain-state]");
+  await expect(ex).toContainText("h_add = 2 + 4 + 6 = 12");
+  await expect(ex).toContainText("Landmarks (7): uniform split 3.5, optimal split 4, hitting set 4");
+  await expect(ex).toContainText("h⁺: a shortest relaxed plan (4)");
+});
+
+test("LM-cut plans ground-first and explains its cuts", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByLabel("Schema domain").selectOption("blocks");
+  await page.getByRole("slider", { name: "blocks", exact: true }).fill("4");
+  await page.getByLabel("Schema planner").selectOption("astar-lmcut");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  await expect(page.locator("[data-schema-result]")).toContainText("Plan (4 actions)");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator('[data-accuracy-summary="hlmcut"]')).toContainText("0 / 5");
+  await acc.getByRole("button", { name: "Explain the numbers of state 0" }).click();
+  await expect(acc.locator("[data-explain-state]")).toContainText("LM-cut = 4");
+  await expect(acc.locator("[data-explain-pdb]")).toContainText("Pattern databases = 4");
+});
+
+test("heuristic league: predict first, then every guide on the same seeded instances", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const league = page.locator("[data-league]");
+  await league.getByRole("slider", { name: "instances" }).fill("5");
+  const runButton = league.getByRole("button", { name: "▶ Run 5 guides on 5 instances" });
+  await expect(runButton).toBeDisabled();
+  await league.getByLabel("Predicted winner").selectOption("astar-lmcut");
+  await runButton.click();
+  await expect(league.locator("[data-league-verdict]")).toContainText("You predicted A* · LM-cut; the fewest expansions on average came from A* · h_FF (inadmissible).");
+  await expect(league.locator('[data-league-row="bfs"]')).toContainText("27.2");
+  await expect(league.locator('[data-league-row="astar-lmcut"]')).toContainText("3.0");
+  await expect(league.locator('[data-league-row="astar-hff"]')).toContainText("2.8");
+  const dl = page.waitForEvent("download");
+  await league.getByRole("button", { name: "Export per-seed CSV" }).click();
+  expect((await dl).suggestedFilename()).toBe("planning-league-blocks-seeds-1-5.csv");
+  await league.getByRole("button", { name: "Save summary to notebook" }).click();
+  await expect(league.getByRole("button", { name: "Saved ✓" })).toBeVisible();
+});
+
+test("league size sweep: the same seeds at each size, chart and table", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const league = page.locator("[data-league]");
+  await league.getByRole("slider", { name: "instances" }).fill("5");
+  await league.getByRole("button", { name: "▶ Sweep blocks 3–4" }).click();
+  const sweep = league.locator("[data-sweep]");
+  await expect(sweep.locator('[data-sweep-cell="4-bfs"]')).toContainText("27.2");
+  await expect(sweep.locator('[data-sweep-size="3"]')).toContainText("5 / 5");
+  await expect(sweep.locator(".recharts-line")).toHaveCount(5);
+  const dl = page.waitForEvent("download");
+  await sweep.getByRole("button", { name: "Export sweep CSV" }).click();
+  expect((await dl).suggestedFilename()).toBe("planning-league-sweep-blocks-blocks-3-4.csv");
+});
+
+test("road lengths as costs: BFS finds the fewest actions, uniform-cost search the cheapest plan", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("slider", { name: "locations", exact: true }).fill("6");
+  await page.getByRole("slider", { name: "packages", exact: true }).fill("2");
+  await page.getByText("Drive costs the road length (1–5)").click();
+  await expect(page.locator("[data-road-costs]")).toBeVisible();
+  await page.getByLabel("Schema planner").selectOption("ucs");
+  await page.getByRole("button", { name: "▶ Ground and plan" }).click();
+  const res = page.locator("[data-schema-result]");
+  await expect(res).toContainText("plan cost17");
+  await page.getByLabel("Schema planner").selectOption("astar-hmax");
+  await page.getByRole("button", { name: "Lifted" }).click();
+  await page.getByRole("button", { name: "▶ Plan without grounding" }).click();
+  await expect(res).toContainText("plan cost17");
+  const acc = page.locator("[data-heuristic-accuracy]");
+  await acc.getByRole("button", { name: "▶ Measure along an optimal plan" }).click();
+  await expect(acc.locator("[data-accuracy-costs]")).toBeVisible();
+  await expect(acc.locator('[data-accuracy-summary="hpdb"]')).toContainText("0 / 9");
+
+  const league = page.locator("[data-league]");
+  await league.getByLabel("League domain").selectOption("road");
+  await league.getByRole("slider", { name: "instances" }).fill("6");
+  await league.getByLabel("Road lengths as costs (league)").check();
+  await league.getByLabel("Predicted winner").selectOption("ucs");
+  await league.getByRole("button", { name: "▶ Run 6 guides on 6 instances" }).click();
+  await expect(league.locator("[data-league-costs]")).toContainText("costlier than the cheapest on 2 of 6 instances");
+  await expect(league.locator('[data-league-row="bfs"]')).toContainText("4 / 6");
+  await expect(league.locator('[data-league-row="ucs"]')).toContainText("6 / 6");
 });

@@ -1,6 +1,8 @@
-import { apply, relaxedPlanFrom, satisfiesGoal, stateKey, type AchieverRule, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
+import { actionCost, apply, hMax, PROGRESS_EVERY, relaxedPlanFrom, satisfiesGoal, stateKey, type AchieverRule, type SearchProgress, type PlanningProblem, type RelaxedPlan, type StripsAction } from "./planning";
 import { MinHeap } from "./heap";
 import { mutexLevelWith } from "./graphplan";
+import { hLandmarkOCP } from "./landmarks";
+import { hLmCut } from "./lmcut";
 
 /**
  * Action schemas (operators with typed parameters) and two ways to turn them into ground STRIPS actions.
@@ -28,6 +30,8 @@ export interface ActionSchema {
   del: string[];
   /** parameters of the same type must bind different objects */
   distinct?: boolean;
+  /** the action's cost: a number, or a static function of its parameters, e.g. { fn: "length", args: ["?x", "?y"] } (1 when absent) */
+  cost?: number | { fn: string; args: string[] };
 }
 
 export interface Domain {
@@ -37,7 +41,12 @@ export interface Domain {
   schemas: ActionSchema[];
   init: string[];
   goal: string[];
+  /** static numeric functions that schema costs can read, e.g. functions.length["L1,L2"] = 4 (like PDDL's static numeric fluents) */
+  functions?: Record<string, Record<string, number>>;
 }
+
+/** true when some schema has a cost: plans are then compared by cost, not length */
+export const hasActionCosts = (domain: Domain) => domain.schemas.some((s) => s.cost !== undefined);
 
 export interface Atom {
   pred: string;
@@ -64,13 +73,19 @@ export function groundName(schema: ActionSchema, theta: Record<string, string>):
   return `${schema.name}(${schema.params.map((p) => theta[p.name]).join(", ")})`;
 }
 
-export function instantiate(schema: ActionSchema, theta: Record<string, string>): StripsAction {
-  return {
+export function instantiate(schema: ActionSchema, theta: Record<string, string>, functions?: Domain["functions"]): StripsAction {
+  const a: StripsAction = {
     name: groundName(schema, theta),
     pre: schema.pre.map((p) => substitute(p, theta)),
     add: schema.add.map((p) => substitute(p, theta)),
     del: schema.del.map((p) => substitute(p, theta)),
   };
+  if (schema.cost === undefined) return a;
+  if (typeof schema.cost === "number") return { ...a, cost: schema.cost };
+  const key = schema.cost.args.map((x) => (isVar(x) ? theta[x] : x)).join(",");
+  const v = functions?.[schema.cost.fn]?.[key];
+  if (v === undefined) throw new Error(`No value for ${schema.cost.fn}(${key}), the cost of ${a.name}`);
+  return { ...a, cost: v };
 }
 
 function distinctOk(schema: ActionSchema, theta: Record<string, string>): boolean {
@@ -125,7 +140,7 @@ export function groundNaive(domain: Domain): StripsAction[] {
     const theta: Record<string, string> = {};
     const rec = (i: number) => {
       if (i === schema.params.length) {
-        out.push(instantiate(schema, theta));
+        out.push(instantiate(schema, theta, domain.functions));
         return;
       }
       const p = schema.params[i];
@@ -316,7 +331,7 @@ export function groundReachable(domain: Domain, mode: MatchMode = "naive"): Reac
         const name = groundName(prep.schema, theta);
         if (actions.has(name) || pendingNames.has(name)) return;
         pendingNames.add(name);
-        pending.push({ action: instantiate(prep.schema, theta), schema: prep.schema.name });
+        pending.push({ action: instantiate(prep.schema, theta, domain.functions), schema: prep.schema.name });
       };
       if (mode === "naive" || (layer === 0 && prep.pre.length === 0)) forEachMatch(domain, prep, typeSets, byPred, frozen(snapshot), counter, emit);
       else forEachNewMatch(domain, prep, typeSets, byPred, previous, snapshot, counter, emit);
@@ -353,7 +368,7 @@ export function groundReachable(domain: Domain, mode: MatchMode = "naive"): Reac
 export function liftedSuccessors(domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain)): StripsAction[] {
   const byPred = indexFacts(state);
   const out: StripsAction[] = [];
-  for (const prep of prepared) forEachMatch(domain, prep, typeSets, byPred, null, counter, (theta) => out.push(instantiate(prep.schema, theta)));
+  for (const prep of prepared) forEachMatch(domain, prep, typeSets, byPred, null, counter, (theta) => out.push(instantiate(prep.schema, theta, domain.functions)));
   return out;
 }
 
@@ -380,13 +395,13 @@ export function liftedLayerMatcher(domain: Domain, mode: MatchMode = "semi-naive
     const now = sizes(byPred);
     if (mode === "naive") {
       const out: StripsAction[] = [];
-      for (const prep of prepared) forEachMatch(domain, prep, typeSets, byPred, null, counter, (theta) => out.push(instantiate(prep.schema, theta)));
+      for (const prep of prepared) forEachMatch(domain, prep, typeSets, byPred, null, counter, (theta) => out.push(instantiate(prep.schema, theta, domain.functions)));
       return out;
     }
     for (const prep of prepared) {
       const emit = (theta: Record<string, string>) => {
         const name = groundName(prep.schema, theta);
-        if (!actions.has(name)) actions.set(name, instantiate(prep.schema, theta));
+        if (!actions.has(name)) actions.set(name, instantiate(prep.schema, theta, domain.functions));
       };
       if (first && prep.pre.length === 0) forEachMatch(domain, prep, typeSets, byPred, null, counter, emit);
       else forEachNewMatch(domain, prep, typeSets, byPred, previous, now, counter, emit);
@@ -468,10 +483,10 @@ export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, count
           const f = substitute(a, theta);
           if (facts.has(f)) {
             // another achiever of a fact first added in this same layer: only the "ff" rule needs it
-            if (rule === "ff" && factLevel[f] === layer) achievers.get(f)!.push((action ??= instantiate(prep.schema, theta)));
+            if (rule === "ff" && factLevel[f] === layer) achievers.get(f)!.push((action ??= instantiate(prep.schema, theta, domain.functions)));
             continue;
           }
-          action ??= instantiate(prep.schema, theta);
+          action ??= instantiate(prep.schema, theta, domain.functions);
           facts.add(f);
           factLevel[f] = layer;
           achievers.set(f, [action]);
@@ -495,7 +510,19 @@ export function liftedRelaxedPlan(domain: Domain, state: Iterable<string>, count
 export const liftedHff = (domain: Domain, state: Iterable<string>, counter = { n: 0 }, prepared = prepare(domain), typeSets = typeSetsOf(domain), rule: AchieverRule = "first") =>
   liftedRelaxedPlan(domain, state, counter, prepared, typeSets, rule).h;
 
-export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff";
+export type LiftedStrategy = "bfs" | "greedy" | "astar-hmax" | "astar-hlevel" | "greedy-hff" | "astar-hff" | "astar-hlm" | "astar-lmcut";
+
+/**
+ * The actions the delete relaxation can reach from `state`, instantiated by lifted (semi-naive) matching from that
+ * state: the local problem the landmark heuristics need. No grounding pass over the whole domain is made, but each
+ * state instantiates its own relaxed-reachable actions, so this pays only when most ground actions are irrelevant.
+ */
+export function localRelaxedProblem(domain: Domain, state: Iterable<string>, counter = { n: 0 }): PlanningProblem {
+  const init = [...state];
+  const g = groundReachable({ ...domain, init }, "semi-naive");
+  counter.n += g.matchAttempts;
+  return { name: domain.name, init, goal: domain.goal, actions: g.actions };
+}
 
 export interface LiftedResult {
   plan: StripsAction[] | null;
@@ -518,7 +545,7 @@ export interface LiftedResult {
  * from liftedHmax. Same strategies and tie-breaking as the ground planners: BFS pops in insertion order,
  * greedy by unsatisfied goals, A* by f = g + h then h then insertion order, re-queuing a state on a cheaper path.
  */
-export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first"): LiftedResult {
+export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", maxExpanded = 20000, ffRule: AchieverRule = "first", weight = 1, onProgress?: SearchProgress): LiftedResult {
   const prepared = prepare(domain);
   const typeSets = typeSetsOf(domain);
   const succ = { n: 0 };
@@ -526,29 +553,38 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
   const seenActions = new Set<string>();
   const unsatisfied = (s: Set<string>) => domain.goal.filter((g) => !s.has(g)).length;
   const mutex = { n: 0 };
+  // With action costs, lifted h_max is computed from costs over the actions instantiated for this state
+  // (the layer count would still be admissible, since every action costs at least 1, but weaker).
+  const costs = hasActionCosts(domain);
   const h = (s: Set<string>) =>
     strategy === "greedy"
       ? unsatisfied(s)
       : strategy === "astar-hmax"
-        ? liftedHmax(domain, s, heur, prepared, typeSets)
+        ? costs
+          ? hMax(localRelaxedProblem(domain, s, heur), s)
+          : liftedHmax(domain, s, heur, prepared, typeSets)
         : strategy === "astar-hlevel"
           ? liftedMutexLevel(domain, s, heur, prepared, typeSets, 30, mutex)
           : strategy === "astar-hff" || strategy === "greedy-hff"
             ? liftedHff(domain, s, heur, prepared, typeSets, ffRule)
-            : 0;
-  const astar = strategy === "astar-hmax" || strategy === "astar-hlevel" || strategy === "astar-hff";
-  type Node = { s: Set<string>; path: StripsAction[]; h: number; order: number };
+            : strategy === "astar-hlm"
+              ? hLandmarkOCP(localRelaxedProblem(domain, s, heur), s)
+              : strategy === "astar-lmcut"
+                ? hLmCut(localRelaxedProblem(domain, s, heur), s)
+                : 0;
+  const astar = strategy === "astar-hmax" || strategy === "astar-hlevel" || strategy === "astar-hff" || strategy === "astar-hlm" || strategy === "astar-lmcut";
+  type Node = { s: Set<string>; path: StripsAction[]; g: number; h: number; order: number };
   const cmp =
     strategy === "bfs"
       ? (a: Node, b: Node) => a.order - b.order
       : strategy === "greedy" || strategy === "greedy-hff"
         ? (a: Node, b: Node) => a.h - b.h || a.order - b.order
-        : (a: Node, b: Node) => a.path.length + a.h - (b.path.length + b.h) || a.h - b.h || a.order - b.order;
+        : (a: Node, b: Node) => a.g + weight * a.h - (b.g + weight * b.h) || a.h - b.h || a.order - b.order;
   const frontier = new MinHeap<Node>(cmp);
   const start = new Set(domain.init);
   let order = 0;
   const h0 = h(start);
-  if (Number.isFinite(h0)) frontier.push({ s: start, path: [], h: h0, order: order++ });
+  if (Number.isFinite(h0)) frontier.push({ s: start, path: [], g: 0, h: h0, order: order++ });
   const best = new Map<string, number>([[stateKey(start), 0]]);
   let expanded = 0,
     generated = 1,
@@ -556,21 +592,22 @@ export function liftedPlan(domain: Domain, strategy: LiftedStrategy = "bfs", max
   const result = (plan: StripsAction[] | null, truncated: boolean): LiftedResult => ({ plan, expanded, generated, maxFrontier, truncated, successorMatches: succ.n, heuristicMatches: heur.n, heuristicMutexChecks: mutex.n, instantiated: seenActions.size });
   while (frontier.size) {
     const node = frontier.pop()!;
-    if (astar && node.path.length > (best.get(stateKey(node.s)) ?? Infinity)) continue;
+    if (astar && node.g > (best.get(stateKey(node.s)) ?? Infinity)) continue;
     if (satisfiesGoal(node.s, domain.goal)) return result(node.path, false);
     if (expanded >= maxExpanded) return result(null, true);
     expanded++;
+    if (onProgress && expanded % PROGRESS_EVERY === 0) onProgress(expanded, frontier.size, strategy === "bfs" ? node.path.length : astar ? node.g + weight * node.h : node.h);
     for (const a of liftedSuccessors(domain, node.s, succ, prepared, typeSets)) {
       seenActions.add(a.name);
       const n = apply(node.s, a);
       const k = stateKey(n);
-      const g = node.path.length + 1;
+      const g = node.g + actionCost(a);
       if (astar ? g >= (best.get(k) ?? Infinity) : best.has(k)) continue;
       best.set(k, g);
       const hn = h(n);
       if (!Number.isFinite(hn)) continue;
       generated++;
-      frontier.push({ s: n, path: [...node.path, a], h: hn, order: order++ });
+      frontier.push({ s: n, path: [...node.path, a], g, h: hn, order: order++ });
     }
     maxFrontier = Math.max(maxFrontier, frontier.size);
   }
@@ -628,15 +665,25 @@ export function gripperDomain(n: number): Domain {
  * Trucks on a road network. Locations L1…Ln lie on a ring with no other roads, so Drive(t, x, y) is only
  * reachable for adjacent x, y: the static Road facts prune most of the naive substitutions.
  */
-export function roadDeliveryDomain(locations: number, trucks: number, packages: number): Domain {
+/** A road's length, 1 to 5, the same both ways: a fixed pattern around the ring so the costs are reproducible. */
+export const ringRoadLength = (i: number) => 1 + ((i * 7 + 3) % 5);
+
+/** Road delivery with road lengths: Drive costs length(?x, ?y); Load and Unload cost 1. */
+export function withRoadLengths(domain: Domain, lengths: Record<string, number>): Domain {
+  return { ...domain, functions: { ...domain.functions, length: lengths }, schemas: domain.schemas.map((s) => (s.name === "Drive" ? { ...s, cost: { fn: "length", args: ["?x", "?y"] } } : s)) };
+}
+
+export function roadDeliveryDomain(locations: number, trucks: number, packages: number, withCosts = false): Domain {
   const locs = Array.from({ length: locations }, (_, i) => `L${i + 1}`);
   const ts = Array.from({ length: trucks }, (_, i) => `T${i + 1}`);
   const ps = Array.from({ length: packages }, (_, i) => `P${i + 1}`);
   const roads: string[] = [];
+  const lengths: Record<string, number> = {};
   for (let i = 0; i < locations; i++) {
     const a = locs[i];
     const b = locs[(i + 1) % locations];
     if (a !== b) roads.push(`Road(${a},${b})`, `Road(${b},${a})`);
+    if (a !== b && lengths[`${a},${b}`] === undefined) lengths[`${a},${b}`] = lengths[`${b},${a}`] = ringRoadLength(i);
   }
   const init = [...new Set(roads)];
   // Trucks start spread around the ring; package i starts at L(i+1) and must go to the opposite side.
@@ -646,8 +693,8 @@ export function roadDeliveryDomain(locations: number, trucks: number, packages: 
     init.push(`PkgAt(${p},${locs[i % locations]})`);
     goal.push(`PkgAt(${p},${locs[(i + Math.floor(locations / 2)) % locations]})`);
   });
-  return {
-    name: `Road delivery · ${locations} locations, ${trucks} trucks, ${packages} packages`,
+  const d: Domain = {
+    name: `Road delivery · ${locations} locations, ${trucks} trucks, ${packages} packages${withCosts ? " · road lengths" : ""}`,
     objects: { truck: ts, loc: locs, pkg: ps },
     init,
     goal,
@@ -657,6 +704,7 @@ export function roadDeliveryDomain(locations: number, trucks: number, packages: 
       { name: "Unload", params: [{ name: "?p", type: "pkg" }, { name: "?t", type: "truck" }, { name: "?l", type: "loc" }], pre: ["TruckAt(?t,?l)", "In(?p,?t)"], add: ["PkgAt(?p,?l)"], del: ["In(?p,?t)"] },
     ],
   };
+  return withCosts ? withRoadLengths(d, lengths) : d;
 }
 
 /** The hand-written Package Delivery preset, written as schemas (used to check that grounding reproduces it). */
