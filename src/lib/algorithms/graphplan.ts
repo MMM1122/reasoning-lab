@@ -195,11 +195,16 @@ export function graphPlan(problem: PlanningProblem, maxLevels = 20, source: Acti
  * parallel steps, hence never the number of sequential actions, and it is never below h_max.
  */
 export function mutexLevel(problem: PlanningProblem, state: Iterable<string>, maxLevels = 30): number {
+  return mutexLevelWith(state, problem.goal, groundSource(problem), maxLevels);
+}
+
+/** The mutex level with actions from any source (ground scan or lifted matching). */
+export function mutexLevelWith(state: Iterable<string>, goal: string[], source: ActionSource, maxLevels = 30): number {
   const levels: GPLevel[] = [{ facts: [...new Set(state)].sort(), factMutex: new Set(), actions: [], actionMutex: new Set() }];
   for (let k = 0; k <= maxLevels; k++) {
-    if (goalsReachable(levels[k], problem.goal)) return k;
+    if (goalsReachable(levels[k], goal)) return k;
     if (k > 0 && leveled(levels[k - 1], levels[k])) return Infinity;
-    expand(levels, groundSource(problem));
+    expand(levels, source);
   }
   return Infinity;
 }

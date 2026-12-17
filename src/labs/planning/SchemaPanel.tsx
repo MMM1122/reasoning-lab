@@ -8,11 +8,11 @@ import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
 
 type DomainId = "blocks" | "gripper" | "road";
-type Strategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax">;
+type Strategy = Extract<PlanStrategy, "bfs" | "greedy" | "astar-hmax" | "astar-hlevel">;
 type Mode = "ground" | "lifted";
 const CAPS: Record<Mode, Record<Strategy, number>> = {
-  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000 },
-  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500 },
+  ground: { bfs: 20000, greedy: 20000, "astar-hmax": 2000, "astar-hlevel": 600 },
+  lifted: { bfs: 10000, greedy: 10000, "astar-hmax": 500, "astar-hlevel": 300 },
 };
 
 interface RunResult {
@@ -59,6 +59,7 @@ export function SchemaPanel() {
 
   const domain = useMemo(() => build(cfg), [cfg]);
   const g = useMemo(() => groundReachable(domain), [domain]);
+  const semiAttempts = useMemo(() => groundReachable(domain, "semi-naive").matchAttempts, [domain]);
   const key = JSON.stringify(cfg);
   const shown = result && result.key === key ? result : null;
   const totals = g.perSchema.reduce((acc, s) => ({ untyped: acc.untyped + s.untyped, naive: acc.naive + s.naive, reachable: acc.reachable + s.reachable }), { untyped: 0, naive: 0, reachable: 0 });
@@ -96,6 +97,7 @@ export function SchemaPanel() {
     greedy: t("Greedy goal-count", "贪心目标计数"),
     bfs: t("Forward BFS", "前向 BFS"),
     "astar-hmax": t("Forward A* with h_max", "前向 A*（h_max）"),
+    "astar-hlevel": t("Forward A* with the GraphPlan level", "前向 A*（GraphPlan 层数）"),
   };
 
   const save = () => {
@@ -173,6 +175,7 @@ export function SchemaPanel() {
             <Metric label={t("reachable facts", "可达事实")} value={g.facts.length} />
             <Metric label={t("relaxed layers", "松弛层")} value={g.layers} />
             <Metric label={t("match attempts", "匹配尝试")} value={g.matchAttempts.toLocaleString()} />
+            <Metric label={t("new facts only", "只匹配新事实")} value={semiAttempts.toLocaleString()} tone="accent" />
           </div>
           <table className="w-full border-collapse font-mono text-[12px]" data-grounding-table>
             <caption className="mb-1 text-left text-[11px] text-muted">{t("Ground actions per schema", "每个模式的基动作数")}</caption>
@@ -261,6 +264,7 @@ export function SchemaPanel() {
               <>
                 <Metric label={t("successor unifications", "后继合一次数")} value={shown.work.toLocaleString()} />
                 {shown.strategy === "astar-hmax" && <Metric label={t("h_max unifications", "h_max 合一次数")} value={shown.heuristicWork.toLocaleString()} />}
+                {shown.strategy === "astar-hlevel" && <Metric label={t("level unifications", "层数合一次数")} value={shown.heuristicWork.toLocaleString()} />}
                 <Metric label={t("ground actions ever built", "实际构建的基动作")} value={`${shown.instantiated} / ${totals.reachable}`} tone="accent" />
               </>
             )}
@@ -291,8 +295,8 @@ export function SchemaPanel() {
       )}
       <p className="mt-3 text-xs text-muted">
         {t(
-          "Ground first builds the reachable ground actions once, then tests each of them at every expanded state (applicability tests = expanded × ground actions). Lifted never builds that list: at each expansion it matches the schemas' preconditions against the facts of that one state, so only actions applicable right now are created, and A* computes h_max by the same relaxed fixpoint over schemas. The two counts measure different units (a whole action test against one precondition–fact unification), so compare them as orders of magnitude. In this browser implementation lifted search usually does far fewer checks but takes longer per state, because it parses and joins facts afresh each time; it pays off when grounding itself is too large to build.",
-          "先实例化：一次性构建可达基动作，然后在每个被扩展的状态对每个基动作做检查（可执行性检查 = 扩展数 × 基动作数）。提升式从不构建该列表：每次扩展时把模式的前提条件与当前这一个状态的事实匹配，只创建此刻可执行的动作；A* 也用同样基于模式的松弛不动点计算 h_max。两种计数的单位不同（一次是整个动作的检查，一次是一个前提条件与一个事实的合一），因此请按数量级比较。在这个浏览器实现中，提升式搜索通常检查次数少得多，但每个状态耗时更长，因为它每次都要重新解析并连接事实；当实例化本身大到无法构建时，它才划算。",
+          "Ground first builds the reachable ground actions once, then tests each of them at every expanded state (applicability tests = expanded × ground actions). Lifted never builds that list: at each expansion it matches the schemas' preconditions against the facts of that one state, so only actions applicable right now are created, and A* computes h_max by the same relaxed fixpoint over schemas, or the GraphPlan level by building a planning graph from schemas. Both heuristics, and reachability grounding under “new facts only”, match semi-naively: at each layer they only try substitutions that use a fact new to that layer, which gives the same result as re-matching everything. Mutex bookkeeping is not counted in the unifications, which is why the GraphPlan level can cost fewer unifications than h_max and still take longer. The two counts measure different units (a whole action test against one precondition–fact unification), so compare them as orders of magnitude. In this browser implementation lifted search usually does far fewer checks but takes longer per state, because it parses and joins facts afresh each time; it pays off when grounding itself is too large to build.",
+          "先实例化：一次性构建可达基动作，然后在每个被扩展的状态对每个基动作做检查（可执行性检查 = 扩展数 × 基动作数）。提升式从不构建该列表：每次扩展时把模式的前提条件与当前这一个状态的事实匹配，只创建此刻可执行的动作；A* 也用同样基于模式的松弛不动点计算 h_max，或从模式构建规划图来计算 GraphPlan 层数。这两种启发式以及“只匹配新事实”下的可达性实例化都采用半朴素 (semi-naive) 匹配：每一层只尝试至少用到一个本层新事实的代换，结果与全部重新匹配相同。互斥关系的维护不计入合一次数，所以 GraphPlan 层数可能比 h_max 合一更少却耗时更长。两种计数的单位不同（一次是整个动作的检查，一次是一个前提条件与一个事实的合一），因此请按数量级比较。在这个浏览器实现中，提升式搜索通常检查次数少得多，但每个状态耗时更长，因为它每次都要重新解析并连接事实；当实例化本身大到无法构建时，它才划算。",
         )}
       </p>
     </Panel>

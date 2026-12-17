@@ -14,7 +14,7 @@
  * pass is needed before the first layer.
  */
 import { graphPlan, groundSource, type ActionSource, type GraphPlanResult, type GPLevel } from "./graphplan";
-import { groundReachable, liftedSuccessors, toProblem, type Domain } from "./schemas";
+import { groundReachable, liftedLayerMatcher, toProblem, type Domain, type MatchMode } from "./schemas";
 
 export interface LiftedGraphPlanResult extends GraphPlanResult {
   /** precondition–fact unifications spent building each action layer */
@@ -25,13 +25,19 @@ export interface LiftedGraphPlanResult extends GraphPlanResult {
   instantiated: number;
 }
 
-export function liftedGraphPlan(domain: Domain, maxLevels = 20): LiftedGraphPlanResult {
+/**
+ * mode "naive" re-matches every schema against the whole fact layer each time; "semi-naive" (the default) only
+ * matches substitutions that use a fact new to this layer and keeps the earlier matches, since fact layers
+ * only grow. Both give the same layers.
+ */
+export function liftedGraphPlan(domain: Domain, maxLevels = 20, mode: MatchMode = "semi-naive"): LiftedGraphPlanResult {
   const counter = { n: 0 };
   const layerWork: number[] = [];
   const seen = new Set<string>();
+  const match = liftedLayerMatcher(domain, mode, counter);
   const source: ActionSource = (facts) => {
     const before = counter.n;
-    const acts = liftedSuccessors(domain, facts, counter);
+    const acts = match(facts);
     layerWork.push(counter.n - before);
     for (const a of acts) seen.add(a.name);
     return acts;
@@ -50,9 +56,9 @@ export interface GroundGraphPlanCost extends GraphPlanResult {
   work: number;
 }
 
-/** Ground GraphPlan on the same domain, counting the grounding pass and the per-layer scans. */
-export function groundGraphPlan(domain: Domain, maxLevels = 20): GroundGraphPlanCost {
-  const grounding = groundReachable(domain);
+/** Ground GraphPlan on the same domain, counting the grounding pass (semi-naive by default) and the per-layer scans. */
+export function groundGraphPlan(domain: Domain, maxLevels = 20, groundingMode: MatchMode = "semi-naive"): GroundGraphPlanCost {
+  const grounding = groundReachable(domain, groundingMode);
   const problem = toProblem(domain, grounding);
   const counter = { n: 0 };
   const layerWork: number[] = [];
@@ -84,3 +90,6 @@ export function firstDifference(a: GPLevel[], b: GPLevel[]): { layer: number; wh
   }
   return a.length === b.length ? null : { layer: n, what: "depth" };
 }
+
+
+export { liftedMutexLevel } from "./schemas";
