@@ -676,6 +676,28 @@ test("planning as SAT: predict, encode Package Delivery and decode a 5-step para
   await expect(s.locator('[data-satplan-horizon="4"] [data-cdcl-decisions]')).toHaveText("3");
 });
 
+test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const c = page.locator("[data-cdclrs]");
+  const go = c.getByRole("button", { name: "▶ Solve with 4 variants" });
+  await expect(go).toBeDisabled();
+  await c.getByLabel("Restart prediction").selectOption("fewer");
+  await go.click();
+  await expect(c.locator("[data-cdclrs-verdict]")).toHaveAttribute("data-cdclrs-verdict", "fewer");
+  await expect(c.locator("[data-cdclrs-verdict]")).toContainText("plain CDCL needed 1397 conflicts and restarts 823");
+  await expect(c.locator('[data-cdclrs-row="deletion"]')).toHaveAttribute("data-conflicts", "1303");
+  await expect(c.locator("[data-cdclrs-result] .recharts-line")).toHaveCount(4);
+  await c.getByLabel("variables (restarts)").fill("80");
+  await c.getByRole("button", { name: "▶ Batch: 30 random formulas, 80 variables" }).click();
+  await expect(c.locator("[data-cdclrs-batch-row]")).toHaveCount(4, { timeout: 30000 });
+  await c.getByLabel("CDCL formula").selectOption("planning");
+  await c.getByLabel("CDCL planning problem").selectOption("delivery");
+  await c.getByLabel("horizon T (restarts)").fill("4");
+  await go.click();
+  await expect(c.locator("[data-cdclrs-result]")).toContainText("unsatisfiable (all four agree)");
+});
+
 test("logic DPLL tab: predict, reveal, and replay propagation to the conflict", async ({ page }) => {
   await page.goto("/logic");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });

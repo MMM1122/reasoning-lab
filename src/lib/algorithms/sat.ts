@@ -1,3 +1,5 @@
+import { mulberry32 } from "@/lib/random/rng";
+
 /**
  * DPLL for CNF formulas. Variables are 1..n; a literal is +v or −v; a clause is an array of literals.
  *
@@ -215,6 +217,35 @@ export interface CdclResult extends DpllResult {
   longJumps: number;
   /** the largest number of decision levels undone by one backjump */
   maxJump: number;
+  restarts: number;
+  /** learned clauses removed by clause deletion */
+  deleted: number;
+  /** learned clauses kept at the end */
+  learnedLive: number;
+  /** sampled after conflicts: conflicts so far and learned clauses held at that moment */
+  history: { conflicts: number; learnedLive: number; restart?: boolean; reduce?: boolean }[];
+}
+
+/** The Luby sequence 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8, … (i from 1). */
+export function luby(i: number): number {
+  for (let k = 1; ; k++) {
+    if (i === 2 ** k - 1) return 2 ** (k - 1);
+    if (i < 2 ** k - 1) return luby(i - 2 ** (k - 1) + 1);
+  }
+}
+
+export interface CdclOptions {
+  maxConflicts?: number;
+  keepLearned?: number;
+  /** restart (keep the learned clauses, undo every decision) after luby(k) · restartUnit conflicts */
+  restarts?: boolean;
+  restartUnit?: number;
+  /** when the learned clauses exceed a limit, delete the less active half (never binary clauses or reasons) */
+  deletion?: boolean;
+  /** the first limit; it grows by 10% after each reduction */
+  firstLimit?: number;
+  /** keep one history point every this many conflicts */
+  sampleEvery?: number;
 }
 
 /**
@@ -225,10 +256,22 @@ export interface CdclResult extends DpllResult {
  * the clause becomes unit and forces the opposite of the implication point. Variables in recent conflicts are
  * preferred for decisions (a simple activity score, bumped on each learned clause and slowly decayed).
  */
-export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: number; keepLearned?: number } = {}): CdclResult {
+export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): CdclResult {
   const maxConflicts = opts.maxConflicts ?? 200000;
   const keep = opts.keepLearned ?? 20;
   const clauses: Clause[] = input.map((c) => [...new Set(c)]);
+  const nInput = clauses.length;
+  const removed: boolean[] = [];
+  const clauseAct: number[] = [];
+  let clauseInc = 1;
+  let restarts = 0,
+    deleted = 0,
+    live = 0,
+    limit = opts.firstLimit ?? Math.max(50, Math.floor(nInput / 3)),
+    restartAt = (opts.restartUnit ?? 32) * luby(1),
+    sinceRestart = 0;
+  const every = opts.sampleEvery ?? 1;
+  const history: CdclResult["history"] = [];
   const value = new Int8Array(nVars + 1);
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
@@ -271,6 +314,10 @@ export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: numb
     learned,
     longJumps,
     maxJump,
+    restarts,
+    deleted,
+    learnedLive: live,
+    history,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -283,6 +330,7 @@ export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: numb
     }
   }
   const check = (ci: number): number | null | "conflict" => {
+    if (removed[ci]) return null;
     let open = 0,
       last = 0;
     for (const l of clauses[ci]) {
@@ -329,6 +377,7 @@ export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: numb
       idx = trail.length - 1,
       c = confl;
     do {
+      if (c >= nInput) clauseAct[c] = (clauseAct[c] ?? 0) + clauseInc;
       for (const q of clauses[c]) {
         if (q === p) continue;
         const v = Math.abs(q);
@@ -349,6 +398,7 @@ export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: numb
     let back = 0;
     for (let i = 1; i < out.length; i++) back = Math.max(back, level[Math.abs(out[i])]);
     inc /= 0.95;
+    clauseInc /= 0.999;
     if (inc > 1e100) {
       for (let v = 1; v <= nVars; v++) activity[v] *= 1e-100;
       inc *= 1e-100;
@@ -373,10 +423,38 @@ export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: numb
       maxJump = Math.max(maxJump, jump);
       backtrack(back);
       clauses.push(clause);
+      clauseAct.push(clauseInc);
       learnedCount++;
+      live++;
+      sinceRestart++;
+      let restarted = false,
+        reduced = false;
       if (learned.length < keep) learned.push(clause);
       addOcc(clauses.length - 1);
       assign(clause[0], clauses.length - 1);
+      if (opts.deletion && live > limit) {
+        // locked clauses are reasons of current assignments; binary clauses are cheap and kept
+        const locked = new Set<number>();
+        for (const l of trail) if (reason[Math.abs(l)] >= nInput) locked.add(reason[Math.abs(l)]);
+        const cand: number[] = [];
+        for (let ci = nInput; ci < clauses.length; ci++) if (!removed[ci] && clauses[ci].length > 2 && !locked.has(ci)) cand.push(ci);
+        cand.sort((a, b) => (clauseAct[a] ?? 0) - (clauseAct[b] ?? 0));
+        for (const ci of cand.slice(0, Math.floor(cand.length / 2))) {
+          removed[ci] = true;
+          live--;
+          deleted++;
+        }
+        limit = Math.floor(limit * 1.1);
+        reduced = true;
+      }
+      if (opts.restarts && sinceRestart >= restartAt) {
+        restarts++;
+        sinceRestart = 0;
+        restartAt = (opts.restartUnit ?? 32) * luby(restarts + 1);
+        backtrack(0);
+        restarted = true;
+      }
+      if (conflicts % every === 0 || restarted || reduced) history.push({ conflicts, learnedLive: live, ...(restarted ? { restart: true } : {}), ...(reduced ? { reduce: true } : {}) });
       continue;
     }
     const v = pick();
@@ -385,4 +463,61 @@ export function cdcl(nVars: number, input: Clause[], opts: { maxConflicts?: numb
     trailLim.push(trail.length);
     assign(v, -1);
   }
+}
+
+/* ---------------- Restarts and clause deletion, side by side ---------------- */
+
+/** Uniform random 3-SAT: m clauses, each of 3 distinct variables with random signs (seeded). */
+export function random3Sat(n: number, m: number, seed: number): Clause[] {
+  const rng = mulberry32(seed);
+  const out: Clause[] = [];
+  for (let i = 0; i < m; i++) {
+    const vs = new Set<number>();
+    while (vs.size < 3) vs.add(1 + Math.floor(rng() * n));
+    out.push([...vs].map((v) => (rng() < 0.5 ? -v : v)));
+  }
+  return out;
+}
+
+export type CdclVariant = "plain" | "restarts" | "deletion" | "both";
+export const CDCL_VARIANTS: CdclVariant[] = ["plain", "restarts", "deletion", "both"];
+
+export interface CdclVariantRow {
+  variant: CdclVariant;
+  sat: boolean;
+  capped: boolean;
+  conflicts: number;
+  decisions: number;
+  learned: number;
+  live: number;
+  deleted: number;
+  restarts: number;
+  /** learned clauses held, sampled every few conflicts (plus every restart and reduction) */
+  history: CdclResult["history"];
+}
+
+/** Solve one formula four times: plain CDCL, with Luby restarts, with clause deletion, with both. */
+export function cdclVariants(nVars: number, clauses: Clause[], maxConflicts = 100000, sampleEvery = 10): CdclVariantRow[] {
+  return CDCL_VARIANTS.map((variant) => {
+    const r = cdcl(nVars, clauses, { maxConflicts, keepLearned: 0, restarts: variant === "restarts" || variant === "both", deletion: variant === "deletion" || variant === "both", sampleEvery });
+    if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+    return { variant, sat: r.sat, capped: r.capped, conflicts: r.conflicts, decisions: r.decisions, learned: r.learnedCount, live: r.learnedLive, deleted: r.deleted, restarts: r.restarts, history: r.history };
+  });
+}
+
+export interface CdclBatchRow {
+  seed: number;
+  sat: boolean;
+  conflicts: Record<CdclVariant, number>;
+  live: Record<CdclVariant, number>;
+}
+
+/** The four variants on `seeds` random 3-SAT formulas with n variables and round(ratio·n) clauses. */
+export function cdclBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000, onRow?: (done: number, total: number) => void): CdclBatchRow[] {
+  return seeds.map((seed, i) => {
+    const rows = cdclVariants(n, random3Sat(n, Math.round(ratio * n), seed), maxConflicts, maxConflicts);
+    onRow?.(i + 1, seeds.length);
+    const pick = (k: "conflicts" | "live") => Object.fromEntries(rows.map((r) => [r.variant, r[k]])) as Record<CdclVariant, number>;
+    return { seed, sat: rows[0].sat, conflicts: pick("conflicts"), live: pick("live") };
+  });
 }

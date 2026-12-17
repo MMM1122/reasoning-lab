@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cdcl, dpll, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { cdcl, cdclBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
@@ -227,5 +227,68 @@ describe("CDCL (clause learning)", () => {
     if (r.kind !== "satplan") throw new Error("wrong kind");
     expect(r.cdcl!.steps!.length).toBe(5);
     expect(r.cdcl!.solver).toBe("cdcl");
+  });
+});
+
+describe("CDCL restarts and clause deletion", () => {
+  it("the Luby sequence", () => {
+    expect(Array.from({ length: 15 }, (_, i) => luby(i + 1))).toEqual([1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8]);
+  });
+
+  it("stays sound with frequent restarts and aggressive deletion (brute force on small formulas)", { timeout: 30000 }, () => {
+    const rng = mulberry32(2024);
+    let restarted = 0,
+      reduced = 0;
+    for (let k = 0; k < 200; k++) {
+      const n = 5 + Math.floor(rng() * 7);
+      const cs = random3Sat(n, Math.round(n * (3.5 + rng() * 2)), 1000 + k);
+      const r = cdcl(n, cs, { restarts: true, restartUnit: 1, deletion: true, firstLimit: 2, keepLearned: 100 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      for (const c of r.learned) expect(brute(n, [...cs, ...c.map((l) => [-l])])).toBe(false);
+      expect(r.learnedLive).toBe(r.learnedCount - r.deleted);
+      restarted += r.restarts;
+      reduced += r.deleted;
+    }
+    expect(restarted).toBeGreaterThan(0);
+    expect(reduced).toBeGreaterThan(0);
+  });
+
+  it("random 3-SAT is seeded: same seed, same formula; 3 distinct variables per clause", () => {
+    const a = random3Sat(50, 213, 7);
+    expect(random3Sat(50, 213, 7)).toEqual(a);
+    expect(a).toHaveLength(213);
+    for (const c of a) expect(new Set(c.map(Math.abs)).size).toBe(3);
+  });
+
+  it("120 variables, 511 clauses, seed 1: restarts 1397 → 823 conflicts; deletion holds 203 clauses instead of 1396", () => {
+    const rows = cdclVariants(120, random3Sat(120, 511, 1));
+    const by = Object.fromEntries(rows.map((r) => [r.variant, r]));
+    expect(rows.every((r) => r.sat === rows[0].sat && !r.capped)).toBe(true);
+    expect([by.plain.conflicts, by.restarts.conflicts, by.deletion.conflicts, by.both.conflicts]).toEqual([1397, 823, 1303, 877]);
+    expect([by.plain.live, by.deletion.live, by.both.live]).toEqual([1396, 203, 248]);
+    expect(by.restarts.restarts).toBe(14);
+    expect(by.plain.restarts + by.plain.deleted).toBe(0);
+    // the history ends at the last conflict and never holds more than were learned
+    for (const r of rows) {
+      expect(r.history.at(-1)!.conflicts).toBeLessThanOrEqual(r.conflicts);
+      for (const h of r.history) expect(h.learnedLive).toBeLessThanOrEqual(h.conflicts);
+    }
+  });
+
+  it("30 random formulas with 100 variables: restarts win on most but not on average once deletion is added", { timeout: 30000 }, () => {
+    const rows = cdclBatch(100, 4.26, Array.from({ length: 30 }, (_, i) => i + 1));
+    const mean = (v: "plain" | "restarts" | "deletion" | "both") => Math.round(rows.reduce((a, r) => a + r.conflicts[v], 0) / rows.length);
+    expect([mean("plain"), mean("restarts"), mean("deletion"), mean("both")]).toEqual([408, 397, 409, 452]);
+    expect(rows.filter((r) => r.conflicts.restarts < r.conflicts.plain).length).toBe(18);
+    expect(rows.filter((r) => r.sat).length).toBe(14);
+  });
+
+  it("runs as worker jobs, on a planning encoding too", () => {
+    const r = runPlanJob({ kind: "cdcl", instance: { source: { preset: "delivery" }, horizon: 4 } });
+    expect(r.kind).toBe("cdcl");
+    if (r.kind !== "cdcl") return;
+    expect(r.rows).toHaveLength(4);
+    expect(r.rows.every((x) => !x.sat)).toBe(true);
   });
 });
