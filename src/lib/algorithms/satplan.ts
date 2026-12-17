@@ -1,5 +1,5 @@
 import { applicable, apply, satisfiesGoal, type PlanningProblem, type StripsAction } from "./planning";
-import { dpll, satisfies, type Clause } from "./sat";
+import { cdcl, dpll, satisfies, type Clause } from "./sat";
 
 /**
  * Planning as satisfiability (in the style of SATPLAN): "is there a plan of at most T parallel steps?" becomes a
@@ -23,6 +23,8 @@ export interface SatEncoding {
   /** variable of fact f at time t, of action a at step t */
   factVar: (f: string, t: number) => number;
   actionVar: (a: number, t: number) => number;
+  /** a readable name for a variable: Fact@t or Action@t */
+  describe: (v: number) => string;
   counts: { init: number; goal: number; pre: number; effects: number; frame: number; exclusion: number };
 }
 
@@ -69,7 +71,13 @@ export function encode(problem: PlanningProblem, horizon: number): SatEncoding {
     }
     for (const [i, j] of mutex) push("exclusion", [-actionVar(i, t), -actionVar(j, t)]);
   }
-  return { horizon, vars, clauses, factVar, actionVar, counts };
+  const describe = (v: number) => {
+    const i = v - 1;
+    if (i < (horizon + 1) * F) return `${facts[i % F]}@${Math.floor(i / F)}`;
+    const j = i - (horizon + 1) * F;
+    return `${problem.actions[j % A].name}@${Math.floor(j / A)}`;
+  };
+  return { horizon, vars, clauses, factVar, actionVar, describe, counts };
 }
 
 export interface HorizonAttempt {
@@ -81,7 +89,19 @@ export interface HorizonAttempt {
   decisions: number;
   propagations: number;
   conflicts: number;
+  /** CDCL only: clauses learned, and backjumps that skipped at least one level */
+  learned?: number;
+  longJumps?: number;
   ms: number;
+}
+
+export type SatSolver = "dpll" | "cdcl";
+
+/** A learned clause in words: the clause l1 ∨ … ∨ lk says that ¬l1, …, ¬lk cannot all hold together. */
+export interface LearnedExample {
+  horizon: number;
+  /** the conditions the clause rules out together, as Fact@t / Action@t (¬ for "false") */
+  forbidden: string[];
 }
 
 export interface SatPlanResult {
@@ -92,22 +112,41 @@ export interface SatPlanResult {
   plan: StripsAction[] | null;
   valid: boolean;
   counts: SatEncoding["counts"] | null;
+  solver: SatSolver;
+  /** CDCL: a few learned clauses from the unsatisfiable horizon with the most conflicts */
+  learnedExamples: LearnedExample[];
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** Try horizons 0, 1, 2, … up to maxHorizon; decode the first model into parallel steps and check the plan. */
-export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void): SatPlanResult {
+export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll"): SatPlanResult {
   const attempts: HorizonAttempt[] = [];
+  let learnedExamples: LearnedExample[] = [];
+  let hardest = -1;
   for (let T = 0; T <= maxHorizon; T++) {
     const t0 = now();
     const enc = encode(problem, T);
-    const r = dpll(enc.vars, enc.clauses, { maxDecisions });
-    attempts.push({ horizon: T, vars: enc.vars, clauses: enc.clauses.length, sat: r.sat, capped: r.capped, decisions: r.decisions, propagations: r.propagations, conflicts: r.conflicts, ms: now() - t0 });
+    const rc = solver === "cdcl" ? cdcl(enc.vars, enc.clauses, { maxConflicts: maxDecisions, keepLearned: 200 }) : null;
+    const r = rc ?? dpll(enc.vars, enc.clauses, { maxDecisions });
+    const attempt: HorizonAttempt = { horizon: T, vars: enc.vars, clauses: enc.clauses.length, sat: r.sat, capped: r.capped, decisions: r.decisions, propagations: r.propagations, conflicts: r.conflicts, ms: now() - t0 };
+    if (rc) {
+      attempt.learned = rc.learnedCount;
+      attempt.longJumps = rc.longJumps;
+      if (!rc.sat && rc.conflicts > hardest && rc.learned.length) {
+        hardest = rc.conflicts;
+        // the shortest learned clauses read best
+        learnedExamples = [...rc.learned]
+          .sort((a, b) => a.length - b.length)
+          .slice(0, 5)
+          .map((c) => ({ horizon: T, forbidden: c.map((l) => (l > 0 ? `¬${enc.describe(l)}` : enc.describe(-l))) }));
+      }
+    }
+    attempts.push(attempt);
     onProgress?.(T + 1, maxHorizon + 1);
-    if (r.capped) return { attempts, steps: null, plan: null, valid: false, counts: enc.counts };
+    if (r.capped) return { attempts, steps: null, plan: null, valid: false, counts: enc.counts, solver, learnedExamples };
     if (!r.sat) continue;
-    if (!satisfies(r.model!, enc.clauses)) throw new Error("DPLL returned a non-model");
+    if (!satisfies(r.model!, enc.clauses)) throw new Error(`${solver.toUpperCase()} returned a non-model`);
     const steps: StripsAction[][] = [];
     for (let t = 0; t < T; t++) steps.push(problem.actions.filter((_, i) => r.model![enc.actionVar(i, t)]));
     const plan = steps.flat();
@@ -120,7 +159,7 @@ export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions 
       }
       s = apply(s, a);
     }
-    return { attempts, steps, plan, valid: valid && satisfiesGoal(s, problem.goal), counts: enc.counts };
+    return { attempts, steps, plan, valid: valid && satisfiesGoal(s, problem.goal), counts: enc.counts, solver, learnedExamples };
   }
-  return { attempts, steps: null, plan: null, valid: false, counts: null };
+  return { attempts, steps: null, plan: null, valid: false, counts: null, solver, learnedExamples };
 }

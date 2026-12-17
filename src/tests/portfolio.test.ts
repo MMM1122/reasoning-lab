@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, portfolioBatch, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, learnPrior, portfolioBatch, runPortfolio } from "@/lib/algorithms/portfolio";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
 import { runJob } from "@/lib/simulation/metaJobs";
+import { work } from "@/lib/algorithms/work";
+import { hFF } from "@/lib/algorithms/planning";
+import { hLmCut } from "@/lib/algorithms/lmcut";
 
 const blocks6: LeagueInstanceConfig = { domain: "blocks", blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
 const instance = (seed: number, cfg = blocks6) => {
@@ -39,13 +42,13 @@ describe("heuristic portfolio", () => {
 
   it("charges every unit to one budget and never exceeds it", () => {
     for (const seed of seeds.slice(0, 10))
-      for (const c of ["fixed", "round-robin", "meta"] as const)
+      for (const c of ["fixed", "round-robin", "meta", "cost", "learned"] as const)
         for (const params of [DEFAULT_PORTFOLIO, { ...DEFAULT_PORTFOLIO, budget: 60, metaEvery: 3, metaCost: 2, switchCost: 7, stagnation: 4 }]) {
           const r = runPortfolio(instance(seed), c, params);
           expect(r.total).toBe(r.expansions + params.metaCost * r.evaluations + params.switchCost * r.switches);
           expect(r.total).toBeLessThanOrEqual(params.budget);
           expect(r.expansions).toBe(MEMBERS.reduce((a, m) => a + r.share[m], 0));
-          if (c !== "meta") expect(r.overhead).toBe(0);
+          if (c === "fixed" || c === "round-robin") expect(r.overhead).toBe(0);
         }
   });
 
@@ -55,7 +58,7 @@ describe("heuristic portfolio", () => {
     expect(Math.max(...shares) - Math.min(...shares)).toBeLessThanOrEqual(5);
   });
 
-  it("30 seeded 6-block instances, B = 200: the fixed goal-count search misses one; both portfolios solve all 30, and round-robin needs less work than the meta-controller", () => {
+  it("30 seeded 6-block instances, B = 200: the fixed goal-count search misses one; both portfolios solve all 30, and round-robin needs less work than the meta-controller", { timeout: 60000 }, () => {
     const r = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, budget: 200 });
     const by = Object.fromEntries(r.summary.map((s) => [s.controller, s]));
     expect(by.fixed.solved).toBe(29);
@@ -64,11 +67,11 @@ describe("heuristic portfolio", () => {
     expect(by["round-robin"].meanTotalCommon!).toBeLessThan(by.meta.meanTotalCommon!);
     expect(by.meta.meanOverhead).toBeGreaterThan(0);
     expect(r.memberAlone).toEqual({ gc: 29, ff: 30, lmcut: 30 });
-    // identical seeds give identical results
-    expect(portfolioBatch(blocks6, seeds.slice(0, 5), { ...DEFAULT_PORTFOLIO, budget: 200 }).rows).toEqual(r.rows.filter((x) => x.seed <= 5));
+    // identical seeds (and the same training seeds) give identical results
+    expect(portfolioBatch(blocks6, seeds.slice(0, 5), { ...DEFAULT_PORTFOLIO, budget: 200 }, undefined, r.trainSeeds).rows).toEqual(r.rows.filter((x) => x.seed <= 5));
   });
 
-  it("meta-reasoning can lose: expensive, frequent evaluation solves fewer instances than the fixed h_FF search", () => {
+  it("meta-reasoning can lose: expensive, frequent evaluation solves fewer instances than the fixed h_FF search", { timeout: 60000 }, () => {
     const params = { ...DEFAULT_PORTFOLIO, budget: 100, fixedMember: "ff" as const, metaEvery: 1, metaCost: 3 };
     const r = portfolioBatch({ ...blocks6, blocks: 7 }, seeds.slice(0, 10), params);
     const by = Object.fromEntries(r.summary.map((s) => [s.controller, s]));
@@ -78,6 +81,102 @@ describe("heuristic portfolio", () => {
   it("runs as a meta-reasoning worker job", () => {
     const r = runJob({ kind: "portfolio", cfg: { ...blocks6, blocks: 4 }, seeds: [1, 2], params: DEFAULT_PORTFOLIO });
     expect(r.kind).toBe("portfolio");
-    if (r.kind === "portfolio") expect(r.report.rows).toHaveLength(6);
+    if (r.kind === "portfolio") expect(r.report.rows).toHaveLength(10);
   });
 });
+
+describe("portfolio with a work budget", () => {
+  it("the work counter is deterministic, and an LM-cut evaluation costs more than an h_FF one", () => {
+    const p = instance(3);
+    const measure = (f: () => void) => {
+      const b = work.actionChecks;
+      f();
+      return work.actionChecks - b;
+    };
+    const ff = measure(() => hFF(p, p.init));
+    expect(measure(() => hFF(p, p.init))).toBe(ff);
+    expect(measure(() => hLmCut(p, p.init))).toBeGreaterThan(ff);
+  });
+
+  it("charges work, keeps the overhead in the same unit, and overruns by at most one step", () => {
+    const params = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 300, metaCost: 5, switchCost: 25 };
+    for (const seed of seeds.slice(0, 8))
+      for (const c of ["fixed", "round-robin", "meta", "cost"] as const) {
+        const r = runPortfolio(instance(seed), c, { ...params, fixedMember: "lmcut" });
+        expect(r.total).toBeCloseTo(r.work + r.overhead, 9);
+        expect(r.work).toBeGreaterThanOrEqual(r.expansions); // every expansion scans the actions at least once
+        if (!r.solved) expect(r.total).toBeLessThan(params.budget + 400);
+      }
+    // the same run twice gives the same work
+    const a = runPortfolio(instance(5), "meta", params);
+    const b = runPortfolio(instance(5), "meta", params);
+    expect(b.work).toBe(a.work);
+  });
+
+  it("6 blocks, 30 seeds: counted in work (B = 500), the ranking flips: fixed goal-count needs the least, round-robin and meta pay for LM-cut", { timeout: 60000 }, () => {
+    const r = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 });
+    const by = Object.fromEntries(r.summary.map((s) => [s.controller, s]));
+    expect(by.fixed.solved).toBe(30);
+    expect(by["round-robin"].solved).toBe(30);
+    expect(by.meta.solved).toBe(30);
+    expect(by.fixed.meanTotalCommon!).toBeLessThan(by["round-robin"].meanTotalCommon!);
+    expect(by["round-robin"].meanTotalCommon!).toBeLessThan(by.meta.meanTotalCommon!);
+    expect(r.memberAlone.lmcut).toBe(4);
+    expect(r.memberAlone.gc).toBe(30);
+  });
+
+  it("cost-aware controller, 6 blocks, 30 seeds: in work it beats round-robin and meta but not the fixed goal-count search; in expansions it is the worst portfolio", { timeout: 60000 }, () => {
+    const w = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 });
+    const bw = Object.fromEntries(w.summary.map((s) => [s.controller, s]));
+    expect(bw.cost.solved).toBe(30);
+    const m = (c: string) => Math.round(bw[c].meanTotalCommon!);
+    // means over the 29 instances every controller solved (the learned controller misses one)
+    expect(w.common).toBe(29);
+    expect([m("fixed"), m("cost"), m("round-robin"), m("meta")]).toEqual([48, 71, 92, 111]);
+    const e = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, budget: 200 });
+    const be = Object.fromEntries(e.summary.map((s) => [s.controller, s]));
+    expect(be.cost.solved).toBe(30);
+    expect(be.cost.meanTotalCommon!).toBeGreaterThan(be.meta.meanTotalCommon!);
+    expect(be.meta.meanTotalCommon!).toBeGreaterThan(be["round-robin"].meanTotalCommon!);
+  });
+
+  it("cost-aware controller waits for evidence, then takes the untried gamble only when stalled and short of budget", () => {
+    const params = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+    const r = runPortfolio(instance(11), "cost", params);
+    expect(r.solved).toBe(true);
+    const first = r.events.find((e) => e.kind === "evaluate")!;
+    expect(first.note).toMatch(/^no progress yet, waiting/);
+    const sw = r.events.filter((e) => e.kind === "switch");
+    expect(sw).toHaveLength(1);
+    expect(sw[0]).toMatchObject({ member: "gc", to: "ff" });
+    expect(sw[0].note).toContain("stalled and will not finish");
+    expect(r.share.lmcut).toBe(0);
+  });
+
+  it("learned prior, 6 blocks: learned on seeds 101–130, tested on 1–30; in expansions it needs 8 where round-robin needs 20, in work it misses one and trails", { timeout: 60000 }, () => {
+    const e = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, budget: 200 });
+    expect(e.trainSeeds).toEqual(seeds.map((s) => s + 100));
+    const be = Object.fromEntries(e.summary.map((s) => [s.controller, s]));
+    expect(be.learned.solved).toBe(30);
+    expect([Math.round(be.learned.meanTotalCommon!), Math.round(be["round-robin"].meanTotalCommon!)]).toEqual([8, 20]);
+    // per expansion, h_FF is the cheapest per unit of its own h(start)
+    expect(e.prior.ff).toBeLessThan(e.prior.lmcut);
+    expect(e.prior.lmcut).toBeLessThan(e.prior.gc);
+    const w = portfolioBatch(blocks6, seeds, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 });
+    const bw = Object.fromEntries(w.summary.map((s) => [s.controller, s]));
+    expect(bw.learned.solved).toBe(29);
+    expect(Math.round(bw.learned.meanTotalCommon!)).toBe(85);
+    expect(bw.learned.meanTotalCommon!).toBeGreaterThan(bw.fixed.meanTotalCommon!);
+    // in work LM-cut's prior is by far the dearest
+    expect(w.prior.lmcut).toBeGreaterThan(5 * w.prior.ff);
+  });
+
+  it("the prior is never learned on the test seeds, and a given prior is used as is", () => {
+    expect(() => portfolioBatch(blocks6, [1, 2], DEFAULT_PORTFOLIO, undefined, [2, 3])).toThrow(/differ/);
+    const prior = { gc: 1, ff: 1000, lmcut: 1000 };
+    const r = runPortfolio(instance(3), "learned", { ...DEFAULT_PORTFOLIO, prior });
+    expect(r.events[0].member).toBe("gc");
+    expect(learnPrior(blocks6, [101, 102], DEFAULT_PORTFOLIO)).toEqual(learnPrior(blocks6, [101, 102], DEFAULT_PORTFOLIO));
+  });
+});
+

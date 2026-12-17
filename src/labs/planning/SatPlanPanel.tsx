@@ -10,7 +10,9 @@ import { buttonClass, selectClass } from "@/components/simulation/Controls";
 
 const SOURCES = PROBLEM_SOURCES;
 
-type Result = { r: SatPlanResult; bfs: number | null; ms: number; source: string; prediction: string };
+const sum = (r: SatPlanResult, k: "decisions" | "conflicts") => r.attempts.reduce((a, x) => a + x[k], 0);
+
+type Result = { r: SatPlanResult; bfs: number | null; ms: number; source: string; prediction: string; cdcl?: SatPlanResult; cdclMs?: number };
 
 /** Planning as satisfiability: grow the horizon, encode, run DPLL, decode the first model into parallel steps. */
 export function SatPlanPanel() {
@@ -19,6 +21,7 @@ export function SatPlanPanel() {
   const jobs = usePlanJobs();
   const [source, setSource] = useState("delivery");
   const [prediction, setPrediction] = useState("");
+  const [compare, setCompare] = useState(true);
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const running = jobs.busy === "satplan";
@@ -27,8 +30,8 @@ export function SatPlanPanel() {
     setError(null);
     const src = source;
     const pred = prediction;
-    jobs.run({ kind: "satplan", source: SOURCES[src], maxHorizon: 14 }).then(
-      (r) => r.kind === "satplan" && setRes({ r: r.result, bfs: r.bfsLength, ms: r.ms, source: src, prediction: pred }),
+    jobs.run({ kind: "satplan", source: SOURCES[src], maxHorizon: 14, compare }).then(
+      (r) => r.kind === "satplan" && setRes({ r: r.result, bfs: r.bfsLength, ms: r.ms, source: src, prediction: pred, cdcl: r.cdcl, cdclMs: r.cdclMs }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
@@ -39,8 +42,8 @@ export function SatPlanPanel() {
       <div className="space-y-3 text-[13px]" data-satplan>
         <p className="max-w-3xl text-xs text-muted">
           {t(
-            "Ask a different question: is there a plan of at most T steps? Give every fact a variable for each time 0..T and every action one for each step, then write clauses: the initial state holds at time 0, the goals at time T, an action implies its preconditions before and its effects after, nothing changes unless an action changes it (frame axioms), and two actions that interfere cannot share a step. Each model of the formula is a plan. DPLL (unit propagation, then a decision, then backtracking on a conflict) answers the question for T = 0, 1, 2, … and the first satisfiable T gives the plan. A step may hold several independent actions, so T counts parallel steps, like GraphPlan's levels.",
-            "换一个问题：是否存在至多 T 步的规划？为每个事实在每个时刻 0..T 设一个变量，为每个动作在每一步设一个变量，然后写子句：初始状态在时刻 0 成立，目标在时刻 T 成立，动作蕴含其之前的前提条件和之后的效果，除非有动作改变否则什么都不变（框架公理），互相干扰的两个动作不能在同一步。公式的每个模型都是一个规划。DPLL（单元传播、决策、遇冲突回溯）依次回答 T = 0, 1, 2, … 的问题，第一个可满足的 T 给出规划。一步可以包含多个独立动作，所以 T 计的是并行步数，就像 GraphPlan 的层。",
+            "Ask a different question: is there a plan of at most T steps? Give every fact a variable for each time 0..T and every action one for each step, then write clauses: the initial state holds at time 0, the goals at time T, an action implies its preconditions before and its effects after, nothing changes unless an action changes it (frame axioms), and two actions that interfere cannot share a step. Each model of the formula is a plan. DPLL (unit propagation, then a decision, then backtracking on a conflict) answers the question for T = 0, 1, 2, … and the first satisfiable T gives the plan. A step may hold several independent actions, so T counts parallel steps, like GraphPlan's levels. With clause learning (CDCL), every conflict is analysed into a new clause saying which earlier choices cannot hold together, and the search jumps back to the oldest choice involved instead of the latest one.",
+            "换一个问题：是否存在至多 T 步的规划？为每个事实在每个时刻 0..T 设一个变量，为每个动作在每一步设一个变量，然后写子句：初始状态在时刻 0 成立，目标在时刻 T 成立，动作蕴含其之前的前提条件和之后的效果，除非有动作改变否则什么都不变（框架公理），互相干扰的两个动作不能在同一步。公式的每个模型都是一个规划。DPLL（单元传播、决策、遇冲突回溯）依次回答 T = 0, 1, 2, … 的问题，第一个可满足的 T 给出规划。一步可以包含多个独立动作，所以 T 计的是并行步数，就像 GraphPlan 的层。使用子句学习（CDCL）时，每次冲突都会被分析成一个新子句，说明哪些较早的选择不能同时成立，搜索也会跳回到涉及的最早选择，而不是最近的一个。",
           )}
         </p>
         <div className="flex flex-wrap items-end gap-3">
@@ -53,6 +56,10 @@ export function SatPlanPanel() {
                 </option>
               ))}
             </select>
+          </label>
+          <label className="flex items-center gap-2 text-[12px]">
+            <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
+            {t("Also solve with clause learning (CDCL)", "同时用子句学习（CDCL）求解")}
           </label>
         </div>
         <div className="border border-line bg-surface/70 p-3">
@@ -84,7 +91,10 @@ export function SatPlanPanel() {
                   `Planning · as satisfiability · ${label[shown.source]}`,
                   { experiment: "satplan", problem: shown.source },
                   shown.r.steps ? `First satisfiable horizon ${shown.r.steps.length}; ${shown.r.plan!.length} actions; BFS plan ${shown.bfs ?? "—"} actions.` : "No plan found within the horizons tried.",
-                  shown.r.attempts.map((a) => ({ horizon: a.horizon, vars: a.vars, clauses: a.clauses, satisfiable: a.sat, decisions: a.decisions, conflicts: a.conflicts, ms: Math.round(a.ms) })),
+                  shown.r.attempts.map((a, i) => {
+                    const c = shown.cdcl?.attempts[i];
+                    return { horizon: a.horizon, vars: a.vars, clauses: a.clauses, satisfiable: a.sat, decisions: a.decisions, conflicts: a.conflicts, ms: Math.round(a.ms), ...(c ? { cdclDecisions: c.decisions, cdclConflicts: c.conflicts, cdclLearned: c.learned ?? 0, cdclLongJumps: c.longJumps ?? 0, cdclMs: Math.round(c.ms) } : {}) };
+                  }),
                 )
               }
             >
@@ -114,6 +124,13 @@ export function SatPlanPanel() {
               <Metric label={t("BFS plan", "BFS 规划")} value={shown.bfs ?? "—"} />
               <Metric label={t("plan replays", "规划重放")} value={shown.r.valid ? t("valid", "有效") : "—"} tone={shown.r.valid ? "accent" : "warn"} />
               <Metric label={t("time (this device)", "耗时（本设备）")} value={`${Math.round(shown.ms)} ms`} />
+              {shown.cdcl && (
+                <>
+                  <Metric label={t("DPLL decisions, all horizons", "DPLL 决策（所有步数）")} value={sum(shown.r, "decisions").toLocaleString()} />
+                  <Metric label={t("CDCL decisions, all horizons", "CDCL 决策（所有步数）")} value={sum(shown.cdcl, "decisions").toLocaleString()} tone="accent" />
+                  <Metric label={t("CDCL time", "CDCL 耗时")} value={`${Math.round(shown.cdclMs ?? 0)} ms`} />
+                </>
+              )}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Horizons tried", "尝试过的步数")}>
@@ -126,6 +143,14 @@ export function SatPlanPanel() {
                     <th className="px-2 py-1 font-normal">{t("decisions", "决策")}</th>
                     <th className="px-2 py-1 font-normal">{t("conflicts", "冲突")}</th>
                     <th className="px-2 py-1 font-normal">ms</th>
+                    {shown.cdcl && (
+                      <>
+                        <th className="px-2 py-1 font-normal">{t("CDCL decisions", "CDCL 决策")}</th>
+                        <th className="px-2 py-1 font-normal">{t("CDCL conflicts", "CDCL 冲突")}</th>
+                        <th className="px-2 py-1 font-normal">{t("learned", "学到的子句")}</th>
+                        <th className="px-2 py-1 font-normal">{t("long backjumps", "长回跳")}</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -138,6 +163,22 @@ export function SatPlanPanel() {
                       <td className="px-2 py-0.5">{a.decisions.toLocaleString()}</td>
                       <td className="px-2 py-0.5">{a.conflicts.toLocaleString()}</td>
                       <td className="px-2 py-0.5 text-muted">{Math.round(a.ms)}</td>
+                      {shown.cdcl &&
+                        (() => {
+                          const c = shown.cdcl.attempts.find((x) => x.horizon === a.horizon);
+                          return c ? (
+                            <>
+                              <td className="px-2 py-0.5" data-cdcl-decisions>
+                                {c.decisions.toLocaleString()}
+                              </td>
+                              <td className="px-2 py-0.5">{c.conflicts.toLocaleString()}</td>
+                              <td className="px-2 py-0.5">{(c.learned ?? 0).toLocaleString()}</td>
+                              <td className="px-2 py-0.5">{(c.longJumps ?? 0).toLocaleString()}</td>
+                            </>
+                          ) : (
+                            <td colSpan={4} />
+                          );
+                        })()}
                     </tr>
                   ))}
                 </tbody>
@@ -150,6 +191,21 @@ export function SatPlanPanel() {
                   `最后一个步数的子句：初始状态 ${shown.r.counts.init}，目标 ${shown.r.counts.goal}，前提条件 ${shown.r.counts.pre}，效果 ${shown.r.counts.effects}，框架公理 ${shown.r.counts.frame}，干扰 ${shown.r.counts.exclusion}。`,
                 )}
               </p>
+            )}
+            {shown.cdcl && shown.cdcl.learnedExamples.length > 0 && (
+              <div className="space-y-1" data-cdcl-learned>
+                <div className="font-mono text-[11px] text-muted">
+                  {t(
+                    `What CDCL learned at the hardest unsatisfiable horizon (T = ${shown.cdcl.learnedExamples[0].horizon}): each line is a combination that cannot happen in any plan of that length. Plain DPLL rediscovers such facts on every branch; CDCL writes each down once as a clause.`,
+                    `CDCL 在最难的不可满足步数（T = ${shown.cdcl.learnedExamples[0].horizon}）学到的内容：每一行是在该长度的任何规划中都不可能同时出现的组合。普通 DPLL 在每条分支上都要重新发现这些事实；CDCL 把每个只写成一次子句。`,
+                  )}
+                </div>
+                <ul className="list-disc pl-6 font-mono text-[11.5px]">
+                  {shown.cdcl.learnedExamples.map((ex, i) => (
+                    <li key={i}>{t("not all of: ", "不能同时：")}{ex.forbidden.join("  ∧  ")}</li>
+                  ))}
+                </ul>
+              </div>
             )}
             {shown.r.steps && (
               <ol className="list-decimal pl-8 font-mono text-[11.5px]" aria-label={t("Parallel plan", "并行规划")}>

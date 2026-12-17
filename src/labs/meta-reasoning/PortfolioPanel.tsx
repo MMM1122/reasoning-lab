@@ -5,7 +5,7 @@ import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
 import { download } from "@/lib/persistence/download";
 import { round, toCSV } from "@/lib/statistics/stats";
-import { CONTROLLERS, DEFAULT_PORTFOLIO, MEMBERS, runPortfolio, type ControllerId, type MemberId, type PortfolioParams, type PortfolioReport } from "@/lib/algorithms/portfolio";
+import { CONTROLLERS, DEFAULT_PORTFOLIO, MEMBERS, runPortfolio, type BudgetUnit, type ControllerId, type MemberId, type PortfolioParams, type PortfolioReport } from "@/lib/algorithms/portfolio";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
@@ -40,6 +40,8 @@ export function PortfolioPanel() {
     fixed: t(`A · Fixed (${memberName[params.fixedMember]})`, `A · 固定（${memberName[params.fixedMember]}）`),
     "round-robin": t("B · Round-robin", "B · 轮转"),
     meta: t("C · Meta-controller", "C · 元控制器"),
+    cost: t("D · Cost-aware", "D · 成本感知"),
+    learned: t("E · Learned prior", "E · 学到的先验"),
   };
 
   const run = () => {
@@ -60,7 +62,7 @@ export function PortfolioPanel() {
     if (!shown) return null;
     const d = leagueInstance(shown.cfg, traceSeed);
     const problem = toProblem(d, groundReachable(d));
-    return CONTROLLERS.map((c) => runPortfolio(problem, c, shown.params));
+    return CONTROLLERS.map((c) => runPortfolio(problem, c, { ...shown.params, prior: shown.report.prior }));
   }, [shown, traceSeed]);
 
   // most instances solved; ties broken by the least mean work on the instances all three solved
@@ -71,7 +73,7 @@ export function PortfolioPanel() {
     return shown.report.summary.filter((x) => x.solved === most).sort((a, b) => (a.meanTotalCommon ?? Infinity) - (b.meanTotalCommon ?? Infinity))[0].controller;
   }, [shown]);
 
-  const csvRows = () => shown!.report.rows.map((r) => ({ seed: r.seed, controller: r.controller, solved: r.solved, solver: r.solver ?? "", planCost: r.cost ?? "", expansions: r.expansions, overhead: r.overhead, totalWork: r.total, switches: r.switches }));
+  const csvRows = () => shown!.report.rows.map((r) => ({ seed: r.seed, controller: r.controller, solved: r.solved, solver: r.solver ?? "", planCost: r.cost ?? "", expansions: r.expansions, work: round(r.work, 1), overhead: r.overhead, spent: round(r.total, 1), budgetUnit: shown!.params.unit ?? "expansions", switches: r.switches }));
   const sizeLabel = cfg.domain === "blocks" ? t("blocks per instance (portfolio)", "每个实例的积木数（组合）") : cfg.domain === "gripper" ? t("balls per instance (portfolio)", "每个实例的球数（组合）") : t("packages per instance (portfolio)", "每个实例的包裹数（组合）");
 
   return (
@@ -79,8 +81,8 @@ export function PortfolioPanel() {
       <div className="space-y-3 text-[13px]" data-portfolio>
         <p className="max-w-3xl text-xs text-muted">
           {t(
-            "The same research question, asked of real planners. Three searches run on the same planning problem: goal-count greedy (cheap, easily misled), h_FF greedy (informed, not optimal) and A* with LM-cut (optimal, cautious). Each can be paused after any expansion and resumed. A controller decides who gets the next expansion, and everything is paid from one budget: expansions + c_meta · evaluations + c_switch · switches. The meta-controller looks every k expansions at how far the current search's best h has fallen; if it has stagnated and another search's last observed rate is higher (an untried one counts as promising), it switches. Round-robin is the control: it diversifies without monitoring anything.",
-            "同一个研究问题，放到真实的规划器上。三个搜索在同一个规划问题上运行：目标计数贪心（便宜、易被误导）、h_FF 贪心（有信息量、不保证最优）、LM-cut A*（最优、谨慎）。每个搜索都能在任意一次扩展后暂停并恢复。控制器决定下一次扩展给谁，所有开销都从同一预算中支付：扩展 + c_meta · 评估 + c_switch · 切换。元控制器每 k 次扩展查看当前搜索的最佳 h 下降了多少；若已停滞且另一个搜索上次观察到的速率更高（未尝试过的视为有希望），就切换。轮转是对照组：它分散投入但不监控任何东西。",
+            "The same research question, asked of real planners. Three searches run on the same planning problem: goal-count greedy (cheap, easily misled), h_FF greedy (informed, not optimal) and A* with LM-cut (optimal, cautious). Each can be paused after any expansion and resumed. A controller decides who gets the next expansion, and everything is paid from one budget: expansions + c_meta · evaluations + c_switch · switches. The meta-controller looks every k expansions at how far the current search's best h has fallen; if it has stagnated and another search's last observed rate is higher (an untried one counts as promising), it switches. Round-robin is the control: it diversifies without monitoring anything. The cost-aware controller estimates, for each search it has tried, the budget it still needs (best h divided by the h removed per unit of budget so far) and compares that with the budget left and the switch cost. The learned controller starts from a prior learned on 30 other seeds (each search's budget per unit of its own h(start)), so its advantage, if any, is something it learned rather than something tuned on the test seeds.",
+            "同一个研究问题，放到真实的规划器上。三个搜索在同一个规划问题上运行：目标计数贪心（便宜、易被误导）、h_FF 贪心（有信息量、不保证最优）、LM-cut A*（最优、谨慎）。每个搜索都能在任意一次扩展后暂停并恢复。控制器决定下一次扩展给谁，所有开销都从同一预算中支付：扩展 + c_meta · 评估 + c_switch · 切换。元控制器每 k 次扩展查看当前搜索的最佳 h 下降了多少；若已停滞且另一个搜索上次观察到的速率更高（未尝试过的视为有希望），就切换。轮转是对照组：它分散投入但不监控任何东西。成本感知控制器为每个试过的搜索估计它还需要的预算（最佳 h 除以迄今每单位预算去掉的 h），并与剩余预算和切换成本比较。学到先验的控制器从另外 30 个种子上学到的先验出发（每个搜索每单位自身 h(start) 所需的预算），所以它若有优势，也是学到的，而不是在测试种子上调出来的。",
           )}
         </p>
         <div className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -95,7 +97,23 @@ export function PortfolioPanel() {
           {cfg.domain === "blocks" && <Slider label={sizeLabel} value={cfg.blocks} min={4} max={7} onChange={(v) => setCfg((c) => ({ ...c, blocks: v }))} />}
           {cfg.domain === "gripper" && <Slider label={sizeLabel} value={cfg.balls} min={2} max={5} onChange={(v) => setCfg((c) => ({ ...c, balls: v }))} />}
           {cfg.domain === "road" && <Slider label={sizeLabel} value={cfg.packages} min={1} max={3} onChange={(v) => setCfg((c) => ({ ...c, packages: v }))} />}
-          <Slider label={t("budget B (portfolio)", "预算 B（组合）")} value={params.budget} min={50} max={1000} step={50} onChange={(v) => set({ budget: v })} />
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+            {t("Budget unit", "预算单位")}
+            <select
+              className={selectClass}
+              value={params.unit ?? "expansions"}
+              onChange={(e) => {
+                const unit = e.target.value as BudgetUnit;
+                // keep the overheads in proportion: one expansion of the cheap search is about one unit of work
+                set(unit === "work" ? { unit, budget: 500, metaCost: 5, switchCost: 25 } : { unit, budget: 200, metaCost: 1, switchCost: 5 });
+              }}
+              aria-label={t("Budget unit", "预算单位")}
+            >
+              <option value="expansions">{t("expansions (each costs 1)", "扩展次数（每次计 1）")}</option>
+              <option value="work">{t("work (passes over the action list)", "工作量（遍历动作列表的次数）")}</option>
+            </select>
+          </label>
+          <Slider label={t("budget B (portfolio)", "预算 B（组合）")} value={params.budget} min={50} max={5000} step={50} onChange={(v) => set({ budget: v })} />
           <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
             {t("Fixed controller uses", "固定控制器使用")}
             <select className={selectClass} value={params.fixedMember} onChange={(e) => set({ fixedMember: e.target.value as MemberId })} aria-label={t("Fixed member", "固定成员")}>
@@ -128,7 +146,7 @@ export function PortfolioPanel() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button className={buttonClass} onClick={run} disabled={running || !prediction}>
-            {running ? t("Running…", "运行中…") : t("▶ Run 3 controllers on 30 seeds", "▶ 在 30 个种子上运行 3 个控制器")}
+            {running ? t("Running…", "运行中…") : t("▶ Run 5 controllers on 30 seeds", "▶ 在 30 个种子上运行 5 个控制器")}
           </button>
           {running && (
             <button className={buttonClass} onClick={jobs.cancel}>
@@ -167,8 +185,8 @@ export function PortfolioPanel() {
             {winner && (
               <p className={shown.prediction === winner ? "text-solution" : "text-warn"} data-portfolio-verdict>
                 {t(
-                  `Here ${ctrlName[winner]} came out ahead${shown.prediction === winner ? ", as you predicted" : `, not ${ctrlName[shown.prediction]} as you predicted`}. Before crediting monitoring, compare C with B: if round-robin does as well, the gain came from diversification, not from noticing anything.`,
-                  `这里 ${ctrlName[winner]} 领先${shown.prediction === winner ? "，与你的预测一致" : `，而不是你预测的 ${ctrlName[shown.prediction]}`}。在把功劳归于监控之前，先比较 C 和 B：如果轮转一样好，收益来自分散投入，而不是来自察觉到了什么。`,
+                  `Here ${ctrlName[winner]} came out ahead${shown.prediction === winner ? ", as you predicted" : `, not ${ctrlName[shown.prediction]} as you predicted`}. Before crediting monitoring, compare C with B: if round-robin does as well, the gain came from diversification, not from noticing anything. And compare E with D: they decide by the same estimates, so E's edge, if any, comes from its prior, learned on other seeds.`,
+                  `这里 ${ctrlName[winner]} 领先${shown.prediction === winner ? "，与你的预测一致" : `，而不是你预测的 ${ctrlName[shown.prediction]}`}。在把功劳归于监控之前，先比较 C 和 B：如果轮转一样好，收益来自分散投入，而不是来自察觉到了什么。再比较 E 和 D：它们用同样的估计做决定，所以 E 若有优势，来自它在其他种子上学到的先验。`,
                 )}
               </p>
             )}
@@ -178,7 +196,7 @@ export function PortfolioPanel() {
                   <tr className="border-b border-line text-left text-muted">
                     <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
                     <th className="px-2 py-1 font-normal">{t("solved", "解出")}</th>
-                    <th className="px-2 py-1 font-normal">{t(`mean work (${shown.report.common} solved by all)`, `平均开销（${shown.report.common} 个都解出）`)}</th>
+                    <th className="px-2 py-1 font-normal">{t(`mean budget spent (${shown.report.common} solved by all; ${shown.params.unit === "work" ? "work" : "expansions"})`, `平均预算花费（${shown.report.common} 个都解出；${shown.params.unit === "work" ? "工作量" : "扩展次数"}）`)}</th>
                     <th className="px-2 py-1 font-normal">{t("mean plan cost (same)", "平均规划代价（同上）")}</th>
                     <th className="px-2 py-1 font-normal">{t("mean overhead", "平均元开销")}</th>
                     <th className="px-2 py-1 font-normal">{t("mean switches", "平均切换")}</th>
@@ -202,6 +220,13 @@ export function PortfolioPanel() {
               {t("Each search alone with the whole budget would solve: ", "每个搜索单独使用全部预算能解出：")}
               {MEMBERS.map((m) => `${memberName[m]} ${shown.report.memberAlone[m]}/30`).join(" · ")}
             </p>
+            <p className="font-mono text-[11px] text-muted" data-portfolio-prior>
+              {t(
+                `E's prior, learned on seeds ${shown.report.trainSeeds[0]}–${shown.report.trainSeeds.at(-1)} (never the test seeds 1–30), in budget per unit of each search's own h(start): `,
+                `E 的先验在种子 ${shown.report.trainSeeds[0]}–${shown.report.trainSeeds.at(-1)} 上学到（从不使用测试种子 1–30），单位是每单位自身 h(start) 所需的预算：`,
+              )}
+              {MEMBERS.map((m) => `${memberName[m]} ${round(shown.report.prior[m], 1)}`).join(" · ")}
+            </p>
             {trace && (
               <div className="space-y-2 border-t border-line pt-2">
                 <label className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
@@ -214,7 +239,7 @@ export function PortfolioPanel() {
                     ))}
                   </select>
                 </label>
-                <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
                   {trace.map((r) => (
                     <div key={r.controller} className="border border-line p-2" data-portfolio-trace={r.controller}>
                       <div className="font-mono text-[11px] text-accent-2">{ctrlName[r.controller]}</div>
@@ -228,11 +253,11 @@ export function PortfolioPanel() {
                           .map((m) => `${memberName[m]} ${r.share[m]}`)
                           .join(" · ") || "0"}
                       </div>
-                      {r.controller === "meta" && (
-                        <ol className="mt-1 max-h-40 overflow-auto font-mono text-[11px]" aria-label={t("Meta-level decisions", "元层决策")}>
+                      {(r.controller === "meta" || r.controller === "cost" || r.controller === "learned") && (
+                        <ol className="mt-1 max-h-40 overflow-auto font-mono text-[11px]" aria-label={r.controller === "meta" ? t("Meta-level decisions", "元层决策") : r.controller === "cost" ? t("Cost-aware decisions", "成本感知决策") : t("Learned-prior decisions", "学到先验的决策")}>
                           {r.events.map((e, i) => (
                             <li key={i} className={e.kind === "switch" ? "text-warn" : e.kind === "solved" ? "text-solution" : "text-muted"}>
-                              @{e.at}{" "}
+                              @{Math.round(e.at)}{" "}
                               {e.kind === "switch"
                                 ? t(`switch ${memberName[e.member]} → ${memberName[e.to!]} (${e.note})`, `切换 ${memberName[e.member]} → ${memberName[e.to!]}（${e.note}）`)
                                 : e.kind === "solved"
@@ -249,8 +274,8 @@ export function PortfolioPanel() {
             )}
             <p className="max-w-3xl text-xs text-muted">
               {t(
-                "Exploratory sandbox, not a published method. The budget counts expansions, so an LM-cut expansion costs the same as a goal-count one; with time as the budget the ranking can change. The meta-controller's progress measure compares heuristics on different scales by normalising each to its own starting value, which is a crude proxy.",
-                "探索性沙盒，不是已发表的方法。预算计的是扩展次数，所以一次 LM-cut 扩展和一次目标计数扩展代价相同；若以时间为预算，排名可能改变。元控制器的进度度量通过把每个启发式按其初始值归一化来比较不同量纲，这是一个粗略的代理。",
+                "Exploratory sandbox, not a published method. Counted in expansions, an LM-cut expansion costs the same as a goal-count one; counted in work (each heuristic's real passes over the action list, a deterministic stand-in for time), LM-cut becomes far dearer, and the ranking can change. Try both units on the same seeds before trusting either. The meta-controller's progress measure compares heuristics on different scales by normalising each to its own starting value, which is a crude proxy.",
+                "探索性沙盒，不是已发表的方法。按扩展次数计，一次 LM-cut 扩展和一次目标计数扩展代价相同；按工作量计（每个启发式真实遍历动作列表的次数，是时间的确定性替代），LM-cut 要贵得多，排名可能改变。在同样的种子上试两种单位，再决定相信哪一个。元控制器的进度度量通过把每个启发式按其初始值归一化来比较不同量纲，这是一个粗略的代理。",
               )}
             </p>
           </div>

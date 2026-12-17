@@ -3,6 +3,7 @@ import { hLmCut } from "./lmcut";
 import { MinHeap } from "./heap";
 import { groundReachable, toProblem } from "./schemas";
 import { leagueInstance, type LeagueInstanceConfig } from "./league";
+import { work } from "./work";
 
 /**
  * A heuristic portfolio under a shared budget: the meta-reasoning question asked of planners.
@@ -16,15 +17,30 @@ import { leagueInstance, type LeagueInstanceConfig } from "./league";
  *       fallen, relative to where it started, over the last window). If the member has stagnated and another
  *       member's last observed rate is higher (untried members count as promising), it pays c_switch and switches.
  *       Searches are paused, not restarted, so a switch loses no search work.
+ *   D · Cost-aware: every k expansions it pays c_meta to estimate, for each member it has tried, the budget that
+ *       member still needs: its best h divided by its observed pace (h removed per unit of budget spent on it).
+ *       It stays while the current member's estimate fits in the budget left and no tried member's estimate plus
+ *       c_switch is lower; otherwise it switches to the cheapest tried member, or, when the current one has also
+ *       stalled (no fall in best h for `stagnation` expansions) and nothing tried looks cheaper, to an untried one. Unlike C it counts the budget left and
+ *       the switch cost, and in the work unit its pace is per unit of work, so an expensive heuristic pays for it.
+ *   E · Learned: D's estimates, but with a prior for each member learned on other seeds (the budget each member
+ *       alone spent per unit of its own starting h). It starts with the member whose h(start) × prior is lowest,
+ *       uses the prior until a member has had k expansions of its own, then its observed pace, and switches
+ *       whenever another member's estimate plus c_switch is lower. The prior is learned on training seeds and
+ *       the controller is tested on different seeds, so what it learned is kept apart from what it is tested on.
  * Everything is charged to one budget B: expansions + c_meta · evaluations + c_switch · switches ≤ B.
- * The budget counts expansions, not time: an LM-cut expansion costs the same unit as a goal-count one, which
- * favours the expensive heuristic. That is a stated simplification, and a reason to doubt any conclusion drawn here.
+ * The budget unit is a choice. "expansions" charges one unit per expansion, so an LM-cut expansion costs the same
+ * as a goal-count one, which favours the expensive heuristic. "work" charges what an expansion really costs, in
+ * action checks divided by the number of actions (one unit = one pass over the action list): generating the
+ * successors is one pass, and each heuristic evaluation adds its own passes (goal-count: |goal| / |A|; h_FF: one
+ * per relaxed layer; LM-cut: one per h_max sweep and per cut search, in every round). The count is deterministic,
+ * unlike wall-clock time, so seeded runs stay reproducible.
  */
 
 export type MemberId = "gc" | "ff" | "lmcut";
 export const MEMBERS: MemberId[] = ["gc", "ff", "lmcut"];
-export type ControllerId = "fixed" | "round-robin" | "meta";
-export const CONTROLLERS: ControllerId[] = ["fixed", "round-robin", "meta"];
+export type ControllerId = "fixed" | "round-robin" | "meta" | "cost" | "learned";
+export const CONTROLLERS: ControllerId[] = ["fixed", "round-robin", "meta", "cost", "learned"];
 
 const goalCount = (p: PlanningProblem, s: Iterable<string>) => {
   const set = s instanceof Set ? (s as Set<string>) : new Set(s);
@@ -48,6 +64,10 @@ export class ResumableSearch {
   bestH: number;
   /** expansions at which bestH last fell */
   lastImprovement = 0;
+  /** work spent so far, in passes over the action list */
+  work = 0;
+  /** work of the last step */
+  lastWork = 0;
   plan: StripsAction[] | null = null;
   exhausted = false;
 
@@ -78,18 +98,27 @@ export class ResumableSearch {
   /** Expand one node (skipping stale entries). */
   step(): void {
     const { h } = SPEC[this.id];
+    const A = Math.max(1, this.problem.actions.length);
+    const before = work.actionChecks;
+    const charge = (extra: number) => {
+      this.lastWork = (work.actionChecks - before + extra) / A;
+      this.work += this.lastWork;
+    };
     for (;;) {
       const node = this.frontier.pop();
       if (!node) {
         this.exhausted = true;
+        charge(0);
         return;
       }
       if (node.g > (this.bestG.get(stateKey(node.s)) ?? Infinity)) continue;
       if (satisfiesGoal(node.s, this.problem.goal)) {
         this.plan = node.path;
+        charge(0);
         return;
       }
       this.expanded++;
+      let goalChecks = 0;
       for (const a of this.problem.actions) {
         if (!applicable(node.s, a)) continue;
         const n = apply(node.s, a);
@@ -98,6 +127,7 @@ export class ResumableSearch {
         if (g >= (this.bestG.get(k) ?? Infinity)) continue;
         this.bestG.set(k, g);
         const hv = h(this.problem, n);
+        if (this.id === "gc") goalChecks += this.problem.goal.length;
         if (!Number.isFinite(hv)) continue;
         if (hv < this.bestH) {
           this.bestH = hv;
@@ -105,13 +135,19 @@ export class ResumableSearch {
         }
         this.frontier.push({ s: n, path: [...node.path, a], g, h: hv, order: this.order++ });
       }
+      // successor generation examined every action once
+      charge(A + goalChecks);
       return;
     }
   }
 }
 
+export type BudgetUnit = "expansions" | "work";
+
 export interface PortfolioParams {
   budget: number;
+  /** what one unit of budget is (default expansions) */
+  unit?: BudgetUnit;
   /** the member the fixed controller uses */
   fixedMember: MemberId;
   /** round-robin slice, in expansions */
@@ -122,6 +158,8 @@ export interface PortfolioParams {
   switchCost: number;
   /** expansions without a fall in best h before the meta controller considers switching */
   stagnation: number;
+  /** learned controller: budget per unit of starting h for each member, learned on other seeds (default 1 each) */
+  prior?: Record<MemberId, number>;
 }
 
 export const DEFAULT_PORTFOLIO: PortfolioParams = { budget: 400, fixedMember: "gc", slice: 20, metaEvery: 10, metaCost: 1, switchCost: 5, stagnation: 20 };
@@ -145,7 +183,9 @@ export interface PortfolioRun {
   switches: number;
   /** c_meta · evaluations + c_switch · switches */
   overhead: number;
-  /** expansions + overhead */
+  /** work in passes over the action list (always measured, whatever the budget unit) */
+  work: number;
+  /** spent budget: expansions (or work, in the work unit) + overhead */
   total: number;
   /** expansions given to each member */
   share: Record<MemberId, number>;
@@ -159,10 +199,19 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
   const events: PortfolioEvent[] = [];
   let expansions = 0,
     evaluations = 0,
-    switches = 0;
-  const spent = () => expansions + p.metaCost * evaluations + p.switchCost * switches;
+    switches = 0,
+    workDone = 0;
+  const byWork = p.unit === "work";
+  const spent = () => (byWork ? workDone : expansions) + p.metaCost * evaluations + p.switchCost * switches;
   const order: MemberId[] = controller === "fixed" ? [p.fixedMember] : MEMBERS;
   let cur: MemberId = controller === "fixed" ? p.fixedMember : MEMBERS[0];
+  const prior = p.prior ?? { gc: 1, ff: 1, lmcut: 1 };
+  if (controller === "learned") {
+    // the cheapest expected start: h(start) × learned budget per unit of h
+    const startEst = (m: MemberId) => searches[m].h0 * prior[m];
+    cur = [...MEMBERS].filter((m) => Number.isFinite(searches[m].h0)).sort((a, b) => startEst(a) - startEst(b) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0] ?? MEMBERS[0];
+    events.push({ at: 0, kind: "evaluate", member: cur, note: `start: ${MEMBERS.map((m) => `${m} ≈${Math.round(startEst(m))}`).join(", ")}` });
+  }
   let sliceUsed = 0;
   // the meta controller's observed rate per member (progress per expansion over its last window); untried = Infinity
   const rate: Record<MemberId, number> = { gc: Infinity, ff: Infinity, lmcut: Infinity };
@@ -178,7 +227,8 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       evaluations,
       switches,
       overhead,
-      total: expansions + overhead,
+      work: workDone,
+      total: (byWork ? workDone : expansions) + overhead,
       share,
       events,
     };
@@ -196,8 +246,11 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       sliceUsed = 0;
       windowStart = { at: share[cur], progress: searches[cur].progress };
     }
-    if (spent() + 1 > p.budget) return finish(null);
+    // by expansions a step costs exactly 1; by work its cost is known only afterwards, so a step that starts
+    // within the budget is allowed to finish (the overrun is at most one expansion's work)
+    if (byWork ? spent() >= p.budget : spent() + 1 > p.budget) return finish(null);
     searches[cur].step();
+    workDone += searches[cur].lastWork;
     if (searches[cur].plan) continue; // the goal was popped: no expansion was charged
     if (searches[cur].exhausted) continue;
     expansions++;
@@ -207,6 +260,73 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       const ms = live();
       cur = ms[(ms.indexOf(cur) + 1) % ms.length] ?? cur;
       sliceUsed = 0;
+    } else if (controller === "cost" && expansions % p.metaEvery === 0) {
+      if (spent() + p.metaCost > p.budget) return finish(null);
+      evaluations++;
+      // budget spent on a member so far, in the budget unit
+      const spentOn = (m: MemberId) => (byWork ? searches[m].work : share[m]);
+      const estimate = (m: MemberId) => {
+        const s = searches[m];
+        if (s.bestH === 0) return 0;
+        const removed = s.h0 - s.bestH;
+        return removed > 0 ? (s.bestH * spentOn(m)) / removed : Infinity;
+      };
+      const left = p.budget - spent();
+      const estCur = estimate(cur);
+      const others = live().filter((m) => m !== cur);
+      const tried = others.filter((m) => spentOn(m) > 0).map((m) => ({ m, est: estimate(m) + p.switchCost }));
+      tried.sort((a, b) => a.est - b.est || MEMBERS.indexOf(a.m) - MEMBERS.indexOf(b.m));
+      const untried = others.find((m) => spentOn(m) === 0);
+      const fmt = (x: number) => (Number.isFinite(x) ? String(Math.round(x)) : "∞");
+      let note = `needs ≈${fmt(estCur)}, ${fmt(left)} left`;
+      let to: MemberId | undefined;
+      // no h removed yet is no evidence until the member has also gone `stagnation` expansions without a fall
+      const cs = searches[cur];
+      const stagnated = cs.expanded - cs.lastImprovement >= p.stagnation;
+      const judged = Number.isFinite(estCur) || stagnated;
+      if (!judged) note = `no progress yet, waiting (${cs.expanded - cs.lastImprovement} of ${p.stagnation})`;
+      else if (tried.length && tried[0].est < estCur) {
+        to = tried[0].m;
+        note += `; ${to} needs ≈${fmt(tried[0].est)} with the switch`;
+      } else if (estCur > left && stagnated && untried) {
+        // an untried member is a gamble, taken only when the current one has stalled and will not finish
+        to = untried;
+        note += `; stalled and will not finish, try ${to}`;
+      }
+      if (to && spent() + p.switchCost <= p.budget) {
+        switches++;
+        events.push({ at: spent(), kind: "switch", member: cur, to, note });
+        cur = to;
+        continue;
+      }
+      events.push({ at: spent(), kind: "evaluate", member: cur, note });
+    } else if (controller === "learned" && expansions % p.metaEvery === 0) {
+      if (spent() + p.metaCost > p.budget) return finish(null);
+      evaluations++;
+      const spentOn = (m: MemberId) => (byWork ? searches[m].work : share[m]);
+      const estimate = (m: MemberId) => {
+        const s = searches[m];
+        if (s.bestH === 0) return 0;
+        // the prior until the member has had k expansions of its own, then what it showed
+        if (share[m] < p.metaEvery) return s.bestH * prior[m];
+        const removed = s.h0 - s.bestH;
+        if (removed > 0) return (s.bestH * spentOn(m)) / removed;
+        return s.expanded - s.lastImprovement >= p.stagnation ? Infinity : s.bestH * prior[m];
+      };
+      const fmt = (x: number) => (Number.isFinite(x) ? String(Math.round(x)) : "∞");
+      const estCur = estimate(cur);
+      const alt = live()
+        .filter((m) => m !== cur)
+        .map((m) => ({ m, est: estimate(m) + p.switchCost }))
+        .sort((a, b) => a.est - b.est || MEMBERS.indexOf(a.m) - MEMBERS.indexOf(b.m))[0];
+      const note = `needs ≈${fmt(estCur)}` + (alt ? `; ${alt.m} ≈${fmt(alt.est)} with the switch` : "");
+      if (alt && alt.est < estCur && spent() + p.switchCost <= p.budget) {
+        switches++;
+        events.push({ at: spent(), kind: "switch", member: cur, to: alt.m, note });
+        cur = alt.m;
+        continue;
+      }
+      events.push({ at: spent(), kind: "evaluate", member: cur, note });
     } else if (controller === "meta" && expansions % p.metaEvery === 0) {
       if (spent() + p.metaCost > p.budget) return finish(null);
       evaluations++;
@@ -245,6 +365,7 @@ export interface PortfolioRow {
   expansions: number;
   overhead: number;
   switches: number;
+  work: number;
 }
 
 export interface PortfolioSummary {
@@ -266,10 +387,35 @@ export interface PortfolioReport {
   common: number;
   /** the members alone with the full budget: how often each would have solved the instance */
   memberAlone: Record<MemberId, number>;
+  /** the learned controller's prior and the seeds it was learned on (never the test seeds) */
+  prior: Record<MemberId, number>;
+  trainSeeds: number[];
 }
 
-/** Run all three controllers (and every member alone, as a reference) on identical seeded instances. */
-export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, onProgress?: (done: number, total: number) => void): PortfolioReport {
+/**
+ * Learn the prior: run each member alone with the full budget on the training seeds and record the budget it
+ * spent per unit of its own h(start) (an unsolved run counts the whole budget, so a member that runs out looks
+ * expensive). The prior is the mean of that ratio over the seeds.
+ */
+export function learnPrior(cfg: LeagueInstanceConfig, trainSeeds: number[], p: PortfolioParams): Record<MemberId, number> {
+  const sum: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
+  let n = 0;
+  for (const seed of trainSeeds) {
+    const d = leagueInstance(cfg, seed);
+    const problem = toProblem(d, groundReachable(d));
+    const runs = MEMBERS.map((m) => ({ m, r: runPortfolio(problem, "fixed", { ...p, fixedMember: m }), h0: new ResumableSearch(problem, m).h0 }));
+    if (runs.some((x) => !Number.isFinite(x.h0))) continue;
+    for (const { m, r, h0 } of runs) sum[m] += (r.solved ? r.total : p.budget) / Math.max(1, h0);
+    n++;
+  }
+  return { gc: sum.gc / Math.max(1, n), ff: sum.ff / Math.max(1, n), lmcut: sum.lmcut / Math.max(1, n) };
+}
+
+/** Run all five controllers (and every member alone, as a reference) on identical seeded instances; the learned controller's prior comes from other seeds. */
+export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, onProgress?: (done: number, total: number) => void, trainSeeds = seeds.map((s) => s + 100)): PortfolioReport {
+  if (trainSeeds.some((s) => seeds.includes(s))) throw new Error("training seeds must differ from the test seeds");
+  const prior = p.prior ?? learnPrior(cfg, trainSeeds, p);
+  p = { ...p, prior };
   const rows: PortfolioRow[] = [];
   const memberAlone: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
   seeds.forEach((seed, i) => {
@@ -277,7 +423,7 @@ export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: Po
     const problem = toProblem(d, groundReachable(d));
     for (const c of CONTROLLERS) {
       const r = runPortfolio(problem, c, p);
-      rows.push({ seed, controller: c, solved: r.solved, solver: r.solver, cost: r.cost, total: r.total, expansions: r.expansions, overhead: r.overhead, switches: r.switches });
+      rows.push({ seed, controller: c, solved: r.solved, solver: r.solver, cost: r.cost, total: r.total, expansions: r.expansions, overhead: r.overhead, switches: r.switches, work: r.work });
     }
     for (const m of MEMBERS) if (runPortfolio(problem, "fixed", { ...p, fixedMember: m }).solved) memberAlone[m]++;
     onProgress?.(i + 1, seeds.length);
@@ -297,5 +443,5 @@ export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: Po
       meanSwitches: mean(mine.map((r) => r.switches)) ?? 0,
     };
   });
-  return { seeds, rows, summary, common: commonSeeds.length, memberAlone };
+  return { seeds, rows, summary, common: commonSeeds.length, memberAlone, prior, trainSeeds };
 }

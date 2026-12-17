@@ -1,10 +1,11 @@
 import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, planCost, type PlanningProblem, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
-import { satPlan, type SatPlanResult } from "@/lib/algorithms/satplan";
-import { masSweep, type MasSweep } from "@/lib/algorithms/mas";
+import { encode, satPlan, type SatPlanResult } from "@/lib/algorithms/satplan";
+import { cdclBatch, cdclVariants, random3Sat, type CdclBatchRow, type CdclVariantRow, type Clause } from "@/lib/algorithms/sat";
+import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
-import { leagueSweep, runLeague, type LeagueGuide, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
+import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
@@ -37,8 +38,12 @@ export type PlanJob =
   | { kind: "accuracy"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number }
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
   | { kind: "pattern"; cfg: SchemaConfig; facts: string[] }
-  | { kind: "satplan"; source: SatSource; maxHorizon: number }
-  | { kind: "mas"; source: SatSource; bounds: number[] }
+  | { kind: "satplan"; source: SatSource; maxHorizon: number; compare?: boolean }
+  | { kind: "mas"; source: SatSource; bounds: number[]; options?: MasOptions }
+  | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
+  | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
+  | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number }
+  | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -68,8 +73,12 @@ export type PlanJobResult =
   | { kind: "explain"; explanation: HeuristicExplanation; ms: number }
   | { kind: "league"; report: LeagueReport; ms: number }
   | { kind: "pattern"; result: PatternExperiment; ms: number }
-  | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number }
+  | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number; cdcl?: SatPlanResult; cdclMs?: number }
   | { kind: "mas"; result: MasSweep; ms: number }
+  | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
+  | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
+  | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
+  | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
@@ -92,15 +101,40 @@ export function satProblem(src: SatSource): PlanningProblem {
   return toProblem(d, groundReachable(d));
 }
 
+/** A formula for the restart/deletion experiment: random 3-SAT, or a planning problem encoded at one horizon. */
+export type CdclInstance = { random: { n: number; ratio: number; seed: number } } | { source: SatSource; horizon: number };
+export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause[] } {
+  if ("random" in inst) return { vars: inst.random.n, clauses: random3Sat(inst.random.n, Math.round(inst.random.ratio * inst.random.n), inst.random.seed) };
+  const enc = encode(satProblem(inst.source), inst.horizon);
+  return { vars: enc.vars, clauses: enc.clauses };
+}
+
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {
   const t0 = now();
+  if (job.kind === "cdcl") {
+    const f = cdclFormula(job.instance);
+    return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses, 100000, 10, !!job.watched), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
+  }
+  if (job.kind === "masleague") {
+    const problems = job.seeds.map((seed) => {
+      const d = leagueInstance(job.cfg, seed);
+      return { seed, problem: toProblem(d, groundReachable(d)) };
+    });
+    return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress), ms: now() - t0 };
+  }
+  if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "satplan") {
     const p = satProblem(job.source);
     const result = satPlan(p, job.maxHorizon, 200000, onProgress);
+    const ms = now() - t0;
     const b = plan(p, "bfs", 50000);
-    return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms: now() - t0 };
+    if (!job.compare) return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms };
+    const t1 = now();
+    const cdcl = satPlan(p, job.maxHorizon, 200000, onProgress, "cdcl");
+    return { kind: "satplan", result, bfsLength: b.plan?.length ?? null, ms, cdcl, cdclMs: now() - t1 };
   }
-  if (job.kind === "mas") return { kind: "mas", result: masSweep(satProblem(job.source), job.bounds, 20000, onProgress), ms: now() - t0 };
+  if (job.kind === "mas") return { kind: "mas", result: masSweep(satProblem(job.source), job.bounds, 20000, onProgress, job.options), ms: now() - t0 };
+  if (job.kind === "mascompare") return { kind: "mascompare", ...masCompare(satProblem(job.source), job.bound, 20000, job.seed, onProgress), ms: now() - t0 };
   if (job.kind === "league") return { kind: "league", report: runLeague(job.cfg, job.guides, job.seeds, job.cap, onProgress), ms: now() - t0 };
   if (job.kind === "sweep") return { kind: "sweep", ...leagueSweep(job.cfg, job.guides, job.seeds, job.cap, job.sizes, onProgress), ms: now() - t0 };
   const domain = buildSchemaDomain(job.cfg);
