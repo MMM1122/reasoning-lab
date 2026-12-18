@@ -256,5 +256,41 @@ describe("merge strategies and label reduction", () => {
     expect(r.rows.every((x) => x.strategy === "linear-goal")).toBe(true);
     for (const sd of probs) expect(new Set(r.rows.filter((x) => x.seed === sd.seed).map((x) => x.cost)).size).toBe(1);
   });
-});
 
+  it("the per-step choice is admissible at every bound, records its choices, and reduces labels only on steps that shrink", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      for (const forcedThreshold of [0, 0.25, 1])
+        for (const bound of [4, 16]) {
+          const m = buildMas(p, bound, { perStep: true, forcedThreshold });
+          expect(m.perStep).toBe(true);
+          for (const { state, h } of exact.values()) expect(masValue(m, state), `${name} t=${forcedThreshold} N=${bound}`).toBeLessThanOrEqual(h);
+          for (const st of m.steps) {
+            expect(st.choice).toBeDefined();
+            if (st.choice!.shrink !== null) expect(st.choice!.labels).toBe(true);
+            if (!st.choice!.labels) expect(st.choice!.shrink).toBeNull();
+            if (st.choice!.shrink === "bisim") expect(st.choice!.forced).toBeLessThanOrEqual(forcedThreshold);
+            if (st.choice!.shrink === "h") expect(st.choice!.forced).toBeGreaterThan(forcedThreshold);
+          }
+        }
+    }
+  });
+
+  it("per-step rules on 10 random robot instances at N = 64: labels only where shrinking keeps 37.6 expansions for a third less label work; bisimulation at 25% raises them to 43.9", { timeout: 60000 }, () => {
+    const cfg = { domain: "gripper" as const, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+    const probs = Array.from({ length: 10 }, (_, i) => {
+      const d = leagueInstance(cfg, i + 1);
+      return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+    });
+    const r = masLeague(probs, 64, 20000, undefined, "step");
+    expect(r.common).toBe(10);
+    const by = Object.fromEntries(r.summary.map((x) => [x.variant, x]));
+    const e = (k: string) => round(by[k].meanExpanded!, 1);
+    expect([e("h"), e("h-labels"), e("step-10"), e("step-25")]).toEqual([38.7, 37.6, 37.6, 43.9]);
+    expect(by.h.meanLabelWork).toBe(0);
+    expect([Math.round(by["h-labels"].meanLabelWork), Math.round(by["step-10"].meanLabelWork)]).toEqual([29936, 20284]);
+    const bis = (v: string) => r.rows.filter((x) => x.variant === v).reduce((a, x) => a + x.bisimShrinks, 0);
+    expect([bis("step-10"), bis("step-25")]).toEqual([2, 14]);
+    for (const sd of probs) expect(new Set(r.rows.filter((x) => x.seed === sd.seed).map((x) => x.cost)).size).toBe(1);
+  });
+});

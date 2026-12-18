@@ -53,6 +53,11 @@ export interface MasStep {
   shrink: "none" | "bisim" | "h" | "lossy";
   /** labels (actions) still distinct after label reduction */
   labels: number;
+  /**
+   * per-step choice only: the share of states the bound forced together, 1 − limit / size, for the larger system
+   * that had to shrink (0 when nothing shrank); the shrink strategy it picked; whether labels were reduced
+   */
+  choice?: { forced: number; shrink: ShrinkStrategy | null; labels: boolean };
 }
 
 /**
@@ -87,6 +92,15 @@ export interface MasOptions {
   labelReduction?: boolean;
   /** seed for linear-random and for the sampled states of lookahead-sampled */
   seed?: number;
+  /**
+   * choose per merge step instead of fixing the choice: when a system must shrink, bisimulation if the bound forces at
+   * most `forcedThreshold` of its states together (bisimulation then keeps h for later merges), goal-distance
+   * shrinking otherwise (it keeps the current h); and reduce labels only on steps that shrink, where coarser labels
+   * let shrinking lose less (on the other steps reduction only costs signature work). Overrides shrink and
+   * labelReduction.
+   */
+  perStep?: boolean;
+  forcedThreshold?: number;
 }
 
 /** A node of the merge tree: a fact, or the product of two subtrees with its table (left · nRight + right → index). */
@@ -103,6 +117,8 @@ export interface MasAbstraction {
   strategy: MergeStrategy;
   shrink: ShrinkStrategy;
   labelReduction: boolean;
+  /** shrink strategy and label reduction chosen per merge step (see MasOptions.perStep) */
+  perStep: boolean;
   /** relevant facts in the order they were first merged */
   order: string[];
   steps: MasStep[];
@@ -121,6 +137,8 @@ export interface MasAbstraction {
   trials: number;
   /** abstract states built in products, real merges and trial merges together: a deterministic build cost */
   built: number;
+  /** label reduction: transitions read to compare labels across the other systems (0 without it) */
+  labelWork: number;
 }
 
 function atomic(problem: PlanningProblem, f: string, initSet: Set<string>, goalSet: Set<string>): TS {
@@ -352,7 +370,12 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const strategy = opts.strategy ?? "linear-goal";
   const shrinkStrategy = opts.shrink ?? "h";
   const shrinkRng = mulberry32((opts.seed ?? 1) * 104729 + 3);
-  const labelReduction = !!opts.labelReduction;
+  const perStep = !!opts.perStep;
+  const threshold = opts.forcedThreshold ?? 0.5;
+  const labelReduction = !perStep && !!opts.labelReduction;
+  /** per-step: the strategy a shrink of an n-state system to `limit` uses (the cheap test: the forced share) */
+  const pickShrink = (n: number, limit: number): ShrinkStrategy => (!perStep ? shrinkStrategy : 1 - limit / n <= threshold ? "bisim" : "h");
+  let labelsUsed = labelReduction;
   const costs = problem.actions.map(actionCost);
   const initSet = new Set(problem.init),
     goalSet = new Set(problem.goal);
@@ -370,8 +393,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const L = problem.actions.length;
   const alive = new Uint8Array(L).fill(1);
   const steps: MasStep[] = [];
-  const base = { bound, strategy, shrink: shrinkStrategy, labelReduction, irrelevant };
-  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0, built: 0 };
+  const base = { bound, strategy, shrink: shrinkStrategy, labelReduction, perStep, irrelevant };
+  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0, built: 0, labelWork: 0 };
 
   type Sys = { ts: TS; node: MergeNode; name: string };
   const leaf = (f: string): Sys => ({ ts: atomic(problem, f, initSet, goalSet), node: { fact: f, nRight: 0, table: Int32Array.of(0, 1) }, name: f });
@@ -381,7 +404,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     for (let i = 0; i < t.length; i++) if (t[i] >= 0) t[i] = map[t[i]];
   };
   const doShrink = (sys: Sys, limit: number): MasStep["shrink"] => {
-    const r = shrink(sys.ts, costs, limit, shrinkStrategy, shrinkRng);
+    const r = shrink(sys.ts, costs, limit, pickShrink(sys.ts.n, limit), shrinkRng);
     remap(sys, r.map);
     sys.ts = r.ts;
     return r.how;
@@ -397,6 +420,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     const groups = new Map<string, number[]>();
     for (let l = 0; l < L; l++) {
       if (!alive[l]) continue;
+      for (const o of others) labelWork += 1 + (o.ts.labels[l]?.length ?? 0) / 2;
       const key = costs[l] + "|" + others.map((o) => sigOf(o.ts.labels[l])).join(";");
       (groups.get(key) ?? groups.set(key, []).get(key)!).push(l);
     }
@@ -429,6 +453,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   };
   const countAlive = () => alive.reduce((a, b) => a + b, 0);
   let peak = 2,
+    labelWork = 0,
     lossy = false,
     trials = 0,
     built = 0;
@@ -446,8 +471,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       b = B;
     if (a.n * b.n > bound) {
       const [la, lb] = limits(a.n, b.n);
-      if (a.n > la) a = shrink(a, costs, la, shrinkStrategy, shrinkRng).ts;
-      if (b.n > lb) b = shrink(b, costs, lb, shrinkStrategy, shrinkRng).ts;
+      if (a.n > la) a = shrink(a, costs, la, pickShrink(a.n, la), shrinkRng).ts;
+      if (b.n > lb) b = shrink(b, costs, lb, pickShrink(b.n, lb), shrinkRng).ts;
     }
     if (a.n * b.n > MAX_PRODUCT) return -1;
     const P = product(a, b);
@@ -464,8 +489,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       mb: Int32Array | null = null;
     if (a.n * b.n > bound) {
       const [la, lb] = limits(a.n, b.n);
-      if (a.n > la) ({ ts: a, map: ma } = shrink(a, costs, la, shrinkStrategy, shrinkRng));
-      if (b.n > lb) ({ ts: b, map: mb } = shrink(b, costs, lb, shrinkStrategy, shrinkRng));
+      if (a.n > la) ({ ts: a, map: ma } = shrink(a, costs, la, pickShrink(a.n, la), shrinkRng));
+      if (b.n > lb) ({ ts: b, map: mb } = shrink(b, costs, lb, pickShrink(b.n, lb), shrinkRng));
     }
     if (a.n * b.n > MAX_PRODUCT) return -1;
     const P = product(a, b);
@@ -490,9 +515,21 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     return (vals.reduce((s2, v) => s2 + v, 0) + dead * top) / Math.max(1, samples.length);
   };
   const mergeTwo = (A: Sys, B: Sys, others: Sys[], describe: string): Sys => {
-    if (labelReduction) {
+    const mustShrink = A.ts.n * B.ts.n > bound;
+    const reduce = labelReduction || (perStep && mustShrink);
+    if (reduce) {
+      labelsUsed = true;
       reduceLabels(A, [B, ...others]);
       reduceLabels(B, [A, ...others]);
+    }
+    let choice: MasStep["choice"];
+    if (perStep) {
+      choice = { forced: 0, shrink: null, labels: reduce };
+      if (A.ts.n * B.ts.n > bound) {
+        const [la, lb] = limits(A.ts.n, B.ts.n);
+        const big = A.ts.n - la >= B.ts.n - lb ? { n: A.ts.n, l: la } : { n: B.ts.n, l: lb };
+        if (big.n > big.l) choice = { forced: 1 - big.l / big.n, shrink: pickShrink(big.n, big.l), labels: reduce };
+      }
     }
     let how = "none" as MasStep["shrink"];
     const worse = (x: MasStep["shrink"]) => {
@@ -511,7 +548,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     peak = Math.max(peak, P.n, A.ts.n, B.ts.n);
     const post = shrink(P, costs, Infinity);
     const node: MergeNode = { left: A.node, right: B.node, nRight: B.ts.n, table: Int32Array.from(post.map) };
-    steps.push({ fact: describe, before: A.ts.n, right: B.ts.n, product: P.n, after: post.ts.n, shrink: how, labels: labelReduction ? countAlive() : L });
+    steps.push({ fact: describe, before: A.ts.n, right: B.ts.n, product: P.n, after: post.ts.n, shrink: how, labels: labelsUsed ? countAlive() : L, ...(choice ? { choice } : {}) });
     return { ts: post.ts, node, name: `[${steps.length}]` };
   };
 
@@ -587,7 +624,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   }
   const T = result.ts;
   const h = T.init >= 0 ? distances(T, costs).h : Float64Array.of();
-  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelReduction ? countAlive() : L, trials, built };
+  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelsUsed ? countAlive() : L, trials, built, labelWork };
 }
 
 function evalNode(n: MergeNode, s: Set<string>): number {
@@ -697,12 +734,23 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
   return { hStar, rows };
 }
 
+/** step axis: goal-distance shrinking with labels reduced every step, or the per-step choice at a 10% / 25% threshold */
+export type StepVariant = "h-labels" | "step-10" | "step-25";
+export type MasLeagueVariant = MergeStrategy | ShrinkStrategy | StepVariant;
+
 export interface MasLeagueRow {
   seed: number;
-  /** the merge strategy, or the shrink strategy when shrinking is compared */
-  variant: MergeStrategy | ShrinkStrategy;
+  /** the merge strategy, the shrink strategy, or the step variant, by axis */
+  variant: MasLeagueVariant;
   strategy: MergeStrategy;
   shrink: ShrinkStrategy;
+  labelReduction: boolean;
+  /** per-step choice: the threshold on the forced share (null when the choice is fixed) */
+  threshold: number | null;
+  /** per-step choice: shrinks that picked bisimulation, of all shrinks; label reductions (all variants) */
+  bisimShrinks: number;
+  shrinks: number;
+  labelWork: number;
   error?: string;
   hInit: number;
   /** the optimal cost found by A* with the abstraction (null when the cap was hit) */
@@ -714,36 +762,45 @@ export interface MasLeagueRow {
 }
 
 export interface MasLeagueSummary {
-  variant: MergeStrategy | ShrinkStrategy;
+  variant: MasLeagueVariant;
   solved: number;
   /** means over the seeds every variant solved */
   meanExpanded: number | null;
   meanRatio: number | null;
   meanBuilt: number;
   meanBuildMs: number;
+  meanLabelWork: number;
 }
 
-export type MasLeagueAxis = "merge" | "shrink";
+export type MasLeagueAxis = "merge" | "shrink" | "step";
 
 /**
  * Every merge strategy (goal-distance shrinking), or every shrink strategy (goal-first merging), with no label
- * reduction, at one bound on seeded random instances of a league domain.
+ * reduction, at one bound on seeded random instances of a league domain. The step axis compares, with goal-first
+ * merging: goal-distance shrinking alone, with labels reduced at every step, and the per-step choice at two thresholds.
  */
 export function masLeague(problems: { seed: number; problem: PlanningProblem }[], bound: number, cap = 20000, onRow?: (done: number, total: number) => void, axis: MasLeagueAxis = "merge"): { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number } {
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-  const combos: { variant: MergeStrategy | ShrinkStrategy; strategy: MergeStrategy; shrink: ShrinkStrategy }[] =
-    axis === "merge" ? MERGE_STRATEGIES.map((strategy) => ({ variant: strategy, strategy, shrink: "h" as const })) : SHRINK_STRATEGIES.map((shrink) => ({ variant: shrink, strategy: "linear-goal" as const, shrink }));
+  type Combo = { variant: MasLeagueVariant; strategy: MergeStrategy; shrink: ShrinkStrategy; labelReduction: boolean; threshold: number | null };
+  const fixed = (variant: MasLeagueVariant, strategy: MergeStrategy, shrink: ShrinkStrategy, labelReduction = false): Combo => ({ variant, strategy, shrink, labelReduction, threshold: null });
+  const combos: Combo[] =
+    axis === "merge"
+      ? MERGE_STRATEGIES.map((strategy) => fixed(strategy, strategy, "h"))
+      : axis === "shrink"
+        ? SHRINK_STRATEGIES.map((shrink) => fixed(shrink, "linear-goal", shrink))
+        : [fixed("h", "linear-goal", "h"), fixed("h-labels", "linear-goal", "h", true), { ...fixed("step-10", "linear-goal", "h"), threshold: 0.1 }, { ...fixed("step-25", "linear-goal", "h"), threshold: 0.25 }];
   const rows: MasLeagueRow[] = [];
   problems.forEach(({ seed, problem }, i) => {
     for (const c of combos) {
       const t0 = now();
       try {
-        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed });
+        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.threshold !== null ? { perStep: true, forcedThreshold: c.threshold } : {}) });
         const buildMs = now() - t0;
         const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
-        rows.push({ seed, ...c, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs });
+        const chosen = m.steps.filter((x) => x.choice?.shrink);
+        rows.push({ seed, ...c, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs, bisimShrinks: chosen.filter((x) => x.choice!.shrink === "bisim").length, shrinks: chosen.length, labelWork: m.labelWork });
       } catch (e) {
-        rows.push({ seed, ...c, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0 });
+        rows.push({ seed, ...c, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0, bisimShrinks: 0, shrinks: 0, labelWork: 0 });
       }
     }
     onRow?.(i + 1, problems.length);
@@ -761,6 +818,7 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
       meanRatio: mean(c.filter((r) => r.cost! > 0).map((r) => r.hInit / r.cost!)),
       meanBuilt: mean(mine.map((r) => r.built)) ?? 0,
       meanBuildMs: mean(mine.map((r) => r.buildMs)) ?? 0,
+      meanLabelWork: mean(mine.map((r) => r.labelWork)) ?? 0,
     };
   });
   return { rows, summary, common: common.length };
