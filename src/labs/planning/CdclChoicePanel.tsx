@@ -150,6 +150,23 @@ export function CdclChoicePanel() {
                     </p>
                   );
                 })()}
+                {(() => {
+                  const sc = Object.fromEntries(shown.scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
+                  const same = sc["skip-learned"].reads === sc.all.reads;
+                  return (
+                    <p className="text-xs text-muted" data-cdclchoice-skip={same ? "same" : sc["skip-learned"].reads < sc.all.reads ? "fewer" : "more"}>
+                      {same
+                        ? t(
+                            `Skipping the variables of the last learned clause changed nothing here${shown.restarts ? "" : ", and without restarts it cannot"}: right after a backjump every variable of the new clause is assigned (one is forced, the rest are false at lower levels), and they stay assigned until the next conflict, which learns a new clause. Only a restart frees them while that clause is still the latest. So phase saving never restores values the last conflict ruled out, except just after a restart.`,
+                            `跳过最近学到子句的变量在这里没有任何改变${shown.restarts ? "" : "，而且没有重启时它不可能有改变"}：回跳后新子句的每个变量都已赋值（一个被强制，其余在更低层为假），并且一直保持赋值直到下一次冲突学到新子句。只有重启能在该子句仍是最新时释放它们。所以除了刚重启之后，相位保存从不恢复被最近冲突排除的值。`,
+                          )
+                        : t(
+                            `Skipping the variables of the last learned clause read ${sc["skip-learned"].reads.toLocaleString()} literals against ${sc.all.reads.toLocaleString()} for plain phase saving. It can only matter after a restart: between conflicts, the last learned clause's variables are all assigned (one forced, the rest false at lower levels), so phase saving never sees them free. If restoring ruled-out values were the main damage, skipping them would close most of the gap to no phase saving (${sc.none.reads.toLocaleString()}).`,
+                            `跳过最近学到子句的变量读取了 ${sc["skip-learned"].reads.toLocaleString()} 个文字，普通相位保存为 ${sc.all.reads.toLocaleString()}。它只在重启后才可能起作用：两次冲突之间，最近学到子句的变量都已赋值（一个被强制，其余在更低层为假），所以相位保存从不会看到它们空闲。如果恢复被排除的值是主要危害，跳过它们应能弥补与不保存相位（${sc.none.reads.toLocaleString()}）之间的大部分差距。`,
+                          )}
+                    </p>
+                  );
+                })()}
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Phase saving by variable kind", "按变量种类的相位保存")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
@@ -161,7 +178,7 @@ export function CdclChoicePanel() {
                   <tbody>
                     {shown.scopes.map((x) => (
                       <tr key={x.scope} className="border-b border-line/40" data-cdclchoice-scope={x.scope} data-reads={x.reads}>
-                        <td className="px-2 py-0.5">{{ none: t("no variables (always true)", "无（总先试真）"), all: t("all variables", "全部变量"), facts: t("fact variables only", "仅事实变量"), actions: t("action variables only", "仅动作变量") }[x.scope]}</td>
+                        <td className="px-2 py-0.5">{{ none: t("no variables (always true)", "无（总先试真）"), all: t("all variables", "全部变量"), facts: t("fact variables only", "仅事实变量"), actions: t("action variables only", "仅动作变量"), "skip-learned": t("all but the last learned clause's variables", "除最近学到子句的变量外的全部变量") }[x.scope]}</td>
                         <td className="px-2 py-0.5">{x.conflicts.toLocaleString()}</td>
                         <td className="px-2 py-0.5">{x.reads.toLocaleString()}</td>
                       </tr>

@@ -461,11 +461,37 @@ describe("phase saving by variable kind", () => {
 
   it("two-handed robot, 3 balls, no restarts: fact phases read 847,878 literals, action phases 707,046, all 711,992, none 571,737", { timeout: 60000 }, () => {
     const r = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, false);
-    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046]]);
+    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046], ["skip-learned", 711992]]);
     // with restarts, action phases alone read fewer than none
     const rr = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, true);
     const by = Object.fromEntries(rr.scopes!.map((x) => [x.scope, x.reads]));
     expect([by.none, by.actions, by.facts]).toEqual([289599, 269214, 419466]);
     expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes).toBeUndefined();
+  });
+});
+
+describe("phase saving that skips the last learned clause", () => {
+  it("without restarts it is exactly plain phase saving (the clause's variables are never free between conflicts); with restarts it stays sound", () => {
+    for (let k = 0; k < 80; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 1700 + k);
+      const base = { watched: true, heap: true, phaseSaving: true };
+      const a = cdcl(n, cs, base),
+        b = cdcl(n, cs, { ...base, phaseSkipLearned: true });
+      expect([b.sat, b.conflicts, b.decisions, b.reads]).toEqual([a.sat, a.conflicts, a.decisions, a.reads]);
+      const r = cdcl(n, cs, { ...base, phaseSkipLearned: true, restarts: true, restartUnit: 1 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+    }
+  });
+
+  it("two-handed robot with restarts: skipping reads 380,224 literals, more than plain phase saving (362,967); without restarts the same 711,992", { timeout: 60000 }, () => {
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const by = (restarts: boolean) => Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, restarts).scopes!.map((x) => [x.scope, x.reads]));
+    const r = by(true);
+    expect([r.all, r["skip-learned"], r.none]).toEqual([362967, 380224, 289599]);
+    const n = by(false);
+    expect(n["skip-learned"]).toBe(n.all);
+    expect(n.all).toBe(711992);
   });
 });

@@ -711,6 +711,8 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator("[data-cdclchoice-result] .recharts-bar-rectangle")).toHaveCount(8);
   await expect(c.locator("[data-cdclchoice-scope-verdict]")).toHaveAttribute("data-cdclchoice-scope-verdict", "facts");
   await expect(c.locator('[data-cdclchoice-scope="facts"]')).toHaveAttribute("data-reads", "847878");
+  await expect(c.locator("[data-cdclchoice-skip]")).toHaveAttribute("data-cdclchoice-skip", "same");
+  await expect(c.locator("[data-cdclchoice-skip]")).toContainText("without restarts it cannot");
 });
 
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
