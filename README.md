@@ -67,6 +67,8 @@ The end-to-end tests start `next start` on port 3100. If Chromium is not install
 
 Command line alternative: `npx vercel` (preview) and `npx vercel --prod`.
 
+Vercel Web Analytics is on for this project: the root layout renders `<Analytics />` from `@vercel/analytics/next` in builds made on Vercel (where the `VERCEL` environment variable is `1`), and it reports page views and visitors to the project's Analytics tab. It uses no cookies. Local builds and other hosts leave it out, because the script it loads is only served on Vercel. Web Analytics must also be enabled in the project's settings (Analytics → Enable) to collect anything.
+
 ## Architecture
 
 ```text
