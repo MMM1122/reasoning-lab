@@ -818,7 +818,7 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator('[data-mas-league-row="h"]')).toHaveAttribute("data-expanded", "38.7");
   await expect(l.locator("[data-mas-shrink-note]")).toBeVisible();
   await l.getByLabel("Merge league axis").selectOption("step");
-  const step = l.getByRole("button", { name: "▶ 5 step rules on 10 random instances" });
+  const step = l.getByRole("button", { name: "▶ 6 step rules on 10 random instances" });
   await expect(step).toBeDisabled();
   await l.getByLabel("Step rule prediction").selectOption("fewer");
   await step.click();

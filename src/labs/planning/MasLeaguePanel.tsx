@@ -32,6 +32,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     "step-10": t("per-step choice, bisimulation when ≤ 10% forced", "逐步选择，被迫合并 ≤ 10% 时用双模拟"),
     "step-25": t("per-step choice, bisimulation when ≤ 25% forced", "逐步选择，被迫合并 ≤ 25% 时用双模拟"),
     "step-spread": t("per-step choice, bisimulation when N < distinct h values", "逐步选择，N 小于不同 h 值个数时用双模拟"),
+    "step-check": t("per-step choice, shrink both ways and keep the higher sampled h", "逐步选择，两种收缩都试，保留采样 h 更高者"),
   };
   const variantName = (v: MasLeagueVariant) => (v in stepName ? stepName[v as StepVariant] : v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
   const [stepPrediction, setStepPrediction] = useState<"" | "same" | "fewer" | "more">("");
@@ -97,7 +98,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
         <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
           N
           <select className={selectClass} value={bound} onChange={(e) => setBound(Number(e.target.value))} aria-label={t("Merge league bound", "合并联赛界限")}>
-            {[4, 64, 256].map((b) => (
+            {[4, 9, 64, 256].map((b) => (
               <option key={b} value={b}>
                 {b}
               </option>
@@ -111,7 +112,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例")
               : axis === "shrink"
                 ? t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")
-                : t("▶ 5 step rules on 10 random instances", "▶ 5 种逐步规则、10 个随机实例")}
+                : t("▶ 6 step rules on 10 random instances", "▶ 6 种逐步规则、10 个随机实例")}
         </button>
         {running && (
           <button className={buttonClass} onClick={jobs.cancel}>
@@ -198,8 +199,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             return (
               <p className="max-w-3xl text-[11px] text-muted" data-mas-spread={bisimShare("step-spread")}>
                 {t(
-                  `The spread test asks a different question: can goal-distance shrinking keep every h value apart (distinct h values ≤ the limit)? If so it keeps goal distances, which then lose no h now; only when it cannot does it try bisimulation. Here it picked bisimulation on ${bisimShare("step-spread")} shrinks, with ${round(sp.meanExpanded, 1)} expansions against ${round(hl.meanExpanded, 1)}. At N = 64 and 256 the systems never have more distinct h values than the limit, so it never picks bisimulation and cannot lose; at N = 4 it does, which on the instances we tried helped the robot and the towers and hurt road delivery.`,
-                  `分布测试问的是另一个问题：按目标距离收缩能否让每个 h 值分开（不同 h 值个数 ≤ 限制）？能则保留目标距离，此时不损失当前的 h；只有不能时才尝试双模拟。这里它在 ${bisimShare("step-spread")} 次收缩中选择了双模拟，扩展 ${round(sp.meanExpanded, 1)}，对比 ${round(hl.meanExpanded, 1)}。在 N = 64 和 256 时，系统的不同 h 值从不超过限制，所以它从不选双模拟，也就不会更差；在 N = 4 时它会选，在我们试过的实例上这对机器人和积木塔有帮助，对道路配送有害。`,
+                  `The spread test asks a different question: can goal-distance shrinking keep every h value apart (distinct h values ≤ the limit)? If so it keeps goal distances, which then lose no h now; only when it cannot does it try bisimulation. Here it picked bisimulation on ${bisimShare("step-spread")} shrinks, with ${round(sp.meanExpanded, 1)} expansions against ${round(hl.meanExpanded, 1)}. At N = 64 and 256 the systems never have more distinct h values than the limit, so it never picks bisimulation and cannot lose; at N = 4 it does, which on the instances we tried helped the robot and the towers and hurt road delivery. The one-step check (last rule) shrinks both ways and keeps the version whose own h is higher on 40 sampled states; it costs one extra shrink and shortest-path pass per shrink (counted as trials: ${shown.rows.filter((r) => r.variant === "step-check").reduce((a, r) => a + r.trials, 0)} here). On our instances it repairs the spread rule's losses at N = 9 but not road delivery's at N = 4, where it makes the same choices: a factor that looks better on its own can still combine into a weaker heuristic.`,
+                  `分布测试问的是另一个问题：按目标距离收缩能否让每个 h 值分开（不同 h 值个数 ≤ 限制）？能则保留目标距离，此时不损失当前的 h；只有不能时才尝试双模拟。这里它在 ${bisimShare("step-spread")} 次收缩中选择了双模拟，扩展 ${round(sp.meanExpanded, 1)}，对比 ${round(hl.meanExpanded, 1)}。在 N = 64 和 256 时，系统的不同 h 值从不超过限制，所以它从不选双模拟，也就不会更差；在 N = 4 时它会选，在我们试过的实例上这对机器人和积木塔有帮助，对道路配送有害。一步检查（最后一条规则）两种方式都收缩，保留自身 h 在 40 个采样状态上更高的那一个；每次收缩多付出一次收缩和一次最短路计算（这里计为试验：${shown.rows.filter((r) => r.variant === "step-check").reduce((a, r) => a + r.trials, 0)} 次）。在我们的实例上，它在 N = 9 时修复了分布规则的损失，但在 N = 4 时没有修复道路配送的损失——那里它做出相同的选择：单独看更好的因子，合并后仍可能得到更弱的启发式。`,
                 )}
               </p>
             );
