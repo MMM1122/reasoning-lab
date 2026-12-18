@@ -290,7 +290,33 @@ describe("merge strategies and label reduction", () => {
     expect(by.h.meanLabelWork).toBe(0);
     expect([Math.round(by["h-labels"].meanLabelWork), Math.round(by["step-10"].meanLabelWork)]).toEqual([29936, 20284]);
     const bis = (v: string) => r.rows.filter((x) => x.variant === v).reduce((a, x) => a + x.bisimShrinks, 0);
-    expect([bis("step-10"), bis("step-25")]).toEqual([2, 14]);
+    expect([bis("step-10"), bis("step-25"), bis("step-spread")]).toEqual([2, 14, 0]);
+    expect(e("step-spread")).toBe(37.6);
     for (const sd of probs) expect(new Set(r.rows.filter((x) => x.seed === sd.seed).map((x) => x.cost)).size).toBe(1);
+  });
+
+  it("the spread test is admissible, and picks bisimulation exactly when the limit is below the number of distinct h values", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      for (const bound of [4, 16]) {
+        const m = buildMas(p, bound, { perStep: true, perStepTest: "spread" });
+        for (const { state, h } of exact.values()) expect(masValue(m, state), `${name} N=${bound}`).toBeLessThanOrEqual(h);
+        for (const st of m.steps) if (st.choice?.shrink) expect(st.choice.shrink === "bisim").toBe(st.choice.spread! > st.choice.limit!);
+      }
+    }
+  });
+
+  it("at N = 4 on the robot instances the spread test picks bisimulation on 28 of 180 shrinks and expands 98.2 against 122.4", { timeout: 60000 }, () => {
+    const cfg = { domain: "gripper" as const, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+    const probs = Array.from({ length: 10 }, (_, i) => {
+      const d = leagueInstance(cfg, i + 1);
+      return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+    });
+    const r = masLeague(probs, 4, 20000, undefined, "step");
+    const by = Object.fromEntries(r.summary.map((x) => [x.variant, x]));
+    expect([round(by["h-labels"].meanExpanded!, 1), round(by["step-spread"].meanExpanded!, 1)]).toEqual([122.4, 98.2]);
+    const rows = r.rows.filter((x) => x.variant === "step-spread");
+    expect([rows.reduce((a, x) => a + x.bisimShrinks, 0), rows.reduce((a, x) => a + x.shrinks, 0)]).toEqual([28, 180]);
+    expect(rows.every((x) => x.rule === "spread" && x.threshold === null)).toBe(true);
   });
 });

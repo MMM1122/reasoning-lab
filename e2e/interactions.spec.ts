@@ -816,7 +816,7 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator('[data-mas-league-row="h"]')).toHaveAttribute("data-expanded", "38.7");
   await expect(l.locator("[data-mas-shrink-note]")).toBeVisible();
   await l.getByLabel("Merge league axis").selectOption("step");
-  const step = l.getByRole("button", { name: "▶ 4 step rules on 10 random instances" });
+  const step = l.getByRole("button", { name: "▶ 5 step rules on 10 random instances" });
   await expect(step).toBeDisabled();
   await l.getByLabel("Step rule prediction").selectOption("fewer");
   await step.click();
@@ -824,6 +824,7 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator("[data-mas-step-verdict]")).toContainText("not what you predicted");
   await expect(l.locator('[data-mas-league-row="step-25"]')).toHaveAttribute("data-expanded", "43.9");
   await expect(l.locator('[data-mas-league-row="h-labels"] [data-label-work]')).toHaveAttribute("data-label-work", "29936");
+  await expect(l.locator("[data-mas-spread]")).toHaveAttribute("data-mas-spread", "0 / 121");
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
