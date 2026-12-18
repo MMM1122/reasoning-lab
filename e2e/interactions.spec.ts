@@ -830,6 +830,7 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
+  test.setTimeout(300_000);
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const p = page.locator("[data-portfolio]");
@@ -861,4 +862,11 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-diff", "-2.5±2.1", { timeout: 120000 });
   await expect(cv.locator("[data-priorcv-verdict]")).toHaveAttribute("data-priorcv-verdict", "conditional");
   await expect(cv.locator('[data-priorcv-row="global"]')).toContainText("/ 90");
+  const rep = cv.locator("[data-priorrep]");
+  await rep.getByLabel("Replication prediction").selectOption("2");
+  await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();
+  await expect(rep.locator("[data-priorrep-verdict]")).toHaveAttribute("data-priorrep-verdict", "0", { timeout: 180000 });
+  await expect(rep.locator("[data-priorrep-verdict]")).toContainText("does not replicate");
+  await expect(rep.locator('[data-priorrep-row="original-blocks"]')).toHaveAttribute("data-clear", "1");
+  await expect(rep.locator('[data-priorrep-row="other-domain-gripper"]')).toHaveAttribute("data-identical", "1");
 });
