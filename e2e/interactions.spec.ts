@@ -852,4 +852,11 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(cv.locator("[data-priorcv-verdict]")).toContainText("not what you predicted");
   await expect(cv.locator('[data-priorcv-row="pooled"]')).toHaveAttribute("data-diff", "-15.1±18.1");
   await expect(cv.locator("[data-priorcv-pooled-bins]")).toContainText("n = 22");
+  await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-boot", "-32.5..-1.3");
+  await expect(cv.locator("[data-priorcv-verdict]")).toContainText("The two methods disagree");
+  await cv.getByLabel("Prior seeds").selectOption("90");
+  await three.click();
+  await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-diff", "-2.5±2.1", { timeout: 120000 });
+  await expect(cv.locator("[data-priorcv-verdict]")).toHaveAttribute("data-priorcv-verdict", "conditional");
+  await expect(cv.locator('[data-priorcv-row="global"]')).toContainText("/ 90");
 });
