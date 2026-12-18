@@ -85,9 +85,9 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+        <label className="flex min-w-0 max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
           {t("Compare", "比较")}
-          <select className={selectClass} value={axis} onChange={(e) => setAxis(e.target.value as MasLeagueAxis)} aria-label={t("Merge league axis", "合并联赛比较对象")}>
+          <select className={`${selectClass} max-w-full`} value={axis} onChange={(e) => setAxis(e.target.value as MasLeagueAxis)} aria-label={t("Merge league axis", "合并联赛比较对象")}>
             <option value="merge">{t("merge strategies (goal-distance shrinking)", "合并策略（按目标距离收缩）")}</option>
             <option value="shrink">{t("shrink strategies (goal-first merging)", "收缩策略（目标优先合并）")}</option>
             <option value="step">{t("per-step choice of shrinking and label reduction", "逐步选择收缩与标签约简")}</option>

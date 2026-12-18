@@ -64,9 +64,9 @@ export function CdclChoicePanel() {
           )}
         </p>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+          <label className="flex min-w-0 max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
             {t("Formulas", "公式")}
-            <select className={selectClass} value={instance} onChange={(e) => setInstance(e.target.value)} aria-label={t("Choice formulas", "选择实验公式")}>
+            <select className={`${selectClass} max-w-full`} value={instance} onChange={(e) => setInstance(e.target.value)} aria-label={t("Choice formulas", "选择实验公式")}>
               <option value="random">{instanceLabel("random")}</option>
               {Object.keys(PROBLEM_SOURCES).map((k) => (
                 <option key={k} value={k}>
