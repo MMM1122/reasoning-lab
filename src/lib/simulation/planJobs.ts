@@ -119,7 +119,7 @@ export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause
  */
 /** planning only: the heap with phase saving off, or on for all / fact / action variables */
 export interface ScopeTotals {
-  scope: "none" | PhaseScope | "skip-learned";
+  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best";
   reads: number;
   conflicts: number;
 }
@@ -154,6 +154,13 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
       const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, phaseSkipLearned: true, restarts } });
       return { scope: "skip-learned" as const, reads: r.reads, conflicts: conflictsOf(r) };
     })(),
+    // rephasing needs restarts: every 4 restarts, reset the saved phases to all-true or to the best assignment seen
+    ...(restarts
+      ? (["true", "best"] as const).map((mode) => {
+          const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts, rephase: mode, rephaseEvery: 4 } });
+          return { scope: `rephase-${mode}` as const, reads: r.reads, conflicts: conflictsOf(r) };
+        })
+      : []),
   ];
   return { totals, rows, scopes };
 }

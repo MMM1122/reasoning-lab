@@ -226,6 +226,8 @@ export function dpllFrames(clauses: Clause[], trace: DpllStep[]): DpllFrame[] {
 export interface CdclResult extends DpllResult {
   /** work spent choosing decision variables: variables scanned, or heap comparisons with the heap */
   choiceSteps: number;
+  /** times the saved phases were replaced (rephasing) */
+  rephases: number;
   /** clauses learned from conflicts (all of them are implied by the input) */
   learnedCount: number;
   /** the first learned clauses, kept for display */
@@ -281,6 +283,12 @@ export interface CdclOptions {
   phaseMask?: ArrayLike<boolean>;
   /** phase saving, except for the variables of the most recent learned clause (they try true first) */
   phaseSkipLearned?: boolean;
+  /**
+   * rephasing, with restarts and phase saving: every `rephaseEvery` restarts, replace the saved phases by all-true
+   * ("true") or by the longest partial assignment seen at a conflict ("best"; copying it is counted as reads)
+   */
+  rephase?: "true" | "best";
+  rephaseEvery?: number;
 }
 
 /**
@@ -315,6 +323,10 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   const maxReads = opts.maxReads ?? Infinity;
   const useHeap = !!opts.heap;
   const saved = new Int8Array(nVars + 1);
+  // rephasing: the longest partial assignment seen at a conflict
+  const best = new Int8Array(nVars + 1);
+  let bestLen = 0,
+    rephases = 0;
   const value = new Int8Array(nVars + 1);
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
@@ -372,6 +384,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     reads,
     otherReads,
     choiceSteps,
+    rephases,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -586,6 +599,11 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       conflicts++;
       if (dl() === 0) return result(false);
       if (conflicts > maxConflicts) return result(false, true);
+      if (opts.rephase === "best" && trail.length > bestLen) {
+        bestLen = trail.length;
+        for (const l of trail) best[Math.abs(l)] = l > 0 ? 1 : -1;
+        otherReads += trail.length;
+      }
       const { clause, back } = analyze(confl);
       const jump = dl() - back;
       if (jump > 1) longJumps++;
@@ -633,6 +651,11 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         restartAt = (opts.restartUnit ?? 32) * luby(restarts + 1);
         backtrack(0);
         restarted = true;
+        if (opts.rephase && restarts % (opts.rephaseEvery ?? 4) === 0) {
+          rephases++;
+          if (opts.rephase === "true") saved.fill(0);
+          else saved.set(best);
+        }
       }
       if (conflicts % every === 0 || restarted || reduced) history.push({ conflicts, learnedLive: live, ...(restarted ? { restart: true } : {}), ...(reduced ? { reduce: true } : {}) });
       continue;

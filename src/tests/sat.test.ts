@@ -495,3 +495,32 @@ describe("phase saving that skips the last learned clause", () => {
     expect(n.all).toBe(711992);
   });
 });
+
+describe("rephasing at restarts", () => {
+  it("stays sound, counts its resets, and does nothing without restarts", () => {
+    let resets = 0;
+    for (let k = 0; k < 80; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 2100 + k);
+      for (const mode of ["true", "best"] as const) {
+        const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, rephase: mode, rephaseEvery: 1 });
+        expect(r.sat).toBe(brute(n, cs));
+        if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+        expect(r.rephases).toBeLessThanOrEqual(r.restarts);
+        resets += r.rephases;
+        const a = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true }),
+          b = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, rephase: mode });
+        if (mode === "true") expect([b.conflicts, b.reads, b.rephases]).toEqual([a.conflicts, a.reads, 0]);
+        else expect(b.conflicts).toBe(a.conflicts);
+      }
+    }
+    expect(resets).toBeGreaterThan(0);
+  });
+
+  it("two-handed robot with restarts: rephasing every 4 restarts reads 363,348 (to true) and 384,409 (to the best), never below 289,599 for no phase saving", { timeout: 60000 }, () => {
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const by = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, true).scopes!.map((x) => [x.scope, x.reads]));
+    expect([by["rephase-true"], by["rephase-best"], by.none]).toEqual([363348, 384409, 289599]);
+    expect(cdclChoice({ source: src, maxHorizon: 14 }, false).scopes!.some((x) => x.scope.startsWith("rephase"))).toBe(false);
+  });
+});
