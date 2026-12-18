@@ -3,7 +3,7 @@ import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedP
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type SatPlanResult } from "@/lib/algorithms/satplan";
 import { cdclBatch, cdclVariants, random3Sat, type CdclBatchRow, type CdclVariantRow, type Clause } from "@/lib/algorithms/sat";
-import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
+import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -43,7 +43,7 @@ export type PlanJob =
   | { kind: "mas"; source: SatSource; bounds: number[]; options?: MasOptions }
   | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
   | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
-  | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number }
+  | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number; axis?: MasLeagueAxis }
   | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
@@ -122,7 +122,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
       const d = leagueInstance(job.cfg, seed);
       return { seed, problem: toProblem(d, groundReachable(d)) };
     });
-    return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress), ms: now() - t0 };
+    return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress, job.axis ?? "merge"), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "satbudget") {

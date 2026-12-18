@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
-import type { MasLeagueRow, MasLeagueSummary, MergeStrategy } from "@/lib/algorithms/mas";
+import type { MasLeagueAxis, MasLeagueRow, MasLeagueSummary, MergeStrategy, ShrinkStrategy } from "@/lib/algorithms/mas";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { download } from "@/lib/persistence/download";
 const BASE: LeagueInstanceConfig = { domain: "road", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
 const SEEDS = Array.from({ length: 10 }, (_, i) => i + 1);
 type Domain = LeagueInstanceConfig["domain"];
-type Result = { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; domain: Domain; bound: number };
+type Result = { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; domain: Domain; bound: number; axis: MasLeagueAxis };
 
 /** Every merge strategy on ten seeded random instances: what the building costs against what A* saves. */
 export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string> }) {
@@ -21,6 +21,13 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
   const jobs = usePlanJobs();
   const [domain, setDomain] = useState<Domain>("road");
   const [bound, setBound] = useState(64);
+  const [axis, setAxis] = useState<MasLeagueAxis>("merge");
+  const shrinkName: Record<ShrinkStrategy, string> = {
+    h: t("goal distance, then bisimulation (default)", "目标距离，再双模拟（默认）"),
+    bisim: t("bisimulation alone", "仅双模拟"),
+    random: t("random groups (seeded)", "随机分组（带种子）"),
+  };
+  const variantName = (v: MergeStrategy | ShrinkStrategy) => (v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const running = jobs.busy === "masleague";
@@ -32,13 +39,14 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
   const run = () => {
     setError(null);
     const d = domain,
-      b = bound;
-    jobs.run({ kind: "masleague", cfg: { ...BASE, domain: d }, seeds: SEEDS, bound: b }).then(
-      (r) => r.kind === "masleague" && setRes({ rows: r.rows, summary: r.summary, common: r.common, domain: d, bound: b }),
+      b = bound,
+      ax = axis;
+    jobs.run({ kind: "masleague", cfg: { ...BASE, domain: d }, seeds: SEEDS, bound: b, axis: ax }).then(
+      (r) => r.kind === "masleague" && setRes({ rows: r.rows, summary: r.summary, common: r.common, domain: d, bound: b, axis: ax }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
-  const shown = res && res.domain === domain && res.bound === bound ? res : null;
+  const shown = res && res.domain === domain && res.bound === bound && res.axis === axis ? res : null;
   const fewest = shown ? Math.min(...shown.summary.map((s) => s.meanExpanded ?? Infinity)) : null;
   return (
     <div className="space-y-2 border-t border-line pt-3" data-mas-league>
@@ -60,6 +68,13 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
           </select>
         </label>
         <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+          {t("Compare", "比较")}
+          <select className={selectClass} value={axis} onChange={(e) => setAxis(e.target.value as MasLeagueAxis)} aria-label={t("Merge league axis", "合并联赛比较对象")}>
+            <option value="merge">{t("merge strategies (goal-distance shrinking)", "合并策略（按目标距离收缩）")}</option>
+            <option value="shrink">{t("shrink strategies (goal-first merging)", "收缩策略（目标优先合并）")}</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
           N
           <select className={selectClass} value={bound} onChange={(e) => setBound(Number(e.target.value))} aria-label={t("Merge league bound", "合并联赛界限")}>
             {[64, 256].map((b) => (
@@ -70,7 +85,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
           </select>
         </label>
         <button className={buttonClass} onClick={run} disabled={running}>
-          {running ? t("Running…", "运行中…") : t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例")}
+          {running ? t("Running…", "运行中…") : axis === "merge" ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例") : t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")}
         </button>
         {running && (
           <button className={buttonClass} onClick={jobs.cancel}>
@@ -100,8 +115,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               </thead>
               <tbody>
                 {shown.summary.map((s) => (
-                  <tr key={s.strategy} className={`border-b border-line/40 ${s.meanExpanded === fewest ? "text-accent" : ""}`} data-mas-league-row={s.strategy} data-expanded={s.meanExpanded === null ? "" : round(s.meanExpanded, 1)} data-built={Math.round(s.meanBuilt)}>
-                    <td className="px-2 py-0.5">{names[s.strategy]}</td>
+                  <tr key={s.variant} className={`border-b border-line/40 ${s.meanExpanded === fewest ? "text-accent" : ""}`} data-mas-league-row={s.variant} data-expanded={s.meanExpanded === null ? "" : round(s.meanExpanded, 1)} data-built={Math.round(s.meanBuilt)}>
+                    <td className="px-2 py-0.5">{variantName(s.variant)}</td>
                     <td className="px-2 py-0.5">
                       {s.solved} / {SEEDS.length}
                     </td>
@@ -114,6 +129,14 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               </tbody>
             </table>
           </div>
+          {shown.axis === "shrink" && (
+            <p className="max-w-3xl text-[11px] text-muted" data-mas-shrink-note>
+              {t(
+                "Shrinking decides which abstract states become one when a product would exceed N. Grouping by goal distance keeps exactly the numbers A* needs; bisimulation alone keeps the structure but, once N stops it, mixes states that are near the goal with states that are far; random groups almost always put a goal state with everything else, so h collapses towards 0. Every one of them is admissible: an abstraction can never overestimate, it can only know less.",
+                "收缩决定当乘积超过 N 时哪些抽象状态合为一个。按目标距离分组恰好保留了 A* 需要的数值；仅用双模拟能保留结构，但一旦被 N 截停，就会把离目标近的状态和远的状态混在一起；随机分组几乎总会把一个目标状态和其他所有状态放在一起，于是 h 塌缩到接近 0。它们都是可采纳的：抽象永远不会高估，只会知道得更少。",
+              )}
+            </p>
+          )}
           <p className="max-w-3xl text-[11px] text-muted">
             {t(
               `Means of expansions and h(start)/h* are over the ${shown.common} instances every strategy solved; building is averaged over all ten. The look-ahead strategies pay for their trial merges: if they build several times as many abstract states to save a few expansions, a fixed order is the better buy at this size. Whether that changes on larger instances, where an expansion costs more, is an open question this sandbox cannot settle.`,
@@ -121,17 +144,17 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             )}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button className={buttonClass} onClick={() => download(`mas-league-${shown.domain}-N${shown.bound}.csv`, toCSV(shown.rows.map((r) => ({ seed: r.seed, strategy: r.strategy, hStart: r.error ? "" : r.hInit, cost: r.cost ?? "", expanded: r.expanded, built: r.built, trials: r.trials, buildMs: Math.round(r.buildMs), error: r.error ?? "" }))), "text/csv")}>
+            <button className={buttonClass} onClick={() => download(`mas-league-${shown.axis}-${shown.domain}-N${shown.bound}.csv`, toCSV(shown.rows.map((r) => ({ seed: r.seed, merge: r.strategy, shrink: r.shrink, hStart: r.error ? "" : r.hInit, cost: r.cost ?? "", expanded: r.expanded, built: r.built, trials: r.trials, buildMs: Math.round(r.buildMs), error: r.error ?? "" }))), "text/csv")}>
               {t("Export CSV", "导出 CSV")}
             </button>
             <button
               className={buttonClass}
               onClick={() =>
                 lab.save(
-                  `Planning · merge strategies on 10 instances · ${shown.domain} N=${shown.bound}`,
-                  { experiment: "mas-league", domain: shown.domain, bound: shown.bound },
-                  shown.summary.map((s) => `${s.strategy}: ${s.meanExpanded === null ? "—" : round(s.meanExpanded, 1)} expansions, ${Math.round(s.meanBuilt)} states built`).join("; "),
-                  shown.summary.map((s) => ({ strategy: s.strategy, solved: s.solved, meanExpanded: s.meanExpanded === null ? "" : round(s.meanExpanded, 2), meanRatio: s.meanRatio === null ? "" : round(s.meanRatio, 3), meanBuilt: Math.round(s.meanBuilt) })),
+                  `Planning · ${shown.axis} strategies on 10 instances · ${shown.domain} N=${shown.bound}`,
+                  { experiment: "mas-league", axis: shown.axis, domain: shown.domain, bound: shown.bound },
+                  shown.summary.map((s) => `${s.variant}: ${s.meanExpanded === null ? "—" : round(s.meanExpanded, 1)} expansions, ${Math.round(s.meanBuilt)} states built`).join("; "),
+                  shown.summary.map((s) => ({ variant: s.variant, solved: s.solved, meanExpanded: s.meanExpanded === null ? "" : round(s.meanExpanded, 2), meanRatio: s.meanRatio === null ? "" : round(s.meanRatio, 3), meanBuilt: Math.round(s.meanBuilt) })),
                 )
               }
             >
