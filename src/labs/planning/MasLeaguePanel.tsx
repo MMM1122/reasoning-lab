@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
-import type { MasLeagueAxis, MasLeagueRow, MasLeagueSummary, MergeStrategy, ShrinkStrategy } from "@/lib/algorithms/mas";
+import type { MasLeagueAxis, MasLeagueRow, MasLeagueSummary, MasLeagueVariant, MergeStrategy, ShrinkStrategy, StepVariant } from "@/lib/algorithms/mas";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -27,7 +27,13 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     bisim: t("bisimulation alone", "仅双模拟"),
     random: t("random groups (seeded)", "随机分组（带种子）"),
   };
-  const variantName = (v: MergeStrategy | ShrinkStrategy) => (v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
+  const stepName: Record<StepVariant, string> = {
+    "h-labels": t("goal distance + labels reduced at every step", "目标距离 + 每步约简标签"),
+    "step-10": t("per-step choice, bisimulation when ≤ 10% forced", "逐步选择，被迫合并 ≤ 10% 时用双模拟"),
+    "step-25": t("per-step choice, bisimulation when ≤ 25% forced", "逐步选择，被迫合并 ≤ 25% 时用双模拟"),
+  };
+  const variantName = (v: MasLeagueVariant) => (v in stepName ? stepName[v as StepVariant] : v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
+  const [stepPrediction, setStepPrediction] = useState<"" | "same" | "fewer" | "more">("");
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const running = jobs.busy === "masleague";
@@ -48,6 +54,18 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
   };
   const shown = res && res.domain === domain && res.bound === bound && res.axis === axis ? res : null;
   const fewest = shown ? Math.min(...shown.summary.map((s) => s.meanExpanded ?? Infinity)) : null;
+  const bisimShare = (v: MasLeagueVariant) => {
+    const mine = shown!.rows.filter((r) => r.variant === v && r.threshold !== null);
+    if (!mine.length) return "—";
+    return `${mine.reduce((a, r) => a + r.bisimShrinks, 0)} / ${mine.reduce((a, r) => a + r.shrinks, 0)}`;
+  };
+  const stepOutcome = (() => {
+    if (!shown || shown.axis !== "step") return null;
+    const a = shown.summary.find((x) => x.variant === "h-labels")?.meanExpanded,
+      b = shown.summary.find((x) => x.variant === "step-10")?.meanExpanded;
+    if (a == null || b == null) return null;
+    return Math.abs(a - b) < 0.05 ? "same" : b > a ? "more" : "fewer";
+  })();
   return (
     <div className="space-y-2 border-t border-line pt-3" data-mas-league>
       <p className="max-w-3xl text-xs text-muted">
@@ -67,11 +85,12 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
+        <label className="flex min-w-0 max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
           {t("Compare", "比较")}
-          <select className={selectClass} value={axis} onChange={(e) => setAxis(e.target.value as MasLeagueAxis)} aria-label={t("Merge league axis", "合并联赛比较对象")}>
+          <select className={`${selectClass} max-w-full`} value={axis} onChange={(e) => setAxis(e.target.value as MasLeagueAxis)} aria-label={t("Merge league axis", "合并联赛比较对象")}>
             <option value="merge">{t("merge strategies (goal-distance shrinking)", "合并策略（按目标距离收缩）")}</option>
             <option value="shrink">{t("shrink strategies (goal-first merging)", "收缩策略（目标优先合并）")}</option>
+            <option value="step">{t("per-step choice of shrinking and label reduction", "逐步选择收缩与标签约简")}</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
@@ -84,8 +103,14 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             ))}
           </select>
         </label>
-        <button className={buttonClass} onClick={run} disabled={running}>
-          {running ? t("Running…", "运行中…") : axis === "merge" ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例") : t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")}
+        <button className={buttonClass} onClick={run} disabled={running || (axis === "step" && !stepPrediction)}>
+          {running
+            ? t("Running…", "运行中…")
+            : axis === "merge"
+              ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例")
+              : axis === "shrink"
+                ? t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")
+                : t("▶ 4 step rules on 10 random instances", "▶ 4 种逐步规则、10 个随机实例")}
         </button>
         {running && (
           <button className={buttonClass} onClick={jobs.cancel}>
@@ -93,6 +118,26 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
           </button>
         )}
       </div>
+      {axis === "step" && (
+        <div className="space-y-1 border border-line bg-surface/70 p-3 text-[12.5px]">
+          <p className="text-xs text-muted">
+            {t(
+              "A per-step rule decides at each merge with a cheap test instead of one fixed setting. Shrinking: the share of a system's states the bound forces together, 1 − limit / size; when it is small, bisimulation should need few merges and keep h for later steps, so the rule picks it; otherwise it keeps goal distances. Labels: exact label reduction only makes later shrinking lose less, so the rule reduces labels only on steps that shrink. “Label work” counts the transitions read to compare labels across the other systems.",
+              "逐步规则在每次合并时用一个廉价的测试来决定，而不是固定一种设置。收缩：界限迫使一个系统合并的状态比例 1 − limit / size；比例小时，双模拟应该只需少量合并并为后续步骤保留 h，所以规则选它；否则保留目标距离。标签：精确的标签约简只会让之后的收缩损失更少，所以规则只在需要收缩的步骤约简标签。“标签工作量”统计在其他系统间比较标签时读取的迁移数。",
+            )}
+          </p>
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Reducing labels only on steps that shrink, A* will expand…", "只在收缩步骤约简标签时，A* 扩展的节点会……")}</span>
+            <select className={selectClass} value={stepPrediction} onChange={(e) => setStepPrediction(e.target.value as typeof stepPrediction)} aria-label={t("Step rule prediction", "逐步规则预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="same">{t("the same as reducing at every step", "与每步都约简相同")}</option>
+              <option value="more">{t("more than reducing at every step", "比每步都约简更多")}</option>
+              <option value="fewer">{t("fewer than reducing at every step", "比每步都约简更少")}</option>
+            </select>
+          </label>
+        </div>
+      )}
       {running && jobs.progress && (
         <p className="font-mono text-[11px] text-muted" aria-live="polite">
           {t(`${jobs.progress.done} of ${jobs.progress.total} instances…`, `${jobs.progress.done} / ${jobs.progress.total} 个实例…`)}
@@ -110,6 +155,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
                   <th className="px-2 py-1 font-normal">{t("mean A* expanded", "平均 A* 扩展")}</th>
                   <th className="px-2 py-1 font-normal">{t("mean h(start) / h*", "平均 h(start) / h*")}</th>
                   <th className="px-2 py-1 font-normal">{t("abstract states built", "构建的抽象状态")}</th>
+                  {shown.axis === "step" && <th className="px-2 py-1 font-normal">{t("label work", "标签工作量")}</th>}
+                  {shown.axis === "step" && <th className="px-2 py-1 font-normal">{t("bisimulation shrinks", "双模拟收缩")}</th>}
                   <th className="px-2 py-1 font-normal">{t("build ms", "构建 ms")}</th>
                 </tr>
               </thead>
@@ -123,12 +170,26 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
                     <td className="px-2 py-0.5">{s.meanExpanded === null ? "—" : round(s.meanExpanded, 1)}</td>
                     <td className="px-2 py-0.5">{s.meanRatio === null ? "—" : round(s.meanRatio, 2)}</td>
                     <td className="px-2 py-0.5">{Math.round(s.meanBuilt).toLocaleString()}</td>
+                    {shown.axis === "step" && (
+                      <td className="px-2 py-0.5" data-label-work={Math.round(s.meanLabelWork)}>
+                        {Math.round(s.meanLabelWork).toLocaleString()}
+                      </td>
+                    )}
+                    {shown.axis === "step" && <td className="px-2 py-0.5">{bisimShare(s.variant)}</td>}
                     <td className="px-2 py-0.5 text-muted">{Math.round(s.meanBuildMs)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {shown.axis === "step" && stepOutcome && (
+            <p className={`max-w-3xl text-[12px] ${stepOutcome === stepPrediction ? "text-solution" : "text-warn"}`} data-mas-step-verdict={stepOutcome}>
+              {t(
+                `With the 10% rule, A* expanded ${stepOutcome === "same" ? "the same number of nodes as" : stepOutcome === "more" ? "more nodes than" : "fewer nodes than"} with labels reduced at every step${stepOutcome === stepPrediction ? " — as you predicted." : " — not what you predicted."} Label reduction is exact, and leaving it out of steps that keep every state changed no expansions on the instances we tried (road, robot and towers at N = 64 and 256); it only saved comparison work. That is an observation on these instances, not a theorem. The shrink half of the rule is weaker: whenever it does pick bisimulation (the 25% rule more often), the bound usually cuts the bisimulation short, and a cut-short bisimulation mixes near and far states. So expansions can rise. The cheap test predicts how many states must merge, not whether the merged states have similar goal distances.`,
+                `使用 10% 规则时，A* 扩展的节点${stepOutcome === "same" ? "与" : stepOutcome === "more" ? "多于" : "少于"}每步都约简标签时${stepOutcome === "same" ? "相同" : ""}${stepOutcome === stepPrediction ? "——与你的预测一致。" : "——与你的预测不同。"}标签约简是精确的；在我们试过的实例上（道路、机器人和积木塔，N = 64 和 256），在保留全部状态的步骤上不做约简没有改变任何扩展数，只节省了比较工作。这是对这些实例的观察，不是定理。规则的收缩部分较弱：每当它选择双模拟（25% 规则更常如此），界限通常会把双模拟截断，而被截断的双模拟会把近和远的状态混在一起，所以扩展数可能上升。这个廉价测试预测的是必须合并多少状态，而不是被合并的状态目标距离是否相近。`,
+              )}
+            </p>
+          )}
           {shown.axis === "shrink" && (
             <p className="max-w-3xl text-[11px] text-muted" data-mas-shrink-note>
               {t(
@@ -144,7 +205,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             )}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button className={buttonClass} onClick={() => download(`mas-league-${shown.axis}-${shown.domain}-N${shown.bound}.csv`, toCSV(shown.rows.map((r) => ({ seed: r.seed, merge: r.strategy, shrink: r.shrink, hStart: r.error ? "" : r.hInit, cost: r.cost ?? "", expanded: r.expanded, built: r.built, trials: r.trials, buildMs: Math.round(r.buildMs), error: r.error ?? "" }))), "text/csv")}>
+            <button className={buttonClass} onClick={() => download(`mas-league-${shown.axis}-${shown.domain}-N${shown.bound}.csv`, toCSV(shown.rows.map((r) => ({ seed: r.seed, variant: r.variant, merge: r.strategy, shrink: r.shrink, labelReduction: r.labelReduction, threshold: r.threshold ?? "", bisimShrinks: r.bisimShrinks, shrinks: r.shrinks, labelWork: r.labelWork, hStart: r.error ? "" : r.hInit, cost: r.cost ?? "", expanded: r.expanded, built: r.built, trials: r.trials, buildMs: Math.round(r.buildMs), error: r.error ?? "" }))), "text/csv")}>
               {t("Export CSV", "导出 CSV")}
             </button>
             <button

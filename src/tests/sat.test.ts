@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { cdcl, cdclBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { cdcl, cdclBatch, cdclChoiceBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { runPlanJob } from "@/lib/simulation/planJobs";
+import { cdclChoice, runPlanJob } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -372,5 +372,60 @@ describe("planning as SAT on a budget of literals read", () => {
         if (tight.steps) expect(tight.steps.length).toBe(free.steps!.length);
         else expect(tight.attempts.at(-1)!.capped).toBe(true);
       }
+  });
+});
+
+describe("choosing the next variable: a heap and phase saving", () => {
+  it("the heap makes exactly the scan's decisions; phase saving stays sound against brute force", () => {
+    for (let k = 0; k < 200; k++) {
+      const n = 4 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * (3.5 + (k % 5) * 0.4)), 900 + k);
+      for (const restarts of [false, true]) {
+        const base = { watched: true, restarts, restartUnit: 1, keepLearned: 50 };
+        const scan = cdcl(n, cs, base);
+        const heap = cdcl(n, cs, { ...base, heap: true });
+        expect([heap.sat, heap.conflicts, heap.decisions, heap.reads]).toEqual([scan.sat, scan.conflicts, scan.decisions, scan.reads]);
+        expect(heap.learned).toEqual(scan.learned);
+        for (const r of [cdcl(n, cs, { ...base, phaseSaving: true }), cdcl(n, cs, { ...base, heap: true, phaseSaving: true })]) {
+          expect(r.sat).toBe(brute(n, cs));
+          if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+          for (const c of r.learned) expect(brute(n, [...cs, ...c.map((l) => [-l])])).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("20 random formulas, 100 variables, restarts: the heap compares 313,167 variables where the scan compares 828,900; phase saving reads 2,569,175 literals instead of 2,809,009", { timeout: 60000 }, () => {
+    const { totals, rows } = cdclChoiceBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true);
+    const by = Object.fromEntries(totals.map((x) => [x.variant, x]));
+    expect(rows).toHaveLength(20);
+    expect(by.scan.conflicts).toBe(by.heap.conflicts);
+    expect(by.scan.reads).toBe(2809009);
+    expect([by.scan.choiceSteps, by.heap.choiceSteps]).toEqual([828900, 313167]);
+    expect(by["heap-phase"].reads).toBe(2569175);
+    expect(by["scan-phase"].reads).toBe(by["heap-phase"].reads);
+    expect(totals.every((x) => x.solved === 20)).toBe(true);
+  });
+
+  it("two-handed robot, 3 balls: phase saving reads more (711,992 vs 571,737 without restarts); on the robot preset the heap costs more than the scan", { timeout: 60000 }, () => {
+    const g = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, false);
+    const by = Object.fromEntries(g.totals.map((x) => [x.variant, x]));
+    expect([by.heap.reads, by["heap-phase"].reads]).toEqual([571737, 711992]);
+    expect([by.scan.choiceSteps, by.heap.choiceSteps]).toEqual([247236, 70696]);
+    expect(g.rows).toHaveLength(8);
+    expect(g.totals.every((x) => x.solved === 1)).toBe(true);
+    const r = cdclChoice({ source: { preset: "robot" }, maxHorizon: 14 }, false);
+    const rb = Object.fromEntries(r.totals.map((x) => [x.variant, x]));
+    expect([rb.scan.choiceSteps, rb.heap.choiceSteps]).toEqual([35, 184]);
+  });
+
+  it("satPlan with the options still returns valid plans of the same length", () => {
+    for (const p of [sussmanAnomaly(), keyAndDoor(), packageDelivery()]) {
+      const a = satPlan(p, 12, 200000, undefined, "cdcl-watched");
+      const b = satPlan(p, 12, 200000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts: true } });
+      expect(b.valid).toBe(true);
+      expect(b.steps!.length).toBe(a.steps!.length);
+      expect(b.choiceSteps).toBeGreaterThan(0);
+    }
   });
 });

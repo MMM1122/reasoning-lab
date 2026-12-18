@@ -170,6 +170,17 @@ export interface PriorTable {
   priors: Record<MemberId, number>[];
   /** training instances in each bin (bins with fewer than 3 use the global prior) */
   counts: number[];
+  /** 95% half-width of each bin's mean ratio per member (normal approximation, 1.96·s/√n; null below 3 instances) */
+  ci?: (Record<MemberId, number> | null)[];
+}
+
+/** Mean and 95% half-width by the normal approximation, 1.96 · s / √n (s the sample standard deviation). */
+export function meanCI(xs: number[]): { mean: number; half: number } | null {
+  if (!xs.length) return null;
+  const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+  if (xs.length < 2) return { mean, half: Infinity };
+  const v = xs.reduce((a, x) => a + (x - mean) ** 2, 0) / (xs.length - 1);
+  return { mean, half: (1.96 * Math.sqrt(v)) / Math.sqrt(xs.length) };
 }
 
 /** The instance feature: how much more the relaxed plan says than the plain goal count, at the start. */
@@ -454,14 +465,25 @@ export function learnPriorTable(ms: MemberMeasure[], bins = 3): PriorTable {
   const global = aggregatePrior(ms);
   const fs = ms.map((x) => x.feature).sort((a, b) => a - b);
   const thresholds = Array.from({ length: bins - 1 }, (_, i) => fs[Math.min(fs.length - 1, Math.floor(((i + 1) * fs.length) / bins) - 1)] ?? 0);
-  const table: PriorTable = { thresholds, priors: [], counts: [] };
+  const table: PriorTable = { thresholds, priors: [], counts: [], ci: [] };
   for (let b = 0; b < bins; b++) {
     const mine = ms.filter((x) => binOf(table, x.feature) === b);
     table.counts.push(mine.length);
     table.priors.push(mine.length >= 3 ? aggregatePrior(mine) : global);
+    table.ci!.push(mine.length >= 3 ? (Object.fromEntries(MEMBERS.map((m) => [m, meanCI(mine.map((x) => x.ratio[m]))!.half])) as Record<MemberId, number>) : null);
   }
   return table;
 }
+
+/**
+ * The same domain one size down and one size up (blocks, balls or packages ± 1): extra training instances for a
+ * pooled prior. Pooling assumes the per-bin budgets transfer across sizes; that is the hypothesis being tested.
+ */
+export function poolConfigs(cfg: LeagueInstanceConfig): LeagueInstanceConfig[] {
+  const key = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
+  return [-1, 1].map((d) => ({ ...cfg, [key]: cfg[key] + d })).filter((c) => c[key] >= 2);
+}
+export const POOL_SEEDS = Array.from({ length: 15 }, (_, i) => 201 + i);
 
 export interface PriorCvRow {
   seed: number;
@@ -470,19 +492,26 @@ export interface PriorCvRow {
   bin: number;
   global: { solved: boolean; total: number };
   conditional: { solved: boolean; total: number };
+  /** pooled: the per-bin prior learned on the training folds plus instances of neighbouring sizes */
+  pooled?: { solved: boolean; total: number };
 }
+
+export type PriorKind = "global" | "conditional" | "pooled";
 
 export interface PriorCvReport {
   folds: number;
   rows: PriorCvRow[];
-  /** solved, and mean budget on the instances both priors solved */
-  summary: { prior: "global" | "conditional"; solved: number; meanCommon: number | null }[];
+  /** solved, and mean budget on the instances every prior solved, with its 95% half-width */
+  summary: { prior: PriorKind; solved: number; meanCommon: number | null; half: number | null; diff: { mean: number; half: number } | null }[];
   common: number;
   /** instances where the conditional prior spent less / more than the global one (both solved) */
   better: number;
   worse: number;
   /** the table learned on all seeds, for display only (never used to score) */
   fullTable: PriorTable;
+  /** pooled: the table learned on all seeds plus the pool, and how many pool instances were added */
+  pooledTable?: PriorTable;
+  poolSize?: number;
 }
 
 /**
@@ -490,41 +519,64 @@ export interface PriorCvReport {
  * then run the learned controller with each on the fold's own seeds. No instance is ever scored by a prior
  * learned from it.
  */
-export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): PriorCvReport {
+export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void, opts: { pooled?: boolean } = {}): PriorCvReport {
+  const pools = opts.pooled ? poolConfigs(cfg) : [];
+  const total = 2 * seeds.length + pools.length * POOL_SEEDS.length;
   const measures = new Map<number, MemberMeasure>();
   seeds.forEach((seed, i) => {
     const m = measureMembers(cfg, seed, p);
     if (m) measures.set(seed, m);
-    onProgress?.(i + 1, 2 * seeds.length);
+    onProgress?.(i + 1, total);
   });
-  const rows: PriorCvRow[] = [];
   let done = seeds.length;
+  // instances of the neighbouring sizes: never test instances, so pooling cannot leak a test seed
+  const pool: MemberMeasure[] = [];
+  for (const c of pools)
+    for (const seed of POOL_SEEDS) {
+      const m = measureMembers(c, seed, p);
+      if (m) pool.push(m);
+      onProgress?.(++done, total);
+    }
+  const rows: PriorCvRow[] = [];
   for (let f = 0; f < folds; f++) {
     const test = seeds.filter((_, i) => i % folds === f);
     const train = [...measures.values()].filter((m) => !test.includes(m.seed));
     const prior = aggregatePrior(train);
     const table = learnPriorTable(train);
+    const pooledTable = opts.pooled ? learnPriorTable([...train, ...pool]) : null;
     for (const seed of test) {
       const d = leagueInstance(cfg, seed);
       const problem = toProblem(d, groundReachable(d));
       const feature = instanceFeature(problem);
       const g = runPortfolio(problem, "learned", { ...p, prior, priorTable: undefined });
       const c = runPortfolio(problem, "learned", { ...p, prior: undefined, priorTable: table });
-      rows.push({ seed, fold: f, feature, bin: binOf(table, feature), global: { solved: g.solved, total: g.total }, conditional: { solved: c.solved, total: c.total } });
-      onProgress?.(++done, 2 * seeds.length);
+      const row: PriorCvRow = { seed, fold: f, feature, bin: binOf(table, feature), global: { solved: g.solved, total: g.total }, conditional: { solved: c.solved, total: c.total } };
+      if (pooledTable) {
+        const q = runPortfolio(problem, "learned", { ...p, prior: undefined, priorTable: pooledTable });
+        row.pooled = { solved: q.solved, total: q.total };
+      }
+      rows.push(row);
+      onProgress?.(++done, total);
     }
   }
   rows.sort((a, b) => a.seed - b.seed);
-  const both = rows.filter((r) => r.global.solved && r.conditional.solved);
-  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const kinds: PriorKind[] = opts.pooled ? ["global", "conditional", "pooled"] : ["global", "conditional"];
+  const both = rows.filter((r) => kinds.every((k) => r[k]!.solved));
+  const twoWay = rows.filter((r) => r.global.solved && r.conditional.solved);
   return {
     folds,
     rows,
-    summary: (["global", "conditional"] as const).map((k) => ({ prior: k, solved: rows.filter((r) => r[k].solved).length, meanCommon: mean(both.map((r) => r[k].total)) })),
+    summary: kinds.map((k) => {
+      const ci = meanCI(both.map((r) => r[k]!.total));
+      // paired: this prior's spend minus the global prior's, instance by instance
+      const diff = k === "global" ? null : meanCI(both.map((r) => r[k]!.total - r.global.total));
+      return { prior: k, solved: rows.filter((r) => r[k]!.solved).length, meanCommon: ci?.mean ?? null, half: ci?.half ?? null, diff };
+    }),
     common: both.length,
-    better: both.filter((r) => r.conditional.total < r.global.total).length,
-    worse: both.filter((r) => r.conditional.total > r.global.total).length,
+    better: twoWay.filter((r) => r.conditional.total < r.global.total).length,
+    worse: twoWay.filter((r) => r.conditional.total > r.global.total).length,
     fullTable: learnPriorTable([...measures.values()]),
+    ...(opts.pooled ? { pooledTable: learnPriorTable([...measures.values(), ...pool]), poolSize: pool.length } : {}),
   };
 }
 

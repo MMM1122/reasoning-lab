@@ -691,6 +691,24 @@ test("three SAT solvers on one budget of literals read: only watched CDCL finds 
   await expect(b.locator("[data-satbudget-result] .recharts-line")).toHaveCount(3);
 });
 
+test("CDCL choosing: the heap repeats the scan's decisions for less work; phase saving reads more on the robot", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const c = page.locator("[data-cdclchoice]");
+  const go = c.getByRole("button", { name: "▶ Run 4 ways of choosing" });
+  await expect(go).toBeDisabled();
+  await c.getByLabel("Choice formulas").selectOption("gripper3");
+  await c.getByLabel("Luby restarts (choice)").uncheck();
+  await c.getByLabel("Phase saving prediction").selectOption("fewer");
+  await go.click();
+  await expect(c.locator("[data-cdclchoice-verdict]")).toHaveAttribute("data-cdclchoice-verdict", "more", { timeout: 30000 });
+  await expect(c.locator("[data-cdclchoice-verdict]")).toContainText("not what you predicted");
+  await expect(c.locator('[data-cdclchoice-row="heap"]')).toHaveAttribute("data-reads", "571737");
+  await expect(c.locator('[data-cdclchoice-row="scan"]')).toHaveAttribute("data-choice", "247236");
+  await expect(c.locator("[data-cdclchoice-heap]")).toHaveAttribute("data-cdclchoice-heap", "3.50");
+  await expect(c.locator("[data-cdclchoice-result] .recharts-bar-rectangle")).toHaveCount(8);
+});
+
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
@@ -793,6 +811,15 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator('[data-mas-league-row="random"]')).toHaveAttribute("data-expanded", "132.5", { timeout: 60000 });
   await expect(l.locator('[data-mas-league-row="h"]')).toHaveAttribute("data-expanded", "38.7");
   await expect(l.locator("[data-mas-shrink-note]")).toBeVisible();
+  await l.getByLabel("Merge league axis").selectOption("step");
+  const step = l.getByRole("button", { name: "▶ 4 step rules on 10 random instances" });
+  await expect(step).toBeDisabled();
+  await l.getByLabel("Step rule prediction").selectOption("fewer");
+  await step.click();
+  await expect(l.locator("[data-mas-step-verdict]")).toHaveAttribute("data-mas-step-verdict", "same", { timeout: 60000 });
+  await expect(l.locator("[data-mas-step-verdict]")).toContainText("not what you predicted");
+  await expect(l.locator('[data-mas-league-row="step-25"]')).toHaveAttribute("data-expanded", "43.9");
+  await expect(l.locator('[data-mas-league-row="h-labels"] [data-label-work]')).toHaveAttribute("data-label-work", "29936");
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
@@ -811,4 +838,13 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-mean", "68.9", { timeout: 60000 });
   await expect(cv.locator('[data-priorcv-row="global"]')).toHaveAttribute("data-solved", "30");
   await expect(cv.locator("[data-priorcv-counts]")).toContainText("spent less on 7, more on 2");
+  await cv.getByLabel("Pool neighbouring sizes").check();
+  const three = cv.getByRole("button", { name: "▶ Cross-validate three priors (5 folds)" });
+  await expect(three).toBeDisabled();
+  await cv.getByLabel("Pooled prior prediction").selectOption("pooled");
+  await three.click();
+  await expect(cv.locator("[data-priorcv-verdict]")).toHaveAttribute("data-priorcv-verdict", "neither", { timeout: 90000 });
+  await expect(cv.locator("[data-priorcv-verdict]")).toContainText("not what you predicted");
+  await expect(cv.locator('[data-priorcv-row="pooled"]')).toHaveAttribute("data-diff", "-15.1±18.1");
+  await expect(cv.locator("[data-priorcv-pooled-bins]")).toContainText("n = 22");
 });

@@ -1,0 +1,193 @@
+"use client";
+import { useState } from "react";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useT } from "@/hooks/useT";
+import { useLab } from "@/hooks/useLab";
+import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
+import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
+import { CHOICE_VARIANTS, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
+import { toCSV } from "@/lib/statistics/stats";
+import { download } from "@/lib/persistence/download";
+import { Panel } from "@/components/simulation/StatePanel";
+import { buttonClass, selectClass } from "@/components/simulation/Controls";
+
+const RANDOM = { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) };
+type Outcome = "fewer" | "same" | "more";
+type Result = { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; instance: string; restarts: boolean; prediction: Outcome };
+
+const short = (x: number) => (x >= 1e6 ? `${+(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${+(x / 1e3).toFixed(1)}k` : String(x));
+/** within 2% counts as "about the same" */
+export const phaseOutcome = (alwaysTrue: number, phase: number): Outcome => (phase < alwaysTrue * 0.98 ? "fewer" : phase > alwaysTrue * 1.02 ? "more" : "same");
+
+/** CDCL's two choices about the next decision: how to find the most active variable, and which value to try first. */
+export function CdclChoicePanel() {
+  const { t, tb } = useT();
+  const lab = useLab("planning");
+  const jobs = usePlanJobs();
+  const [instance, setInstance] = useState("random");
+  const [restarts, setRestarts] = useState(true);
+  const [prediction, setPrediction] = useState<Outcome | "">("");
+  const [res, setRes] = useState<Result | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const running = jobs.busy === "cdclchoice";
+  const names: Record<ChoiceVariant, string> = {
+    scan: t("scan, always true", "扫描，总先试真"),
+    heap: t("heap, always true", "堆，总先试真"),
+    "scan-phase": t("scan, phase saving", "扫描，相位保存"),
+    "heap-phase": t("heap, phase saving", "堆，相位保存"),
+  };
+  const run = () => {
+    if (!prediction) return;
+    setError(null);
+    const inst = instance,
+      rs = restarts,
+      pred = prediction;
+    jobs.run({ kind: "cdclchoice", instance: inst === "random" ? { random: RANDOM } : { source: PROBLEM_SOURCES[inst], maxHorizon: 14 }, restarts: rs }).then(
+      (r) => r.kind === "cdclchoice" && setRes({ totals: r.totals, rows: r.rows, instance: inst, restarts: rs, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const shown = res && res.instance === instance && res.restarts === restarts ? res : null;
+  const by = (v: ChoiceVariant) => shown!.totals.find((x) => x.variant === v)!;
+  const outcome = shown ? phaseOutcome(by("heap").reads, by("heap-phase").reads) : null;
+  const pct = shown ? Math.round((100 * (by("heap-phase").reads - by("heap").reads)) / by("heap").reads) : 0;
+  const heapRatio = shown ? by("scan").choiceSteps / Math.max(1, by("heap").choiceSteps) : 1;
+  const data = shown ? shown.totals.map((x) => ({ name: names[x.variant], reads: x.reads, choice: x.choiceSteps })) : [];
+  const instanceLabel = (k: string) => (k === "random" ? t(`random 3-SAT, ${RANDOM.n} variables, ${Math.round(RANDOM.n * RANDOM.ratio)} clauses, ${RANDOM.seeds.length} seeds`, `随机 3-SAT，${RANDOM.n} 个变量，${Math.round(RANDOM.n * RANDOM.ratio)} 个子句，${RANDOM.seeds.length} 个种子`) : tb(PROBLEM_LABELS[k]));
+  return (
+    <Panel title={t("Choosing the next variable: a heap and phase saving", "选择下一个变量：堆与相位保存 (phase saving)")}>
+      <div className="space-y-3 text-[13px]" data-cdclchoice>
+        <p className="max-w-3xl text-xs text-muted">
+          {t(
+            "Each CDCL decision makes two choices. Which variable: the most active one (bumped when it appears in a learned clause). Scanning every variable finds it in n steps; a binary heap ordered by activity finds it in about log n comparisons, at the cost of keeping the heap in order when activities change. Ties go to the lower index in both, so the heap makes exactly the same decisions: conflicts and literals read are identical, only the work of choosing differs. Which value: always true first, or the value the variable had before the last backjump or restart (phase saving), which keeps a partly solved region intact after jumping back. Phase saving does change the search, so it can help or hurt. Everything here uses watched literals and counts work deterministically.",
+            "每次 CDCL 决策都要做两个选择。选哪个变量：最活跃的那个（出现在学到的子句里时加分）。扫描全部变量需要 n 步；按活跃度排序的二叉堆约 log n 次比较即可找到，代价是活跃度变化时要维护堆的顺序。两者都把平局给编号小的变量，所以堆做出的决策完全相同：冲突数和读取文字数相同，只有选择的工作量不同。取什么值：总是先试真，或者取该变量在上次回跳或重启前的值（相位保存 phase saving），使回跳后部分已解的区域保持不变。相位保存确实会改变搜索，所以它可能有帮助，也可能有害。这里都使用观察文字 (watched literals)，工作量以确定性方式计数。",
+          )}
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex min-w-0 max-w-full flex-col gap-1 font-mono text-[11px] text-muted">
+            {t("Formulas", "公式")}
+            <select className={`${selectClass} max-w-full`} value={instance} onChange={(e) => setInstance(e.target.value)} aria-label={t("Choice formulas", "选择实验公式")}>
+              <option value="random">{instanceLabel("random")}</option>
+              {Object.keys(PROBLEM_SOURCES).map((k) => (
+                <option key={k} value={k}>
+                  {t("planning: ", "规划：")}
+                  {tb(PROBLEM_LABELS[k])}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1 font-mono text-[11px] text-muted">
+            <input type="checkbox" checked={restarts} onChange={(e) => setRestarts(e.target.checked)} aria-label={t("Luby restarts (choice)", "Luby 重启（选择实验）")} />
+            {t("Luby restarts", "Luby 重启")}
+          </label>
+        </div>
+        <div className="border border-line bg-surface/70 p-3">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</div>
+          <label className="mt-1 flex flex-wrap items-center gap-2">
+            <span>{t("Compared with always trying true first, phase saving will make CDCL read…", "与总先试真相比，相位保存会让 CDCL 读取的文字……")}</span>
+            <select className={selectClass} value={prediction} onChange={(e) => setPrediction(e.target.value as Outcome)} aria-label={t("Phase saving prediction", "相位保存预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="fewer">{t("fewer literals (by more than 2%)", "更少（超过 2%）")}</option>
+              <option value="same">{t("about the same (within 2%)", "差不多（2% 以内）")}</option>
+              <option value="more">{t("more literals (by more than 2%)", "更多（超过 2%）")}</option>
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className={buttonClass} onClick={run} disabled={running || !prediction}>
+            {running ? t("Solving…", "求解中…") : t("▶ Run 4 ways of choosing", "▶ 运行 4 种选择方式")}
+          </button>
+          {running && (
+            <button className={buttonClass} onClick={jobs.cancel}>
+              {t("■ Stop", "■ 停止")}
+            </button>
+          )}
+        </div>
+        {error && <p className="text-err">{error}</p>}
+        {shown && outcome && (
+          <div className="space-y-2" data-cdclchoice-result>
+            <p className={shown.prediction === outcome ? "text-solution" : "text-warn"} data-cdclchoice-verdict={outcome}>
+              {t(
+                `Phase saving read ${pct > 0 ? "+" : ""}${pct}% literals (heap, ${shown.restarts ? "with" : "without"} restarts)${shown.prediction === outcome ? " — as you predicted." : " — not what you predicted."} On these runs it helps the random formulas a little and hurts the larger planning encodings (gripper with 3 balls, key and door, road delivery). One plausible reading, not tested here: the saved phase brings back part of a plan that the learned clauses have just ruled out, so the solver walks into the same conflicts again. On the small planning problems there are too few backjumps for the saved phase to matter at all.`,
+                `相位保存的读取文字数变化 ${pct > 0 ? "+" : ""}${pct}%（堆，${shown.restarts ? "有" : "无"}重启）${shown.prediction === outcome ? "——与你的预测一致。" : "——与你的预测不同。"}在这些运行中，它对随机公式略有帮助，而对较大的规划编码有害（3 个球的 gripper、钥匙与门、道路配送）。一种可能的解释（这里未检验）：保存的相位带回了刚被学到子句排除的部分规划，于是求解器再次走进同样的冲突。在小的规划问题上回跳太少，保存的相位根本起不了作用。`,
+              )}
+            </p>
+            <p className="text-xs text-muted" data-cdclchoice-heap={heapRatio.toFixed(2)}>
+              {heapRatio >= 1
+                ? t(`The heap made the same ${by("heap").conflicts.toLocaleString()} conflicts as the scan and compared ${heapRatio.toFixed(1)}× fewer variables while choosing.`, `堆与扫描产生同样的 ${by("heap").conflicts.toLocaleString()} 次冲突，选择时比较的变量少 ${heapRatio.toFixed(1)} 倍。`)
+                : t(`The heap made the same ${by("heap").conflicts.toLocaleString()} conflicts as the scan but compared ${(1 / heapRatio).toFixed(1)}× more variables: with this few decisions, building and repairing the heap costs more than scanning a short list.`, `堆与扫描产生同样的 ${by("heap").conflicts.toLocaleString()} 次冲突，但比较的变量多 ${(1 / heapRatio).toFixed(1)} 倍：决策这么少时，建堆和维护堆比扫描一张短列表更贵。`)}
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Four ways of choosing", "四种选择方式")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("choosing", "选择方式")}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved", "求解")}</th>
+                    <th className="px-2 py-1 font-normal">{t("conflicts", "冲突")}</th>
+                    <th className="px-2 py-1 font-normal">{t("literals read", "读取文字")}</th>
+                    <th className="px-2 py-1 font-normal">{t("variables compared while choosing", "选择时比较的变量")}</th>
+                    <th className="px-2 py-1 font-normal">{t("total", "合计")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.totals.map((x) => (
+                    <tr key={x.variant} className="border-b border-line/40" data-cdclchoice-row={x.variant} data-reads={x.reads} data-choice={x.choiceSteps} data-conflicts={x.conflicts}>
+                      <td className="px-2 py-0.5">{names[x.variant]}</td>
+                      <td className="px-2 py-0.5">
+                        {x.solved}/{shown.instance === "random" ? RANDOM.seeds.length : 1}
+                      </td>
+                      <td className="px-2 py-0.5">{x.conflicts.toLocaleString()}</td>
+                      <td className="px-2 py-0.5">{x.reads.toLocaleString()}</td>
+                      <td className="px-2 py-0.5">{x.choiceSteps.toLocaleString()}</td>
+                      <td className="px-2 py-0.5">{(x.reads + x.choiceSteps).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="h-56 w-full" role="img" aria-label={t("Work per way of choosing: literals read plus variables compared while choosing, stacked", "每种选择方式的工作量：读取文字加选择时比较的变量，堆叠")}>
+              <ResponsiveContainer>
+                <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, bottom: 14, left: 8 }} barCategoryGap="30%">
+                  <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" horizontal={false} />
+                  <XAxis type="number" stroke="var(--muted)" fontSize={11} tickFormatter={short} label={{ value: t("work (literals read + variables compared)", "工作量（读取文字 + 比较的变量）"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
+                  <YAxis type="category" dataKey="name" stroke="var(--muted)" fontSize={11} width={130} />
+                  <Tooltip cursor={{ fill: "var(--border)", opacity: 0.3 }} contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} itemStyle={{ color: "var(--text)" }} labelStyle={{ color: "var(--muted)" }} formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v))} />
+                  <Legend verticalAlign="top" itemSorter={null} wrapperStyle={{ fontSize: 11, paddingBottom: 6 }} formatter={(value) => <span style={{ color: "var(--text)" }}>{value}</span>} />
+                  <Bar dataKey="reads" name={t("literals read", "读取文字")} stackId="w" fill="var(--series-1)" stroke="var(--surface)" strokeWidth={2} isAnimationActive={false} />
+                  <Bar dataKey="choice" name={t("variables compared while choosing", "选择时比较的变量")} stackId="w" fill="var(--series-2)" stroke="var(--surface)" strokeWidth={2} radius={[0, 4, 4, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Planning · CDCL choosing · ${shown.instance} · restarts ${shown.restarts ? "on" : "off"}`,
+                    { experiment: "cdcl-choice", instance: shown.instance, restarts: shown.restarts },
+                    shown.totals.map((x) => `${x.variant}: ${x.conflicts} conflicts, ${x.reads} literals read, ${x.choiceSteps} compared while choosing`).join("; "),
+                    shown.totals.map((x) => ({ ...x })),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  download(
+                    `cdcl-choice-${shown.instance}.csv`,
+                    toCSV(shown.rows.flatMap((r) => CHOICE_VARIANTS.map((v) => ({ [shown.instance === "random" ? "seed" : "horizon"]: r.id, satisfiable: r.sat, choosing: v, conflicts: r.conflicts[v], reads: r.reads[v], choiceSteps: r.choiceSteps[v] })))),
+                    "text/csv",
+                  )
+                }
+              >
+                {t("Export CSV", "导出 CSV")}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}

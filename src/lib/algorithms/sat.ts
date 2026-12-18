@@ -224,6 +224,8 @@ export function dpllFrames(clauses: Clause[], trace: DpllStep[]): DpllFrame[] {
 /* ---------------- Conflict-driven clause learning ---------------- */
 
 export interface CdclResult extends DpllResult {
+  /** work spent choosing decision variables: variables scanned, or heap comparisons with the heap */
+  choiceSteps: number;
   /** clauses learned from conflicts (all of them are implied by the input) */
   learnedCount: number;
   /** the first learned clauses, kept for display */
@@ -271,6 +273,10 @@ export interface CdclOptions {
   watched?: boolean;
   /** stop (capped) once propagation and analysis together have read this many literals */
   maxReads?: number;
+  /** choose the most active variable from a binary heap instead of scanning every variable (same choices, ties to the lower index) */
+  heap?: boolean;
+  /** decide a variable's last value instead of always trying true first */
+  phaseSaving?: boolean;
 }
 
 /**
@@ -300,8 +306,11 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   const watchedMode = !!opts.watched;
   let visits = 0,
     reads = 0,
-    otherReads = 0;
+    otherReads = 0,
+    choiceSteps = 0;
   const maxReads = opts.maxReads ?? Infinity;
+  const useHeap = !!opts.heap;
+  const saved = new Int8Array(nVars + 1);
   const value = new Int8Array(nVars + 1);
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
@@ -358,6 +367,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     visits,
     reads,
     otherReads,
+    choiceSteps,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -445,12 +455,64 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     }
     return -1;
   };
+  // a binary max-heap of variables by activity (ties: lower index first), with each variable's position
+  const heap: number[] = [];
+  const pos = new Int32Array(nVars + 1).fill(-1);
+  const better = (a: number, b: number) => activity[a] > activity[b] || (activity[a] === activity[b] && a < b);
+  const swap = (i: number, j: number) => {
+    [heap[i], heap[j]] = [heap[j], heap[i]];
+    pos[heap[i]] = i;
+    pos[heap[j]] = j;
+  };
+  const siftUp = (i: number) => {
+    while (i > 0) {
+      choiceSteps++;
+      const parent = (i - 1) >> 1;
+      if (!better(heap[i], heap[parent])) break;
+      swap(i, parent);
+      i = parent;
+    }
+  };
+  const heapUp = (v: number) => {
+    if (pos[v] >= 0) siftUp(pos[v]);
+  };
+  const heapInsert = (v: number) => {
+    if (pos[v] >= 0) return;
+    heap.push(v);
+    pos[v] = heap.length - 1;
+    siftUp(heap.length - 1);
+  };
+  const heapPop = (): number => {
+    const top = heap[0];
+    const last = heap.pop()!;
+    pos[top] = -1;
+    if (heap.length) {
+      heap[0] = last;
+      pos[last] = 0;
+      let i = 0;
+      for (;;) {
+        choiceSteps++;
+        const l = 2 * i + 1,
+          r = l + 1;
+        let m = i;
+        if (l < heap.length && better(heap[l], heap[m])) m = l;
+        if (r < heap.length && better(heap[r], heap[m])) m = r;
+        if (m === i) break;
+        swap(i, m);
+        i = m;
+      }
+    }
+    return top;
+  };
+  if (useHeap) for (let v = 1; v <= nVars; v++) heapInsert(v);
   const backtrack = (to: number) => {
     if (dl() <= to) return;
     const start = trailLim[to];
     for (let i = trail.length - 1; i >= start; i--) {
       const v = Math.abs(trail[i]);
+      saved[v] = value[v];
       value[v] = 0;
+      if (useHeap) heapInsert(v);
       reason[v] = -1;
     }
     trail.length = start;
@@ -473,6 +535,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         if (seen[v] || level[v] === 0) continue;
         seen[v] = 1;
         activity[v] += inc;
+        if (useHeap) heapUp(v);
         if (level[v] === dl()) pathC++;
         else out.push(q);
       }
@@ -494,7 +557,16 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     }
     return { clause: out, back };
   };
+  const pickHeap = (): number => {
+    while (heap.length) {
+      const v = heapPop();
+      if (value[v] === 0) return v;
+    }
+    return 0;
+  };
   const pick = (): number => {
+    if (useHeap) return pickHeap();
+    choiceSteps += nVars;
     let best = 0,
       act = -1;
     for (let v = 1; v <= nVars; v++) if (value[v] === 0 && activity[v] > act) [best, act] = [v, activity[v]];
@@ -558,7 +630,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     if (!v) return result(true);
     decisions++;
     trailLim.push(trail.length);
-    assign(v, -1);
+    assign(opts.phaseSaving && saved[v] === -1 ? -v : v, -1);
   }
 }
 
@@ -621,4 +693,58 @@ export function cdclBatch(n: number, ratio: number, seeds: number[], maxConflict
     const pick = (k: "conflicts" | "live" | "reads") => Object.fromEntries(rows.map((r) => [r.variant, r[k]])) as Record<CdclVariant, number>;
     return { seed, sat: rows[0].sat, conflicts: pick("conflicts"), live: pick("live"), reads: pick("reads") };
   });
+}
+
+/* ---------------- Choosing the next variable: a heap, and phase saving ---------------- */
+
+/** scan or heap: how the most active variable is found; phase: decide its last value instead of true. */
+export type ChoiceVariant = "scan" | "heap" | "scan-phase" | "heap-phase";
+export const CHOICE_VARIANTS: ChoiceVariant[] = ["scan", "heap", "scan-phase", "heap-phase"];
+export const choiceOptions = (v: ChoiceVariant): Pick<CdclOptions, "heap" | "phaseSaving"> => ({ heap: v.startsWith("heap"), phaseSaving: v.endsWith("phase") });
+
+export interface ChoiceTotals {
+  variant: ChoiceVariant;
+  /** formulas (or planning problems) decided within the conflict cap */
+  solved: number;
+  conflicts: number;
+  decisions: number;
+  /** literals read by propagation and conflict analysis */
+  reads: number;
+  /** variables compared while choosing decisions: nVars per scan, or heap comparisons */
+  choiceSteps: number;
+}
+
+export interface ChoiceBatchRow {
+  /** the seed (random formulas) or the horizon (planning) */
+  id: number;
+  sat: boolean;
+  conflicts: Record<ChoiceVariant, number>;
+  reads: Record<ChoiceVariant, number>;
+  choiceSteps: Record<ChoiceVariant, number>;
+}
+
+/** CDCL with watched literals, four ways of choosing, on `seeds` random 3-SAT formulas (same formulas for all four). */
+export function cdclChoiceBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000, onRow?: (done: number, total: number) => void): { rows: ChoiceBatchRow[]; totals: ChoiceTotals[] } {
+  const totals = CHOICE_VARIANTS.map((variant): ChoiceTotals => ({ variant, solved: 0, conflicts: 0, decisions: 0, reads: 0, choiceSteps: 0 }));
+  const rows = seeds.map((seed, i) => {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    const row: ChoiceBatchRow = { id: seed, sat: false, conflicts: {} as ChoiceBatchRow["conflicts"], reads: {} as ChoiceBatchRow["reads"], choiceSteps: {} as ChoiceBatchRow["choiceSteps"] };
+    CHOICE_VARIANTS.forEach((v, k) => {
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, ...choiceOptions(v) });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      if (k === 0) row.sat = r.sat;
+      row.conflicts[v] = r.conflicts;
+      row.reads[v] = r.reads + r.otherReads;
+      row.choiceSteps[v] = r.choiceSteps;
+      const t = totals[k];
+      if (!r.capped) t.solved++;
+      t.conflicts += r.conflicts;
+      t.decisions += r.decisions;
+      t.reads += r.reads + r.otherReads;
+      t.choiceSteps += r.choiceSteps;
+    });
+    onRow?.(i + 1, seeds.length);
+    return row;
+  });
+  return { rows, totals };
 }
