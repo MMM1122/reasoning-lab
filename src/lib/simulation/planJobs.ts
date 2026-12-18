@@ -1,7 +1,7 @@
 import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, planCost, type PlanningProblem, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
-import { encode, satPlan, SAT_SOLVERS, type SatPlanResult } from "@/lib/algorithms/satplan";
+import { encode, satPlan, SAT_SOLVERS, type PhaseScope, type SatPlanResult } from "@/lib/algorithms/satplan";
 import { cdclBatch, cdclChoiceBatch, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
 import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
@@ -81,7 +81,7 @@ export type PlanJobResult =
   | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
   | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
   | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
-  | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; ms: number }
+  | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
@@ -117,7 +117,14 @@ export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause
  * The four ways of choosing (scan or heap, with or without phase saving) on the same formulas: a batch of random
  * 3-SAT formulas, or a planning problem solved horizon by horizon (one row per horizon tried).
  */
-export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[] } {
+/** planning only: the heap with phase saving off, or on for all / fact / action variables */
+export interface ScopeTotals {
+  scope: "none" | PhaseScope;
+  reads: number;
+  conflicts: number;
+}
+
+export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[] } {
   if ("random" in instance) return cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
   const p = satProblem(instance.source);
   const runs = CHOICE_VARIANTS.map((v, i) => {
@@ -135,7 +142,16 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
   }));
   const pick = (T: number, f: (a: SatPlanResult["attempts"][number]) => number) => Object.fromEntries(runs.map((r, i) => [CHOICE_VARIANTS[i], r.attempts[T] ? f(r.attempts[T]) : 0])) as Record<ChoiceVariant, number>;
   const rows = runs[0].attempts.map((a, T): ChoiceBatchRow => ({ id: T, sat: a.sat, conflicts: pick(T, (x) => x.conflicts), reads: pick(T, (x) => x.reads), choiceSteps: pick(T, (x) => x.choiceSteps ?? 0) }));
-  return { totals, rows };
+  const conflictsOf = (r: SatPlanResult) => r.attempts.reduce((a, x) => a + x.conflicts, 0);
+  const scopes: ScopeTotals[] = [
+    { scope: "none", reads: totals[1].reads, conflicts: totals[1].conflicts },
+    { scope: "all", reads: totals[3].reads, conflicts: totals[3].conflicts },
+    ...(["facts", "actions"] as const).map((scope) => {
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts }, phaseScope: scope });
+      return { scope, reads: r.reads, conflicts: conflictsOf(r) };
+    }),
+  ];
+  return { totals, rows, scopes };
 }
 
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {

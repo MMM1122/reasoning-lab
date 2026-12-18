@@ -700,6 +700,8 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await c.getByLabel("Choice formulas").selectOption("gripper3");
   await c.getByLabel("Luby restarts (choice)").uncheck();
   await c.getByLabel("Phase saving prediction").selectOption("fewer");
+  await expect(go).toBeDisabled();
+  await c.getByLabel("Phase scope prediction").selectOption("actions");
   await go.click();
   await expect(c.locator("[data-cdclchoice-verdict]")).toHaveAttribute("data-cdclchoice-verdict", "more", { timeout: 30000 });
   await expect(c.locator("[data-cdclchoice-verdict]")).toContainText("not what you predicted");
@@ -707,6 +709,8 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator('[data-cdclchoice-row="scan"]')).toHaveAttribute("data-choice", "247236");
   await expect(c.locator("[data-cdclchoice-heap]")).toHaveAttribute("data-cdclchoice-heap", "3.50");
   await expect(c.locator("[data-cdclchoice-result] .recharts-bar-rectangle")).toHaveCount(8);
+  await expect(c.locator("[data-cdclchoice-scope-verdict]")).toHaveAttribute("data-cdclchoice-scope-verdict", "facts");
+  await expect(c.locator('[data-cdclchoice-scope="facts"]')).toHaveAttribute("data-reads", "847878");
 });
 
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
