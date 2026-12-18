@@ -33,10 +33,17 @@ export interface DpllResult {
   capped: boolean;
   /** the first steps of the search (for small formulas), when requested */
   trace: DpllStep[];
+  /** literals read by unit propagation */
+  reads: number;
+  /** literals read outside propagation (DPLL: choosing a variable and testing for a model; CDCL: conflict analysis) */
+  otherReads: number;
 }
 
-export function dpll(nVars: number, clauses: Clause[], opts: { maxDecisions?: number; traceLimit?: number } = {}): DpllResult {
+export function dpll(nVars: number, clauses: Clause[], opts: { maxDecisions?: number; traceLimit?: number; maxReads?: number } = {}): DpllResult {
   const maxDecisions = opts.maxDecisions ?? 1_000_000;
+  const maxReads = opts.maxReads ?? Infinity;
+  let reads = 0,
+    otherReads = 0;
   const traceLimit = opts.traceLimit ?? 0;
   const value = new Int8Array(nVars + 1); // 0 unassigned, 1 true, -1 false
   const occurs: number[][] = Array.from({ length: nVars + 1 }, () => []);
@@ -65,6 +72,7 @@ export function dpll(nVars: number, clauses: Clause[], opts: { maxDecisions?: nu
       let unassigned = 0,
         last = 0;
       for (const l of clauses[ci]) {
+        reads++;
         const v = litVal(l);
         if (v === 1) return null;
         if (v === 0) {
@@ -100,7 +108,13 @@ export function dpll(nVars: number, clauses: Clause[], opts: { maxDecisions?: nu
     }
   };
 
-  const allSatisfied = () => clauses.every((c) => c.some((l) => litVal(l) === 1));
+  const allSatisfied = () =>
+    clauses.every((c) =>
+      c.some((l) => {
+        otherReads++;
+        return litVal(l) === 1;
+      }),
+    );
 
   const choose = (): number => {
     // most occurrences in the shortest open clauses
@@ -108,6 +122,7 @@ export function dpll(nVars: number, clauses: Clause[], opts: { maxDecisions?: nu
       bestLen = Infinity;
     const score = new Map<number, number>();
     for (const c of clauses) {
+      otherReads += c.length;
       if (c.some((l) => litVal(l) === 1)) continue;
       const open = c.filter((l) => litVal(l) === 0);
       if (!open.length) continue;
@@ -131,7 +146,7 @@ export function dpll(nVars: number, clauses: Clause[], opts: { maxDecisions?: nu
       log({ kind: "sat", depth });
       return true;
     }
-    if (decisions >= maxDecisions) {
+    if (decisions >= maxDecisions || reads + otherReads > maxReads) {
       capped = true;
       return false;
     }
@@ -152,7 +167,7 @@ export function dpll(nVars: number, clauses: Clause[], opts: { maxDecisions?: nu
 
   const ok = propagate(-1, 0) && search(0);
   const model = ok ? Array.from(value, (x) => x === 1) : null;
-  return { sat: ok, model, decisions, propagations, conflicts, capped, trace };
+  return { sat: ok, model, decisions, propagations, conflicts, capped, trace, reads, otherReads };
 }
 
 /** Check a model against the clauses. */
@@ -226,8 +241,6 @@ export interface CdclResult extends DpllResult {
   history: { conflicts: number; learnedLive: number; restart?: boolean; reduce?: boolean }[];
   /** clauses examined by unit propagation (each time one is looked at after a literal became false) */
   visits: number;
-  /** literals read while examining them: the real cost of propagation */
-  reads: number;
 }
 
 /** The Luby sequence 1, 1, 2, 1, 1, 2, 4, 1, 1, 2, 1, 1, 2, 4, 8, … (i from 1). */
@@ -256,6 +269,8 @@ export interface CdclOptions {
    * and nothing is undone on backtracking.
    */
   watched?: boolean;
+  /** stop (capped) once propagation and analysis together have read this many literals */
+  maxReads?: number;
 }
 
 /**
@@ -284,7 +299,9 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   const history: CdclResult["history"] = [];
   const watchedMode = !!opts.watched;
   let visits = 0,
-    reads = 0;
+    reads = 0,
+    otherReads = 0;
+  const maxReads = opts.maxReads ?? Infinity;
   const value = new Int8Array(nVars + 1);
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
@@ -340,6 +357,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     history,
     visits,
     reads,
+    otherReads,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -449,6 +467,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     do {
       if (c >= nInput) clauseAct[c] = (clauseAct[c] ?? 0) + clauseInc;
       for (const q of clauses[c]) {
+        otherReads++;
         if (q === p) continue;
         const v = Math.abs(q);
         if (seen[v] || level[v] === 0) continue;
@@ -483,6 +502,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   };
   for (;;) {
     const confl = propagate();
+    if (reads + otherReads > maxReads) return result(false, true);
     if (confl >= 0) {
       conflicts++;
       if (dl() === 0) return result(false);

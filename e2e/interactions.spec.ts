@@ -676,6 +676,21 @@ test("planning as SAT: predict, encode Package Delivery and decode a 5-step para
   await expect(s.locator('[data-satplan-horizon="4"] [data-cdcl-decisions]')).toHaveText("3");
 });
 
+test("three SAT solvers on one budget of literals read: only watched CDCL finds the robot's plan within a million", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const b = page.locator("[data-satbudget]");
+  const go = b.getByRole("button", { name: "▶ Run 3 solvers on one budget" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("Budget prediction").selectOption("cdcl");
+  await go.click();
+  await expect(b.locator("[data-satbudget-verdict]")).toHaveAttribute("data-satbudget-verdict", "watched");
+  await expect(b.locator("[data-satbudget-verdict]")).toContainText("not what you predicted");
+  await expect(b.locator('[data-satbudget-row="cdcl-watched"]')).toHaveAttribute("data-reads", "571737");
+  await expect(b.locator('[data-satbudget-row="dpll"]')).toHaveAttribute("data-solved", "0");
+  await expect(b.locator("[data-satbudget-result] .recharts-line")).toHaveCount(3);
+});
+
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });

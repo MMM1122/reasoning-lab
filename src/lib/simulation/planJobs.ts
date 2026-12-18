@@ -1,7 +1,7 @@
 import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, planCost, type PlanningProblem, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
-import { encode, satPlan, type SatPlanResult } from "@/lib/algorithms/satplan";
+import { encode, satPlan, SAT_SOLVERS, type SatPlanResult } from "@/lib/algorithms/satplan";
 import { cdclBatch, cdclVariants, random3Sat, type CdclBatchRow, type CdclVariantRow, type Clause } from "@/lib/algorithms/sat";
 import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
@@ -39,6 +39,7 @@ export type PlanJob =
   | { kind: "explain"; cfg: SchemaConfig; state: string[] }
   | { kind: "pattern"; cfg: SchemaConfig; facts: string[] }
   | { kind: "satplan"; source: SatSource; maxHorizon: number; compare?: boolean }
+  | { kind: "satbudget"; source: SatSource; maxHorizon: number; budget: number }
   | { kind: "mas"; source: SatSource; bounds: number[]; options?: MasOptions }
   | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
   | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
@@ -74,6 +75,7 @@ export type PlanJobResult =
   | { kind: "league"; report: LeagueReport; ms: number }
   | { kind: "pattern"; result: PatternExperiment; ms: number }
   | { kind: "satplan"; result: SatPlanResult; bfsLength: number | null; ms: number; cdcl?: SatPlanResult; cdclMs?: number }
+  | { kind: "satbudget"; results: SatPlanResult[]; ms: number }
   | { kind: "mas"; result: MasSweep; ms: number }
   | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
   | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
@@ -123,6 +125,15 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
+  if (job.kind === "satbudget") {
+    const p = satProblem(job.source);
+    const results = SAT_SOLVERS.map((sv, i) => {
+      const r = satPlan(p, job.maxHorizon, 1_000_000, undefined, sv, { maxReads: job.budget });
+      onProgress?.(i + 1, SAT_SOLVERS.length);
+      return r;
+    });
+    return { kind: "satbudget", results, ms: now() - t0 };
+  }
   if (job.kind === "satplan") {
     const p = satProblem(job.source);
     const result = satPlan(p, job.maxHorizon, 200000, onProgress);
