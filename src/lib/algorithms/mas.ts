@@ -72,8 +72,17 @@ export const SAMPLE_WALK = 20;
 /** lookahead: how many candidate pairs (those sharing the most actions) are tried at each merge */
 export const LOOKAHEAD_CANDIDATES = 8;
 
+/**
+ * Shrink strategies, used when a product would exceed N: "h" (default: group by goal distance, then split by
+ * bisimulation while N allows), "bisim" (bisimulation alone, from goal / non-goal, stopping when N is reached) and
+ * "random" (a seeded random partition into N groups: admissible, like every abstraction, but blind).
+ */
+export type ShrinkStrategy = "h" | "bisim" | "random";
+export const SHRINK_STRATEGIES: ShrinkStrategy[] = ["h", "bisim", "random"];
+
 export interface MasOptions {
   strategy?: MergeStrategy;
+  shrink?: ShrinkStrategy;
   /** exact label reduction: actions that behave identically in every other system are treated as one */
   labelReduction?: boolean;
   /** seed for linear-random and for the sampled states of lookahead-sampled */
@@ -92,6 +101,7 @@ interface MergeNode {
 export interface MasAbstraction {
   bound: number;
   strategy: MergeStrategy;
+  shrink: ShrinkStrategy;
   labelReduction: boolean;
   /** relevant facts in the order they were first merged */
   order: string[];
@@ -187,7 +197,7 @@ function distances(T: TS, costs: number[]): { g: Float64Array; h: Float64Array }
 }
 
 /** Prune, then shrink to at most `bound` states. Returns the new system and the map old → new (or UNREACHED / DEAD). */
-function shrink(T: TS, costs: number[], bound: number): { ts: TS; map: Int32Array; how: MasStep["shrink"] } {
+function shrink(T: TS, costs: number[], bound: number, strategy: ShrinkStrategy = "h", rng?: () => number): { ts: TS; map: Int32Array; how: MasStep["shrink"] } {
   const { g, h } = distances(T, costs);
   const map = new Int32Array(T.n);
   const live: number[] = [];
@@ -197,67 +207,93 @@ function shrink(T: TS, costs: number[], bound: number): { ts: TS; map: Int32Arra
     else live.push(s);
   }
   let how: MasStep["shrink"] = "none";
-  if (live.length <= bound) live.forEach((s, i) => (map[s] = i));
-  else {
-    const hs = [...new Set(live.map((s) => h[s]))].sort((a, b) => a - b);
+  /** split blocks by bisimulation (same labels to the same blocks) while the number of blocks stays within the bound */
+  const refine = (block: Int32Array, count: number, partial = false): boolean => {
+    let complete = true;
+    const out: number[][] = Array.from({ length: T.n }, () => []);
+    T.labels.forEach((tr, l) => {
+      if (!tr) return;
+      for (let i = 0; i < tr.length; i += 2) if (block[tr[i]] >= 0 && block[tr[i + 1]] >= 0) out[tr[i]].push(l, tr[i + 1]);
+    });
+    for (let changed = true; changed; ) {
+      changed = false;
+      const sig = (s: number) => {
+        const e = out[s];
+        const parts: string[] = [];
+        for (let i = 0; i < e.length; i += 2) parts.push(`${e[i]}>${block[e[i + 1]]}`);
+        return [...new Set(parts)].sort().join(",");
+      };
+      const members = new Map<number, number[]>();
+      for (const s of live) (members.get(block[s]) ?? members.set(block[s], []).get(block[s])!).push(s);
+      const next = Int32Array.from(block);
+      for (const [, ms] of [...members].sort((a, b) => a[0] - b[0])) {
+        const groups = new Map<string, number[]>();
+        for (const s of ms) {
+          const k = sig(s);
+          (groups.get(k) ?? groups.set(k, []).get(k)!).push(s);
+        }
+        if (groups.size === 1) continue;
+        let parts = [...groups.values()];
+        if (count + groups.size - 1 > bound) {
+          complete = false;
+          const room = bound - count;
+          if (!partial || room <= 0) continue;
+          // split off the `room` largest groups; the rest stay together in the old block
+          parts = parts.map((gr, i) => ({ gr, i })).sort((a, b) => b.gr.length - a.gr.length || a.i - b.i).map((x) => x.gr);
+          const rest = parts.slice(room).flat();
+          parts = [rest, ...parts.slice(0, room)];
+        }
+        let first = true;
+        for (const gr of parts) {
+          if (first) {
+            first = false;
+            continue;
+          }
+          for (const st of gr) next[st] = count;
+          count++;
+        }
+        changed = true;
+      }
+      block.set(next);
+    }
+    for (const st of live) map[st] = block[st];
+    return complete;
+  };
+  if (live.length <= bound) live.forEach((st, i) => (map[st] = i));
+  else if (strategy === "random") {
+    // any partition is an abstraction, so this stays admissible; it just ignores everything it could know
+    how = "lossy";
+    const r = rng ?? Math.random;
+    for (const st of live) map[st] = Math.floor(r() * bound);
+    // renumber the groups actually used, 0..k-1
+    const used = new Map<number, number>();
+    for (const st of live) map[st] = used.get(map[st]) ?? used.set(map[st], used.size).get(map[st])!;
+  } else if (strategy === "bisim") {
+    // bisimulation alone: start from goal / non-goal and split while the bound allows, ignoring h; a block that
+    // would split into more groups than there is room for keeps its smaller groups together
+    const block = new Int32Array(T.n).fill(-1);
+    const hasGoal = live.some((st) => T.goal[st]),
+      hasOther = live.some((st) => !T.goal[st]);
+    for (const st of live) block[st] = hasGoal && hasOther ? (T.goal[st] ? 0 : 1) : 0;
+    how = refine(block, hasGoal && hasOther ? 2 : 1, true) ? "bisim" : "lossy";
+  } else {
+    const hs = [...new Set(live.map((st) => h[st]))].sort((a, b) => a - b);
     if (hs.length > bound) {
       // combine runs of neighbouring h values into `bound` groups: the group's distance is its smallest h
       how = "lossy";
       const group = new Map<number, number>();
       hs.forEach((v, i) => group.set(v, Math.floor((i * bound) / hs.length)));
-      for (const s of live) map[s] = group.get(h[s])!;
+      for (const st of live) map[st] = group.get(h[st])!;
     } else {
       // start from one block per h value (exact), then split blocks by bisimulation while the bound allows
       const block = new Int32Array(T.n).fill(-1);
       const hIndex = new Map(hs.map((v, i) => [v, i]));
-      for (const s of live) block[s] = hIndex.get(h[s])!;
-      let count = hs.length;
-      const out: number[][] = Array.from({ length: T.n }, () => []);
-      T.labels.forEach((tr, l) => {
-        if (!tr) return;
-        for (let i = 0; i < tr.length; i += 2) if (block[tr[i]] >= 0 && block[tr[i + 1]] >= 0) out[tr[i]].push(l, tr[i + 1]);
-      });
-      how = "bisim";
-      for (let changed = true; changed; ) {
-        changed = false;
-        const sig = (s: number) => {
-          const e = out[s];
-          const parts: string[] = [];
-          for (let i = 0; i < e.length; i += 2) parts.push(`${e[i]}>${block[e[i + 1]]}`);
-          return [...new Set(parts)].sort().join(",");
-        };
-        const members = new Map<number, number[]>();
-        for (const s of live) (members.get(block[s]) ?? members.set(block[s], []).get(block[s])!).push(s);
-        const next = Int32Array.from(block);
-        for (const [, ms] of [...members].sort((a, b) => a[0] - b[0])) {
-          const groups = new Map<string, number[]>();
-          for (const s of ms) {
-            const k = sig(s);
-            (groups.get(k) ?? groups.set(k, []).get(k)!).push(s);
-          }
-          if (groups.size === 1) continue;
-          if (count + groups.size - 1 > bound) {
-            how = "h";
-            continue;
-          }
-          let first = true;
-          for (const g of groups.values()) {
-            if (first) {
-              first = false;
-              continue;
-            }
-            for (const s of g) next[s] = count;
-            count++;
-          }
-          changed = true;
-        }
-        block.set(next);
-      }
-      for (const s of live) map[s] = block[s];
+      for (const st of live) block[st] = hIndex.get(h[st])!;
+      how = refine(block, hs.length) ? "bisim" : "h";
     }
   }
   let n = 0;
-  for (let s = 0; s < T.n; s++) if (map[s] >= n) n = map[s] + 1;
+  for (let st = 0; st < T.n; st++) if (map[st] >= n) n = map[st] + 1;
   const labels = T.labels.map((tr) => {
     if (!tr) return null;
     const seen = new Set<number>();
@@ -274,7 +310,7 @@ function shrink(T: TS, costs: number[], bound: number): { ts: TS; map: Int32Arra
     return Int32Array.from(out);
   });
   const goal = new Uint8Array(n);
-  for (let s = 0; s < T.n; s++) if (map[s] >= 0 && T.goal[s]) goal[map[s]] = 1;
+  for (let st = 0; st < T.n; st++) if (map[st] >= 0 && T.goal[st]) goal[map[st]] = 1;
   return { ts: { n, labels, goal, init: map[T.init] }, map, how };
 }
 
@@ -314,6 +350,8 @@ export function mergeOrder(problem: PlanningProblem): { order: string[]; irrelev
 /** Build the merge-and-shrink abstraction with at most `bound` abstract states (Infinity = no shrinking). */
 export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions = {}): MasAbstraction {
   const strategy = opts.strategy ?? "linear-goal";
+  const shrinkStrategy = opts.shrink ?? "h";
+  const shrinkRng = mulberry32((opts.seed ?? 1) * 104729 + 3);
   const labelReduction = !!opts.labelReduction;
   const costs = problem.actions.map(actionCost);
   const initSet = new Set(problem.init),
@@ -332,7 +370,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const L = problem.actions.length;
   const alive = new Uint8Array(L).fill(1);
   const steps: MasStep[] = [];
-  const base = { bound, strategy, labelReduction, irrelevant };
+  const base = { bound, strategy, shrink: shrinkStrategy, labelReduction, irrelevant };
   if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0, built: 0 };
 
   type Sys = { ts: TS; node: MergeNode; name: string };
@@ -343,7 +381,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     for (let i = 0; i < t.length; i++) if (t[i] >= 0) t[i] = map[t[i]];
   };
   const doShrink = (sys: Sys, limit: number): MasStep["shrink"] => {
-    const r = shrink(sys.ts, costs, limit);
+    const r = shrink(sys.ts, costs, limit, shrinkStrategy, shrinkRng);
     remap(sys, r.map);
     sys.ts = r.ts;
     return r.how;
@@ -408,8 +446,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       b = B;
     if (a.n * b.n > bound) {
       const [la, lb] = limits(a.n, b.n);
-      if (a.n > la) a = shrink(a, costs, la).ts;
-      if (b.n > lb) b = shrink(b, costs, lb).ts;
+      if (a.n > la) a = shrink(a, costs, la, shrinkStrategy, shrinkRng).ts;
+      if (b.n > lb) b = shrink(b, costs, lb, shrinkStrategy, shrinkRng).ts;
     }
     if (a.n * b.n > MAX_PRODUCT) return -1;
     const P = product(a, b);
@@ -426,8 +464,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       mb: Int32Array | null = null;
     if (a.n * b.n > bound) {
       const [la, lb] = limits(a.n, b.n);
-      if (a.n > la) ({ ts: a, map: ma } = shrink(a, costs, la));
-      if (b.n > lb) ({ ts: b, map: mb } = shrink(b, costs, lb));
+      if (a.n > la) ({ ts: a, map: ma } = shrink(a, costs, la, shrinkStrategy, shrinkRng));
+      if (b.n > lb) ({ ts: b, map: mb } = shrink(b, costs, lb, shrinkStrategy, shrinkRng));
     }
     if (a.n * b.n > MAX_PRODUCT) return -1;
     const P = product(a, b);
@@ -661,7 +699,10 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
 
 export interface MasLeagueRow {
   seed: number;
+  /** the merge strategy, or the shrink strategy when shrinking is compared */
+  variant: MergeStrategy | ShrinkStrategy;
   strategy: MergeStrategy;
+  shrink: ShrinkStrategy;
   error?: string;
   hInit: number;
   /** the optimal cost found by A* with the abstraction (null when the cap was hit) */
@@ -673,29 +714,36 @@ export interface MasLeagueRow {
 }
 
 export interface MasLeagueSummary {
-  strategy: MergeStrategy;
+  variant: MergeStrategy | ShrinkStrategy;
   solved: number;
-  /** means over the seeds every strategy solved */
+  /** means over the seeds every variant solved */
   meanExpanded: number | null;
   meanRatio: number | null;
   meanBuilt: number;
   meanBuildMs: number;
 }
 
-/** Every merge strategy (no label reduction) at one bound on seeded random instances of a league domain. */
-export function masLeague(problems: { seed: number; problem: PlanningProblem }[], bound: number, cap = 20000, onRow?: (done: number, total: number) => void): { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number } {
+export type MasLeagueAxis = "merge" | "shrink";
+
+/**
+ * Every merge strategy (goal-distance shrinking), or every shrink strategy (goal-first merging), with no label
+ * reduction, at one bound on seeded random instances of a league domain.
+ */
+export function masLeague(problems: { seed: number; problem: PlanningProblem }[], bound: number, cap = 20000, onRow?: (done: number, total: number) => void, axis: MasLeagueAxis = "merge"): { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number } {
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
+  const combos: { variant: MergeStrategy | ShrinkStrategy; strategy: MergeStrategy; shrink: ShrinkStrategy }[] =
+    axis === "merge" ? MERGE_STRATEGIES.map((strategy) => ({ variant: strategy, strategy, shrink: "h" as const })) : SHRINK_STRATEGIES.map((shrink) => ({ variant: shrink, strategy: "linear-goal" as const, shrink }));
   const rows: MasLeagueRow[] = [];
   problems.forEach(({ seed, problem }, i) => {
-    for (const strategy of MERGE_STRATEGIES) {
+    for (const c of combos) {
       const t0 = now();
       try {
-        const m = buildMas(problem, bound, { strategy, seed });
+        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed });
         const buildMs = now() - t0;
         const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
-        rows.push({ seed, strategy, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs });
+        rows.push({ seed, ...c, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs });
       } catch (e) {
-        rows.push({ seed, strategy, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0 });
+        rows.push({ seed, ...c, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0 });
       }
     }
     onRow?.(i + 1, problems.length);
@@ -703,11 +751,11 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
   const seeds = problems.map((p) => p.seed);
   const common = seeds.filter((sd) => rows.filter((r) => r.seed === sd).every((r) => r.cost !== null));
   const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-  const summary = MERGE_STRATEGIES.map((strategy) => {
-    const mine = rows.filter((r) => r.strategy === strategy);
+  const summary = combos.map(({ variant }) => {
+    const mine = rows.filter((r) => r.variant === variant);
     const c = mine.filter((r) => common.includes(r.seed));
     return {
-      strategy,
+      variant,
       solved: mine.filter((r) => r.cost !== null).length,
       meanExpanded: mean(c.map((r) => r.expanded)),
       meanRatio: mean(c.filter((r) => r.cost! > 0).map((r) => r.hInit / r.cost!)),

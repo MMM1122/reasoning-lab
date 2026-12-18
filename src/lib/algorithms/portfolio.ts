@@ -160,7 +160,28 @@ export interface PortfolioParams {
   stagnation: number;
   /** learned controller: budget per unit of starting h for each member, learned on other seeds (default 1 each) */
   prior?: Record<MemberId, number>;
+  /** learned controller: a prior per bin of the instance feature h_FF(start) / goal count(start); overrides prior */
+  priorTable?: PriorTable;
 }
+
+/** Priors that depend on the instance: bin i holds features ≤ thresholds[i] (the last bin holds the rest). */
+export interface PriorTable {
+  thresholds: number[];
+  priors: Record<MemberId, number>[];
+  /** training instances in each bin (bins with fewer than 3 use the global prior) */
+  counts: number[];
+}
+
+/** The instance feature: how much more the relaxed plan says than the plain goal count, at the start. */
+export const instanceFeature = (problem: PlanningProblem) => {
+  const gc = goalCount(problem, problem.init);
+  const ff = hFF(problem, problem.init);
+  return Number.isFinite(ff) ? ff / Math.max(1, gc) : Infinity;
+};
+export const binOf = (t: PriorTable, x: number) => {
+  const i = t.thresholds.findIndex((th) => x <= th);
+  return i < 0 ? t.thresholds.length : i;
+};
 
 export const DEFAULT_PORTFOLIO: PortfolioParams = { budget: 400, fixedMember: "gc", slice: 20, metaEvery: 10, metaCost: 1, switchCost: 5, stagnation: 20 };
 
@@ -205,7 +226,7 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
   const spent = () => (byWork ? workDone : expansions) + p.metaCost * evaluations + p.switchCost * switches;
   const order: MemberId[] = controller === "fixed" ? [p.fixedMember] : MEMBERS;
   let cur: MemberId = controller === "fixed" ? p.fixedMember : MEMBERS[0];
-  const prior = p.prior ?? { gc: 1, ff: 1, lmcut: 1 };
+  const prior = p.priorTable ? p.priorTable.priors[binOf(p.priorTable, searches.ff.h0 / Math.max(1, searches.gc.h0))] : (p.prior ?? { gc: 1, ff: 1, lmcut: 1 });
   if (controller === "learned") {
     // the cheapest expected start: h(start) × learned budget per unit of h
     const startEst = (m: MemberId) => searches[m].h0 * prior[m];
@@ -398,17 +419,113 @@ export interface PortfolioReport {
  * expensive). The prior is the mean of that ratio over the seeds.
  */
 export function learnPrior(cfg: LeagueInstanceConfig, trainSeeds: number[], p: PortfolioParams): Record<MemberId, number> {
-  const sum: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
-  let n = 0;
-  for (const seed of trainSeeds) {
-    const d = leagueInstance(cfg, seed);
-    const problem = toProblem(d, groundReachable(d));
-    const runs = MEMBERS.map((m) => ({ m, r: runPortfolio(problem, "fixed", { ...p, fixedMember: m }), h0: new ResumableSearch(problem, m).h0 }));
-    if (runs.some((x) => !Number.isFinite(x.h0))) continue;
-    for (const { m, r, h0 } of runs) sum[m] += (r.solved ? r.total : p.budget) / Math.max(1, h0);
-    n++;
+  return aggregatePrior(trainSeeds.map((seed) => measureMembers(cfg, seed, p)).filter((x): x is MemberMeasure => x !== null));
+}
+
+/** Each member alone on one instance: budget spent per unit of its own h(start), and the instance feature. */
+export interface MemberMeasure {
+  seed: number;
+  feature: number;
+  ratio: Record<MemberId, number>;
+  solved: Record<MemberId, boolean>;
+}
+export function measureMembers(cfg: LeagueInstanceConfig, seed: number, p: PortfolioParams): MemberMeasure | null {
+  const d = leagueInstance(cfg, seed);
+  const problem = toProblem(d, groundReachable(d));
+  const ratio = { gc: 0, ff: 0, lmcut: 0 },
+    solved = { gc: false, ff: false, lmcut: false };
+  for (const m of MEMBERS) {
+    const h0 = new ResumableSearch(problem, m).h0;
+    if (!Number.isFinite(h0)) return null;
+    const r = runPortfolio(problem, "fixed", { ...p, fixedMember: m, prior: undefined, priorTable: undefined });
+    ratio[m] = (r.solved ? r.total : p.budget) / Math.max(1, h0);
+    solved[m] = r.solved;
   }
-  return { gc: sum.gc / Math.max(1, n), ff: sum.ff / Math.max(1, n), lmcut: sum.lmcut / Math.max(1, n) };
+  return { seed, feature: instanceFeature(problem), ratio, solved };
+}
+const aggregatePrior = (ms: MemberMeasure[]): Record<MemberId, number> => {
+  const out = { gc: 0, ff: 0, lmcut: 0 };
+  for (const m of MEMBERS) out[m] = ms.reduce((a, x) => a + x.ratio[m], 0) / Math.max(1, ms.length);
+  return out;
+};
+
+/** Learn a prior per bin of the instance feature (tercile thresholds on the training instances). */
+export function learnPriorTable(ms: MemberMeasure[], bins = 3): PriorTable {
+  const global = aggregatePrior(ms);
+  const fs = ms.map((x) => x.feature).sort((a, b) => a - b);
+  const thresholds = Array.from({ length: bins - 1 }, (_, i) => fs[Math.min(fs.length - 1, Math.floor(((i + 1) * fs.length) / bins) - 1)] ?? 0);
+  const table: PriorTable = { thresholds, priors: [], counts: [] };
+  for (let b = 0; b < bins; b++) {
+    const mine = ms.filter((x) => binOf(table, x.feature) === b);
+    table.counts.push(mine.length);
+    table.priors.push(mine.length >= 3 ? aggregatePrior(mine) : global);
+  }
+  return table;
+}
+
+export interface PriorCvRow {
+  seed: number;
+  fold: number;
+  feature: number;
+  bin: number;
+  global: { solved: boolean; total: number };
+  conditional: { solved: boolean; total: number };
+}
+
+export interface PriorCvReport {
+  folds: number;
+  rows: PriorCvRow[];
+  /** solved, and mean budget on the instances both priors solved */
+  summary: { prior: "global" | "conditional"; solved: number; meanCommon: number | null }[];
+  common: number;
+  /** instances where the conditional prior spent less / more than the global one (both solved) */
+  better: number;
+  worse: number;
+  /** the table learned on all seeds, for display only (never used to score) */
+  fullTable: PriorTable;
+}
+
+/**
+ * k-fold cross-validation: for each fold, learn a global prior and a prior per feature bin on the other folds,
+ * then run the learned controller with each on the fold's own seeds. No instance is ever scored by a prior
+ * learned from it.
+ */
+export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): PriorCvReport {
+  const measures = new Map<number, MemberMeasure>();
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p);
+    if (m) measures.set(seed, m);
+    onProgress?.(i + 1, 2 * seeds.length);
+  });
+  const rows: PriorCvRow[] = [];
+  let done = seeds.length;
+  for (let f = 0; f < folds; f++) {
+    const test = seeds.filter((_, i) => i % folds === f);
+    const train = [...measures.values()].filter((m) => !test.includes(m.seed));
+    const prior = aggregatePrior(train);
+    const table = learnPriorTable(train);
+    for (const seed of test) {
+      const d = leagueInstance(cfg, seed);
+      const problem = toProblem(d, groundReachable(d));
+      const feature = instanceFeature(problem);
+      const g = runPortfolio(problem, "learned", { ...p, prior, priorTable: undefined });
+      const c = runPortfolio(problem, "learned", { ...p, prior: undefined, priorTable: table });
+      rows.push({ seed, fold: f, feature, bin: binOf(table, feature), global: { solved: g.solved, total: g.total }, conditional: { solved: c.solved, total: c.total } });
+      onProgress?.(++done, 2 * seeds.length);
+    }
+  }
+  rows.sort((a, b) => a.seed - b.seed);
+  const both = rows.filter((r) => r.global.solved && r.conditional.solved);
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  return {
+    folds,
+    rows,
+    summary: (["global", "conditional"] as const).map((k) => ({ prior: k, solved: rows.filter((r) => r[k].solved).length, meanCommon: mean(both.map((r) => r[k].total)) })),
+    common: both.length,
+    better: both.filter((r) => r.conditional.total < r.global.total).length,
+    worse: both.filter((r) => r.conditional.total > r.global.total).length,
+    fullTable: learnPriorTable([...measures.values()]),
+  };
 }
 
 /** Run all five controllers (and every member alone, as a reference) on identical seeded instances; the learned controller's prior comes from other seeds. */

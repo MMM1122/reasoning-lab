@@ -10,6 +10,7 @@ import { HeuristicLeaguePanel } from "./HeuristicLeaguePanel";
 import { PatternDesignerPanel } from "./PatternDesignerPanel";
 import { SatPlanPanel } from "./SatPlanPanel";
 import { CdclRestartsPanel } from "./CdclRestartsPanel";
+import { SatBudgetPanel } from "./SatBudgetPanel";
 import { MergeShrinkPanel } from "./MergeShrinkPanel";
 
 export function PlanningPage() {
@@ -101,6 +102,9 @@ export function PlanningPage() {
         </div>
         <div className="mt-4">
           <SatPlanPanel />
+        </div>
+        <div className="mt-4">
+          <SatBudgetPanel />
         </div>
         <div className="mt-4">
           <CdclRestartsPanel />

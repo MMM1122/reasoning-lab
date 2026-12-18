@@ -676,6 +676,21 @@ test("planning as SAT: predict, encode Package Delivery and decode a 5-step para
   await expect(s.locator('[data-satplan-horizon="4"] [data-cdcl-decisions]')).toHaveText("3");
 });
 
+test("three SAT solvers on one budget of literals read: only watched CDCL finds the robot's plan within a million", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const b = page.locator("[data-satbudget]");
+  const go = b.getByRole("button", { name: "▶ Run 3 solvers on one budget" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("Budget prediction").selectOption("cdcl");
+  await go.click();
+  await expect(b.locator("[data-satbudget-verdict]")).toHaveAttribute("data-satbudget-verdict", "watched");
+  await expect(b.locator("[data-satbudget-verdict]")).toContainText("not what you predicted");
+  await expect(b.locator('[data-satbudget-row="cdcl-watched"]')).toHaveAttribute("data-reads", "571737");
+  await expect(b.locator('[data-satbudget-row="dpll"]')).toHaveAttribute("data-solved", "0");
+  await expect(b.locator("[data-satbudget-result] .recharts-line")).toHaveCount(3);
+});
+
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
@@ -773,6 +788,11 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator('[data-mas-league-row="linear-goal"]')).toHaveAttribute("data-expanded", "38.7");
   await expect(l.locator('[data-mas-league-row="lookahead"]')).toHaveAttribute("data-expanded", "33.4");
   await expect(l.locator('[data-mas-league-row="lookahead"]')).toHaveAttribute("data-built", "6057");
+  await l.getByLabel("Merge league axis").selectOption("shrink");
+  await l.getByRole("button", { name: "▶ 3 shrink strategies on 10 random instances" }).click();
+  await expect(l.locator('[data-mas-league-row="random"]')).toHaveAttribute("data-expanded", "132.5", { timeout: 60000 });
+  await expect(l.locator('[data-mas-league-row="h"]')).toHaveAttribute("data-expanded", "38.7");
+  await expect(l.locator("[data-mas-shrink-note]")).toBeVisible();
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
@@ -786,4 +806,9 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(p.locator("[data-portfolio-alone]")).toContainText("A* · LM-cut 4/30");
   await expect(p.locator('[data-portfolio-row="cost"]')).toContainText("30 / 30");
   await expect(p.locator('[data-portfolio-trace="cost"]').getByRole("list", { name: "Cost-aware decisions" })).toBeVisible();
+  const cv = p.locator("[data-priorcv]");
+  await cv.getByRole("button", { name: "▶ Cross-validate the two priors (5 folds)" }).click();
+  await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-mean", "68.9", { timeout: 60000 });
+  await expect(cv.locator('[data-priorcv-row="global"]')).toHaveAttribute("data-solved", "30");
+  await expect(cv.locator("[data-priorcv-counts]")).toContainText("spent less on 7, more on 2");
 });

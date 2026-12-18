@@ -92,10 +92,13 @@ export interface HorizonAttempt {
   /** CDCL only: clauses learned, and backjumps that skipped at least one level */
   learned?: number;
   longJumps?: number;
+  /** literals read: propagation plus the rest (DPLL: choosing and model tests; CDCL: conflict analysis) */
+  reads: number;
   ms: number;
 }
 
-export type SatSolver = "dpll" | "cdcl";
+export type SatSolver = "dpll" | "cdcl" | "cdcl-watched";
+export const SAT_SOLVERS: SatSolver[] = ["dpll", "cdcl", "cdcl-watched"];
 
 /** A learned clause in words: the clause l1 ∨ … ∨ lk says that ¬l1, …, ¬lk cannot all hold together. */
 export interface LearnedExample {
@@ -115,21 +118,27 @@ export interface SatPlanResult {
   solver: SatSolver;
   /** CDCL: a few learned clauses from the unsatisfiable horizon with the most conflicts */
   learnedExamples: LearnedExample[];
+  /** literals read over all horizons tried */
+  reads: number;
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** Try horizons 0, 1, 2, … up to maxHorizon; decode the first model into parallel steps and check the plan. */
-export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll"): SatPlanResult {
+export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll", opts: { maxReads?: number } = {}): SatPlanResult {
   const attempts: HorizonAttempt[] = [];
+  const budget = opts.maxReads ?? Infinity;
+  let used = 0;
   let learnedExamples: LearnedExample[] = [];
   let hardest = -1;
   for (let T = 0; T <= maxHorizon; T++) {
     const t0 = now();
     const enc = encode(problem, T);
-    const rc = solver === "cdcl" ? cdcl(enc.vars, enc.clauses, { maxConflicts: maxDecisions, keepLearned: 200 }) : null;
-    const r = rc ?? dpll(enc.vars, enc.clauses, { maxDecisions });
-    const attempt: HorizonAttempt = { horizon: T, vars: enc.vars, clauses: enc.clauses.length, sat: r.sat, capped: r.capped, decisions: r.decisions, propagations: r.propagations, conflicts: r.conflicts, ms: now() - t0 };
+    const left = budget - used;
+    const rc = solver !== "dpll" ? cdcl(enc.vars, enc.clauses, { maxConflicts: maxDecisions, keepLearned: 200, watched: solver === "cdcl-watched", maxReads: left }) : null;
+    const r = rc ?? dpll(enc.vars, enc.clauses, { maxDecisions, maxReads: left });
+    used += r.reads + r.otherReads;
+    const attempt: HorizonAttempt = { horizon: T, vars: enc.vars, clauses: enc.clauses.length, sat: r.sat, capped: r.capped, decisions: r.decisions, propagations: r.propagations, conflicts: r.conflicts, reads: r.reads + r.otherReads, ms: now() - t0 };
     if (rc) {
       attempt.learned = rc.learnedCount;
       attempt.longJumps = rc.longJumps;
@@ -144,7 +153,7 @@ export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions 
     }
     attempts.push(attempt);
     onProgress?.(T + 1, maxHorizon + 1);
-    if (r.capped) return { attempts, steps: null, plan: null, valid: false, counts: enc.counts, solver, learnedExamples };
+    if (r.capped) return { attempts, steps: null, plan: null, valid: false, counts: enc.counts, solver, learnedExamples, reads: used };
     if (!r.sat) continue;
     if (!satisfies(r.model!, enc.clauses)) throw new Error(`${solver.toUpperCase()} returned a non-model`);
     const steps: StripsAction[][] = [];
@@ -159,7 +168,7 @@ export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions 
       }
       s = apply(s, a);
     }
-    return { attempts, steps, plan, valid: valid && satisfiesGoal(s, problem.goal), counts: enc.counts, solver, learnedExamples };
+    return { attempts, steps, plan, valid: valid && satisfiesGoal(s, problem.goal), counts: enc.counts, solver, learnedExamples, reads: used };
   }
-  return { attempts, steps: null, plan: null, valid: false, counts: null, solver, learnedExamples };
+  return { attempts, steps: null, plan: null, valid: false, counts: null, solver, learnedExamples, reads: used };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masLeague, masSweep, masValue, mergeOrder, MERGE_STRATEGIES } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masLeague, masSweep, masValue, mergeOrder, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
 import { leagueInstance } from "@/lib/algorithms/league";
 import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
@@ -210,7 +210,7 @@ describe("merge strategies and label reduction", () => {
     });
     const r = masLeague(probs, 64);
     expect(r.common).toBe(10);
-    const by = Object.fromEntries(r.summary.map((x) => [x.strategy, x]));
+    const by = Object.fromEntries(r.summary.map((x) => [x.variant, x]));
     const e = (k: string) => round(by[k].meanExpanded!, 1);
     expect([e("linear-goal"), e("lookahead"), e("lookahead-sampled")]).toEqual([38.7, 33.4, 33.4]);
     expect([Math.round(by["linear-goal"].meanBuilt), Math.round(by.lookahead.meanBuilt), Math.round(by["lookahead-sampled"].meanBuilt)]).toEqual([928, 6057, 5847]);
@@ -226,6 +226,35 @@ describe("merge strategies and label reduction", () => {
     expect(b.hInit).toBe(a.hInit);
     expect(a.trials).toBeGreaterThan(0);
     expect(a.built).toBeGreaterThan(buildMas(p, 64).built);
+  });
+
+  it("every shrink strategy is admissible at every bound and exact with none", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      for (const shrink of SHRINK_STRATEGIES)
+        for (const bound of [4, 16, Infinity]) {
+          const m = buildMas(p, bound, { shrink, seed: 5 });
+          for (const { state, h } of exact.values()) {
+            const v = masValue(m, state);
+            if (bound === Infinity) expect(v, `${name} ${shrink}`).toBe(h);
+            else expect(v, `${name} ${shrink} N=${bound}`).toBeLessThanOrEqual(h);
+          }
+        }
+    }
+  });
+
+  it("shrink strategies on 10 random robot instances at N = 64: goal distance 38.7 expansions, bisimulation alone 98.2, random groups 132.5 with h(start) = 0", { timeout: 60000 }, () => {
+    const cfg = { domain: "gripper" as const, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+    const probs = Array.from({ length: 10 }, (_, i) => {
+      const d = leagueInstance(cfg, i + 1);
+      return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+    });
+    const r = masLeague(probs, 64, 20000, undefined, "shrink");
+    const by = Object.fromEntries(r.summary.map((x) => [x.variant, x]));
+    expect([round(by.h.meanExpanded!, 1), round(by.bisim.meanExpanded!, 1), round(by.random.meanExpanded!, 1)]).toEqual([38.7, 98.2, 132.5]);
+    expect(by.random.meanRatio).toBe(0);
+    expect(r.rows.every((x) => x.strategy === "linear-goal")).toBe(true);
+    for (const sd of probs) expect(new Set(r.rows.filter((x) => x.seed === sd.seed).map((x) => x.cost)).size).toBe(1);
   });
 });
 

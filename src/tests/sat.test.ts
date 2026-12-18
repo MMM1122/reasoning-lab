@@ -339,3 +339,38 @@ describe("two watched literals", () => {
     for (let i = 0; i < 30; i++) expect(w[i].sat).toBe(o[i].sat);
   });
 });
+
+describe("planning as SAT on a budget of literals read", () => {
+  const g3 = () => toProblem(gripperDomain(3), groundReachable(gripperDomain(3)));
+  it("two-handed robot, 3 balls: DPLL reads 84.6 million literals, CDCL 1.56 million, CDCL with watching 0.57 million; all find T = 7", { timeout: 60000 }, () => {
+    const p = g3();
+    const rs = (["dpll", "cdcl", "cdcl-watched"] as const).map((sv) => satPlan(p, 14, 1_000_000, undefined, sv));
+    expect(rs.map((r) => r.reads)).toEqual([84574240, 1555771, 571737]);
+    expect(rs.map((r) => r.steps?.length)).toEqual([7, 7, 7]);
+    for (const r of rs) expect(r.valid).toBe(true);
+    // the total is the sum over horizons
+    for (const r of rs) expect(r.attempts.reduce((a, x) => a + x.reads, 0)).toBe(r.reads);
+  });
+
+  it("with 1,000,000 literals only watched CDCL finds the plan; DPLL refutes up to T = 4, CDCL up to T = 6", () => {
+    const j = runPlanJob({ kind: "satbudget", source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14, budget: 1_000_000 });
+    if (j.kind !== "satbudget") throw new Error("kind");
+    const [d, c, w] = j.results;
+    expect([d.steps, c.steps]).toEqual([null, null]);
+    expect(w.steps?.length).toBe(7);
+    const deepest = (r: (typeof j.results)[number]) => Math.max(...r.attempts.filter((a) => !a.sat && !a.capped).map((a) => a.horizon));
+    expect([deepest(d), deepest(c)]).toEqual([4, 6]);
+    expect(d.attempts.at(-1)!.capped).toBe(true);
+    expect(c.attempts.at(-1)!.capped).toBe(true);
+  });
+
+  it("a budget never changes an answer, only whether it is reached", () => {
+    for (const p of [sussmanAnomaly(), packageDelivery(), keyAndDoor()])
+      for (const sv of ["dpll", "cdcl", "cdcl-watched"] as const) {
+        const free = satPlan(p, 10, 1_000_000, undefined, sv);
+        const tight = satPlan(p, 10, 1_000_000, undefined, sv, { maxReads: 500 });
+        if (tight.steps) expect(tight.steps.length).toBe(free.steps!.length);
+        else expect(tight.attempts.at(-1)!.capped).toBe(true);
+      }
+  });
+});
