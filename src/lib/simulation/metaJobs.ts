@@ -12,7 +12,7 @@ export type MetaJob =
   | { kind: "sweep"; param: SweepParam; values: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
   | { kind: "sweep2"; paramA: SweepParam; valuesA: number[]; paramB: SweepParam; valuesB: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
   | { kind: "portfolio"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
-  | { kind: "priorcv"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; folds: number };
+  | { kind: "priorcv"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; folds: number; pooled?: boolean };
 
 export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport };
 
@@ -31,7 +31,7 @@ export function runJob(job: MetaJob, onProgress?: (done: number, total: number) 
     done += runs;
     onProgress?.(done, total);
   };
-  if (job.kind === "priorcv") return { kind: "priorcv", report: priorCrossValidation(job.cfg, job.seeds, job.params, job.folds, onProgress) };
+  if (job.kind === "priorcv") return { kind: "priorcv", report: priorCrossValidation(job.cfg, job.seeds, job.params, job.folds, onProgress, { pooled: job.pooled }) };
   if (job.kind === "portfolio") return { kind: "portfolio", report: portfolioBatch(job.cfg, job.seeds, job.params, (d) => onProgress?.(d * 3, total)) };
   if (job.kind === "batch") {
     const rows: BatchRow[] = [];

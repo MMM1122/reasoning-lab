@@ -838,4 +838,13 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-mean", "68.9", { timeout: 60000 });
   await expect(cv.locator('[data-priorcv-row="global"]')).toHaveAttribute("data-solved", "30");
   await expect(cv.locator("[data-priorcv-counts]")).toContainText("spent less on 7, more on 2");
+  await cv.getByLabel("Pool neighbouring sizes").check();
+  const three = cv.getByRole("button", { name: "▶ Cross-validate three priors (5 folds)" });
+  await expect(three).toBeDisabled();
+  await cv.getByLabel("Pooled prior prediction").selectOption("pooled");
+  await three.click();
+  await expect(cv.locator("[data-priorcv-verdict]")).toHaveAttribute("data-priorcv-verdict", "neither", { timeout: 90000 });
+  await expect(cv.locator("[data-priorcv-verdict]")).toContainText("not what you predicted");
+  await expect(cv.locator('[data-priorcv-row="pooled"]')).toHaveAttribute("data-diff", "-15.1±18.1");
+  await expect(cv.locator("[data-priorcv-pooled-bins]")).toContainText("n = 22");
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -207,5 +207,37 @@ describe("portfolio with a work budget", () => {
     expect(r.events[0].member).toBe("ff");
     expect(binOf(table, instanceFeature(p))).toBe(1);
   });
-});
 
+  it("meanCI is the mean ± 1.96 s / √n", () => {
+    const r = meanCI([2, 4, 4, 4, 5, 5, 7, 9])!;
+    expect(r.mean).toBe(5);
+    // sample variance 32/7
+    expect(round(r.half, 4)).toBe(round((1.96 * Math.sqrt(32 / 7)) / Math.sqrt(8), 4));
+    expect(meanCI([3])!.half).toBe(Infinity);
+    expect(meanCI([])).toBeNull();
+  });
+
+  it("pooling uses one size down and one up, never below 2", () => {
+    expect(poolConfigs(blocks6).map((c) => c.blocks)).toEqual([5, 7]);
+    expect(poolConfigs({ ...blocks6, domain: "gripper", balls: 2 }).map((c) => c.balls)).toEqual([3]);
+    expect(poolConfigs({ ...blocks6, domain: "road" }).map((c) => c.packages)).toEqual([2, 4]);
+  });
+
+  it("pooled per-bin prior in work: per-bin −15.2 ± 15.9 and pooled −15.1 ± 18.1 against the global prior, neither clear at 95%; bins hold twice the instances", { timeout: 120000 }, () => {
+    const r = priorCrossValidation(blocks6, seeds, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 }, 5, undefined, { pooled: true });
+    const by = Object.fromEntries(r.summary.map((x) => [x.prior, x]));
+    expect(r.poolSize).toBe(30);
+    expect(r.common).toBe(29);
+    expect([by.global.solved, by.conditional.solved, by.pooled.solved]).toEqual([30, 29, 29]);
+    expect([round(by.conditional.diff!.mean, 1), round(by.conditional.diff!.half, 1)]).toEqual([-15.2, 15.9]);
+    expect([round(by.pooled.diff!.mean, 1), round(by.pooled.diff!.half, 1)]).toEqual([-15.1, 18.1]);
+    expect(by.global.diff).toBeNull();
+    for (const k of ["conditional", "pooled"]) expect(Math.abs(by[k].diff!.mean)).toBeLessThan(by[k].diff!.half);
+    expect(r.fullTable.counts).toEqual([11, 10, 9]);
+    expect(r.pooledTable!.counts).toEqual([20, 22, 18]);
+    // h_FF's per-bin intervals all narrow with the pool
+    for (let b = 0; b < 3; b++) expect(r.pooledTable!.ci![b]!.ff).toBeLessThan(r.fullTable.ci![b]!.ff);
+    // pooling only adds rows: the global and per-bin columns are the unpooled run's
+    expect(round(by.conditional.meanCommon!, 1)).toBe(68.9);
+  });
+});
