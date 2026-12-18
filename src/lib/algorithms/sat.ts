@@ -279,6 +279,8 @@ export interface CdclOptions {
   phaseSaving?: boolean;
   /** phase saving only for the variables v with phaseMask[v] true (the rest always try true first) */
   phaseMask?: ArrayLike<boolean>;
+  /** phase saving, except for the variables of the most recent learned clause (they try true first) */
+  phaseSkipLearned?: boolean;
 }
 
 /**
@@ -559,6 +561,9 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     }
     return { clause: out, back };
   };
+  // phaseSkipLearned: variables stamped with the current stamp are in the most recent learned clause
+  const inLastLearned = new Int32Array(nVars + 1);
+  let lastLearnedStamp = 0;
   const pickHeap = (): number => {
     while (heap.length) {
       const v = heapPop();
@@ -586,6 +591,10 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       if (jump > 1) longJumps++;
       maxJump = Math.max(maxJump, jump);
       backtrack(back);
+      if (opts.phaseSkipLearned) {
+        lastLearnedStamp++;
+        for (const l of clause) inLastLearned[Math.abs(l)] = lastLearnedStamp;
+      }
       clauses.push(clause);
       clauseAct.push(clauseInc);
       learnedCount++;
@@ -632,7 +641,8 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     if (!v) return result(true);
     decisions++;
     trailLim.push(trail.length);
-    assign(opts.phaseSaving && (!opts.phaseMask || opts.phaseMask[v]) && saved[v] === -1 ? -v : v, -1);
+    const usePhase = opts.phaseSaving && (!opts.phaseMask || opts.phaseMask[v]) && !(opts.phaseSkipLearned && inLastLearned[v] === lastLearnedStamp);
+    assign(usePhase && saved[v] === -1 ? -v : v, -1);
   }
 }
 

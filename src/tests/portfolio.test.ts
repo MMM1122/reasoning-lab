@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -266,5 +266,20 @@ describe("portfolio with a work budget", () => {
     expect([round(by.pooled.diff!.mean, 1), round(by.pooled.diff!.half, 1)]).toEqual([2.1, 10]);
     expect([r90.better, r90.worse]).toEqual([6, 0]);
     expect(r90.fullTable.counts).toEqual([39, 22, 29]);
+  });
+
+  it("replication: the 90-seed per-bin saving in work is clear on seeds 1–90 only; fresh seeds give −0.4 ± 0.6, and on the robot and road the two priors choose identically", { timeout: 180000 }, () => {
+    const rows = priorReplication(blocks6, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 });
+    expect(rows.map((r) => [r.label, r.cfg.domain, r.seeds])).toEqual([
+      ["original", "blocks", [1, 90]],
+      ["fresh-seeds", "blocks", [91, 180]],
+      ["other-domain", "gripper", [1, 90]],
+      ["other-domain", "road", [1, 90]],
+    ]);
+    expect(rows.map((r) => r.clear)).toEqual([true, false, false, false]);
+    expect([round(rows[1].diff!.mean, 1), round(rows[1].diff!.half, 1)]).toEqual([-0.4, 0.6]);
+    expect(rows[1].common).toBe(88);
+    expect([rows[2].identical, rows[3].identical]).toEqual([true, true]);
+    expect(rows[0].identical).toBe(false);
   });
 });

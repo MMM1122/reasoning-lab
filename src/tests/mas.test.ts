@@ -319,4 +319,32 @@ describe("merge strategies and label reduction", () => {
     expect([rows.reduce((a, x) => a + x.bisimShrinks, 0), rows.reduce((a, x) => a + x.shrinks, 0)]).toEqual([28, 180]);
     expect(rows.every((x) => x.rule === "spread" && x.threshold === null)).toBe(true);
   });
+
+  it("the one-step check is admissible and records the shrink it kept", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      for (const bound of [4, 16]) {
+        const m = buildMas(p, bound, { perStep: true, perStepTest: "check", seed: 2 });
+        for (const { state, h } of exact.values()) expect(masValue(m, state), `${name} N=${bound}`).toBeLessThanOrEqual(h);
+        const shrunk = m.steps.filter((x) => x.choice?.limit !== undefined);
+        for (const st of shrunk) expect(["h", "bisim"]).toContain(st.choice!.shrink);
+        expect(m.trials).toBeGreaterThanOrEqual(shrunk.length);
+      }
+    }
+  });
+
+  it("one-step check on 10 random instances: repairs the spread rule at N = 9 (towers 27.6 against 43.2) but keeps road delivery's loss at N = 4 (95.0 against 86.6)", { timeout: 60000 }, () => {
+    const league = (domain: "blocks" | "road", N: number) => {
+      const cfg = { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+      const probs = Array.from({ length: 10 }, (_, i) => {
+        const d = leagueInstance(cfg, i + 1);
+        return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+      });
+      return Object.fromEntries(masLeague(probs, N, 20000, undefined, "step").summary.map((x) => [x.variant, round(x.meanExpanded!, 1)]));
+    };
+    const b9 = league("blocks", 9);
+    expect([b9["h-labels"], b9["step-spread"], b9["step-check"]]).toEqual([27.6, 43.2, 27.6]);
+    const r4 = league("road", 4);
+    expect([r4["h-labels"], r4["step-spread"], r4["step-check"]]).toEqual([86.6, 95, 95]);
+  });
 });

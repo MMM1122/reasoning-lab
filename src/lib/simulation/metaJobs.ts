@@ -3,7 +3,7 @@
  * (so long sweeps do not freeze the page) and on the main thread as a fallback; splitting a job into
  * pieces does not change its result, because every piece runs on the same seeds.
  */
-import { portfolioBatch, priorCrossValidation, type PortfolioParams, type PortfolioReport, type PriorCvReport } from "@/lib/algorithms/portfolio";
+import { portfolioBatch, priorCrossValidation, priorReplication, type PortfolioParams, type PortfolioReport, type PriorCvReport, type ReplicationRow } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { runBatch, runSweep, runSweep2, type BatchRow, type MetaAgentParams, type MetaEnvParams, type Sweep2Cell, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
 
@@ -12,14 +12,15 @@ export type MetaJob =
   | { kind: "sweep"; param: SweepParam; values: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
   | { kind: "sweep2"; paramA: SweepParam; valuesA: number[]; paramB: SweepParam; valuesB: number[]; seeds: number[]; ep: MetaEnvParams; ap: MetaAgentParams }
   | { kind: "portfolio"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
-  | { kind: "priorcv"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; folds: number; pooled?: boolean };
+  | { kind: "priorcv"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; folds: number; pooled?: boolean }
+  | { kind: "priorrep"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams };
 
-export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport };
+export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport } | { kind: "priorrep"; rows: ReplicationRow[] };
 
 /** Number of agent runs a job performs (3 agents per seed per setting). */
 export function jobRuns(job: MetaJob): number {
   const n = job.seeds.length * 3;
-  if (job.kind === "batch" || job.kind === "portfolio" || job.kind === "priorcv") return n;
+  if (job.kind === "batch" || job.kind === "portfolio" || job.kind === "priorcv" || job.kind === "priorrep") return n;
   if (job.kind === "sweep") return n * job.values.length;
   return n * job.valuesA.length * job.valuesB.length;
 }
@@ -31,6 +32,7 @@ export function runJob(job: MetaJob, onProgress?: (done: number, total: number) 
     done += runs;
     onProgress?.(done, total);
   };
+  if (job.kind === "priorrep") return { kind: "priorrep", rows: priorReplication(job.cfg, job.params, onProgress) };
   if (job.kind === "priorcv") return { kind: "priorcv", report: priorCrossValidation(job.cfg, job.seeds, job.params, job.folds, onProgress, { pooled: job.pooled }) };
   if (job.kind === "portfolio") return { kind: "portfolio", report: portfolioBatch(job.cfg, job.seeds, job.params, (d) => onProgress?.(d * 3, total)) };
   if (job.kind === "batch") {

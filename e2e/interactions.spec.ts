@@ -711,6 +711,8 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator("[data-cdclchoice-result] .recharts-bar-rectangle")).toHaveCount(8);
   await expect(c.locator("[data-cdclchoice-scope-verdict]")).toHaveAttribute("data-cdclchoice-scope-verdict", "facts");
   await expect(c.locator('[data-cdclchoice-scope="facts"]')).toHaveAttribute("data-reads", "847878");
+  await expect(c.locator("[data-cdclchoice-skip]")).toHaveAttribute("data-cdclchoice-skip", "same");
+  await expect(c.locator("[data-cdclchoice-skip]")).toContainText("without restarts it cannot");
 });
 
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
@@ -816,7 +818,7 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator('[data-mas-league-row="h"]')).toHaveAttribute("data-expanded", "38.7");
   await expect(l.locator("[data-mas-shrink-note]")).toBeVisible();
   await l.getByLabel("Merge league axis").selectOption("step");
-  const step = l.getByRole("button", { name: "▶ 5 step rules on 10 random instances" });
+  const step = l.getByRole("button", { name: "▶ 6 step rules on 10 random instances" });
   await expect(step).toBeDisabled();
   await l.getByLabel("Step rule prediction").selectOption("fewer");
   await step.click();
@@ -828,6 +830,7 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
+  test.setTimeout(300_000);
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const p = page.locator("[data-portfolio]");
@@ -859,4 +862,11 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-diff", "-2.5±2.1", { timeout: 120000 });
   await expect(cv.locator("[data-priorcv-verdict]")).toHaveAttribute("data-priorcv-verdict", "conditional");
   await expect(cv.locator('[data-priorcv-row="global"]')).toContainText("/ 90");
+  const rep = cv.locator("[data-priorrep]");
+  await rep.getByLabel("Replication prediction").selectOption("2");
+  await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();
+  await expect(rep.locator("[data-priorrep-verdict]")).toHaveAttribute("data-priorrep-verdict", "0", { timeout: 180000 });
+  await expect(rep.locator("[data-priorrep-verdict]")).toContainText("does not replicate");
+  await expect(rep.locator('[data-priorrep-row="original-blocks"]')).toHaveAttribute("data-clear", "1");
+  await expect(rep.locator('[data-priorrep-row="other-domain-gripper"]')).toHaveAttribute("data-identical", "1");
 });

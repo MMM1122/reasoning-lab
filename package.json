@@ -12,6 +12,7 @@
     "e2e": "playwright test --trace off"
   },
   "dependencies": {
+    "@vercel/analytics": "^2.0.1",
     "katex": "^0.19.1",
     "motion": "^15.0.3",
     "next": "^16.5.2",

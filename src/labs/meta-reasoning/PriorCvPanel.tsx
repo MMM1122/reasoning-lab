@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorKind, type PriorTable } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorKind, type PriorTable, type ReplicationRow } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -33,12 +33,14 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [res, setRes] = useState<{ report: PriorCvReport; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pooled, setPooled] = useState(false);
+  const [rep, setRep] = useState<{ rows: ReplicationRow[]; key: string; prediction: number } | null>(null);
+  const [repPrediction, setRepPrediction] = useState<number | "">("");
   const [nSeeds, setNSeeds] = useState(30);
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -56,6 +58,18 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     );
   };
   const shown = res && res.key === key ? res.report : null;
+  const repKey = JSON.stringify({ cfg, params });
+  const repShown = rep && rep.key === repKey ? rep : null;
+  const runRep = () => {
+    if (repPrediction === "") return;
+    setError(null);
+    const k = repKey,
+      pred = repPrediction;
+    jobs.run({ kind: "priorrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "priorrep" && setRep({ rows: r.rows, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
   const memberName = { gc: t("goal-count", "目标计数"), ff: "h_FF", lmcut: "LM-cut" };
   const name: Record<PriorKind, string> = { global: t("one prior for every instance", "所有实例一个先验"), conditional: t("a prior per feature bin", "每个特征区间一个先验"), pooled: t("per bin, pooled with neighbouring sizes", "每个区间，合并相邻规模") };
   const pm = (x: { mean: number; half: number } | null) => (x === null ? "—" : `${x.mean > 0 ? "+" : ""}${round(x.mean, 1)} ± ${Number.isFinite(x.half) ? round(x.half, 1) : "∞"}`);
@@ -212,6 +226,84 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           </div>
         </div>
       )}
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-priorrep>
+        <p className="text-xs text-muted">
+          {t(
+            "Replication: one comparison that comes out clear among several tried is weak evidence; it may be the one that got lucky. Run the same 5-fold comparison (global against per-bin prior, no pooling) on seeds 1–90, on fresh seeds 91–180 of the same domain, and on seeds 1–90 of the two other league domains. A cell counts as clear when both the normal and the bootstrap interval on the paired difference exclude 0.",
+            "复现：在试过的多次比较中只有一次明确，这是弱证据；它可能只是碰巧。在种子 1–90、同一领域的新种子 91–180，以及另外两个联赛领域的种子 1–90 上运行同样的 5 折比较（全局先验对分区间先验，不合并）。当配对差值的正态区间和自助法区间都不含 0 时，该格计为明确。",
+          )}
+        </p>
+        <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Of the three replications (fresh seeds and two other domains), how many will show a clear difference?", "三次复现（新种子和两个其他领域）中，有几次会显示明确的差异？")}</span>
+          <select className={selectClass} value={repPrediction} onChange={(e) => setRepPrediction(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("Replication prediction", "复现预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            {[0, 1, 2, 3].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runRep} disabled={running || repPrediction === ""}>
+          {jobs.running === "priorrep" ? t("Running…", "运行中…") : t("▶ Replicate (4 × 90 seeds)", "▶ 复现（4 × 90 个种子）")}
+        </button>
+        {repShown && (() => {
+          const reps = repShown.rows.filter((r) => r.label !== "original");
+          const clearCount = reps.filter((r) => r.clear).length;
+          const labelName = (r: ReplicationRow) =>
+            r.label === "original" ? t(`original: ${r.cfg.domain}, seeds 1–90`, `原始：${r.cfg.domain}，种子 1–90`) : r.label === "fresh-seeds" ? t(`fresh seeds: ${r.cfg.domain}, 91–180`, `新种子：${r.cfg.domain}，91–180`) : t(`other domain: ${r.cfg.domain}, seeds 1–90`, `其他领域：${r.cfg.domain}，种子 1–90`);
+          return (
+            <div className="space-y-2" data-priorrep-result>
+              <p className={clearCount === repShown.prediction ? "text-solution" : "text-warn"} data-priorrep-verdict={clearCount}>
+                {t(
+                  `${clearCount} of 3 replications clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} ${clearCount === 0 ? "The original result does not replicate here: on fresh seeds the difference shrinks into noise, and where the two priors make identical choices on every instance the per-bin prior has nothing to add. Report the original as an observation on seeds 1–90, not as a property of per-bin priors." : "Where a replication holds, look at its size as well as its sign: a clear difference of a few units of budget may not matter."}`,
+                  `3 次复现中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${clearCount === 0 ? "原始结果在这里没有复现：在新种子上差异缩小到噪声之内；而在两个先验对每个实例都做出相同选择的地方，分区间先验没有任何增益。应把原始结果报告为种子 1–90 上的观察，而不是分区间先验的性质。" : "复现成立时，除了方向还要看大小：只差几个预算单位的明确差异可能并不重要。"}`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Replication of the per-bin prior", "分区间先验的复现")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("both solved", "都解出")}</th>
+                    <th className="px-2 py-1 font-normal">{t("per-bin minus global ± 95%", "分区间减全局 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("bootstrap 95%", "自助法 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("less / more", "更少 / 更多")}</th>
+                    <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {repShown.rows.map((r) => (
+                    <tr key={`${r.label}-${r.cfg.domain}`} className="border-b border-line/40" data-priorrep-row={`${r.label}-${r.cfg.domain}`} data-clear={r.clear ? "1" : "0"} data-identical={r.identical ? "1" : "0"}>
+                      <td className="px-2 py-0.5">{labelName(r)}</td>
+                      <td className="px-2 py-0.5">{r.common}</td>
+                      <td className="px-2 py-0.5">{pm(r.diff)}</td>
+                      <td className="px-2 py-0.5">{r.boot ? `[${round(r.boot.lo, 1)}, ${round(r.boot.hi, 1)}]` : "—"}</td>
+                      <td className="px-2 py-0.5">
+                        {r.better} / {r.worse}
+                      </td>
+                      <td className="px-2 py-0.5">{r.identical ? t("same choices everywhere", "处处选择相同") : r.clear ? t("clear", "明确") : t("not clear", "不明确")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · per-bin prior replication · ${cfg.domain}`,
+                    { experiment: "prior-replication", cfg, params },
+                    repShown.rows.map((r) => `${r.label} ${r.cfg.domain} ${r.seeds.join("–")}: ${pm(r.diff)}${r.clear ? " clear" : ""}`).join("; "),
+                    repShown.rows.map((r) => ({ run: r.label, domain: r.cfg.domain, from: r.seeds[0], to: r.seeds[1], common: r.common, diff: r.diff ? round(r.diff.mean, 2) : "", half: r.diff ? round(r.diff.half, 2) : "", bootLo: r.boot ? round(r.boot.lo, 2) : "", bootHi: r.boot ? round(r.boot.hi, 2) : "", better: r.better, worse: r.worse, clear: r.clear })),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
     </div>
   );
 }

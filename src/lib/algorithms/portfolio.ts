@@ -635,3 +635,55 @@ export function portfolioBatch(cfg: LeagueInstanceConfig, seeds: number[], p: Po
   });
   return { seeds, rows, summary, common: commonSeeds.length, memberAlone, prior, trainSeeds };
 }
+
+/** One cell of the replication: the per-bin prior against the global one on one domain and seed range. */
+export interface ReplicationRow {
+  label: "original" | "fresh-seeds" | "other-domain";
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  common: number;
+  meanGlobal: number | null;
+  /** per-bin minus global, paired: normal 95% and bootstrap 95% */
+  diff: { mean: number; half: number } | null;
+  boot: { lo: number; hi: number } | null;
+  better: number;
+  worse: number;
+  /** both intervals exclude 0 */
+  clear: boolean;
+  /** the two priors made the same choices on every instance (difference exactly 0) */
+  identical: boolean;
+}
+
+/**
+ * Replication: the 5-fold comparison on the original seeds 1–90, on fresh seeds 91–180 of the same domain, and on
+ * seeds 1–90 of the two other league domains. A result that holds only on the seeds it was found on is weak.
+ */
+export function priorReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): ReplicationRow[] {
+  const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
+  const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
+    { label: "original", cfg, from: 1 },
+    { label: "fresh-seeds", cfg, from: 91 },
+    ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
+  ];
+  return cells.map((c, i) => {
+    const r = priorCrossValidation(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t));
+    const s = r.summary.find((x) => x.prior === "conditional")!;
+    const g = r.summary.find((x) => x.prior === "global")!;
+    const normalClear = !!s.diff && Number.isFinite(s.diff.half) && Math.abs(s.diff.mean) > s.diff.half;
+    const bootClear = !!s.boot && (s.boot.lo > 0 || s.boot.hi < 0);
+    return {
+      label: c.label,
+      cfg: c.cfg,
+      seeds: [c.from, c.from + 89],
+      common: r.common,
+      meanGlobal: g.meanCommon,
+      diff: s.diff,
+      boot: s.boot,
+      better: r.better,
+      worse: r.worse,
+      clear: normalClear && bootClear,
+      identical: r.better === 0 && r.worse === 0,
+    };
+  });
+}
