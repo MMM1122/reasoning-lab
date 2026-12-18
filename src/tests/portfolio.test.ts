@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -239,5 +239,32 @@ describe("portfolio with a work budget", () => {
     for (let b = 0; b < 3; b++) expect(r.pooledTable!.ci![b]!.ff).toBeLessThan(r.fullTable.ci![b]!.ff);
     // pooling only adds rows: the global and per-bin columns are the unpooled run's
     expect(round(by.conditional.meanCommon!, 1)).toBe(68.9);
+  });
+
+  it("the bootstrap interval is seeded, brackets the mean, and collapses for constant data", () => {
+    const xs = [3, -1, 4, 1, -5, 9, 2, 6, -5, 3];
+    const a = bootstrapCI(xs)!,
+      b = bootstrapCI(xs)!;
+    expect(a).toEqual(b);
+    expect(a.lo).toBeLessThan(1.7);
+    expect(a.hi).toBeGreaterThan(1.7);
+    expect(bootstrapCI([2, 2, 2, 2])).toEqual({ lo: 2, hi: 2 });
+    expect(bootstrapCI([1])).toBeNull();
+  });
+
+  it("30 seeds in work: the bootstrap excludes 0 for the per-bin prior ([−32.5, −1.3]) where the normal interval does not; 90 seeds: the saving shrinks to −2.5 ± 2.1 and both methods exclude 0", { timeout: 120000 }, () => {
+    const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+    const r30 = priorCrossValidation(blocks6, seeds, p, 5, undefined, { pooled: true });
+    const c30 = r30.summary.find((x) => x.prior === "conditional")!;
+    expect([round(c30.boot!.lo, 1), round(c30.boot!.hi, 1)]).toEqual([-32.5, -1.3]);
+    expect(Math.abs(c30.diff!.mean)).toBeLessThan(c30.diff!.half);
+    const r90 = priorCrossValidation(blocks6, Array.from({ length: 90 }, (_, i) => i + 1), p, 5, undefined, { pooled: true });
+    const by = Object.fromEntries(r90.summary.map((x) => [x.prior, x]));
+    expect(r90.common).toBe(89);
+    expect([round(by.conditional.diff!.mean, 1), round(by.conditional.diff!.half, 1)]).toEqual([-2.5, 2.1]);
+    expect([round(by.conditional.boot!.lo, 1), round(by.conditional.boot!.hi, 1)]).toEqual([-4.9, -0.6]);
+    expect([round(by.pooled.diff!.mean, 1), round(by.pooled.diff!.half, 1)]).toEqual([2.1, 10]);
+    expect([r90.better, r90.worse]).toEqual([6, 0]);
+    expect(r90.fullTable.counts).toEqual([39, 22, 29]);
   });
 });

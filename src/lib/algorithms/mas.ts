@@ -57,7 +57,7 @@ export interface MasStep {
    * per-step choice only: the share of states the bound forced together, 1 − limit / size, for the larger system
    * that had to shrink (0 when nothing shrank); the shrink strategy it picked; whether labels were reduced
    */
-  choice?: { forced: number; shrink: ShrinkStrategy | null; labels: boolean };
+  choice?: { forced: number; shrink: ShrinkStrategy | null; labels: boolean; limit?: number; spread?: number };
 }
 
 /**
@@ -101,6 +101,12 @@ export interface MasOptions {
    */
   perStep?: boolean;
   forcedThreshold?: number;
+  /**
+   * the per-step test: "forced" (the share of states forced together, above) or "spread" (look at goal distances:
+   * bisimulation only when the bound is below the number of distinct h values, so that goal-distance shrinking
+   * would have to combine different h values anyway; otherwise goal distances, which then lose no h now)
+   */
+  perStepTest?: "forced" | "spread";
 }
 
 /** A node of the merge tree: a fact, or the product of two subtrees with its table (left · nRight + right → index). */
@@ -374,7 +380,15 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const threshold = opts.forcedThreshold ?? 0.5;
   const labelReduction = !perStep && !!opts.labelReduction;
   /** per-step: the strategy a shrink of an n-state system to `limit` uses (the cheap test: the forced share) */
-  const pickShrink = (n: number, limit: number): ShrinkStrategy => (!perStep ? shrinkStrategy : 1 - limit / n <= threshold ? "bisim" : "h");
+  const spreadTest = opts.perStepTest === "spread";
+  /** the number of distinct finite goal distances among the reachable states of a system */
+  const hSpread = (T: TS) => {
+    const { g, h } = distances(T, costs);
+    const vals = new Set<number>();
+    for (let st = 0; st < T.n; st++) if (g[st] !== Infinity && h[st] !== Infinity) vals.add(h[st]);
+    return vals.size;
+  };
+  const pickShrink = (T: TS, limit: number): ShrinkStrategy => (!perStep ? shrinkStrategy : spreadTest ? (hSpread(T) > limit ? "bisim" : "h") : 1 - limit / T.n <= threshold ? "bisim" : "h");
   let labelsUsed = labelReduction;
   const costs = problem.actions.map(actionCost);
   const initSet = new Set(problem.init),
@@ -404,7 +418,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     for (let i = 0; i < t.length; i++) if (t[i] >= 0) t[i] = map[t[i]];
   };
   const doShrink = (sys: Sys, limit: number): MasStep["shrink"] => {
-    const r = shrink(sys.ts, costs, limit, pickShrink(sys.ts.n, limit), shrinkRng);
+    const r = shrink(sys.ts, costs, limit, pickShrink(sys.ts, limit), shrinkRng);
     remap(sys, r.map);
     sys.ts = r.ts;
     return r.how;
@@ -471,8 +485,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       b = B;
     if (a.n * b.n > bound) {
       const [la, lb] = limits(a.n, b.n);
-      if (a.n > la) a = shrink(a, costs, la, pickShrink(a.n, la), shrinkRng).ts;
-      if (b.n > lb) b = shrink(b, costs, lb, pickShrink(b.n, lb), shrinkRng).ts;
+      if (a.n > la) a = shrink(a, costs, la, pickShrink(a, la), shrinkRng).ts;
+      if (b.n > lb) b = shrink(b, costs, lb, pickShrink(b, lb), shrinkRng).ts;
     }
     if (a.n * b.n > MAX_PRODUCT) return -1;
     const P = product(a, b);
@@ -489,8 +503,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       mb: Int32Array | null = null;
     if (a.n * b.n > bound) {
       const [la, lb] = limits(a.n, b.n);
-      if (a.n > la) ({ ts: a, map: ma } = shrink(a, costs, la, pickShrink(a.n, la), shrinkRng));
-      if (b.n > lb) ({ ts: b, map: mb } = shrink(b, costs, lb, pickShrink(b.n, lb), shrinkRng));
+      if (a.n > la) ({ ts: a, map: ma } = shrink(a, costs, la, pickShrink(a, la), shrinkRng));
+      if (b.n > lb) ({ ts: b, map: mb } = shrink(b, costs, lb, pickShrink(b, lb), shrinkRng));
     }
     if (a.n * b.n > MAX_PRODUCT) return -1;
     const P = product(a, b);
@@ -527,8 +541,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       choice = { forced: 0, shrink: null, labels: reduce };
       if (A.ts.n * B.ts.n > bound) {
         const [la, lb] = limits(A.ts.n, B.ts.n);
-        const big = A.ts.n - la >= B.ts.n - lb ? { n: A.ts.n, l: la } : { n: B.ts.n, l: lb };
-        if (big.n > big.l) choice = { forced: 1 - big.l / big.n, shrink: pickShrink(big.n, big.l), labels: reduce };
+        const big = A.ts.n - la >= B.ts.n - lb ? { ts: A.ts, l: la } : { ts: B.ts, l: lb };
+        if (big.ts.n > big.l) choice = { forced: 1 - big.l / big.ts.n, shrink: pickShrink(big.ts, big.l), labels: reduce, limit: big.l, ...(spreadTest ? { spread: hSpread(big.ts) } : {}) };
       }
     }
     let how = "none" as MasStep["shrink"];
@@ -734,8 +748,8 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
   return { hStar, rows };
 }
 
-/** step axis: goal-distance shrinking with labels reduced every step, or the per-step choice at a 10% / 25% threshold */
-export type StepVariant = "h-labels" | "step-10" | "step-25";
+/** step axis: goal-distance shrinking with labels reduced every step, or the per-step choice (forced share at 10% / 25%, or the goal-distance spread) */
+export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread";
 export type MasLeagueVariant = MergeStrategy | ShrinkStrategy | StepVariant;
 
 export interface MasLeagueRow {
@@ -745,8 +759,10 @@ export interface MasLeagueRow {
   strategy: MergeStrategy;
   shrink: ShrinkStrategy;
   labelReduction: boolean;
-  /** per-step choice: the threshold on the forced share (null when the choice is fixed) */
+  /** per-step choice: the threshold on the forced share (null when the choice is fixed or uses the spread test) */
   threshold: number | null;
+  /** fixed settings, or the per-step test used */
+  rule: "fixed" | "forced" | "spread";
   /** per-step choice: shrinks that picked bisimulation, of all shrinks; label reductions (all variants) */
   bisimShrinks: number;
   shrinks: number;
@@ -781,20 +797,26 @@ export type MasLeagueAxis = "merge" | "shrink" | "step";
  */
 export function masLeague(problems: { seed: number; problem: PlanningProblem }[], bound: number, cap = 20000, onRow?: (done: number, total: number) => void, axis: MasLeagueAxis = "merge"): { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number } {
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-  type Combo = { variant: MasLeagueVariant; strategy: MergeStrategy; shrink: ShrinkStrategy; labelReduction: boolean; threshold: number | null };
-  const fixed = (variant: MasLeagueVariant, strategy: MergeStrategy, shrink: ShrinkStrategy, labelReduction = false): Combo => ({ variant, strategy, shrink, labelReduction, threshold: null });
+  type Combo = { variant: MasLeagueVariant; strategy: MergeStrategy; shrink: ShrinkStrategy; labelReduction: boolean; threshold: number | null; rule: MasLeagueRow["rule"] };
+  const fixed = (variant: MasLeagueVariant, strategy: MergeStrategy, shrink: ShrinkStrategy, labelReduction = false): Combo => ({ variant, strategy, shrink, labelReduction, threshold: null, rule: "fixed" });
   const combos: Combo[] =
     axis === "merge"
       ? MERGE_STRATEGIES.map((strategy) => fixed(strategy, strategy, "h"))
       : axis === "shrink"
         ? SHRINK_STRATEGIES.map((shrink) => fixed(shrink, "linear-goal", shrink))
-        : [fixed("h", "linear-goal", "h"), fixed("h-labels", "linear-goal", "h", true), { ...fixed("step-10", "linear-goal", "h"), threshold: 0.1 }, { ...fixed("step-25", "linear-goal", "h"), threshold: 0.25 }];
+        : [
+            fixed("h", "linear-goal", "h"),
+            fixed("h-labels", "linear-goal", "h", true),
+            { ...fixed("step-10", "linear-goal", "h"), threshold: 0.1, rule: "forced" },
+            { ...fixed("step-25", "linear-goal", "h"), threshold: 0.25, rule: "forced" },
+            { ...fixed("step-spread", "linear-goal", "h"), rule: "spread" },
+          ];
   const rows: MasLeagueRow[] = [];
   problems.forEach(({ seed, problem }, i) => {
     for (const c of combos) {
       const t0 = now();
       try {
-        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.threshold !== null ? { perStep: true, forcedThreshold: c.threshold } : {}) });
+        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" ? { perStep: true, perStepTest: "spread" as const } : {}) });
         const buildMs = now() - t0;
         const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
         const chosen = m.steps.filter((x) => x.choice?.shrink);

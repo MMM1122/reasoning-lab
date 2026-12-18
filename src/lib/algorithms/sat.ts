@@ -277,6 +277,8 @@ export interface CdclOptions {
   heap?: boolean;
   /** decide a variable's last value instead of always trying true first */
   phaseSaving?: boolean;
+  /** phase saving only for the variables v with phaseMask[v] true (the rest always try true first) */
+  phaseMask?: ArrayLike<boolean>;
 }
 
 /**
@@ -630,7 +632,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     if (!v) return result(true);
     decisions++;
     trailLim.push(trail.length);
-    assign(opts.phaseSaving && saved[v] === -1 ? -v : v, -1);
+    assign(opts.phaseSaving && (!opts.phaseMask || opts.phaseMask[v]) && saved[v] === -1 ? -v : v, -1);
   }
 }
 

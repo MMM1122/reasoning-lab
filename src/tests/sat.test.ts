@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cdcl, cdclBatch, cdclChoiceBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
-import { encode, satPlan } from "@/lib/algorithms/satplan";
+import { encode, phaseMask, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -427,5 +427,45 @@ describe("choosing the next variable: a heap and phase saving", () => {
       expect(b.steps!.length).toBe(a.steps!.length);
       expect(b.choiceSteps).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("phase saving by variable kind", () => {
+  it("a mask limits phase saving to its variables; with an all-true mask it is plain phase saving, with an all-false one plain CDCL", () => {
+    for (let k = 0; k < 60; k++) {
+      const n = 6 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 1300 + k);
+      const base = { watched: true, heap: true, restarts: true, restartUnit: 1 };
+      const all = cdcl(n, cs, { ...base, phaseSaving: true });
+      const masked = cdcl(n, cs, { ...base, phaseSaving: true, phaseMask: Array(n + 1).fill(true) });
+      expect([masked.conflicts, masked.reads]).toEqual([all.conflicts, all.reads]);
+      const off = cdcl(n, cs, { ...base, phaseSaving: true, phaseMask: Array(n + 1).fill(false) });
+      const plain = cdcl(n, cs, base);
+      expect([off.conflicts, off.reads]).toEqual([plain.conflicts, plain.reads]);
+      const half = cdcl(n, cs, { ...base, phaseSaving: true, phaseMask: Array.from({ length: n + 1 }, (_, v) => v % 2 === 0) });
+      expect(half.sat).toBe(brute(n, cs));
+      if (half.sat) expect(satisfies(half.model!, cs)).toBe(true);
+    }
+  });
+
+  it("the masks split an encoding into fact and action variables", () => {
+    const enc = encode(keyAndDoor(), 3);
+    const f = phaseMask(enc, "facts"),
+      a = phaseMask(enc, "actions");
+    for (let v = 1; v <= enc.vars; v++) expect(f[v] !== a[v]).toBe(true);
+    expect(f[0] || a[0]).toBe(false);
+    expect(enc.describe(enc.actionVar(0, 0))).toContain("@0");
+    expect(a[enc.actionVar(0, 0)]).toBe(true);
+    expect(f[enc.factVar(keyAndDoor().goal[0], 3)]).toBe(true);
+  });
+
+  it("two-handed robot, 3 balls, no restarts: fact phases read 847,878 literals, action phases 707,046, all 711,992, none 571,737", { timeout: 60000 }, () => {
+    const r = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, false);
+    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046]]);
+    // with restarts, action phases alone read fewer than none
+    const rr = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, true);
+    const by = Object.fromEntries(rr.scopes!.map((x) => [x.scope, x.reads]));
+    expect([by.none, by.actions, by.facts]).toEqual([289599, 269214, 419466]);
+    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes).toBeUndefined();
   });
 });

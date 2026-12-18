@@ -4,6 +4,7 @@ import { MinHeap } from "./heap";
 import { groundReachable, toProblem } from "./schemas";
 import { leagueInstance, type LeagueInstanceConfig } from "./league";
 import { work } from "./work";
+import { mulberry32 } from "@/lib/random/rng";
 
 /**
  * A heuristic portfolio under a shared budget: the meta-reasoning question asked of planners.
@@ -476,6 +477,24 @@ export function learnPriorTable(ms: MemberMeasure[], bins = 3): PriorTable {
 }
 
 /**
+ * Percentile bootstrap for a mean: resample the values with replacement `resamples` times (seeded) and take the
+ * 2.5th and 97.5th percentiles of the resampled means. It assumes nothing about the shape of the distribution,
+ * only that the instances are independent draws.
+ */
+export function bootstrapCI(xs: number[], resamples = 2000, seed = 1): { lo: number; hi: number } | null {
+  if (xs.length < 2) return null;
+  const rng = mulberry32(seed);
+  const means: number[] = [];
+  for (let b = 0; b < resamples; b++) {
+    let sum = 0;
+    for (let i = 0; i < xs.length; i++) sum += xs[Math.floor(rng() * xs.length)];
+    means.push(sum / xs.length);
+  }
+  means.sort((a, b) => a - b);
+  return { lo: means[Math.floor(0.025 * resamples)], hi: means[Math.ceil(0.975 * resamples) - 1] };
+}
+
+/**
  * The same domain one size down and one size up (blocks, balls or packages ± 1): extra training instances for a
  * pooled prior. Pooling assumes the per-bin budgets transfer across sizes; that is the hypothesis being tested.
  */
@@ -502,7 +521,7 @@ export interface PriorCvReport {
   folds: number;
   rows: PriorCvRow[];
   /** solved, and mean budget on the instances every prior solved, with its 95% half-width */
-  summary: { prior: PriorKind; solved: number; meanCommon: number | null; half: number | null; diff: { mean: number; half: number } | null }[];
+  summary: { prior: PriorKind; solved: number; meanCommon: number | null; half: number | null; diff: { mean: number; half: number } | null; boot: { lo: number; hi: number } | null }[];
   common: number;
   /** instances where the conditional prior spent less / more than the global one (both solved) */
   better: number;
@@ -569,8 +588,10 @@ export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[],
     summary: kinds.map((k) => {
       const ci = meanCI(both.map((r) => r[k]!.total));
       // paired: this prior's spend minus the global prior's, instance by instance
-      const diff = k === "global" ? null : meanCI(both.map((r) => r[k]!.total - r.global.total));
-      return { prior: k, solved: rows.filter((r) => r[k]!.solved).length, meanCommon: ci?.mean ?? null, half: ci?.half ?? null, diff };
+      const diffs = both.map((r) => r[k]!.total - r.global.total);
+      const diff = k === "global" ? null : meanCI(diffs);
+      const boot = k === "global" ? null : bootstrapCI(diffs);
+      return { prior: k, solved: rows.filter((r) => r[k]!.solved).length, meanCommon: ci?.mean ?? null, half: ci?.half ?? null, diff, boot };
     }),
     common: both.length,
     better: twoWay.filter((r) => r.conditional.total < r.global.total).length,

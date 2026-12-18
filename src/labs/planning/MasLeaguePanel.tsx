@@ -31,6 +31,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     "h-labels": t("goal distance + labels reduced at every step", "目标距离 + 每步约简标签"),
     "step-10": t("per-step choice, bisimulation when ≤ 10% forced", "逐步选择，被迫合并 ≤ 10% 时用双模拟"),
     "step-25": t("per-step choice, bisimulation when ≤ 25% forced", "逐步选择，被迫合并 ≤ 25% 时用双模拟"),
+    "step-spread": t("per-step choice, bisimulation when N < distinct h values", "逐步选择，N 小于不同 h 值个数时用双模拟"),
   };
   const variantName = (v: MasLeagueVariant) => (v in stepName ? stepName[v as StepVariant] : v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
   const [stepPrediction, setStepPrediction] = useState<"" | "same" | "fewer" | "more">("");
@@ -55,7 +56,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
   const shown = res && res.domain === domain && res.bound === bound && res.axis === axis ? res : null;
   const fewest = shown ? Math.min(...shown.summary.map((s) => s.meanExpanded ?? Infinity)) : null;
   const bisimShare = (v: MasLeagueVariant) => {
-    const mine = shown!.rows.filter((r) => r.variant === v && r.threshold !== null);
+    const mine = shown!.rows.filter((r) => r.variant === v && r.rule !== "fixed");
     if (!mine.length) return "—";
     return `${mine.reduce((a, r) => a + r.bisimShrinks, 0)} / ${mine.reduce((a, r) => a + r.shrinks, 0)}`;
   };
@@ -96,7 +97,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
         <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">
           N
           <select className={selectClass} value={bound} onChange={(e) => setBound(Number(e.target.value))} aria-label={t("Merge league bound", "合并联赛界限")}>
-            {[64, 256].map((b) => (
+            {[4, 64, 256].map((b) => (
               <option key={b} value={b}>
                 {b}
               </option>
@@ -110,7 +111,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例")
               : axis === "shrink"
                 ? t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")
-                : t("▶ 4 step rules on 10 random instances", "▶ 4 种逐步规则、10 个随机实例")}
+                : t("▶ 5 step rules on 10 random instances", "▶ 5 种逐步规则、10 个随机实例")}
         </button>
         {running && (
           <button className={buttonClass} onClick={jobs.cancel}>
@@ -190,6 +191,19 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               )}
             </p>
           )}
+          {shown.axis === "step" && (() => {
+            const sp = shown.summary.find((x) => x.variant === "step-spread"),
+              hl = shown.summary.find((x) => x.variant === "h-labels");
+            if (!sp || !hl || sp.meanExpanded === null || hl.meanExpanded === null) return null;
+            return (
+              <p className="max-w-3xl text-[11px] text-muted" data-mas-spread={bisimShare("step-spread")}>
+                {t(
+                  `The spread test asks a different question: can goal-distance shrinking keep every h value apart (distinct h values ≤ the limit)? If so it keeps goal distances, which then lose no h now; only when it cannot does it try bisimulation. Here it picked bisimulation on ${bisimShare("step-spread")} shrinks, with ${round(sp.meanExpanded, 1)} expansions against ${round(hl.meanExpanded, 1)}. At N = 64 and 256 the systems never have more distinct h values than the limit, so it never picks bisimulation and cannot lose; at N = 4 it does, which on the instances we tried helped the robot and the towers and hurt road delivery.`,
+                  `分布测试问的是另一个问题：按目标距离收缩能否让每个 h 值分开（不同 h 值个数 ≤ 限制）？能则保留目标距离，此时不损失当前的 h；只有不能时才尝试双模拟。这里它在 ${bisimShare("step-spread")} 次收缩中选择了双模拟，扩展 ${round(sp.meanExpanded, 1)}，对比 ${round(hl.meanExpanded, 1)}。在 N = 64 和 256 时，系统的不同 h 值从不超过限制，所以它从不选双模拟，也就不会更差；在 N = 4 时它会选，在我们试过的实例上这对机器人和积木塔有帮助，对道路配送有害。`,
+                )}
+              </p>
+            );
+          })()}
           {shown.axis === "shrink" && (
             <p className="max-w-3xl text-[11px] text-muted" data-mas-shrink-note>
               {t(
@@ -205,7 +219,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             )}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button className={buttonClass} onClick={() => download(`mas-league-${shown.axis}-${shown.domain}-N${shown.bound}.csv`, toCSV(shown.rows.map((r) => ({ seed: r.seed, variant: r.variant, merge: r.strategy, shrink: r.shrink, labelReduction: r.labelReduction, threshold: r.threshold ?? "", bisimShrinks: r.bisimShrinks, shrinks: r.shrinks, labelWork: r.labelWork, hStart: r.error ? "" : r.hInit, cost: r.cost ?? "", expanded: r.expanded, built: r.built, trials: r.trials, buildMs: Math.round(r.buildMs), error: r.error ?? "" }))), "text/csv")}>
+            <button className={buttonClass} onClick={() => download(`mas-league-${shown.axis}-${shown.domain}-N${shown.bound}.csv`, toCSV(shown.rows.map((r) => ({ seed: r.seed, variant: r.variant, merge: r.strategy, shrink: r.shrink, labelReduction: r.labelReduction, rule: r.rule, threshold: r.threshold ?? "", bisimShrinks: r.bisimShrinks, shrinks: r.shrinks, labelWork: r.labelWork, hStart: r.error ? "" : r.hInit, cost: r.cost ?? "", expanded: r.expanded, built: r.built, trials: r.trials, buildMs: Math.round(r.buildMs), error: r.error ?? "" }))), "text/csv")}>
               {t("Export CSV", "导出 CSV")}
             </button>
             <button

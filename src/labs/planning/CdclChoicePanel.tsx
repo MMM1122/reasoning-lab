@@ -7,13 +7,14 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { toCSV } from "@/lib/statistics/stats";
+import type { ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 
 const RANDOM = { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) };
 type Outcome = "fewer" | "same" | "more";
-type Result = { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; instance: string; restarts: boolean; prediction: Outcome };
+type Result = { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; instance: string; restarts: boolean; prediction: Outcome; scopePrediction: "facts" | "actions" | null };
 
 const short = (x: number) => (x >= 1e6 ? `${+(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${+(x / 1e3).toFixed(1)}k` : String(x));
 /** within 2% counts as "about the same" */
@@ -27,6 +28,7 @@ export function CdclChoicePanel() {
   const [instance, setInstance] = useState("random");
   const [restarts, setRestarts] = useState(true);
   const [prediction, setPrediction] = useState<Outcome | "">("");
+  const [scopePrediction, setScopePrediction] = useState<"facts" | "actions" | "">("");
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
   const running = jobs.busy === "cdclchoice";
@@ -36,14 +38,17 @@ export function CdclChoicePanel() {
     "scan-phase": t("scan, phase saving", "扫描，相位保存"),
     "heap-phase": t("heap, phase saving", "堆，相位保存"),
   };
+  const planning = instance !== "random";
+  const ready = !!prediction && (!planning || !!scopePrediction);
   const run = () => {
-    if (!prediction) return;
+    if (!ready) return;
     setError(null);
     const inst = instance,
       rs = restarts,
-      pred = prediction;
+      pred = prediction as Outcome,
+      spred = planning ? (scopePrediction as "facts" | "actions") : null;
     jobs.run({ kind: "cdclchoice", instance: inst === "random" ? { random: RANDOM } : { source: PROBLEM_SOURCES[inst], maxHorizon: 14 }, restarts: rs }).then(
-      (r) => r.kind === "cdclchoice" && setRes({ totals: r.totals, rows: r.rows, instance: inst, restarts: rs, prediction: pred }),
+      (r) => r.kind === "cdclchoice" && setRes({ totals: r.totals, rows: r.rows, scopes: r.scopes, instance: inst, restarts: rs, prediction: pred, scopePrediction: spred }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
@@ -93,8 +98,20 @@ export function CdclChoicePanel() {
             </select>
           </label>
         </div>
+        {planning && (
+          <div className="border border-line bg-surface/70 p-3">
+            <label className="flex flex-wrap items-center gap-2">
+              <span>{t("On a planning encoding, whose saved phases will cost more literals read: the fact variables (Fact@t) or the action variables (Action@t)?", "在规划编码上，谁的保存相位会多花读取文字：事实变量 (Fact@t) 还是动作变量 (Action@t)？")}</span>
+              <select className={selectClass} value={scopePrediction} onChange={(e) => setScopePrediction(e.target.value as "facts" | "actions")} aria-label={t("Phase scope prediction", "相位范围预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="facts">{t("the fact variables", "事实变量")}</option>
+                <option value="actions">{t("the action variables", "动作变量")}</option>
+              </select>
+            </label>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
-          <button className={buttonClass} onClick={run} disabled={running || !prediction}>
+          <button className={buttonClass} onClick={run} disabled={running || !ready}>
             {running ? t("Solving…", "求解中…") : t("▶ Run 4 ways of choosing", "▶ 运行 4 种选择方式")}
           </button>
           {running && (
@@ -108,8 +125,8 @@ export function CdclChoicePanel() {
           <div className="space-y-2" data-cdclchoice-result>
             <p className={shown.prediction === outcome ? "text-solution" : "text-warn"} data-cdclchoice-verdict={outcome}>
               {t(
-                `Phase saving read ${pct > 0 ? "+" : ""}${pct}% literals (heap, ${shown.restarts ? "with" : "without"} restarts)${shown.prediction === outcome ? " — as you predicted." : " — not what you predicted."} On these runs it helps the random formulas a little and hurts the larger planning encodings (gripper with 3 balls, key and door, road delivery). One plausible reading, not tested here: the saved phase brings back part of a plan that the learned clauses have just ruled out, so the solver walks into the same conflicts again. On the small planning problems there are too few backjumps for the saved phase to matter at all.`,
-                `相位保存的读取文字数变化 ${pct > 0 ? "+" : ""}${pct}%（堆，${shown.restarts ? "有" : "无"}重启）${shown.prediction === outcome ? "——与你的预测一致。" : "——与你的预测不同。"}在这些运行中，它对随机公式略有帮助，而对较大的规划编码有害（3 个球的 gripper、钥匙与门、道路配送）。一种可能的解释（这里未检验）：保存的相位带回了刚被学到子句排除的部分规划，于是求解器再次走进同样的冲突。在小的规划问题上回跳太少，保存的相位根本起不了作用。`,
+                `Phase saving read ${pct > 0 ? "+" : ""}${pct}% literals (heap, ${shown.restarts ? "with" : "without"} restarts)${shown.prediction === outcome ? " — as you predicted." : " — not what you predicted."} On these runs it helps the random formulas a little and hurts the larger planning encodings (gripper with 3 balls, key and door, road delivery). One guess: the saved phase brings back part of a plan that the learned clauses have just ruled out, so the solver walks into the same conflicts again. On a planning problem the table of variable kinds tests that guess. On the small planning problems there are too few backjumps for the saved phase to matter at all.`,
+                `相位保存的读取文字数变化 ${pct > 0 ? "+" : ""}${pct}%（堆，${shown.restarts ? "有" : "无"}重启）${shown.prediction === outcome ? "——与你的预测一致。" : "——与你的预测不同。"}在这些运行中，它对随机公式略有帮助，而对较大的规划编码有害（3 个球的 gripper、钥匙与门、道路配送）。一种猜测：保存的相位带回了刚被学到子句排除的部分规划，于是求解器再次走进同样的冲突。在规划问题上，按变量种类的表格检验这个猜测。在小的规划问题上回跳太少，保存的相位根本起不了作用。`,
               )}
             </p>
             <p className="text-xs text-muted" data-cdclchoice-heap={heapRatio.toFixed(2)}>
@@ -117,6 +134,42 @@ export function CdclChoicePanel() {
                 ? t(`The heap made the same ${by("heap").conflicts.toLocaleString()} conflicts as the scan and compared ${heapRatio.toFixed(1)}× fewer variables while choosing.`, `堆与扫描产生同样的 ${by("heap").conflicts.toLocaleString()} 次冲突，选择时比较的变量少 ${heapRatio.toFixed(1)} 倍。`)
                 : t(`The heap made the same ${by("heap").conflicts.toLocaleString()} conflicts as the scan but compared ${(1 / heapRatio).toFixed(1)}× more variables: with this few decisions, building and repairing the heap costs more than scanning a short list.`, `堆与扫描产生同样的 ${by("heap").conflicts.toLocaleString()} 次冲突，但比较的变量多 ${(1 / heapRatio).toFixed(1)} 倍：决策这么少时，建堆和维护堆比扫描一张短列表更贵。`)}
             </p>
+            {shown.scopes && shown.scopePrediction && (
+              <div className="space-y-1" data-cdclchoice-scopes>
+                {(() => {
+                  const sc = Object.fromEntries(shown.scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
+                  const worse: "facts" | "actions" | "tie" = sc.facts.reads > sc.actions.reads ? "facts" : sc.actions.reads > sc.facts.reads ? "actions" : "tie";
+                  return (
+                    <p className={worse === shown.scopePrediction ? "text-solution" : "text-warn"} data-cdclchoice-scope-verdict={worse}>
+                      {worse === "tie"
+                        ? t("Saving phases for the facts alone or the actions alone reads the same here: too few backjumps for either to matter.", "这里只为事实或只为动作保存相位，读取量相同：回跳太少，两者都不起作用。")
+                        : t(
+                            `Saved phases of the ${worse === "facts" ? "fact" : "action"} variables cost more here${worse === shown.scopePrediction ? " — as you predicted." : " — not what you predicted."} This tests the guess above: if restoring half-built plans (action phases) were the problem, action-only phase saving would read the most. ${worse === "facts" ? "Instead the fact phases do more harm. One reading, untested: a restored fact value forces, through the frame axioms, actions that explain it." : "So the guess holds on this problem."}`,
+                            `这里${worse === "facts" ? "事实" : "动作"}变量的保存相位代价更高${worse === shown.scopePrediction ? "——与你的预测一致。" : "——与你的预测不同。"}这检验了上面的猜测：如果问题出在恢复半成品规划（动作相位），只对动作保存相位应读取最多。${worse === "facts" ? "实际上事实相位危害更大。一种未经检验的解读：恢复的事实值通过框架公理迫使解释它的动作成立。" : "所以在这个问题上猜测成立。"}`,
+                          )}
+                    </p>
+                  );
+                })()}
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Phase saving by variable kind", "按变量种类的相位保存")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("heap, phase saving on", "堆，相位保存作用于")}</th>
+                      <th className="px-2 py-1 font-normal">{t("conflicts", "冲突")}</th>
+                      <th className="px-2 py-1 font-normal">{t("literals read", "读取文字")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.scopes.map((x) => (
+                      <tr key={x.scope} className="border-b border-line/40" data-cdclchoice-scope={x.scope} data-reads={x.reads}>
+                        <td className="px-2 py-0.5">{{ none: t("no variables (always true)", "无（总先试真）"), all: t("all variables", "全部变量"), facts: t("fact variables only", "仅事实变量"), actions: t("action variables only", "仅动作变量") }[x.scope]}</td>
+                        <td className="px-2 py-0.5">{x.conflicts.toLocaleString()}</td>
+                        <td className="px-2 py-0.5">{x.reads.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Four ways of choosing", "四种选择方式")}>
                 <thead>

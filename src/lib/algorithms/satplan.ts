@@ -99,6 +99,15 @@ export interface HorizonAttempt {
   ms: number;
 }
 
+/** which variables of the encoding phase saving applies to: all, the fact variables f@t, or the action variables a@t */
+export type PhaseScope = "all" | "facts" | "actions";
+export const PHASE_SCOPES: PhaseScope[] = ["all", "facts", "actions"];
+/** the mask for a scope: index v is true when phase saving applies to variable v */
+export function phaseMask(enc: SatEncoding, scope: PhaseScope): boolean[] {
+  const firstAction = enc.actionVar(0, 0);
+  return Array.from({ length: enc.vars + 1 }, (_, v) => v > 0 && (scope === "all" || (scope === "facts" ? v < firstAction : v >= firstAction)));
+}
+
 export type SatSolver = "dpll" | "cdcl" | "cdcl-watched";
 export const SAT_SOLVERS: SatSolver[] = ["dpll", "cdcl", "cdcl-watched"];
 
@@ -129,7 +138,7 @@ export interface SatPlanResult {
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** Try horizons 0, 1, 2, … up to maxHorizon; decode the first model into parallel steps and check the plan. */
-export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll", opts: { maxReads?: number; cdcl?: Pick<CdclOptions, "heap" | "phaseSaving" | "restarts"> } = {}): SatPlanResult {
+export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll", opts: { maxReads?: number; cdcl?: Pick<CdclOptions, "heap" | "phaseSaving" | "restarts">; phaseScope?: PhaseScope } = {}): SatPlanResult {
   const attempts: HorizonAttempt[] = [];
   const budget = opts.maxReads ?? Infinity;
   let used = 0;
@@ -140,7 +149,7 @@ export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions 
     const t0 = now();
     const enc = encode(problem, T);
     const left = budget - used;
-    const rc = solver !== "dpll" ? cdcl(enc.vars, enc.clauses, { maxConflicts: maxDecisions, keepLearned: 200, watched: solver === "cdcl-watched", maxReads: left, ...opts.cdcl }) : null;
+    const rc = solver !== "dpll" ? cdcl(enc.vars, enc.clauses, { maxConflicts: maxDecisions, keepLearned: 200, watched: solver === "cdcl-watched", maxReads: left, ...opts.cdcl, ...(opts.phaseScope && opts.phaseScope !== "all" ? { phaseMask: phaseMask(enc, opts.phaseScope) } : {}) }) : null;
     const r = rc ?? dpll(enc.vars, enc.clauses, { maxDecisions, maxReads: left });
     used += r.reads + r.otherReads;
     const attempt: HorizonAttempt = { horizon: T, vars: enc.vars, clauses: enc.clauses.length, sat: r.sat, capped: r.capped, decisions: r.decisions, propagations: r.propagations, conflicts: r.conflicts, reads: r.reads + r.otherReads, ms: now() - t0 };
