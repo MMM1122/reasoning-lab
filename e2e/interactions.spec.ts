@@ -806,4 +806,9 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(p.locator("[data-portfolio-alone]")).toContainText("A* · LM-cut 4/30");
   await expect(p.locator('[data-portfolio-row="cost"]')).toContainText("30 / 30");
   await expect(p.locator('[data-portfolio-trace="cost"]').getByRole("list", { name: "Cost-aware decisions" })).toBeVisible();
+  const cv = p.locator("[data-priorcv]");
+  await cv.getByRole("button", { name: "▶ Cross-validate the two priors (5 folds)" }).click();
+  await expect(cv.locator('[data-priorcv-row="conditional"]')).toHaveAttribute("data-mean", "68.9", { timeout: 60000 });
+  await expect(cv.locator('[data-priorcv-row="global"]')).toHaveAttribute("data-solved", "30");
+  await expect(cv.locator("[data-priorcv-counts]")).toContainText("spent less on 7, more on 2");
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, learnPrior, portfolioBatch, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -177,6 +178,34 @@ describe("portfolio with a work budget", () => {
     const r = runPortfolio(instance(3), "learned", { ...DEFAULT_PORTFOLIO, prior });
     expect(r.events[0].member).toBe("gc");
     expect(learnPrior(blocks6, [101, 102], DEFAULT_PORTFOLIO)).toEqual(learnPrior(blocks6, [101, 102], DEFAULT_PORTFOLIO));
+  });
+
+  it("per-bin prior, 5-fold cross-validated in work: lower mean on the 29 both solve (68.9 against 84.1), but it loses one instance the global prior solves", { timeout: 60000 }, () => {
+    const r = priorCrossValidation(blocks6, seeds, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 });
+    const by = Object.fromEntries(r.summary.map((x) => [x.prior, x]));
+    expect([by.global.solved, by.conditional.solved]).toEqual([30, 29]);
+    expect([round(by.global.meanCommon!, 1), round(by.conditional.meanCommon!, 1)]).toEqual([84.1, 68.9]);
+    expect([r.better, r.worse]).toEqual([7, 2]);
+    // every seed is scored exactly once, in its own fold
+    expect(r.rows.map((x) => x.seed)).toEqual(seeds);
+    for (const x of r.rows) expect(x.fold).toBe((x.seed - 1) % 5);
+  });
+
+  it("per-bin prior in expansions: no better (11.5 against 10.3), and the bins come from terciles of the feature", { timeout: 60000 }, () => {
+    const r = priorCrossValidation(blocks6, seeds, { ...DEFAULT_PORTFOLIO, budget: 200 });
+    const by = Object.fromEntries(r.summary.map((x) => [x.prior, x]));
+    expect([round(by.global.meanCommon!, 1), round(by.conditional.meanCommon!, 1)]).toEqual([10.3, 11.5]);
+    expect(r.fullTable.counts).toEqual([11, 10, 9]);
+    expect(r.fullTable.thresholds.map((x) => round(x, 2))).toEqual([1.67, 2]);
+  });
+
+  it("a prior table picks the bin by h_FF / goal count at the start", () => {
+    const table = { thresholds: [0], priors: [{ gc: 1000, ff: 1000, lmcut: 1000 }, { gc: 1000, ff: 1, lmcut: 1000 }], counts: [0, 0] };
+    const p = instance(3);
+    expect(instanceFeature(p)).toBeGreaterThan(0);
+    const r = runPortfolio(p, "learned", { ...DEFAULT_PORTFOLIO, priorTable: table });
+    expect(r.events[0].member).toBe("ff");
+    expect(binOf(table, instanceFeature(p))).toBe(1);
   });
 });
 

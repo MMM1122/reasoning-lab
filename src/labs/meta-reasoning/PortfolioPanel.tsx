@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
+import { PriorCvPanel } from "./PriorCvPanel";
 import { download } from "@/lib/persistence/download";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { CONTROLLERS, DEFAULT_PORTFOLIO, MEMBERS, runPortfolio, type BudgetUnit, type ControllerId, type MemberId, type PortfolioParams, type PortfolioReport } from "@/lib/algorithms/portfolio";
@@ -280,6 +281,7 @@ export function PortfolioPanel() {
             </p>
           </div>
         )}
+        <PriorCvPanel cfg={cfg} params={params} />
       </div>
     </Panel>
   );
