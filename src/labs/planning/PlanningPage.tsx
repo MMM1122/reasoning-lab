@@ -11,6 +11,7 @@ import { PatternDesignerPanel } from "./PatternDesignerPanel";
 import { SatPlanPanel } from "./SatPlanPanel";
 import { CdclRestartsPanel } from "./CdclRestartsPanel";
 import { SatBudgetPanel } from "./SatBudgetPanel";
+import { CdclChoicePanel } from "./CdclChoicePanel";
 import { MergeShrinkPanel } from "./MergeShrinkPanel";
 
 export function PlanningPage() {
@@ -108,6 +109,9 @@ export function PlanningPage() {
         </div>
         <div className="mt-4">
           <CdclRestartsPanel />
+        </div>
+        <div className="mt-4">
+          <CdclChoicePanel />
         </div>
       </Section>
       <Section id="predict">

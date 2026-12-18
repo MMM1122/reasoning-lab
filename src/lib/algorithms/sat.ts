@@ -694,3 +694,57 @@ export function cdclBatch(n: number, ratio: number, seeds: number[], maxConflict
     return { seed, sat: rows[0].sat, conflicts: pick("conflicts"), live: pick("live"), reads: pick("reads") };
   });
 }
+
+/* ---------------- Choosing the next variable: a heap, and phase saving ---------------- */
+
+/** scan or heap: how the most active variable is found; phase: decide its last value instead of true. */
+export type ChoiceVariant = "scan" | "heap" | "scan-phase" | "heap-phase";
+export const CHOICE_VARIANTS: ChoiceVariant[] = ["scan", "heap", "scan-phase", "heap-phase"];
+export const choiceOptions = (v: ChoiceVariant): Pick<CdclOptions, "heap" | "phaseSaving"> => ({ heap: v.startsWith("heap"), phaseSaving: v.endsWith("phase") });
+
+export interface ChoiceTotals {
+  variant: ChoiceVariant;
+  /** formulas (or planning problems) decided within the conflict cap */
+  solved: number;
+  conflicts: number;
+  decisions: number;
+  /** literals read by propagation and conflict analysis */
+  reads: number;
+  /** variables compared while choosing decisions: nVars per scan, or heap comparisons */
+  choiceSteps: number;
+}
+
+export interface ChoiceBatchRow {
+  /** the seed (random formulas) or the horizon (planning) */
+  id: number;
+  sat: boolean;
+  conflicts: Record<ChoiceVariant, number>;
+  reads: Record<ChoiceVariant, number>;
+  choiceSteps: Record<ChoiceVariant, number>;
+}
+
+/** CDCL with watched literals, four ways of choosing, on `seeds` random 3-SAT formulas (same formulas for all four). */
+export function cdclChoiceBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000, onRow?: (done: number, total: number) => void): { rows: ChoiceBatchRow[]; totals: ChoiceTotals[] } {
+  const totals = CHOICE_VARIANTS.map((variant): ChoiceTotals => ({ variant, solved: 0, conflicts: 0, decisions: 0, reads: 0, choiceSteps: 0 }));
+  const rows = seeds.map((seed, i) => {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    const row: ChoiceBatchRow = { id: seed, sat: false, conflicts: {} as ChoiceBatchRow["conflicts"], reads: {} as ChoiceBatchRow["reads"], choiceSteps: {} as ChoiceBatchRow["choiceSteps"] };
+    CHOICE_VARIANTS.forEach((v, k) => {
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, ...choiceOptions(v) });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      if (k === 0) row.sat = r.sat;
+      row.conflicts[v] = r.conflicts;
+      row.reads[v] = r.reads + r.otherReads;
+      row.choiceSteps[v] = r.choiceSteps;
+      const t = totals[k];
+      if (!r.capped) t.solved++;
+      t.conflicts += r.conflicts;
+      t.decisions += r.decisions;
+      t.reads += r.reads + r.otherReads;
+      t.choiceSteps += r.choiceSteps;
+    });
+    onRow?.(i + 1, seeds.length);
+    return row;
+  });
+  return { rows, totals };
+}

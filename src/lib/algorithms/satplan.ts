@@ -1,5 +1,5 @@
 import { applicable, apply, satisfiesGoal, type PlanningProblem, type StripsAction } from "./planning";
-import { cdcl, dpll, satisfies, type Clause } from "./sat";
+import { cdcl, dpll, satisfies, type CdclOptions, type Clause } from "./sat";
 
 /**
  * Planning as satisfiability (in the style of SATPLAN): "is there a plan of at most T parallel steps?" becomes a
@@ -94,6 +94,8 @@ export interface HorizonAttempt {
   longJumps?: number;
   /** literals read: propagation plus the rest (DPLL: choosing and model tests; CDCL: conflict analysis) */
   reads: number;
+  /** CDCL only: variables compared while choosing decisions (scans, or heap comparisons) */
+  choiceSteps?: number;
   ms: number;
 }
 
@@ -120,28 +122,33 @@ export interface SatPlanResult {
   learnedExamples: LearnedExample[];
   /** literals read over all horizons tried */
   reads: number;
+  /** CDCL: variables compared while choosing, over all horizons tried */
+  choiceSteps: number;
 }
 
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** Try horizons 0, 1, 2, … up to maxHorizon; decode the first model into parallel steps and check the plan. */
-export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll", opts: { maxReads?: number } = {}): SatPlanResult {
+export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll", opts: { maxReads?: number; cdcl?: Pick<CdclOptions, "heap" | "phaseSaving" | "restarts"> } = {}): SatPlanResult {
   const attempts: HorizonAttempt[] = [];
   const budget = opts.maxReads ?? Infinity;
   let used = 0;
+  let choice = 0;
   let learnedExamples: LearnedExample[] = [];
   let hardest = -1;
   for (let T = 0; T <= maxHorizon; T++) {
     const t0 = now();
     const enc = encode(problem, T);
     const left = budget - used;
-    const rc = solver !== "dpll" ? cdcl(enc.vars, enc.clauses, { maxConflicts: maxDecisions, keepLearned: 200, watched: solver === "cdcl-watched", maxReads: left }) : null;
+    const rc = solver !== "dpll" ? cdcl(enc.vars, enc.clauses, { maxConflicts: maxDecisions, keepLearned: 200, watched: solver === "cdcl-watched", maxReads: left, ...opts.cdcl }) : null;
     const r = rc ?? dpll(enc.vars, enc.clauses, { maxDecisions, maxReads: left });
     used += r.reads + r.otherReads;
     const attempt: HorizonAttempt = { horizon: T, vars: enc.vars, clauses: enc.clauses.length, sat: r.sat, capped: r.capped, decisions: r.decisions, propagations: r.propagations, conflicts: r.conflicts, reads: r.reads + r.otherReads, ms: now() - t0 };
     if (rc) {
       attempt.learned = rc.learnedCount;
       attempt.longJumps = rc.longJumps;
+      attempt.choiceSteps = rc.choiceSteps;
+      choice += rc.choiceSteps;
       if (!rc.sat && rc.conflicts > hardest && rc.learned.length) {
         hardest = rc.conflicts;
         // the shortest learned clauses read best
@@ -153,7 +160,7 @@ export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions 
     }
     attempts.push(attempt);
     onProgress?.(T + 1, maxHorizon + 1);
-    if (r.capped) return { attempts, steps: null, plan: null, valid: false, counts: enc.counts, solver, learnedExamples, reads: used };
+    if (r.capped) return { attempts, steps: null, plan: null, valid: false, counts: enc.counts, solver, learnedExamples, reads: used, choiceSteps: choice };
     if (!r.sat) continue;
     if (!satisfies(r.model!, enc.clauses)) throw new Error(`${solver.toUpperCase()} returned a non-model`);
     const steps: StripsAction[][] = [];
@@ -168,7 +175,7 @@ export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions 
       }
       s = apply(s, a);
     }
-    return { attempts, steps, plan, valid: valid && satisfiesGoal(s, problem.goal), counts: enc.counts, solver, learnedExamples, reads: used };
+    return { attempts, steps, plan, valid: valid && satisfiesGoal(s, problem.goal), counts: enc.counts, solver, learnedExamples, reads: used, choiceSteps: choice };
   }
-  return { attempts, steps: null, plan: null, valid: false, counts: null, solver, learnedExamples, reads: used };
+  return { attempts, steps: null, plan: null, valid: false, counts: null, solver, learnedExamples, reads: used, choiceSteps: choice };
 }

@@ -691,6 +691,24 @@ test("three SAT solvers on one budget of literals read: only watched CDCL finds 
   await expect(b.locator("[data-satbudget-result] .recharts-line")).toHaveCount(3);
 });
 
+test("CDCL choosing: the heap repeats the scan's decisions for less work; phase saving reads more on the robot", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const c = page.locator("[data-cdclchoice]");
+  const go = c.getByRole("button", { name: "▶ Run 4 ways of choosing" });
+  await expect(go).toBeDisabled();
+  await c.getByLabel("Choice formulas").selectOption("gripper3");
+  await c.getByLabel("Luby restarts (choice)").uncheck();
+  await c.getByLabel("Phase saving prediction").selectOption("fewer");
+  await go.click();
+  await expect(c.locator("[data-cdclchoice-verdict]")).toHaveAttribute("data-cdclchoice-verdict", "more", { timeout: 30000 });
+  await expect(c.locator("[data-cdclchoice-verdict]")).toContainText("not what you predicted");
+  await expect(c.locator('[data-cdclchoice-row="heap"]')).toHaveAttribute("data-reads", "571737");
+  await expect(c.locator('[data-cdclchoice-row="scan"]')).toHaveAttribute("data-choice", "247236");
+  await expect(c.locator("[data-cdclchoice-heap]")).toHaveAttribute("data-cdclchoice-heap", "3.50");
+  await expect(c.locator("[data-cdclchoice-result] .recharts-bar-rectangle")).toHaveCount(8);
+});
+
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });

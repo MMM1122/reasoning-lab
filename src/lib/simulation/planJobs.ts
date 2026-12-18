@@ -2,7 +2,7 @@ import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, pla
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type SatPlanResult } from "@/lib/algorithms/satplan";
-import { cdclBatch, cdclVariants, random3Sat, type CdclBatchRow, type CdclVariantRow, type Clause } from "@/lib/algorithms/sat";
+import { cdclBatch, cdclChoiceBatch, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
 import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
@@ -45,6 +45,7 @@ export type PlanJob =
   | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
   | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number; axis?: MasLeagueAxis }
   | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
+  | { kind: "cdclchoice"; instance: { random: { n: number; ratio: number; seeds: number[] } } | { source: SatSource; maxHorizon: number }; restarts: boolean }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -80,6 +81,7 @@ export type PlanJobResult =
   | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
   | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
   | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
+  | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
@@ -111,6 +113,31 @@ export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause
   return { vars: enc.vars, clauses: enc.clauses };
 }
 
+/**
+ * The four ways of choosing (scan or heap, with or without phase saving) on the same formulas: a batch of random
+ * 3-SAT formulas, or a planning problem solved horizon by horizon (one row per horizon tried).
+ */
+export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[] } {
+  if ("random" in instance) return cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
+  const p = satProblem(instance.source);
+  const runs = CHOICE_VARIANTS.map((v, i) => {
+    const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { ...choiceOptions(v), restarts } });
+    onProgress?.(i + 1, CHOICE_VARIANTS.length);
+    return r;
+  });
+  const totals = runs.map((r, i): ChoiceTotals => ({
+    variant: CHOICE_VARIANTS[i],
+    solved: r.steps ? 1 : 0,
+    conflicts: r.attempts.reduce((a, x) => a + x.conflicts, 0),
+    decisions: r.attempts.reduce((a, x) => a + x.decisions, 0),
+    reads: r.reads,
+    choiceSteps: r.choiceSteps,
+  }));
+  const pick = (T: number, f: (a: SatPlanResult["attempts"][number]) => number) => Object.fromEntries(runs.map((r, i) => [CHOICE_VARIANTS[i], r.attempts[T] ? f(r.attempts[T]) : 0])) as Record<ChoiceVariant, number>;
+  const rows = runs[0].attempts.map((a, T): ChoiceBatchRow => ({ id: T, sat: a.sat, conflicts: pick(T, (x) => x.conflicts), reads: pick(T, (x) => x.reads), choiceSteps: pick(T, (x) => x.choiceSteps ?? 0) }));
+  return { totals, rows };
+}
+
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {
   const t0 = now();
   if (job.kind === "cdcl") {
@@ -125,6 +152,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress, job.axis ?? "merge"), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
+  if (job.kind === "cdclchoice") return { kind: "cdclchoice", ...cdclChoice(job.instance, job.restarts, onProgress), ms: now() - t0 };
   if (job.kind === "satbudget") {
     const p = satProblem(job.source);
     const results = SAT_SOLVERS.map((sv, i) => {
