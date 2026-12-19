@@ -787,5 +787,17 @@ describe("per-family choice of CDCL settings", () => {
     expect(r.rows.filter((x) => x.globalTest.hi < 1)).toHaveLength(0);
     // a pick of the default tests as exactly the default
     expect(r.rows[3].test).toEqual({ ratio: 1, lo: 1, hi: 1 });
+    // resampling the training instances: only the robot with 3 balls has a steady pick
+    expect(r.rows.map((x) => round(x.pickShare[x.picked], 2))).toEqual([0.86, 0.39, 0.51, 0.82]);
+    for (const x of r.rows) expect(Object.values(x.pickShare).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+  });
+
+  it("with 30 training instances both robot families are reliably cheaper, and the towers and road stay coin flips", { timeout: 300000 }, () => {
+    const r = planRestartSelection(Array.from({ length: 30 }, (_, i) => i + 1), Array.from({ length: 30 }, (_, i) => i + 31));
+    expect(r.rows.map((x) => x.picked)).toEqual(["luby-16-all", "luby-16-all", "default", "luby-16-none"]);
+    expect(r.rows.filter((x) => x.test.hi < 1).map((x) => x.cell)).toEqual(["robot-3", "robot-4"]);
+    expect(r.rows.map((x) => round(x.pickShare[x.picked], 2))).toEqual([0.63, 0.77, 0.48, 0.53]);
+    // the one global pick is reliably dearer on road
+    expect(r.rows[3].globalTest.lo).toBeGreaterThan(1);
   });
 });

@@ -1,3 +1,4 @@
+import { mulberry32 } from "@/lib/random/rng";
 import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, planCost, type PlanningProblem, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
@@ -420,6 +421,8 @@ export interface PlanSelectRow {
   /** on the held-out instances: the picked setting against the default, and the one global pick against the default */
   test: { ratio: number; lo: number; hi: number };
   globalTest: { ratio: number; lo: number; hi: number };
+  /** how often each setting is picked when the training instances are resampled with replacement (1,000 resamples) */
+  pickShare: Record<string, number>;
 }
 
 /**
@@ -454,12 +457,21 @@ export function planRestartSelection(train: number[], test: number[], onProgress
     const trainRatios = settings.map((_, i) => gm(slice(r[i], 0, nTrain), slice(r[0], 0, nTrain)));
     const k = trainRatios.reduce((b, x, i) => (x < trainRatios[b] ? i : b), 0);
     const testBase = slice(r[0], nTrain, all.length);
+    // stability: re-pick on 1,000 bootstrap resamples of the training instances
+    const rng = mulberry32(11 + c);
+    const counts = settings.map(() => 0);
+    for (let b = 0; b < 1000; b++) {
+      const idx = Array.from({ length: nTrain }, () => Math.floor(rng() * nTrain));
+      const ratios = settings.map((_, i) => gm(idx.map((j) => r[i][j]), idx.map((j) => r[0][j])));
+      counts[ratios.reduce((bb, x, i) => (x < ratios[bb] ? i : bb), 0)]++;
+    }
     return {
       cell: cell.id,
       picked: settings[k].id,
       trainRatio: trainRatios[k],
       test: ratioInterval(slice(r[k], nTrain, all.length), testBase),
       globalTest: ratioInterval(slice(r[g], nTrain, all.length), testBase),
+      pickShare: Object.fromEntries(settings.map((st, i) => [st.id, counts[i] / 1000])),
     };
   });
   return { global: settings[g].id, rows };

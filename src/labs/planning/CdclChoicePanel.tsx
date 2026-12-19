@@ -36,14 +36,16 @@ export function CdclChoicePanel() {
   const [prPrediction, setPrPrediction] = useState<"all" | "some" | "none" | "">("");
   const [pr, setPr] = useState<{ rows: PlanRestartRow[]; prediction: "all" | "some" | "none" } | null>(null);
   const [psPrediction, setPsPrediction] = useState<"all" | "some" | "none" | "">("");
-  const [ps, setPs] = useState<{ global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; prediction: "all" | "some" | "none" } | null>(null);
+  const [ps, setPs] = useState<{ global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; prediction: "all" | "some" | "none"; n: number } | null>(null);
+  const [psN, setPsN] = useState<15 | 30>(15);
   const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect";
   const runPs = () => {
     if (!psPrediction) return;
     setError(null);
-    const pred = psPrediction;
-    jobs.run({ kind: "planselect", train: Array.from({ length: 15 }, (_, i) => i + 1), test: Array.from({ length: 15 }, (_, i) => i + 16) }).then(
-      (r) => r.kind === "planselect" && setPs({ global: r.global, rows: r.rows, prediction: pred }),
+    const pred = psPrediction,
+      n = psN;
+    jobs.run({ kind: "planselect", train: Array.from({ length: n }, (_, i) => i + 1), test: Array.from({ length: n }, (_, i) => i + n + 1) }).then(
+      (r) => r.kind === "planselect" && setPs({ global: r.global, rows: r.rows, prediction: pred, n }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
@@ -725,8 +727,8 @@ export function CdclChoicePanel() {
         <div className="space-y-2 border-t border-line pt-3" data-planselect>
           <p className="text-xs text-muted">
             {t(
-              "If the best setting depends on the family, choose it per family. For each planning problem, the cheapest of the four settings (the default, Luby × 16 with phase saving, phase saving alone, Luby × 16 alone) relative to the default is picked on instances 1–15, then tested on instances 16–30 of the same problem. For comparison, one global pick (the cheapest over all four problems' training instances) is tested on the same held-out instances.",
-              "如果最佳设置取决于问题类别，那就按类别选择。对每个规划问题，在实例 1–15 上从四种设置（默认、Luby × 16 加相位保存、只用相位保存、只用 Luby × 16）中挑出相对默认最便宜的，再在同一问题的实例 16–30 上测试。作为对照，一个全局选择（在四个问题全部训练实例上最便宜的设置）在同样的留出实例上测试。",
+              "If the best setting depends on the family, choose it per family. For each planning problem, the cheapest of the four settings (the default, Luby × 16 with phase saving, phase saving alone, Luby × 16 alone) relative to the default is picked on the first 15 or 30 instances, then tested on as many new instances of the same problem, and the pick is repeated on resampled training sets to see how steady it is. For comparison, one global pick (the cheapest over all four problems' training instances) is tested on the same held-out instances.",
+              "如果最佳设置取决于问题类别，那就按类别选择。对每个规划问题，在前 15 或 30 个实例上从四种设置（默认、Luby × 16 加相位保存、只用相位保存、只用 Luby × 16）中挑出相对默认最便宜的，再在同一问题同样多的新实例上测试，并在重采样的训练集上重复选择，看它有多稳定。作为对照，一个全局选择（在四个问题全部训练实例上最便宜的设置）在同样的留出实例上测试。",
             )}
           </p>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
@@ -739,10 +741,17 @@ export function CdclChoicePanel() {
               <option value="none">{t("none of them", "一个也没有")}</option>
             </select>
           </label>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span>{t("Training instances per problem", "每个问题的训练实例")}</span>
+            <select className={`${selectClass} max-w-full`} value={psN} onChange={(e) => setPsN(Number(e.target.value) as 15 | 30)} aria-label={t("Training instances", "训练实例数")}>
+              <option value={15}>{t("15 (held out: 16–30)", "15（留出 16–30）")}</option>
+              <option value={30}>{t("30 (held out: 31–60)", "30（留出 31–60）")}</option>
+            </select>
+          </label>
           <button className={buttonClass} onClick={runPs} disabled={running || !psPrediction}>
-            {jobs.busy === "planselect" ? t("Running…", "运行中…") : t("▶ Pick on 15, test on 15, per problem", "▶ 每个问题在 15 个上选择、15 个上测试")}
+            {jobs.busy === "planselect" ? t("Running…", "运行中…") : t(`▶ Pick on ${psN}, test on ${psN}, per problem`, `▶ 每个问题在 ${psN} 个上选择、${psN} 个上测试`)}
           </button>
-          {ps && (() => {
+          {ps && ps.n === psN && (() => {
             const cheap = ps.rows.filter((r) => r.test.hi < 1);
             const dear = ps.rows.filter((r) => r.test.lo > 1);
             const outcome = cheap.length === ps.rows.length ? "all" : cheap.length > 0 ? "some" : "none";
@@ -752,10 +761,10 @@ export function CdclChoicePanel() {
             const iv = (x: { ratio: number; lo: number; hi: number }) => `×${round(x.ratio, 3)} (${round(x.lo, 2)}–${round(x.hi, 2)})`;
             return (
               <div className="space-y-1" data-planselect-result>
-                <p className={outcome === ps.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-planselect-verdict={outcome} data-picks={ps.rows.map((r) => r.picked).join("|")} data-cheaper={cheap.map((r) => r.cell).join("|")} data-global={ps.global} data-global-cheaper={globalCheap.length}>
+                <p className={outcome === ps.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-planselect-verdict={outcome} data-picks={ps.rows.map((r) => r.picked).join("|")} data-cheaper={cheap.map((r) => r.cell).join("|")} data-global={ps.global} data-global-cheaper={globalCheap.length} data-n={ps.n} data-shares={ps.rows.map((r) => round(r.pickShare?.[r.picked] ?? 0, 2)).join("|")}>
                   {t(
-                    `The per-family pick is reliably cheaper than the default on held-out instances of ${cheap.length ? cheap.map((r) => cellName[r.cell]).join(" and ") : "none of the problems"}${dear.length ? `, and reliably dearer on ${dear.map((r) => cellName[r.cell]).join(" and ")}` : ""}${outcome === ps.prediction ? " — as you predicted." : " — not what you predicted."} The global pick, ${setName[ps.global]}, is reliably cheaper on ${globalCheap.length} of 4. Choosing per family keeps the one solid gain and, where the training instances showed nothing (a pick of the default or a ratio near 1), costs nothing; but 15 instances are few, so most picks are within the noise on new instances. Tuning a solver per family is worth something only when the family has a large, consistent difference, as phase saving has on the robot.`,
-                    `按类别的选择在${cheap.length ? cheap.map((r) => cellName[r.cell]).join("和") : "任何问题上都不"}的留出实例上可靠地比默认便宜${dear.length ? `，在${dear.map((r) => cellName[r.cell]).join("和")}可靠地更贵` : ""}${outcome === ps.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}全局选择（${setName[ps.global]}）在 4 个问题中的 ${globalCheap.length} 个上可靠地更便宜。按类别选择保住了那个扎实的收益，在训练实例看不出差别的地方（选了默认或比率接近 1）也不付出代价；但 15 个实例太少，大多数选择在新实例上都在噪声之内。只有当一个类别有大而一致的差别时（像机器人上的相位保存那样），按类别调整求解器才值得。`,
+                    `The per-family pick is reliably cheaper than the default on held-out instances of ${cheap.length ? cheap.map((r) => cellName[r.cell]).join(" and ") : "none of the problems"}${dear.length ? `, and reliably dearer on ${dear.map((r) => cellName[r.cell]).join(" and ")}` : ""}${outcome === ps.prediction ? " — as you predicted." : " — not what you predicted."} The global pick, ${setName[ps.global]}, is reliably cheaper on ${globalCheap.length} of 4. Choosing per family keeps the one solid gain and, where the training instances showed nothing (a pick of the default or a ratio near 1), costs nothing. Re-picking on 1,000 resamples of the ${ps.n} training instances gives the same setting in ${ps.rows.map((r) => `${Math.round(100 * (r.pickShare?.[r.picked] ?? 0))}%`).join(", ")} of resamples (in the order of the table). On the instances we tried, with 15 training instances only the robot with 3 balls had a steady pick (86%); with 30, both robot families were reliably cheaper (×0.921 and ×0.909) with steadier picks (63% and 77%), while the towers and road stayed coin flips (about 50%) between settings that hardly differ, so any pick there is harmless; and the one global pick became reliably dearer on road (×1.19). More data spreads a real gain to the next family that has it; it cannot make a choice where there is none. Tuning a solver per family is worth something only when the family has a large, consistent difference, as phase saving has on the robot.`,
+                    `按类别的选择在${cheap.length ? cheap.map((r) => cellName[r.cell]).join("和") : "任何问题上都不"}的留出实例上可靠地比默认便宜${dear.length ? `，在${dear.map((r) => cellName[r.cell]).join("和")}可靠地更贵` : ""}${outcome === ps.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}全局选择（${setName[ps.global]}）在 4 个问题中的 ${globalCheap.length} 个上可靠地更便宜。按类别选择保住了那个扎实的收益，在训练实例看不出差别的地方（选了默认或比率接近 1）也不付出代价。在 ${ps.n} 个训练实例的 1,000 次重采样上重新选择，选出同一设置的比例依次为 ${ps.rows.map((r) => `${Math.round(100 * (r.pickShare?.[r.picked] ?? 0))}%`).join("、")}（按表中顺序）。在我们试过的实例上，用 15 个训练实例时只有 3 个球的机器人选择稳定（86%）；用 30 个时，两类机器人都可靠地更便宜（×0.921 和 ×0.909），选择也更稳定（63% 和 77%），而积木塔和道路仍是在几乎没有差别的设置之间掷硬币（约 50%），所以那里选什么都无害；唯一的全局选择则在道路上变得可靠地更贵（×1.19）。更多数据会把真实的收益扩展到下一个也有这种收益的类别；在没有可选的地方，它造不出选择。只有当一个类别有大而一致的差别时（像机器人上的相位保存那样），按类别调整求解器才值得。`,
                   )}
                 </p>
                 <div className="overflow-x-auto">
@@ -763,9 +772,10 @@ export function CdclChoicePanel() {
                     <thead>
                       <tr className="border-b border-line text-left text-muted">
                         <th className="px-2 py-1 font-normal">{t("problem", "问题")}</th>
-                        <th className="px-2 py-1 font-normal">{t("picked on 1–15", "在 1–15 上选出")}</th>
+                        <th className="px-2 py-1 font-normal">{t(`picked on 1–${ps.n}`, `在 1–${ps.n} 上选出`)}</th>
+                        <th className="px-2 py-1 font-normal">{t("same pick in resamples", "重采样中同一选择")}</th>
                         <th className="px-2 py-1 font-normal">{t("training × default", "训练 × 默认")}</th>
-                        <th className="px-2 py-1 font-normal">{t("held-out 16–30, per-family pick", "留出 16–30，按类别选择")}</th>
+                        <th className="px-2 py-1 font-normal">{t(`held-out ${ps.n + 1}–${2 * ps.n}, per-family pick`, `留出 ${ps.n + 1}–${2 * ps.n}，按类别选择`)}</th>
                         <th className="px-2 py-1 font-normal">{t("held-out, global pick", "留出，全局选择")}</th>
                       </tr>
                     </thead>
@@ -774,6 +784,7 @@ export function CdclChoicePanel() {
                         <tr key={r.cell} className="border-b border-line/40" data-planselect-row={r.cell} data-test={round(r.test.ratio, 3)}>
                           <td className="px-2 py-0.5">{cellName[r.cell] ?? r.cell}</td>
                           <td className="px-2 py-0.5">{setName[r.picked]}</td>
+                          <td className="px-2 py-0.5" data-share={round(r.pickShare?.[r.picked] ?? 0, 2)}>{Math.round(100 * (r.pickShare?.[r.picked] ?? 0))}%</td>
                           <td className="px-2 py-0.5">×{round(r.trainRatio, 3)}</td>
                           <td className={`px-2 py-0.5 ${r.test.hi < 1 ? "text-solution" : r.test.lo > 1 ? "text-warn" : ""}`}>{iv(r.test)}</td>
                           <td className={`px-2 py-0.5 ${r.globalTest.hi < 1 ? "text-solution" : r.globalTest.lo > 1 ? "text-warn" : ""}`}>{iv(r.globalTest)}</td>
