@@ -435,8 +435,26 @@ describe("merge strategies and label reduction", () => {
     const shared = r.rows.filter((x) => x.variant === "step-search-4-shared");
     expect(shared.slice(1).every((x) => x.sampleSearch === 0)).toBe(true);
     expect(shared[0].expanded).toBe(r.rows.find((x) => x.variant === "step-search-4-astar" && x.seed === 1)!.expanded);
-    const breakEven = (v: string) => Math.ceil(work(v) / (r.summary.find((x) => x.variant === "h")!.meanExpanded! - r.summary.find((x) => x.variant === v)!.meanExpanded!));
+    const breakEven = (v: string) => Math.ceil(work(v) / (r.summary.find((x) => x.variant === "h-labels")!.meanExpanded! - r.summary.find((x) => x.variant === v)!.meanExpanded!));
     expect([breakEven("step-search-4-astar"), breakEven("step-search-4-astar-2"), breakEven("step-search-4-shared")]).toEqual([218, 99, 12]);
+  });
+
+  it("a shrink plan voted on 3 training instances: on the towers at N = 4 it matches each held-out instance's own A*-scored search (58.6 against 87.1) and keeps a gain on 6-block towers (710.7 against 899.4)", { timeout: 180000 }, () => {
+    const r = runPlanJob({ kind: "masvote", cfg: { domain: "blocks", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound: 4 });
+    if (r.kind !== "masvote") throw new Error("wrong job");
+    expect(r.plans).toEqual([["h", "bisim", "h", "h"], ["h", "bisim", "bisim", "h"], ["h", "bisim", "h", "h"]]);
+    expect(r.vote).toEqual(["h", "bisim", "h", "h"]);
+    expect(r.largerCfg.blocks).toBe(6);
+    expect(r.heldOut.map((x) => x.seed)).toEqual([4, 5, 6, 7, 8, 9, 10]);
+    const mean = (xs: (number | null | undefined)[]) => round(xs.reduce((a: number, x) => a + (x as number), 0) / xs.length, 1);
+    expect([mean(r.heldOut.map((x) => x.h)), mean(r.heldOut.map((x) => x.shared)), mean(r.heldOut.map((x) => x.own))]).toEqual([87.1, 58.6, 58.6]);
+    expect([mean(r.larger.map((x) => x.h)), mean(r.larger.map((x) => x.shared))]).toEqual([899.4, 710.7]);
+    expect(r.trainScoring).toBe(35322);
+    // the robot at N = 64 votes goal distance everywhere, so the plan is the baseline itself
+    const g = runPlanJob({ kind: "masvote", cfg: { domain: "gripper", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound: 64 });
+    if (g.kind !== "masvote") throw new Error("wrong job");
+    expect(g.vote).toEqual(["h", "h", "h", "h"]);
+    expect([...g.heldOut, ...g.larger].every((x) => x.shared === x.h)).toBe(true);
   });
 
   it("A*-scored search stays admissible, and mean-h scoring spends no scoring expansions", () => {

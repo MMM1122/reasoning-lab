@@ -853,9 +853,16 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator("[data-mas-check-plan]")).toContainText("more than A* then needs");
   await expect(l.locator("[data-mas-search]")).toBeVisible();
   await expect(l.locator("[data-mas-search-astar]")).toBeVisible();
-  // robot at N = 64: the saving is small, so even the shared plan needs hundreds of searches to pay back its scoring
+  // robot at N = 64: against goal distance with the same label reduction, only full A* scoring saves anything, and it needs thousands of searches
   await expect(l.locator("[data-mas-breakeven-row]")).toHaveCount(3);
-  await expect(l.locator("[data-mas-breakeven]")).toHaveAttribute("data-mas-breakeven", "2,162|1,765|528");
+  await expect(l.locator("[data-mas-breakeven]")).toHaveAttribute("data-mas-breakeven", "6,125|never|never");
+  // the honest shared plan: voted on instances 1–3, tested on 4–10 and on larger instances
+  const vt = l.locator("[data-mas-vote]");
+  await vt.getByLabel("Shared plan prediction").selectOption("fewer");
+  await vt.getByRole("button", { name: "▶ Vote on 3, test on 7 held-out and 10 larger" }).click();
+  await expect(vt.locator("[data-mas-vote-verdict]")).toHaveAttribute("data-mas-vote-verdict", "same", { timeout: 60000 });
+  await expect(vt.locator("[data-mas-vote-verdict]")).toHaveAttribute("data-held-out", "24.6|24.6|24");
+  await expect(vt.locator("[data-mas-vote-verdict]")).toContainText("not what you predicted");
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {

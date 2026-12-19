@@ -1093,3 +1093,60 @@ export function masSearchOracle(problem: PlanningProblem, bound: number, k: numb
   return best;
 }
 
+
+export interface MasVoteRow {
+  seed: number;
+  /** A* expansions with goal-distance shrinking (labels reduced on shrinking steps, as with the plan), with the voted plan, and (held-out only) with the instance's own A*-scored search; null when the cap was hit */
+  h: number | null;
+  shared: number | null;
+  own?: number | null;
+  /** the own search's scoring expansions */
+  ownScoring?: number;
+}
+
+export interface MasVoteResult {
+  /** the plan masSearch (A* scoring) chose on each training instance, and the position-by-position majority (ties: goal distance) */
+  plans: ShrinkStrategy[][];
+  vote: ShrinkStrategy[];
+  /** scoring expansions spent on the training instances, in total */
+  trainScoring: number;
+  heldOut: MasVoteRow[];
+  larger: MasVoteRow[];
+}
+
+/**
+ * An honest test of a shared shrink plan: choose it by majority vote over the A*-scored plans of the training
+ * instances, then measure it on held-out instances (against goal-distance shrinking and each instance's own
+ * A*-scored search) and on larger instances of the same domain (against goal-distance shrinking). No test instance
+ * takes part in the choice.
+ */
+export function masVoteTest(train: { seed: number; problem: PlanningProblem }[], heldOut: { seed: number; problem: PlanningProblem }[], larger: { seed: number; problem: PlanningProblem }[], bound: number, k = 4, cap = 20000, onRow?: (done: number, total: number) => void): MasVoteResult {
+  const total = train.length + heldOut.length + larger.length;
+  let done = 0;
+  const tick = () => onRow?.(++done, total);
+  const ex = (problem: PlanningProblem, m: MasAbstraction) => {
+    const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
+    return r.plan && !r.truncated ? r.expanded : null;
+  };
+  let trainScoring = 0;
+  const plans = train.map(({ seed, problem }) => {
+    const m = masSearch(problem, bound, k, seed, "astar");
+    trainScoring += m.scoreExpanded;
+    tick();
+    return m.plan;
+  });
+  const len = Math.max(0, ...plans.map((p) => p.length));
+  const vote = Array.from({ length: len }, (_, i) => (2 * plans.filter((p) => p[i] === "bisim").length > plans.length ? "bisim" : "h") as ShrinkStrategy);
+  const row = (seed: number, problem: PlanningProblem, own: boolean): MasVoteRow => {
+    // goal distance at every shrink, with the same per-step label reduction as the plan, so labels are not counted as the plan's gain
+    const r: MasVoteRow = { seed, h: ex(problem, buildMas(problem, bound, { perStep: true, shrinkPlan: [], seed })), shared: ex(problem, buildMas(problem, bound, { perStep: true, shrinkPlan: vote, seed })) };
+    if (own) {
+      const m = masSearch(problem, bound, k, seed, "astar");
+      r.own = ex(problem, m);
+      r.ownScoring = m.scoreExpanded;
+    }
+    tick();
+    return r;
+  };
+  return { plans, vote, trainScoring, heldOut: heldOut.map((x) => row(x.seed, x.problem, true)), larger: larger.map((x) => row(x.seed, x.problem, false)) };
+}

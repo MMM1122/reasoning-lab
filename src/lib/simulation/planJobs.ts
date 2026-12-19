@@ -3,7 +3,7 @@ import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedP
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type PhaseScope, type SatPlanResult } from "@/lib/algorithms/satplan";
 import { cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclDecayBatch, DECAYS, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
-import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
+import { masCompare, masLeague, masSweep, masVoteTest, type MasVoteResult, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -44,6 +44,7 @@ export type PlanJob =
   | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
   | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
   | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number; axis?: MasLeagueAxis }
+  | { kind: "masvote"; cfg: LeagueInstanceConfig; bound: number }
   | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "cdclchoice"; instance: { random: { n: number; ratio: number; seeds: number[] } } | { source: SatSource; maxHorizon: number }; restarts: boolean }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
@@ -83,6 +84,7 @@ export type PlanJobResult =
   | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
   | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
+  | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
@@ -201,11 +203,26 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
   return { totals, rows, scopes, decays };
 }
 
+/** One size up for the shared-plan transfer test: one more block, ball or place. */
+export function masVoteLarger(cfg: LeagueInstanceConfig): LeagueInstanceConfig {
+  return { ...cfg, blocks: cfg.blocks + 1, balls: cfg.balls + 1, locations: cfg.locations + 1 };
+}
+
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {
   const t0 = now();
   if (job.kind === "cdcl") {
     const f = cdclFormula(job.instance);
     return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses, 100000, 10, !!job.watched), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
+  }
+  if (job.kind === "masvote") {
+    // train on seeds 1–3, test on held-out seeds 4–10 and on seeds 1–10 of a one-size-larger instance
+    const larger = masVoteLarger(job.cfg);
+    const at = (cfg: LeagueInstanceConfig, seed: number) => {
+      const d = leagueInstance(cfg, seed);
+      return { seed, problem: toProblem(d, groundReachable(d)) };
+    };
+    const r = masVoteTest([1, 2, 3].map((s) => at(job.cfg, s)), [4, 5, 6, 7, 8, 9, 10].map((s) => at(job.cfg, s)), Array.from({ length: 10 }, (_, i) => at(larger, i + 1)), job.bound, 4, 20000, onProgress);
+    return { kind: "masvote", ...r, largerCfg: larger, ms: now() - t0 };
   }
   if (job.kind === "masleague") {
     const problems = job.seeds.map((seed) => {

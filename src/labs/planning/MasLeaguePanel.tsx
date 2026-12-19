@@ -5,6 +5,7 @@ import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import type { MasLeagueAxis, MasLeagueRow, MasLeagueSummary, MasLeagueVariant, MergeStrategy, ShrinkStrategy, StepVariant } from "@/lib/algorithms/mas";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
+import type { MasVoteResult, MasVoteRow } from "@/lib/algorithms/mas";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
@@ -12,6 +13,8 @@ import { download } from "@/lib/persistence/download";
 const BASE: LeagueInstanceConfig = { domain: "road", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
 const SEEDS = Array.from({ length: 10 }, (_, i) => i + 1);
 type Domain = LeagueInstanceConfig["domain"];
+/** the voted plan on held-out instances, against goal-distance shrinking */
+type VoteOutcome = "fewer" | "same" | "more";
 type Result = { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; domain: Domain; bound: number; axis: MasLeagueAxis };
 
 /** Every merge strategy on ten seeded random instances: what the building costs against what A* saves. */
@@ -22,6 +25,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
   const [domain, setDomain] = useState<Domain>("road");
   const [bound, setBound] = useState(64);
   const [axis, setAxis] = useState<MasLeagueAxis>("merge");
+  const [vote, setVote] = useState<(MasVoteResult & { domain: Domain; bound: number; prediction: VoteOutcome }) | null>(null);
+  const [votePrediction, setVotePrediction] = useState<VoteOutcome | "">("");
   const shrinkName: Record<ShrinkStrategy, string> = {
     h: t("goal distance, then bisimulation (default)", "目标距离，再双模拟（默认）"),
     bisim: t("bisimulation alone", "仅双模拟"),
@@ -61,6 +66,18 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     );
   };
   const shown = res && res.domain === domain && res.bound === bound && res.axis === axis ? res : null;
+  const runVote = () => {
+    if (votePrediction === "") return;
+    setError(null);
+    const d = domain,
+      b = bound,
+      pred = votePrediction;
+    jobs.run({ kind: "masvote", cfg: { ...BASE, domain: d }, bound: b }).then(
+      (r) => r.kind === "masvote" && setVote({ plans: r.plans, vote: r.vote, trainScoring: r.trainScoring, heldOut: r.heldOut, larger: r.larger, domain: d, bound: b, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const voteShown = vote && vote.domain === domain && vote.bound === bound ? vote : null;
   const fewest = shown ? Math.min(...shown.summary.map((s) => s.meanExpanded ?? Infinity)) : null;
   const bisimShare = (v: MasLeagueVariant) => {
     const mine = shown!.rows.filter((r) => r.variant === v && r.rule !== "fixed");
@@ -274,7 +291,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             );
           })()}
           {shown.axis === "step" && (() => {
-            const base = shown.summary.find((x) => x.variant === "h");
+            const base = shown.summary.find((x) => x.variant === "h-labels");
             const vs = (["step-search-4-astar", "step-search-4-astar-2", "step-search-4-shared"] as const).map((v) => shown.summary.find((x) => x.variant === v));
             if (!base || base.meanExpanded === null || vs.some((x) => !x || x.meanExpanded === null)) return null;
             const lines = vs.map((x) => {
@@ -288,8 +305,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               <div className="max-w-3xl space-y-1" data-mas-breakeven={lines.map((l) => fmt(l.breakEven)).join("|")}>
                 <p className="text-[11px] text-muted">
                   {t(
-                    `Is A* scoring worth its cost? The scoring expansions are paid once per abstraction; the expansions it saves (against plain goal-distance shrinking) are saved on every search that uses it. Break-even is the number of searches after which the saving has paid back the scoring: scoring per instance ÷ expansions saved per search. Two cheaper versions: two sub-problems capped at 500 expansions instead of five capped at 2,000, and a shared choice that scores only on the first instance and reuses its goal-distance/bisimulation plan on the other nine (the scoring is spread over all ten). It counts expansions only, not the states built for the 16 abstractions. On the instances we tried the two-problem version keeps most of the gain (towers N = 4: 86.9 against 85.8) at about 40% of the scoring, and the shared plan brings break-even down to tens of searches on the towers and the robot at N = 4 (12 and 45), because one choice transfers across instances of a domain. Where nothing is saved (road at N = 9 and 64, towers at N = 9) no amount of reuse pays.`,
-                    `A* 打分值得它的代价吗？打分扩展对每个抽象只付一次；它省下的扩展（相对普通的目标距离收缩）在每次使用该抽象的搜索中都会省下。盈亏平衡点是节省收回打分成本所需的搜索次数：每实例打分扩展 ÷ 每次搜索省下的扩展。两个更便宜的版本：2 个上限 500 的子问题代替 5 个上限 2,000 的子问题；以及共享选择，只在第一个实例上打分，在其余九个实例上重复使用它的目标距离/双模拟计划（打分成本分摊到十个实例）。这里只计扩展，不计为 16 个抽象构建的状态。在我们试过的实例上，两个子问题的版本以约 40% 的打分成本保留了大部分收益（N = 4 的积木塔：86.9 对 85.8），而共享计划把积木塔和机器人在 N = 4 的盈亏平衡点降到几十次搜索（12 和 45），因为一个选择能在同一领域的实例间迁移。在没有任何节省的地方（N = 9 和 64 的道路、N = 9 的积木塔），再多的重复使用也不划算。`,
+                    `Is A* scoring worth its cost? The scoring expansions are paid once per abstraction; the expansions it saves (against goal-distance shrinking with labels reduced, as the searched abstractions do on every shrinking step, so label reduction is not counted as a gain) are saved on every search that uses it. Break-even is the number of searches after which the saving has paid back the scoring: scoring per instance ÷ expansions saved per search. Two cheaper versions: two sub-problems capped at 500 expansions instead of five capped at 2,000, and a shared choice that scores only on the first instance and reuses its goal-distance/bisimulation plan on the other nine (the scoring is spread over all ten). It counts expansions only, not the states built for the 16 abstractions. On the instances we tried the two-problem version keeps most of the gain (towers N = 4: 86.9 against 85.8) at about 40% of the scoring, and the shared plan brings break-even down to tens of searches on the towers and the robot at N = 4 (12 and 45), because one choice transfers across instances of a domain. Where nothing is saved (road at N = 9 and 64, towers at N = 9) no amount of reuse pays.`,
+                    `A* 打分值得它的代价吗？打分扩展对每个抽象只付一次；它省下的扩展（相对约简标签的目标距离收缩，搜索的抽象在每个收缩步也约简标签，所以标签约简不算作收益）在每次使用该抽象的搜索中都会省下。盈亏平衡点是节省收回打分成本所需的搜索次数：每实例打分扩展 ÷ 每次搜索省下的扩展。两个更便宜的版本：2 个上限 500 的子问题代替 5 个上限 2,000 的子问题；以及共享选择，只在第一个实例上打分，在其余九个实例上重复使用它的目标距离/双模拟计划（打分成本分摊到十个实例）。这里只计扩展，不计为 16 个抽象构建的状态。在我们试过的实例上，两个子问题的版本以约 40% 的打分成本保留了大部分收益（N = 4 的积木塔：86.9 对 85.8），而共享计划把积木塔和机器人在 N = 4 的盈亏平衡点降到几十次搜索（12 和 45），因为一个选择能在同一领域的实例间迁移。在没有任何节省的地方（N = 9 和 64 的道路、N = 9 的积木塔），再多的重复使用也不划算。`,
                   )}
                 </p>
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Break-even of A* scoring", "A* 打分的盈亏平衡")}>
@@ -349,6 +366,58 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               {t("Save to notebook", "保存到笔记本")}
             </button>
           </div>
+        </div>
+      )}
+      {axis === "step" && (
+        <div className="space-y-2 border border-line bg-surface/70 p-3" data-mas-vote>
+          <p className="max-w-3xl text-[11px] text-muted">
+            {t(
+              "The shared plan above was scored on the first instance and then also tested on it. An honest version: run the A*-scored search on instances 1–3 only, take the majority choice (goal distance or bisimulation) at each of the first four shrinks, and test that one plan on the held-out instances 4–10 and on ten instances one size larger (one more block, ball or place). No test instance takes part in the choice.",
+              "上面的共享计划在第一个实例上打分，随后也在它上面测试。诚实的版本：只在实例 1–3 上运行按 A* 打分的搜索，在前四次收缩的每一次取多数选择（目标距离或双模拟），然后在留出的实例 4–10 以及十个大一号的实例（多一块积木、一个球或一个地点）上测试这一个计划。没有测试实例参与选择。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("On the held-out instances, against goal-distance shrinking, the voted plan will need…", "在留出实例上，与目标距离收缩相比，投票计划需要的扩展……")}</span>
+            <select className={`${selectClass} max-w-full`} value={votePrediction} onChange={(e) => setVotePrediction(e.target.value as VoteOutcome | "")} aria-label={t("Shared plan prediction", "共享计划预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="fewer">{t("fewer expansions", "更少")}</option>
+              <option value="same">{t("the same", "相同")}</option>
+              <option value="more">{t("more expansions", "更多")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runVote} disabled={running || jobs.busy === "masvote" || votePrediction === ""}>
+            {jobs.busy === "masvote" ? t("Running…", "运行中…") : t("▶ Vote on 3, test on 7 held-out and 10 larger", "▶ 在 3 个上投票，在 7 个留出和 10 个更大实例上测试")}
+          </button>
+          {voteShown && (() => {
+            const mean = (rows: MasVoteRow[], k: "h" | "shared" | "own") => {
+              const ok = rows.filter((r) => r.h !== null && r.shared !== null && (k !== "own" || (r.own ?? null) !== null));
+              return ok.length ? ok.reduce((a, r) => a + (r[k] as number), 0) / ok.length : null;
+            };
+            const hH = mean(voteShown.heldOut, "h"),
+              hS = mean(voteShown.heldOut, "shared"),
+              hO = mean(voteShown.heldOut, "own"),
+              lH = mean(voteShown.larger, "h"),
+              lS = mean(voteShown.larger, "shared");
+            const ownScoring = voteShown.heldOut.reduce((a, r) => a + (r.ownScoring ?? 0), 0) / Math.max(1, voteShown.heldOut.length);
+            const outcome: VoteOutcome = hH === null || hS === null || Math.abs(hS - hH) < 0.05 ? "same" : hS < hH ? "fewer" : "more";
+            const savedPerSearch = hH !== null && hS !== null ? hH - hS : 0;
+            const planText = voteShown.vote.length ? voteShown.vote.map((x) => (x === "bisim" ? t("bisimulation", "双模拟") : t("goal distance", "目标距离"))).join(", ") : t("goal distance everywhere (no shrink was worth changing)", "处处目标距离（没有值得改变的收缩）");
+            const larger = domain === "blocks" ? t("6 blocks", "6 块积木") : domain === "gripper" ? t("5 balls", "5 个球") : t("7 places", "7 个地点");
+            return (
+              <div className="space-y-1" data-mas-vote-result data-mas-vote-plan={voteShown.vote.join(",")}>
+                <p className={outcome === voteShown.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-mas-vote-verdict={outcome} data-held-out={`${hH === null ? "" : round(hH, 1)}|${hS === null ? "" : round(hS, 1)}|${hO === null ? "" : round(hO, 1)}`} data-larger={`${lH === null ? "" : round(lH, 1)}|${lS === null ? "" : round(lS, 1)}`}>
+                  {t(
+                    `Voted plan: ${planText}. Held-out instances 4–10: ${hS === null ? "—" : round(hS, 1)} expansions against ${hH === null ? "—" : round(hH, 1)} with goal distance and ${hO === null ? "—" : round(hO, 1)} with each instance's own A*-scored search (${Math.round(ownScoring).toLocaleString()} scoring expansions each)${outcome === voteShown.prediction ? " — as you predicted." : " — not what you predicted."} One size larger (${larger}): ${lS === null ? "—" : round(lS, 1)} against ${lH === null ? "—" : round(lH, 1)}. The vote cost ${voteShown.trainScoring.toLocaleString()} scoring expansions once${savedPerSearch > 0 ? `, repaid after ${Math.ceil(voteShown.trainScoring / savedPerSearch)} held-out searches` : ""}. On the instances we tried the voted plan matched the per-instance search on the towers at N = 4 and came close on the robot, and it kept a gain on the larger instances, so what transfers is the shape of the choice (which merges to shrink by bisimulation), not anything about one instance.`,
+                    `投票计划：${planText}。留出实例 4–10：扩展 ${hS === null ? "—" : round(hS, 1)}，目标距离为 ${hH === null ? "—" : round(hH, 1)}，各实例自己按 A* 打分的搜索为 ${hO === null ? "—" : round(hO, 1)}（每个打分扩展 ${Math.round(ownScoring).toLocaleString()} 次）${outcome === voteShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}大一号（${larger}）：${lS === null ? "—" : round(lS, 1)} 对 ${lH === null ? "—" : round(lH, 1)}。投票一次性花费打分扩展 ${voteShown.trainScoring.toLocaleString()} 次${savedPerSearch > 0 ? `，在 ${Math.ceil(voteShown.trainScoring / savedPerSearch)} 次留出搜索后收回` : ""}。在我们试过的实例上，投票计划在 N = 4 的积木塔上与逐实例搜索持平，在机器人上接近，并在更大的实例上保持了收益，所以能迁移的是选择的形状（哪些合并用双模拟收缩），而不是关于某一个实例的任何东西。`,
+                  )}
+                </p>
+                <p className="font-mono text-[11px] text-muted">
+                  {t("training plans", "训练计划")}: {voteShown.plans.map((p) => `[${p.join(", ")}]`).join(" ")}
+                </p>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
