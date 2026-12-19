@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -12,6 +12,7 @@ import { download } from "@/lib/persistence/download";
 type SelOutcome = "more" | "cheaper" | "neither";
 type SelRepOutcome = "holds" | "weaker" | "gone";
 type FallbackOutcome = "helps" | "never";
+type PreregOutcome = "clear" | "direction" | "reversed";
 
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
@@ -77,11 +78,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [selRepPrediction, setSelRepPrediction] = useState<SelRepOutcome | "">("");
   const [fb, setFb] = useState<{ cells: FallbackCell[]; key: string; prediction: FallbackOutcome } | null>(null);
   const [fbPrediction, setFbPrediction] = useState<FallbackOutcome | "">("");
+  const [pre, setPre] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [prePrediction, setPrePrediction] = useState<PreregOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -245,6 +248,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = fbPrediction;
     jobs.run({ kind: "selectfallback", cfg, seeds: Array.from({ length: 180 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "selectfallback" && setFb({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const preShown = pre && pre.key === msKey ? pre : null;
+  const runPre = () => {
+    if (prePrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = prePrediction;
+    jobs.run({ kind: "selectprereg", cfg, seeds: Array.from({ length: 180 }, (_, i) => i + 181), params }).then(
+      (r) => r.kind === "selectprereg" && setPre({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1441,6 +1455,46 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     </tbody>
                   </table>
                 </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-prereg>
+          <p className="text-xs text-muted">
+            {t(
+              "A pre-registered test settles what a replication only suggests. The rule (feature and split) and the prior are fixed on all of seeds 1–180, written down below, and then applied once, unchanged, to 180 fresh seeds (181–360) one size up at budget 250. Whatever this single test shows is the result; there is no second try.",
+              "预注册的检验能确定重复只能暗示的东西。规则（特征和切分）与先验在种子 1–180 全部实例上固定下来、写在下面，然后原封不动地在 180 个新种子（181–360）上、大一级、预算 250 下只应用一次。这一次检验显示什么，结果就是什么；没有第二次机会。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("On seeds 181–360 the fixed rule will…", "在种子 181–360 上，固定的规则会……")}</span>
+            <select className={`${selectClass} max-w-full`} value={prePrediction} onChange={(e) => setPrePrediction(e.target.value as PreregOutcome | "")} aria-label={t("Pre-registered prediction", "预注册预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="clear">{t("clearly solve more (sign test p < 0.05)", "明确解出更多（符号检验 p < 0.05）")}</option>
+              <option value="direction">{t("solve more, but not clearly", "解出更多，但不明确")}</option>
+              <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runPre} disabled={running || prePrediction === ""}>
+            {jobs.running === "selectprereg" ? t("Running…", "运行中…") : t("▶ Fix the rule on 1–180, test once on 181–360", "▶ 在 1–180 上固定规则，在 181–360 上测试一次")}
+          </button>
+          {preShown && (() => {
+            const r = preShown.report;
+            const pv = signTestP(r.selOnly, r.priorOnly);
+            const outcome: PreregOutcome = r.selOnly > r.priorOnly && pv < 0.05 ? "clear" : r.selOnly > r.priorOnly ? "direction" : "reversed";
+            const ruleText = Number.isFinite(r.rule.threshold) ? t(`run ${r.rule.below} when ${featureName[r.rule.feature]} ≤ ${round(r.rule.threshold, 2)}, otherwise ${r.rule.above}`, `${featureName[r.rule.feature]} ≤ ${round(r.rule.threshold, 2)} 时运行 ${r.rule.below}，否则运行 ${r.rule.above}`) : t(`always run ${r.rule.below}`, `总是运行 ${r.rule.below}`);
+            return (
+              <div className="space-y-1" data-select-prereg-result>
+                <p className="font-mono text-[11px] text-muted" data-select-prereg-rule={`${r.rule.feature}|${round(r.rule.threshold, 2)}|${r.rule.below}|${r.rule.above}`}>
+                  {t("fixed rule", "固定规则")}: {ruleText}
+                </p>
+                <p className={outcome === preShown.prediction ? "text-solution" : "text-warn"} data-select-prereg-verdict={outcome} data-only={`${r.selOnly}/${r.priorOnly}`} data-rescuable={r.rescuable}>
+                  {t(
+                    `On seeds 181–360 the fixed rule solves ${r.selOnly} instance${r.selOnly === 1 ? "" : "s"} the prior's first choice misses and misses ${r.priorOnly} it solves (sign test p = ${round(pv, 3)}), out of ${r.rescuable} that some member solves and the prior's choice does not; spend changes by ${pm(r.diff)} per instance.${outcome === preShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried the direction held (6 against 1) but the test was not clear (p = 0.125), and the rule found about a quarter of what was there to find. Three results now point the same weak way (10/0 on the seeds the rule was tuned on, 4/2 on the first fresh seeds, 6/1 here): choosing at the start probably helps a little on larger towers at a tight budget, but too little to show on 180 instances at a time.`,
+                    `在种子 181–360 上，固定的规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的（符号检验 p = ${round(pv, 3)}），而某个成员能解、先验选择解不出的实例共有 ${r.rescuable} 个；每实例花费变化 ${pm(r.diff)}。${outcome === preShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，方向保持住了（6 对 1），但检验并不明确（p = 0.125），规则找到的约为可找到的四分之一。现在三个结果都指向同一个微弱的方向（在调过规则的种子上 10/0，第一批新种子上 4/2，这里 6/1）：在起点做选择大概对预算紧张下的较大积木塔有一点帮助，但小到每次 180 个实例都显示不出来。`,
+                  )}
+                </p>
               </div>
             );
           })()}

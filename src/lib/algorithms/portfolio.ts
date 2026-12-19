@@ -1714,3 +1714,71 @@ export function selectionFallbackCells(cfg: LeagueInstanceConfig, p: PortfolioPa
     return { cfg: big, budget, instances: seeds.length, points };
   });
 }
+
+export interface PreregisteredReport {
+  /** the rule fixed before the test: feature and split chosen on every training instance */
+  rule: SelectStump;
+  /** the prior learned on the same training instances (for the prior's first choice) */
+  trainSeeds: [number, number];
+  testSeeds: [number, number];
+  instances: number;
+  /** on the test instances: instances only the rule's member solves, only the prior's first choice solves, and failures */
+  selOnly: number;
+  priorOnly: number;
+  failedRule: number;
+  failedPrior: number;
+  /** instances some member solves that the prior's first choice does not */
+  rescuable: number;
+  /** paired spend, rule minus prior's first choice (a failure counted at the budget) */
+  diff: { mean: number; half: number } | null;
+  diffBoot: { lo: number; hi: number } | null;
+}
+
+/**
+ * A pre-registered test: the selection rule (feature and split) and the prior are fixed on the training seeds, then
+ * applied once, unchanged, to fresh test seeds; the report is whatever that single test shows.
+ */
+export function preregisteredSelection(cfg: LeagueInstanceConfig, p: PortfolioParams, train: [number, number] = [1, 180], test: [number, number] = [181, 360], onProgress?: (done: number, total: number) => void): PreregisteredReport {
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const trainSeeds = range(...train);
+  const testSeeds = range(...test);
+  const total = trainSeeds.length + testSeeds.length;
+  let done = 0;
+  const measure = (seeds: number[]) =>
+    seeds
+      .map((seed) => {
+        const m = measureMembers(cfg, seed, p);
+        onProgress?.(++done, total);
+        return m;
+      })
+      .filter((m): m is MemberMeasure => m !== null);
+  const tr = measure(trainSeeds);
+  const fs = PRIOR_FEATURES.map((feature) => trainSelectStump(tr, feature, p.budget));
+  const rule = fs.reduce((b, s) => (s.trainTotal < b.trainTotal ? s : b), fs[0]);
+  const prior = aggregatePrior(tr);
+  const te = measure(testSeeds);
+  const spend = (m: MemberMeasure, x: MemberId) => (m.solved[x] ? m.total![x] : p.budget);
+  const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const priorOf = (m: MemberMeasure) => [...MEMBERS].sort((a, b) => m.h0![a] * prior[a] - m.h0![b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
+  const d = te.map((m) => spend(m, ruleOf(m)) - spend(m, priorOf(m)));
+  const { trainTotal: _t, ...fixed } = rule;
+  return {
+    rule: fixed,
+    trainSeeds: train,
+    testSeeds: test,
+    instances: te.length,
+    selOnly: te.filter((m) => m.solved[ruleOf(m)] && !m.solved[priorOf(m)]).length,
+    priorOnly: te.filter((m) => !m.solved[ruleOf(m)] && m.solved[priorOf(m)]).length,
+    failedRule: te.filter((m) => !m.solved[ruleOf(m)]).length,
+    failedPrior: te.filter((m) => !m.solved[priorOf(m)]).length,
+    rescuable: te.filter((m) => !m.solved[priorOf(m)] && MEMBERS.some((x) => m.solved[x])).length,
+    diff: meanCI(d),
+    diffBoot: bootstrapCI(d),
+  };
+}
+
+/** The pre-registered selection test one size up at budget 250 (rule fixed on seeds 1–180, tested on 181–360). */
+export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): PreregisteredReport & { cfg: LeagueInstanceConfig } {
+  const big = regimeLarger(cfg);
+  return { cfg: big, ...preregisteredSelection(big, { ...p, budget: 250 }, [1, 180], [181, 360], onProgress) };
+}

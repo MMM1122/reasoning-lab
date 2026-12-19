@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -701,5 +701,20 @@ describe("selection with one fallback", () => {
     const sw = r.events.find((e) => e.kind === "switch");
     expect(r.events[0].member).toBe("lmcut");
     if (sw) expect([sw.member, sw.to]).toEqual(["lmcut", "ff"]);
+  });
+});
+
+describe("a pre-registered selection test", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the rule fixed on seeds 1–180 solves 6 more and 1 fewer on 181–360: the right direction, not clear", { timeout: 600000 }, () => {
+    const r = preregisteredSelectionCell(blocks6, p);
+    expect(r.cfg.blocks).toBe(8);
+    expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
+    expect([r.selOnly, r.priorOnly, r.rescuable, r.instances]).toEqual([6, 1, 25, 180]);
+    expect(signTestP(r.selOnly, r.priorOnly)).toBeCloseTo(0.125, 9);
+    // the paired spend interval includes zero
+    expect(r.diffBoot!.lo).toBeLessThan(0);
+    expect(r.diffBoot!.hi).toBeGreaterThan(0);
   });
 });

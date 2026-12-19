@@ -984,6 +984,12 @@ test("algorithm selection: choosing one member at the start solves more one size
   await expect(rp.locator("[data-select-rep-verdict]")).toHaveAttribute("data-select-rep-verdict", "weaker", { timeout: 240000 });
   await expect(rp.locator('[data-select-rep-row="blocks-91-180"]')).toHaveAttribute("data-only", "4/2");
   await expect(rp.locator('[data-select-rep-row="blocks-1-180"]')).toHaveAttribute("data-only", "7/0");
+  const pg = sl.locator("[data-select-prereg]");
+  await pg.getByLabel("Pre-registered prediction").selectOption("clear");
+  await pg.getByRole("button", { name: "▶ Fix the rule on 1–180, test once on 181–360" }).click();
+  await expect(pg.locator("[data-select-prereg-verdict]")).toHaveAttribute("data-select-prereg-verdict", "direction", { timeout: 120000 });
+  await expect(pg.locator("[data-select-prereg-verdict]")).toHaveAttribute("data-only", "6/1");
+  await expect(pg.locator("[data-select-prereg-rule]")).toHaveAttribute("data-select-prereg-rule", "ff|5.5|ff|gc");
 });
 
 test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
