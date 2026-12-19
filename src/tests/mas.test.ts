@@ -333,18 +333,36 @@ describe("merge strategies and label reduction", () => {
     }
   });
 
-  it("one-step check on 10 random instances: repairs the spread rule at N = 9 (towers 27.6 against 43.2) but keeps road delivery's loss at N = 4 (95.0 against 86.6)", { timeout: 60000 }, () => {
+  it("the two-step check is admissible, records the shrink it kept and counts the losing product as built", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      for (const bound of [4, 16]) {
+        const m = buildMas(p, bound, { perStep: true, perStepTest: "check2", seed: 2 });
+        for (const { state, h } of exact.values()) expect(masValue(m, state), `${name} N=${bound}`).toBeLessThanOrEqual(h);
+        const shrunk = m.steps.filter((x) => x.choice?.limit !== undefined);
+        for (const st of shrunk) expect(["h", "bisim"]).toContain(st.choice!.shrink);
+        expect(m.trials).toBe(shrunk.length);
+        const plain = buildMas(p, bound, { perStep: true, perStepTest: "check", seed: 2 });
+        if (shrunk.length) expect(m.built).toBeGreaterThan(plain.built);
+      }
+    }
+  });
+
+  it("one-step check on 10 random instances: repairs the spread rule at N = 9 (towers 27.6 against 43.2) but keeps road delivery's loss at N = 4 (95.0 against 86.6); the two-step check makes the same choices there at about twice the states built", { timeout: 60000 }, () => {
     const league = (domain: "blocks" | "road", N: number) => {
       const cfg = { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
       const probs = Array.from({ length: 10 }, (_, i) => {
         const d = leagueInstance(cfg, i + 1);
         return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
       });
-      return Object.fromEntries(masLeague(probs, N, 20000, undefined, "step").summary.map((x) => [x.variant, round(x.meanExpanded!, 1)]));
+      const sum = masLeague(probs, N, 20000, undefined, "step").summary;
+      return { ...Object.fromEntries(sum.map((x) => [x.variant, round(x.meanExpanded!, 1)])), built: Object.fromEntries(sum.map((x) => [x.variant, round(x.meanBuilt, 1)])) } as Record<string, number> & { built: Record<string, number> };
     };
     const b9 = league("blocks", 9);
-    expect([b9["h-labels"], b9["step-spread"], b9["step-check"]]).toEqual([27.6, 43.2, 27.6]);
+    expect([b9["h-labels"], b9["step-spread"], b9["step-check"], b9["step-check2"]]).toEqual([27.6, 43.2, 27.6, 27.6]);
+    expect([b9.built["step-check"], b9.built["step-check2"]]).toEqual([226.6, 441.4]);
     const r4 = league("road", 4);
-    expect([r4["h-labels"], r4["step-spread"], r4["step-check"]]).toEqual([86.6, 95, 95]);
+    expect([r4["h-labels"], r4["step-spread"], r4["step-check"], r4["step-check2"]]).toEqual([86.6, 95, 95, 95]);
+    expect([r4.built["step-check"], r4.built["step-check2"]]).toEqual([124, 200]);
   });
 });

@@ -33,6 +33,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     "step-25": t("per-step choice, bisimulation when ≤ 25% forced", "逐步选择，被迫合并 ≤ 25% 时用双模拟"),
     "step-spread": t("per-step choice, bisimulation when N < distinct h values", "逐步选择，N 小于不同 h 值个数时用双模拟"),
     "step-check": t("per-step choice, shrink both ways and keep the higher sampled h", "逐步选择，两种收缩都试，保留采样 h 更高者"),
+    "step-check2": t("per-step choice, build both products and keep the higher sampled h", "逐步选择，两个乘积都构建，保留采样 h 更高者"),
   };
   const variantName = (v: MasLeagueVariant) => (v in stepName ? stepName[v as StepVariant] : v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
   const [stepPrediction, setStepPrediction] = useState<"" | "same" | "fewer" | "more">("");
@@ -112,7 +113,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例")
               : axis === "shrink"
                 ? t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")
-                : t("▶ 6 step rules on 10 random instances", "▶ 6 种逐步规则、10 个随机实例")}
+                : t("▶ 7 step rules on 10 random instances", "▶ 7 种逐步规则、10 个随机实例")}
         </button>
         {running && (
           <button className={buttonClass} onClick={jobs.cancel}>
@@ -199,8 +200,25 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             return (
               <p className="max-w-3xl text-[11px] text-muted" data-mas-spread={bisimShare("step-spread")}>
                 {t(
-                  `The spread test asks a different question: can goal-distance shrinking keep every h value apart (distinct h values ≤ the limit)? If so it keeps goal distances, which then lose no h now; only when it cannot does it try bisimulation. Here it picked bisimulation on ${bisimShare("step-spread")} shrinks, with ${round(sp.meanExpanded, 1)} expansions against ${round(hl.meanExpanded, 1)}. At N = 64 and 256 the systems never have more distinct h values than the limit, so it never picks bisimulation and cannot lose; at N = 4 it does, which on the instances we tried helped the robot and the towers and hurt road delivery. The one-step check (last rule) shrinks both ways and keeps the version whose own h is higher on 40 sampled states; it costs one extra shrink and shortest-path pass per shrink (counted as trials: ${shown.rows.filter((r) => r.variant === "step-check").reduce((a, r) => a + r.trials, 0)} here). On our instances it repairs the spread rule's losses at N = 9 but not road delivery's at N = 4, where it makes the same choices: a factor that looks better on its own can still combine into a weaker heuristic.`,
-                  `分布测试问的是另一个问题：按目标距离收缩能否让每个 h 值分开（不同 h 值个数 ≤ 限制）？能则保留目标距离，此时不损失当前的 h；只有不能时才尝试双模拟。这里它在 ${bisimShare("step-spread")} 次收缩中选择了双模拟，扩展 ${round(sp.meanExpanded, 1)}，对比 ${round(hl.meanExpanded, 1)}。在 N = 64 和 256 时，系统的不同 h 值从不超过限制，所以它从不选双模拟，也就不会更差；在 N = 4 时它会选，在我们试过的实例上这对机器人和积木塔有帮助，对道路配送有害。一步检查（最后一条规则）两种方式都收缩，保留自身 h 在 40 个采样状态上更高的那一个；每次收缩多付出一次收缩和一次最短路计算（这里计为试验：${shown.rows.filter((r) => r.variant === "step-check").reduce((a, r) => a + r.trials, 0)} 次）。在我们的实例上，它在 N = 9 时修复了分布规则的损失，但在 N = 4 时没有修复道路配送的损失——那里它做出相同的选择：单独看更好的因子，合并后仍可能得到更弱的启发式。`,
+                  `The spread test asks a different question: can goal-distance shrinking keep every h value apart (distinct h values ≤ the limit)? If so it keeps goal distances, which then lose no h now; only when it cannot does it try bisimulation. Here it picked bisimulation on ${bisimShare("step-spread")} shrinks, with ${round(sp.meanExpanded, 1)} expansions against ${round(hl.meanExpanded, 1)}. At N = 64 and 256 the systems never have more distinct h values than the limit, so it never picks bisimulation and cannot lose; at N = 4 it does, which on the instances we tried helped the robot and the towers and hurt road delivery. The one-step check (sixth rule) shrinks both ways and keeps the version whose own h is higher on 40 sampled states; it costs one extra shrink and shortest-path pass per shrink (counted as trials: ${shown.rows.filter((r) => r.variant === "step-check").reduce((a, r) => a + r.trials, 0)} here). On our instances it repairs the spread rule's losses at N = 9 but not road delivery's at N = 4, where it makes the same choices: a factor that looks better on its own can still combine into a weaker heuristic.`,
+                  `分布测试问的是另一个问题：按目标距离收缩能否让每个 h 值分开（不同 h 值个数 ≤ 限制）？能则保留目标距离，此时不损失当前的 h；只有不能时才尝试双模拟。这里它在 ${bisimShare("step-spread")} 次收缩中选择了双模拟，扩展 ${round(sp.meanExpanded, 1)}，对比 ${round(hl.meanExpanded, 1)}。在 N = 64 和 256 时，系统的不同 h 值从不超过限制，所以它从不选双模拟，也就不会更差；在 N = 4 时它会选，在我们试过的实例上这对机器人和积木塔有帮助，对道路配送有害。一步检查（第六条规则）两种方式都收缩，保留自身 h 在 40 个采样状态上更高的那一个；每次收缩多付出一次收缩和一次最短路计算（这里计为试验：${shown.rows.filter((r) => r.variant === "step-check").reduce((a, r) => a + r.trials, 0)} 次）。在我们的实例上，它在 N = 9 时修复了分布规则的损失，但在 N = 4 时没有修复道路配送的损失——那里它做出相同的选择：单独看更好的因子，合并后仍可能得到更弱的启发式。`,
+                )}
+              </p>
+            );
+          })()}
+          {shown.axis === "step" && (() => {
+            const c1 = shown.summary.find((x) => x.variant === "step-check"),
+              c2 = shown.summary.find((x) => x.variant === "step-check2");
+            if (!c1 || !c2 || c1.meanExpanded === null || c2.meanExpanded === null) return null;
+            const r1 = shown.rows.filter((r) => r.variant === "step-check"),
+              r2 = shown.rows.filter((r) => r.variant === "step-check2");
+            const b1 = r1.reduce((a, r) => a + r.bisimShrinks, 0),
+              b2 = r2.reduce((a, r) => a + r.bisimShrinks, 0);
+            return (
+              <p className="max-w-3xl text-[11px] text-muted" data-mas-check2={`${round(c2.meanExpanded, 1)}|${round(c2.meanBuilt, 1)}`}>
+                {t(
+                  `The two-step check (last rule) goes one step further than the one-step check: for each candidate shrink it builds the real product with the partner system and scores the sampled states there, so it sees what the merge does with the factor. That costs a second product per shrink: ${round(c2.meanBuilt, 1)} states built on average against ${round(c1.meanBuilt, 1)}. Here it picked bisimulation on ${b2} shrinks against ${b1} for the one-step check, with ${round(c2.meanExpanded, 1)} expansions against ${round(c1.meanExpanded, 1)}. On the instances we tried (road, robot, towers at N = 4, 9, 64) the two checks chose the same shrink everywhere except one robot step at N = 9, and road delivery at N = 4 stays at 95.0 against 86.6. So the road loss is not visible one merge ahead: the sampled states score the bisimulation factor higher in the next product too, and the damage shows up only later in the merge order. Our guess, not tested: a check that looks further ahead, or scores states along an optimal plan rather than random walks, might see it.`,
+                  `两步检查（最后一条规则）比一步检查多走一步：对每种候选收缩，它都与搭档系统构建真实的乘积，在那里给采样状态打分，因此能看到合并对这个因子做了什么。代价是每次收缩多一个乘积：平均构建 ${round(c2.meanBuilt, 1)} 个状态，对比 ${round(c1.meanBuilt, 1)}。这里它在 ${b2} 次收缩中选择了双模拟（一步检查为 ${b1} 次），扩展 ${round(c2.meanExpanded, 1)}，对比 ${round(c1.meanExpanded, 1)}。在我们试过的实例上（道路、机器人、积木塔，N = 4、9、64），两种检查除了 N = 9 时机器人的一步之外处处选择相同，道路配送在 N = 4 时仍是 95.0 对 86.6。所以道路的损失在向前看一次合并时还看不出来：采样状态在下一个乘积中也给双模拟因子更高的分，损害要到合并顺序更后面才显现。我们的猜测（未经测试）：向前看得更远、或在最优计划沿途而不是随机游走上给状态打分的检查，也许能看到它。`,
                 )}
               </p>
             );
