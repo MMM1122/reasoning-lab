@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
-import { actionCost, applicable, apply, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masLeague, masSweep, masValue, mergeOrder, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
+import { actionCost, applicable, apply, astarPlan, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
+import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
 import { leagueInstance } from "@/lib/algorithms/league";
 import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
@@ -40,6 +40,7 @@ function exactDistances(p: PlanningProblem): Map<string, { state: string[]; h: n
   return new Map([...states].map(([k, s]) => [k, { state: [...s], h: h.get(k)! }]));
 }
 
+const astarExpanded = (p: PlanningProblem, m: ReturnType<typeof buildMas>) => astarPlan(p, 20000, (_, st) => masValue(m, st), 1, 1).expanded;
 const problems: [string, PlanningProblem][] = [
   ["sussman", sussmanAnomaly()],
   ["delivery", packageDelivery()],
@@ -361,6 +362,41 @@ describe("merge strategies and label reduction", () => {
         b = buildMas(p, 4, { perStep: true, seed: 2 });
       expect([a.sampleSearch, a.hInit, a.built]).toEqual([0, b.hInit, b.built]);
     }
+  });
+
+  it("a shrink plan forces the larger system's shrinks in order; masSearch counts every abstraction it builds and is admissible", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      const plain = buildMas(p, 4, { perStep: true, shrinkPlan: [], seed: 2 });
+      const forced = buildMas(p, 4, { perStep: true, shrinkPlan: ["bisim", "bisim"], seed: 2 });
+      const chosen = forced.steps.filter((x) => x.choice?.limit !== undefined).map((x) => x.choice!.shrink);
+      expect(chosen.slice(0, 2), name).toEqual(chosen.length >= 2 ? ["bisim", "bisim"] : chosen.map(() => "bisim"));
+      for (const c of chosen.slice(2)) expect(c).toBe("h");
+      const m = masSearch(p, 4, 3, 2);
+      for (const { state, h } of exact.values()) expect(masValue(m, state), name).toBeLessThanOrEqual(h);
+      expect(m.combos).toBe(1 << Math.min(3, plain.steps.filter((x) => x.choice?.limit !== undefined).length));
+      expect(m.built).toBeGreaterThanOrEqual(plain.built * (m.combos > 1 ? 2 : 1) - 1e-9);
+      expect(masSearchOracle(p, 4, 3, 2).expanded).toBeLessThanOrEqual(astarExpanded(p, m));
+    }
+  });
+
+  it("searching the first 4 shrinks on 10 random instances: road delivery at N = 4 still picks 95.0 though one of the 16 needs 84.5; the robot at N = 9 gains (58.6 against 69.3), the towers at N = 9 lose (29.3 against 27.6)", { timeout: 120000 }, () => {
+    const probs = (domain: "blocks" | "gripper" | "road") => {
+      const cfg = { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+      return Array.from({ length: 10 }, (_, i) => {
+        const d = leagueInstance(cfg, i + 1);
+        return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+      });
+    };
+    const mean = (xs: number[]) => round(xs.reduce((a, b) => a + b, 0) / xs.length, 1);
+    const by = (domain: "blocks" | "gripper" | "road", N: number) => Object.fromEntries(masLeague(probs(domain), N, 20000, undefined, "step").summary.map((x) => [x.variant, round(x.meanExpanded!, 1)]));
+    const r4 = by("road", 4);
+    expect([r4["h-labels"], r4["step-search-4"]]).toEqual([86.6, 95]);
+    expect(mean(probs("road").map(({ seed, problem }) => masSearchOracle(problem, 4, 4, seed).expanded))).toBe(84.5);
+    const g9 = by("gripper", 9);
+    expect([g9["step-check"], g9["step-search-4"]]).toEqual([69.3, 58.6]);
+    const b9 = by("blocks", 9);
+    expect([b9["step-check"], b9["step-search-4"]]).toEqual([27.6, 29.3]);
   });
 
   it("plan-state check on 10 random instances: road delivery at N = 4 makes the same choices as with walks (95.0 against 86.6); the robot at N = 9 does slightly worse (71.7 against 69.3)", { timeout: 60000 }, () => {

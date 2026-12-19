@@ -117,6 +117,11 @@ export interface MasOptions {
    * uniform-cost search whose expansions are counted in sampleSearch; falls back to walks when it finds no plan)
    */
   checkSamples?: "walks" | "plan";
+  /**
+   * per-step: a fixed shrink for the larger system at each of the first shrinking steps (index i = the i-th merge
+   * that must shrink); later steps and the partner system use goal distances. Used by masSearch to enumerate choices.
+   */
+  shrinkPlan?: ShrinkStrategy[];
 }
 
 /** A node of the merge tree: a fact, or the product of two subtrees with its table (left · nRight + right → index). */
@@ -384,6 +389,23 @@ export function mergeOrder(problem: PlanningProblem): { order: string[]; irrelev
 }
 
 /** Build the merge-and-shrink abstraction with at most `bound` abstract states (Infinity = no shrinking). */
+/** Reachable states from seeded random walks from the start (LOOKAHEAD_SAMPLES walks of 0–SAMPLE_WALK steps). */
+export function walkSamples(problem: PlanningProblem, seed: number): Set<string>[] {
+  const out: Set<string>[] = [];
+  const rng = mulberry32(seed * 7919 + 17);
+  for (let k = 0; k < LOOKAHEAD_SAMPLES; k++) {
+    let st = new Set(problem.init);
+    const len = Math.floor(rng() * (SAMPLE_WALK + 1));
+    for (let step = 0; step < len; step++) {
+      const app = problem.actions.filter((a) => applicable(st, a));
+      if (!app.length) break;
+      st = apply(st, app[Math.floor(rng() * app.length)]);
+    }
+    out.push(st);
+  }
+  return out;
+}
+
 export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions = {}): MasAbstraction {
   const strategy = opts.strategy ?? "linear-goal";
   const shrinkStrategy = opts.shrink ?? "h";
@@ -448,10 +470,14 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     return (vals.reduce((a, v) => a + v, 0) + dead * top) / Math.max(1, idx.length);
   };
   const lastUsed = new Map<TS, ShrinkStrategy>();
-  const doShrink = (sys: Sys, limit: number): MasStep["shrink"] => {
+  let planIdx = 0;
+  const doShrink = (sys: Sys, limit: number, force?: ShrinkStrategy): MasStep["shrink"] => {
     let r: ReturnType<typeof shrink>;
     let used: ShrinkStrategy;
-    if (checkTest) {
+    if (force) {
+      used = force;
+      r = shrink(sys.ts, costs, limit, used, shrinkRng);
+    } else if (checkTest) {
       trials++;
       const rh = shrink(sys.ts, costs, limit, "h", shrinkRng),
         rb = shrink(sys.ts, costs, limit, "bisim", shrinkRng);
@@ -657,6 +683,12 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
         worse(t.how);
         ready = t.P;
         if (choice) choice.shrink = t.used;
+      } else if (perStep && opts.shrinkPlan) {
+        const bigShrinks = bigIsA ? A.ts.n > la : B.ts.n > lb;
+        const mine = bigShrinks ? (opts.shrinkPlan[planIdx++] ?? "h") : "h";
+        if (A.ts.n > la) worse(doShrink(A, la, bigIsA ? mine : "h"));
+        if (B.ts.n > lb) worse(doShrink(B, lb, bigIsA ? "h" : mine));
+        if (choice && bigShrinks) choice.shrink = mine;
       } else {
         if (A.ts.n > la) worse(doShrink(A, la));
         if (B.ts.n > lb) worse(doShrink(B, lb));
@@ -698,17 +730,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
     }
   }
   if ((strategy === "lookahead-sampled" || (perStep && (opts.perStepTest === "check" || opts.perStepTest === "check2"))) && !samples.length) {
-    const rng = mulberry32((opts.seed ?? 1) * 7919 + 17);
-    for (let k = 0; k < LOOKAHEAD_SAMPLES; k++) {
-      let st = new Set(problem.init);
-      const len = Math.floor(rng() * (SAMPLE_WALK + 1));
-      for (let step = 0; step < len; step++) {
-        const app = problem.actions.filter((a) => applicable(st, a));
-        if (!app.length) break;
-        st = apply(st, app[Math.floor(rng() * app.length)]);
-      }
-      samples.push(st);
-    }
+    samples.push(...walkSamples(problem, opts.seed ?? 1));
   }
   const sampleIdx = new Map<MergeNode, Int32Array>();
   const indicesOf = (sys: { node: MergeNode }) => {
@@ -877,7 +899,7 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
 }
 
 /** step axis: goal-distance shrinking with labels reduced every step, or the per-step choice (forced share at 10% / 25%, or the goal-distance spread) */
-export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2" | "step-check-plan";
+export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2" | "step-check-plan" | "step-search-4";
 export type MasLeagueVariant = MergeStrategy | ShrinkStrategy | StepVariant;
 
 export interface MasLeagueRow {
@@ -890,7 +912,7 @@ export interface MasLeagueRow {
   /** per-step choice: the threshold on the forced share (null when the choice is fixed or uses the spread test) */
   threshold: number | null;
   /** fixed settings, or the per-step test used */
-  rule: "fixed" | "forced" | "spread" | "check" | "check2";
+  rule: "fixed" | "forced" | "spread" | "check" | "check2" | "search";
   /** the checks: states scored on (random walks, or along a cheapest plan and its successors) */
   samples: "walks" | "plan";
   /** states expanded to find that plan (0 for walks) */
@@ -945,13 +967,14 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
             { ...fixed("step-check", "linear-goal", "h"), rule: "check" },
             { ...fixed("step-check2", "linear-goal", "h"), rule: "check2" },
             { ...fixed("step-check-plan", "linear-goal", "h"), rule: "check", samples: "plan" },
+            { ...fixed("step-search-4", "linear-goal", "h"), rule: "search" },
           ];
   const rows: MasLeagueRow[] = [];
   problems.forEach(({ seed, problem }, i) => {
     for (const c of combos) {
       const t0 = now();
       try {
-        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule, checkSamples: c.samples } : {}) });
+        const m = c.rule === "search" ? masSearch(problem, bound, 4, seed) : buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule, checkSamples: c.samples } : {}) });
         const buildMs = now() - t0;
         const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
         const chosen = m.steps.filter((x) => x.choice?.shrink);
@@ -980,3 +1003,50 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
   });
   return { rows, summary, common: common.length };
 }
+
+/**
+ * Non-greedy shrink choice: enumerate goal distance or bisimulation for the larger system at each of the first k
+ * shrinking steps (2^k complete abstractions; fewer when there are fewer shrinking steps), score each finished
+ * abstraction by its mean h on the walk samples (a dead sample counts as max h + 1), and keep the best (ties keep
+ * the earlier one, so all goal distances wins a tie). Every state built by every abstraction is counted.
+ */
+export function masSearch(problem: PlanningProblem, bound: number, k: number, seed = 1): MasAbstraction & { combos: number; plan: ShrinkStrategy[] } {
+  const base = buildMas(problem, bound, { perStep: true, shrinkPlan: [], seed });
+  const shrinking = base.steps.filter((x) => x.choice?.limit !== undefined).length;
+  const kk = Math.min(k, shrinking);
+  const samples = walkSamples(problem, seed);
+  const score = (m: MasAbstraction) => {
+    const vals = samples.map((st) => masValue(m, st));
+    const fin = vals.filter(Number.isFinite);
+    const top = fin.length ? Math.max(...fin) + 1 : 1;
+    return vals.reduce((a, v) => a + (Number.isFinite(v) ? v : top), 0) / Math.max(1, vals.length);
+  };
+  let best = { m: base, s: score(base), plan: [] as ShrinkStrategy[] };
+  let built = base.built;
+  for (let mask = 1; mask < 1 << kk; mask++) {
+    const plan = Array.from({ length: kk }, (_, i) => ((mask >> i) & 1 ? "bisim" : "h") as ShrinkStrategy);
+    const m = buildMas(problem, bound, { perStep: true, shrinkPlan: plan, seed });
+    built += m.built;
+    const sc = score(m);
+    if (sc > best.s) best = { m, s: sc, plan };
+  }
+  return { ...best.m, built, trials: 1 << kk, combos: 1 << kk, plan: best.plan };
+}
+
+/**
+ * Head-room for masSearch, not a method: the fewest A* expansions among the same 2^k abstractions (it runs A* with
+ * each one, so it uses the answer it is meant to predict). The gap to masSearch's pick is what the scoring loses.
+ */
+export function masSearchOracle(problem: PlanningProblem, bound: number, k: number, seed = 1, cap = 20000): { expanded: number; plan: ShrinkStrategy[] } {
+  const base = buildMas(problem, bound, { perStep: true, shrinkPlan: [], seed });
+  const kk = Math.min(k, base.steps.filter((x) => x.choice?.limit !== undefined).length);
+  let best = { expanded: Infinity, plan: [] as ShrinkStrategy[] };
+  for (let mask = 0; mask < 1 << kk; mask++) {
+    const plan = Array.from({ length: kk }, (_, i) => ((mask >> i) & 1 ? "bisim" : "h") as ShrinkStrategy);
+    const m = mask ? buildMas(problem, bound, { perStep: true, shrinkPlan: plan, seed }) : base;
+    const e = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1).expanded;
+    if (e < best.expanded) best = { expanded: e, plan };
+  }
+  return best;
+}
+
