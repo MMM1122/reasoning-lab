@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -62,11 +62,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [cbPrediction, setCbPrediction] = useState<CbOutcome | "">("");
   const [es, setEs] = useState<{ cells: EstimateCell[]; key: string; prediction: CbOutcome } | null>(null);
   const [esPrediction, setEsPrediction] = useState<CbOutcome | "">("");
+  const [sp, setSp] = useState<{ cells: SplitCell[]; key: string; prediction: CbOutcome } | null>(null);
+  const [spPrediction, setSpPrediction] = useState<CbOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -174,6 +176,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = esPrediction;
     jobs.run({ kind: "estimate", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "estimate" && setEs({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const spShown = sp && sp.key === msKey ? sp : null;
+  const runSp = () => {
+    if (spPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = spPrediction;
+    jobs.run({ kind: "split", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "split" && setSp({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1015,6 +1028,89 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "shrinkage-estimate", cfg, params },
                     `${outcome}; k = 4 switches ${k4Switches.join(", ")}`,
                     esShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "" }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-split>
+        <p className="text-xs text-muted">
+          {t(
+            `A different meta action: split instead of switch. At each evaluation the learned controller ranks the members by their estimated remaining cost and, instead of handing everything to the best one, shares the next stretch of effort between the best and the runner-up in proportion to 1 ÷ estimate, alternating between them for free like round-robin. The switch cost (${params.switchCost}) is charged whenever a member joins the pair. Compared with never switching on the same four cells: splitting with the controller's own estimate, with the shrinkage estimate (k = 4), with evaluation every 100 expansions, and with evaluations and switches both free.`,
+            `另一种元动作：分配而不是切换。每次评估时，学习型控制器按估计的剩余代价给成员排名，不再把全部精力交给最好的那个，而是把接下来的一段精力按 1 ÷ 估计 的比例在最好的和第二好的之间分配，像轮转一样免费地在两者之间交替。每当有成员加入这一对时收取切换代价（${params.switchCost}）。在同样的四个格上与永不切换比较：用控制器自己的估计分配、用收缩估计（k = 4）分配、每 100 次扩展评估一次，以及评估和切换都免费。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Splitting effort between the two best searches, against never switching, will…", "在两个最好的搜索之间分配精力，与永不切换相比，会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={spPrediction} onChange={(e) => setSpPrediction(e.target.value as CbOutcome | "")} aria-label={t("Split budget prediction", "分配预算预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("be clearly cheaper somewhere", "在某处明确更便宜")}</option>
+            <option value="ties">{t("show no clear difference anywhere", "处处没有明确差别")}</option>
+            <option value="loses">{t("be clearly dearer somewhere", "在某处明确更贵")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSp} disabled={running || spPrediction === ""}>
+          {jobs.running === "split" ? t("Running…", "运行中…") : t("▶ Split budgets on 4 × 90 seeds", "▶ 分配预算，4 × 90 个种子")}
+        </button>
+        {spShown && (() => {
+          const paid = (v: SplitVariant) => v !== "as-is" && v !== "split-free";
+          const clear = (pt: SplitPoint, below: boolean) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && (below ? pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0 : pt.diff.mean - pt.diff.half > 0 && pt.diffBoot.lo > 0);
+          const beats = spShown.cells.some((c) => c.points.some((x) => x.variant !== "as-is" && clear(x, true)));
+          const losers = spShown.cells.filter((c) => c.points.filter((x) => paid(x.variant)).every((x) => clear(x, false)));
+          const outcome: CbOutcome = beats ? "beats" : losers.length > 0 ? "loses" : "ties";
+          const free = spShown.cells.map((c) => c.points.find((x) => x.variant === "split-free")!);
+          const freeLosers = free.filter((x) => clear(x, false)).length;
+          const vName: Record<SplitVariant, string> = { "as-is": t("switching, as it is", "切换，原样"), split: t("split", "分配"), "split-shrink-4": t("split, shrinkage k = 4", "分配，收缩 k = 4"), "split-every-100": t("split, every 100", "分配，每 100"), "split-free": t("split, free evaluations and switches", "分配，评估与切换免费") };
+          const labelName = (c: SplitCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-split-result>
+              <p className={outcome === spShown.prediction ? "text-solution" : "text-warn"} data-split-verdict={outcome} data-losers={losers.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")} data-free-losers={freeLosers}>
+                {t(
+                  `${outcome === "beats" ? "Splitting effort is clearly cheaper than never switching somewhere." : outcome === "loses" ? `Splitting effort is clearly dearer than never switching in ${losers.map(labelName).join(", ")} in every paid version, and nowhere clearly cheaper.` : "Splitting effort shows no clear difference from never switching in any cell."}${outcome === spShown.prediction ? " — as you predicted." : " — not what you predicted."} ${freeLosers > 0 ? `Even with evaluations and switches free, splitting is clearly dearer in ${freeLosers} of 4 cells, so the loss is not overhead: it is the effort itself. In these domains one search usually finishes within the budget, and every expansion given to the runner-up is an expansion the eventual solver did not get. Splitting is insurance, and insurance only pays when the lead search really does fail often.` : "With free evaluations and switches splitting is not clearly dearer anywhere, so what it loses is overhead."} A guess, not a result: on instances where the first-ranked search often fails outright, the same split could pay.`,
+                  `${outcome === "beats" ? "分配精力在某处明确比永不切换便宜。" : outcome === "loses" ? `分配精力的每个付费版本在${losers.map(labelName).join("、")}都明确比永不切换贵，且没有任何地方明确更便宜。` : "分配精力在任何格中都与永不切换没有明确差别。"}${outcome === spShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${freeLosers > 0 ? `即使评估和切换都免费，分配仍在 4 个格中的 ${freeLosers} 个明确更贵，所以损失不是开销，而是精力本身：在这些领域里，一个搜索通常能在预算内完成，分给第二名的每一次扩展，都是最终求解者没有得到的扩展。分配是一种保险，而保险只有在领先的搜索真的经常失败时才划算。` : "评估和切换免费时，分配在任何地方都不明确更贵，所以它损失的是开销。"}这是猜测而非结果：在排名第一的搜索经常彻底失败的实例上，同样的分配可能划算。`,
+                )}
+              </p>
+              <div className="overflow-x-auto">
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Split budgets against never switching", "分配预算与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved only by never", "仅永不切换解出")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {spShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.variant}`} className="border-b border-line/40" data-split-row={`${c.label}-${c.cfg.domain}-${pt.variant}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{vName[pt.variant]}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 2)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pt.neverOnly}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              </div>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · split budgets · ${cfg.domain}`,
+                    { experiment: "split-budget", cfg, params },
+                    `${outcome}; clearly dearer with free meta actions in ${freeLosers} of 4 cells`,
+                    spShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), neverOnly: pt.neverOnly, learnedOnly: pt.learnedOnly, learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "" }))),
                   )
                 }
               >

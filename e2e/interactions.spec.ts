@@ -989,6 +989,13 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(est.locator("[data-estimate-verdict]")).toHaveAttribute("data-k4-switches", "0|0|0|0");
   await expect(est.locator("[data-estimate-verdict]")).toContainText("never switches at all");
   await expect(est.locator('[data-estimate-row="other-domain-road-shrink-1"]')).toHaveAttribute("data-diff", "95.9±12.2");
+  const spl = cv.locator("[data-split]");
+  await spl.getByLabel("Split budget prediction").selectOption("beats");
+  await spl.getByRole("button", { name: "▶ Split budgets on 4 × 90 seeds" }).click();
+  await expect(spl.locator("[data-split-verdict]")).toHaveAttribute("data-split-verdict", "loses", { timeout: 180000 });
+  await expect(spl.locator("[data-split-verdict]")).toHaveAttribute("data-losers", "blocks|blocks-fresh|road");
+  await expect(spl.locator("[data-split-verdict]")).toHaveAttribute("data-free-losers", "4");
+  await expect(spl.locator('[data-split-row="other-domain-road-split-free"]')).toHaveAttribute("data-diff", "110.3±48.2");
   await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
   await rep.getByLabel("Replication prediction").selectOption("0");
   await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();

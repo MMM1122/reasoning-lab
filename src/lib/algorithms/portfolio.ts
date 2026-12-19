@@ -176,6 +176,12 @@ export interface PortfolioParams {
    * search has shown on this instance and never jumps to infinity on stagnation (default: off, the original rule)
    */
   shrinkageK?: number;
+  /**
+   * learned controller: instead of switching, split the next stretch of effort between the member with the lowest
+   * estimate and the runner-up, in proportion to 1 / estimate, alternating between them for free like round-robin;
+   * the switch cost is charged each time a member joins the pair that was not in it
+   */
+  splitBudget?: boolean;
 }
 
 /** Priors that depend on the instance: bin i holds features ≤ thresholds[i] (the last bin holds the rest). */
@@ -277,6 +283,8 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
     events.push({ at: 0, kind: "evaluate", member: cur, note: `start: ${MEMBERS.map((m) => `${m} ≈${Math.round(startEst(m))}`).join(", ")}` });
   }
   let sliceUsed = 0;
+  // splitBudget: the pair sharing effort, the runner-up's share, and expansions each got since the split was set
+  let split: { lead: MemberId; alt: MemberId; frac: number; leadRun: number; altRun: number } | null = null;
   // the meta controller's observed rate per member (progress per expansion over its last window); untried = Infinity
   const rate: Record<MemberId, number> = { gc: Infinity, ff: Infinity, lmcut: Infinity };
   let windowStart = { at: 0, progress: 0 };
@@ -309,6 +317,18 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       cur = next[0];
       sliceUsed = 0;
       windowStart = { at: share[cur], progress: searches[cur].progress };
+    }
+    if (split) {
+      if (searches[split.alt].done || searches[split.lead].done) {
+        cur = searches[split.lead].done ? (searches[split.alt].done ? cur : split.alt) : split.lead;
+        split = null;
+      } else {
+        // the runner-up runs whenever it is behind its share of this split
+        const altNext = split.altRun < split.frac * (split.leadRun + split.altRun + 1);
+        cur = altNext ? split.alt : split.lead;
+        if (altNext) split.altRun++;
+        else split.leadRun++;
+      }
     }
     // by expansions a step costs exactly 1; by work its cost is known only afterwards, so a step that starts
     // within the budget is allowed to finish (the overrun is at most one expansion's work)
@@ -391,6 +411,30 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
         .filter((m) => m !== cur)
         .map((m) => ({ m, est: estimate(m) + p.switchCost }))
         .sort((a, b) => a.est - b.est || MEMBERS.indexOf(a.m) - MEMBERS.indexOf(b.m))[0];
+      if (p.splitBudget) {
+        // rank by estimate; the lead and the runner-up share effort in proportion to 1 / estimate
+        const lead0 = split ? split.lead : cur;
+        const ranked = live()
+          .map((m) => ({ m, est: estimate(m) }))
+          .sort((a, b) => a.est - b.est || (a.m === lead0 ? -1 : b.m === lead0 ? 1 : MEMBERS.indexOf(a.m) - MEMBERS.indexOf(b.m)));
+        const [lead, second] = ranked;
+        const frac = lead && second && Number.isFinite(second.est) ? (lead.est === 0 ? 0 : (1 / second.est) / (1 / lead.est + 1 / second.est)) : 0;
+        const pair = new Set(split ? [split.lead, ...(split.frac > 0 ? [split.alt] : [])] : [cur]);
+        const next = [lead.m, ...(frac > 0 ? [second.m] : [])];
+        const joins = next.filter((m) => !pair.has(m)).length;
+        const note = `split: ${lead.m} ≈${fmt(lead.est)}` + (second ? `, ${second.m} ≈${fmt(second.est)}` : "") + ` → ${second && frac > 0 ? `${second.m} gets ${Math.round(100 * frac)}%` : `${lead.m} alone`}`;
+        if (joins > 0 && spent() + p.switchCost * joins > p.budget) {
+          events.push({ at: spent(), kind: "evaluate", member: cur, note: note + " (no budget for the switch)" });
+          continue;
+        }
+        if (joins > 0) {
+          switches += joins;
+          events.push({ at: spent(), kind: "switch", member: cur, to: frac > 0 && !pair.has(second.m) ? second.m : lead.m, note });
+        } else events.push({ at: spent(), kind: "evaluate", member: cur, note });
+        split = frac > 0 ? { lead: lead.m, alt: second.m, frac, leadRun: 0, altRun: 0 } : null;
+        cur = lead.m;
+        continue;
+      }
       const note = `needs ≈${fmt(estCur)}` + (alt ? `; ${alt.m} ≈${fmt(alt.est)} with the switch` : "");
       if (alt && alt.est * (p.switchMargin ?? 1) < estCur && spent() + p.switchCost <= p.budget) {
         switches++;
@@ -1260,6 +1304,33 @@ export interface EstimateCell {
  * against never switching on the four replication cells (original, fresh seeds, the two other domains).
  */
 export function estimateReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): EstimateCell[] {
+  return variantReplication(cfg, p, ESTIMATE_VARIANTS, ESTIMATE_PARAMS, onProgress);
+}
+
+/** Learned-controller variants that split effort between the two best members instead of switching (round 25). */
+export const SPLIT_VARIANTS = ["as-is", "split", "split-shrink-4", "split-every-100", "split-free"] as const;
+export type SplitVariant = (typeof SPLIT_VARIANTS)[number];
+const SPLIT_PARAMS: Record<SplitVariant, Partial<PortfolioParams>> = {
+  "as-is": {},
+  split: { splitBudget: true },
+  "split-shrink-4": { splitBudget: true, shrinkageK: 4 },
+  "split-every-100": { splitBudget: true, metaEvery: 100 },
+  "split-free": { splitBudget: true, metaCost: 0, switchCost: 0 },
+};
+export type SplitPoint = LearnedVsNever & { variant: SplitVariant };
+export interface SplitCell {
+  label: ReplicationRow["label"];
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  points: SplitPoint[];
+}
+
+/** Splitting effort between the lead and the runner-up instead of switching, against never switching on the four cells. */
+export function splitReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): SplitCell[] {
+  return variantReplication(cfg, p, SPLIT_VARIANTS, SPLIT_PARAMS, onProgress);
+}
+
+function variantReplication<V extends string>(cfg: LeagueInstanceConfig, p: PortfolioParams, variants: readonly V[], params: Record<V, Partial<PortfolioParams>>, onProgress?: (done: number, total: number) => void): { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; seeds: [number, number]; points: (LearnedVsNever & { variant: V })[] }[] {
   const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
   const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
   const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
@@ -1271,6 +1342,6 @@ export function estimateReplication(cfg: LeagueInstanceConfig, p: PortfolioParam
     label: c.label,
     cfg: c.cfg,
     seeds: [c.from, c.from + 89] as [number, number],
-    points: learnedVariantsVsNever(c.cfg, range(c.from), p, ESTIMATE_VARIANTS.map((v) => ESTIMATE_PARAMS[v]), 5, (d, t) => onProgress?.(i * t + d, cells.length * t)).map((x, k) => ({ variant: ESTIMATE_VARIANTS[k], ...x })),
+    points: learnedVariantsVsNever(c.cfg, range(c.from), p, variants.map((v) => params[v]), 5, (d, t) => onProgress?.(i * t + d, cells.length * t)).map((x, k) => ({ variant: variants[k], ...x })),
   }));
 }

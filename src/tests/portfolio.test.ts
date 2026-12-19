@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, splitReplication, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -504,5 +504,28 @@ describe("a shrinkage estimate of remaining cost for the learned controller", ()
     expect(Math.round(at(road, "shrink-1").meanSwitches * at(road, "shrink-1").instances)).toBe(42);
     expect(`${round(at(road, "shrink-1").diff!.mean, 1)}±${round(at(road, "shrink-1").diff!.half, 1)}`).toBe("95.9±12.2");
     expect(cells.map((c) => `${round(at(c, "shrink-4-every-100").diff!.mean, 1)}±${round(at(c, "shrink-4-every-100").diff!.half, 1)}`)).toEqual(["1±0.4", "0.7±0.4", "0±0", "4.8±0.5"]);
+  });
+});
+
+describe("splitting effort between the two best members instead of switching", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("charges every unit to one budget and alternates between the pair in proportion to its share", () => {
+    const d = leagueInstance(blocks6, 3);
+    const r = runPortfolio(toProblem(d, groundReachable(d)), "learned", { ...p, splitBudget: true });
+    expect(r.total).toBe(r.work + r.overhead);
+    expect(r.overhead).toBe(p.metaCost * r.evaluations + p.switchCost * r.switches);
+    expect(r.events.some((e) => e.note?.startsWith("split:"))).toBe(true);
+  });
+
+  it("is clearly dearer than never switching on every cell, even with free evaluations and switches", { timeout: 300000 }, () => {
+    const cells = splitReplication(blocks6, p);
+    expect(cells[0].points.map((x) => x.variant)).toEqual(["as-is", "split", "split-shrink-4", "split-every-100", "split-free"]);
+    const at = (c: (typeof cells)[number], v: string) => c.points.find((x) => x.variant === v)!;
+    for (const c of cells) expect(at(c, "split-free").diff!.mean - at(c, "split-free").diff!.half).toBeGreaterThan(0);
+    expect(cells.map((c) => `${round(at(c, "split-free").diff!.mean, 1)}±${round(at(c, "split-free").diff!.half, 1)}`)).toEqual(["57.1±14.8", "49.7±12.5", "38±6.3", "110.3±48.2"]);
+    // on road splitting runs out of budget: 74 instances are solved only by never switching
+    expect(at(cells[3], "split").neverOnly).toBe(74);
+    expect(at(cells[2], "split-every-100").diff!.mean).toBe(0);
   });
 });
