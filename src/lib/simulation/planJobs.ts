@@ -2,7 +2,7 @@ import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, pla
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type PhaseScope, type SatPlanResult } from "@/lib/algorithms/satplan";
-import { cdclBatch, cdclChoiceBatch, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
+import { cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
 import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
@@ -119,13 +119,17 @@ export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause
  */
 /** planning only: the heap with phase saving off, or on for all / fact / action variables */
 export interface ScopeTotals {
-  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best";
+  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best" | "rephase-walk";
   reads: number;
   conflicts: number;
 }
 
 export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[] } {
-  if ("random" in instance) return cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
+  if ("random" in instance) {
+    const batch = cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
+    // with restarts, the random batch also compares the rephasing targets (rows none / all / rephase-*)
+    return restarts ? { ...batch, scopes: cdclRephaseBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ scope, reads, conflicts }) => ({ scope, reads, conflicts })) } : batch;
+  }
   const p = satProblem(instance.source);
   const runs = CHOICE_VARIANTS.map((v, i) => {
     const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { ...choiceOptions(v), restarts } });
@@ -154,9 +158,9 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
       const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, phaseSkipLearned: true, restarts } });
       return { scope: "skip-learned" as const, reads: r.reads, conflicts: conflictsOf(r) };
     })(),
-    // rephasing needs restarts: every 4 restarts, reset the saved phases to all-true or to the best assignment seen
+    // rephasing needs restarts: every 4 restarts, reset the saved phases to all-true, to the best assignment seen, or to a WalkSAT result from it
     ...(restarts
-      ? (["true", "best"] as const).map((mode) => {
+      ? (["true", "best", "walk"] as const).map((mode) => {
           const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts, rephase: mode, rephaseEvery: 4 } });
           return { scope: `rephase-${mode}` as const, reads: r.reads, conflicts: conflictsOf(r) };
         })

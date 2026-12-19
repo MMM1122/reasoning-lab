@@ -58,6 +58,31 @@ export function CdclChoicePanel() {
   const pct = shown ? Math.round((100 * (by("heap-phase").reads - by("heap").reads)) / by("heap").reads) : 0;
   const heapRatio = shown ? by("scan").choiceSteps / Math.max(1, by("heap").choiceSteps) : 1;
   const data = shown ? shown.totals.map((x) => ({ name: names[x.variant], reads: x.reads, choice: x.choiceSteps })) : [];
+  const scopeName: Record<ScopeTotals["scope"], string> = {
+    none: t("no variables (always true)", "无（总先试真）"),
+    all: t("all variables", "全部变量"),
+    facts: t("fact variables only", "仅事实变量"),
+    actions: t("action variables only", "仅动作变量"),
+    "skip-learned": t("all but the last learned clause's variables", "除最近学到子句的变量外的全部变量"),
+    "rephase-true": t("all, reset to true every 4 restarts", "全部，每 4 次重启重置为真"),
+    "rephase-best": t("all, reset to the best assignment every 4 restarts", "全部，每 4 次重启重置为最佳赋值"),
+    "rephase-walk": t("all, reset to a WalkSAT result every 4 restarts", "全部，每 4 次重启重置为 WalkSAT 结果"),
+  };
+  const rephaseNote = (scopes: ScopeTotals[]) => {
+    const sc = Object.fromEntries(scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
+    const modes = (["rephase-true", "rephase-best", "rephase-walk"] as const).filter((m) => sc[m]);
+    if (!modes.length) return null;
+    const bestRephase = Math.min(...modes.map((m) => sc[m].reads));
+    const walk = sc["rephase-walk"];
+    return (
+      <p className="text-xs text-muted" data-cdclchoice-rephase={bestRephase < sc.none.reads ? "beats-none" : bestRephase < sc.all.reads ? "beats-all" : "no-gain"}>
+        {t(
+          `Rephasing replaces the saved phases every 4 restarts: by all-true, by the longest partial assignment seen at a conflict (copying it is counted as reads), or by the result of a short WalkSAT run from that assignment (one flip per variable, half of them random; every clause it touches counts as a read). Best rephasing here: ${bestRephase.toLocaleString()} literals, against ${sc.all.reads.toLocaleString()} for plain phase saving and ${sc.none.reads.toLocaleString()} for none. ${bestRephase < sc.none.reads ? "It beats trying true every time." : bestRephase < sc.all.reads ? "It recovers part of the gap but does not beat trying true every time." : "It does not help on this problem."}${walk ? ` The WalkSAT target read ${walk.reads.toLocaleString()}: a walk repairs the unsatisfied input clauses, but what CDCL needs is a phase that avoids its learned conflicts, and the walk does not see those.` : ""} On the instances we tried the effect moves around with the reset interval rather than settling, so treat any single number here as one point of a noisy curve.`,
+          `重定相位每 4 次重启替换一次保存的相位：替换为全真、冲突时见过的最长部分赋值（复制计入读取），或从该赋值出发的一次短 WalkSAT 运行的结果（每个变量翻转一次，其中一半随机；它触及的每个子句计为一次读取）。这里最好的重定相位：${bestRephase.toLocaleString()} 个文字，普通相位保存为 ${sc.all.reads.toLocaleString()}，不保存为 ${sc.none.reads.toLocaleString()}。${bestRephase < sc.none.reads ? "它胜过每次都先试真。" : bestRephase < sc.all.reads ? "它弥补了部分差距，但没有胜过每次都先试真。" : "在这个问题上没有帮助。"}${walk ? `WalkSAT 目标读取了 ${walk.reads.toLocaleString()}：游走修复的是未满足的输入子句，而 CDCL 需要的是能避开其学到冲突的相位，游走看不到那些冲突。` : ""}在我们试过的实例上，效果随重置间隔起伏而不收敛，所以这里的单个数字只是一条嘈杂曲线上的一个点。`,
+        )}
+      </p>
+    );
+  };
   const instanceLabel = (k: string) => (k === "random" ? t(`random 3-SAT, ${RANDOM.n} variables, ${Math.round(RANDOM.n * RANDOM.ratio)} clauses, ${RANDOM.seeds.length} seeds`, `随机 3-SAT，${RANDOM.n} 个变量，${Math.round(RANDOM.n * RANDOM.ratio)} 个子句，${RANDOM.seeds.length} 个种子`) : tb(PROBLEM_LABELS[k]));
   return (
     <Panel title={t("Choosing the next variable: a heap and phase saving", "选择下一个变量：堆与相位保存 (phase saving)")}>
@@ -167,19 +192,7 @@ export function CdclChoicePanel() {
                     </p>
                   );
                 })()}
-                {shown.restarts && (() => {
-                  const sc = Object.fromEntries(shown.scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
-                  if (!sc["rephase-true"] || !sc["rephase-best"]) return null;
-                  const bestRephase = Math.min(sc["rephase-true"].reads, sc["rephase-best"].reads);
-                  return (
-                    <p className="text-xs text-muted" data-cdclchoice-rephase={bestRephase < sc.none.reads ? "beats-none" : bestRephase < sc.all.reads ? "beats-all" : "no-gain"}>
-                      {t(
-                        `Rephasing replaces the saved phases every 4 restarts, by all-true or by the longest partial assignment seen at a conflict (copying it is counted as reads). Best rephasing here: ${bestRephase.toLocaleString()} literals, against ${sc.all.reads.toLocaleString()} for plain phase saving and ${sc.none.reads.toLocaleString()} for none. ${bestRephase < sc.none.reads ? "It beats trying true every time." : bestRephase < sc.all.reads ? "It recovers part of the gap but does not beat trying true every time." : "It does not help on this problem."} On the instances we tried the effect moves around with the reset interval rather than settling, so treat any single number here as one point of a noisy curve.`,
-                        `重定相位每 4 次重启替换一次保存的相位，替换为全真，或冲突时见过的最长部分赋值（复制计入读取）。这里最好的重定相位：${bestRephase.toLocaleString()} 个文字，普通相位保存为 ${sc.all.reads.toLocaleString()}，不保存为 ${sc.none.reads.toLocaleString()}。${bestRephase < sc.none.reads ? "它胜过每次都先试真。" : bestRephase < sc.all.reads ? "它弥补了部分差距，但没有胜过每次都先试真。" : "在这个问题上没有帮助。"}在我们试过的实例上，效果随重置间隔起伏而不收敛，所以这里的单个数字只是一条嘈杂曲线上的一个点。`,
-                      )}
-                    </p>
-                  );
-                })()}
+                {shown.restarts && rephaseNote(shown.scopes)}
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Phase saving by variable kind", "按变量种类的相位保存")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
@@ -191,7 +204,30 @@ export function CdclChoicePanel() {
                   <tbody>
                     {shown.scopes.map((x) => (
                       <tr key={x.scope} className="border-b border-line/40" data-cdclchoice-scope={x.scope} data-reads={x.reads}>
-                        <td className="px-2 py-0.5">{{ none: t("no variables (always true)", "无（总先试真）"), all: t("all variables", "全部变量"), facts: t("fact variables only", "仅事实变量"), actions: t("action variables only", "仅动作变量"), "skip-learned": t("all but the last learned clause's variables", "除最近学到子句的变量外的全部变量"), "rephase-true": t("all, reset to true every 4 restarts", "全部，每 4 次重启重置为真"), "rephase-best": t("all, reset to the best assignment every 4 restarts", "全部，每 4 次重启重置为最佳赋值") }[x.scope]}</td>
+                        <td className="px-2 py-0.5">{scopeName[x.scope]}</td>
+                        <td className="px-2 py-0.5">{x.conflicts.toLocaleString()}</td>
+                        <td className="px-2 py-0.5">{x.reads.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {shown.instance === "random" && shown.restarts && shown.scopes && (
+              <div className="space-y-1" data-cdclchoice-rephase-random>
+                {rephaseNote(shown.scopes)}
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Rephasing on the random batch", "随机批次上的重定相位")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("heap, with restarts", "堆，有重启")}</th>
+                      <th className="px-2 py-1 font-normal">{t("conflicts", "冲突")}</th>
+                      <th className="px-2 py-1 font-normal">{t("literals read", "读取文字")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.scopes.map((x) => (
+                      <tr key={x.scope} className="border-b border-line/40" data-cdclchoice-scope={x.scope} data-reads={x.reads}>
+                        <td className="px-2 py-0.5">{scopeName[x.scope]}</td>
                         <td className="px-2 py-0.5">{x.conflicts.toLocaleString()}</td>
                         <td className="px-2 py-0.5">{x.reads.toLocaleString()}</td>
                       </tr>

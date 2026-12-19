@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cdcl, cdclBatch, cdclChoiceBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { cdcl, cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, phaseMask, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
@@ -466,7 +466,9 @@ describe("phase saving by variable kind", () => {
     const rr = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, true);
     const by = Object.fromEntries(rr.scopes!.map((x) => [x.scope, x.reads]));
     expect([by.none, by.actions, by.facts]).toEqual([289599, 269214, 419466]);
-    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes).toBeUndefined();
+    // random formulas have no fact / action kinds: only the rephasing rows, and only with restarts
+    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, false).scopes).toBeUndefined();
+    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes!.map((x) => x.scope)).toEqual(["none", "all", "rephase-true", "rephase-best", "rephase-walk"]);
   });
 });
 
@@ -521,6 +523,37 @@ describe("rephasing at restarts", () => {
     const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
     const by = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, true).scopes!.map((x) => [x.scope, x.reads]));
     expect([by["rephase-true"], by["rephase-best"], by.none]).toEqual([363348, 384409, 289599]);
+    expect(by["rephase-walk"]).toBe(407055);
     expect(cdclChoice({ source: src, maxHorizon: 14 }, false).scopes!.some((x) => x.scope.startsWith("rephase"))).toBe(false);
+  });
+});
+
+describe("rephasing to a WalkSAT result", () => {
+  it("stays sound, counts its flips and reads, and is reproducible for a seed", () => {
+    let flips = 0;
+    for (let k = 0; k < 80; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 3100 + k);
+      const opts = { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, rephase: "walk" as const, rephaseEvery: 1, walkSeed: k };
+      const r = cdcl(n, cs, opts);
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      expect(r.walkFlips).toBeLessThanOrEqual(r.rephases * n);
+      if (r.rephases) {
+        const best = cdcl(n, cs, { ...opts, rephase: "best" });
+        // the walk reads at least every input clause once per rephase on top of what tracking the best costs
+        if (best.conflicts === r.conflicts && best.reads === r.reads) expect(r.otherReads).toBeGreaterThan(best.otherReads);
+      }
+      expect(cdcl(n, cs, opts)).toEqual(r);
+      flips += r.walkFlips;
+    }
+    expect(flips).toBeGreaterThan(0);
+  });
+
+  it("random batch (100 variables, ratio 4.26, 20 seeds) with restarts: no rephasing target beats plain phase saving at a reset every 4 restarts; the walk reads 2,768,955 against 2,569,175", { timeout: 60000 }, () => {
+    const by = Object.fromEntries(cdclRephaseBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1)).map((x) => [x.scope, x]));
+    expect([by.none.reads, by.all.reads, by["rephase-true"].reads, by["rephase-best"].reads, by["rephase-walk"].reads]).toEqual([2809009, 2569175, 2723440, 2756876, 2768955]);
+    expect(Object.values(by).every((x) => x.solved === 20)).toBe(true);
+    expect(by["rephase-walk"].walkFlips).toBe(2400);
   });
 });

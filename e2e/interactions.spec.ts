@@ -713,6 +713,16 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator('[data-cdclchoice-scope="facts"]')).toHaveAttribute("data-reads", "847878");
   await expect(c.locator("[data-cdclchoice-skip]")).toHaveAttribute("data-cdclchoice-skip", "same");
   await expect(c.locator("[data-cdclchoice-skip]")).toContainText("without restarts it cannot");
+  // random batch with restarts: the three rephasing targets, WalkSAT included
+  await c.getByLabel("Choice formulas").selectOption("random");
+  await c.getByLabel("Luby restarts (choice)").check();
+  await c.getByLabel("Phase saving prediction").selectOption("fewer");
+  await go.click();
+  const rr = c.locator("[data-cdclchoice-rephase-random]");
+  await expect(rr.locator('[data-cdclchoice-scope="rephase-walk"]')).toHaveAttribute("data-reads", "2768955", { timeout: 60000 });
+  await expect(rr.locator('[data-cdclchoice-scope="all"]')).toHaveAttribute("data-reads", "2569175");
+  await expect(rr.locator("[data-cdclchoice-rephase]")).toHaveAttribute("data-cdclchoice-rephase", "no-gain");
+  await expect(rr.locator("[data-cdclchoice-rephase]")).toContainText("The WalkSAT target read 2,768,955");
 });
 
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {

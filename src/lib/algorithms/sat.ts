@@ -228,6 +228,8 @@ export interface CdclResult extends DpllResult {
   choiceSteps: number;
   /** times the saved phases were replaced (rephasing) */
   rephases: number;
+  /** walk rephasing: WalkSAT flips made, over all walks */
+  walkFlips: number;
   /** clauses learned from conflicts (all of them are implied by the input) */
   learnedCount: number;
   /** the first learned clauses, kept for display */
@@ -285,10 +287,16 @@ export interface CdclOptions {
   phaseSkipLearned?: boolean;
   /**
    * rephasing, with restarts and phase saving: every `rephaseEvery` restarts, replace the saved phases by all-true
-   * ("true") or by the longest partial assignment seen at a conflict ("best"; copying it is counted as reads)
+   * ("true") or by the longest partial assignment seen at a conflict ("best"; copying it is counted as reads), or
+   * ("walk") by the result of a short seeded WalkSAT run on the input clauses that starts from that best assignment
+   * (unassigned variables start true) and keeps the assignment with the fewest unsatisfied clauses it met; every
+   * clause the walk touches counts as one read
    */
-  rephase?: "true" | "best";
+  rephase?: "true" | "best" | "walk";
   rephaseEvery?: number;
+  /** walk rephasing: flips per walk (default the number of variables) and the seed of its random choices */
+  walkFlips?: number;
+  walkSeed?: number;
 }
 
 /**
@@ -326,7 +334,75 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   // rephasing: the longest partial assignment seen at a conflict
   const best = new Int8Array(nVars + 1);
   let bestLen = 0,
-    rephases = 0;
+    rephases = 0,
+    walkFlipsDone = 0;
+  const walkRng = mulberry32(opts.walkSeed ?? 1);
+  /** WalkSAT from `start` on the input clauses: noise 0.5, otherwise the flip that breaks fewest clauses */
+  const walk = (start: Int8Array): Int8Array => {
+    const a = new Int8Array(nVars + 1);
+    for (let v = 1; v <= nVars; v++) a[v] = start[v] === -1 ? -1 : 1;
+    const pos: number[][] = Array.from({ length: nVars + 1 }, () => []),
+      neg: number[][] = Array.from({ length: nVars + 1 }, () => []);
+    const tc = new Int32Array(nInput);
+    const unsat: number[] = [],
+      where = new Int32Array(nInput).fill(-1);
+    const add = (ci: number) => {
+      where[ci] = unsat.length;
+      unsat.push(ci);
+    };
+    const drop = (ci: number) => {
+      const i = where[ci],
+        last = unsat.pop()!;
+      if (last !== ci) {
+        unsat[i] = last;
+        where[last] = i;
+      }
+      where[ci] = -1;
+    };
+    for (let ci = 0; ci < nInput; ci++) {
+      for (const l of clauses[ci]) {
+        (l > 0 ? pos : neg)[Math.abs(l)].push(ci);
+        if ((l > 0 ? 1 : -1) === a[Math.abs(l)]) tc[ci]++;
+      }
+      otherReads += clauses[ci].length;
+      if (tc[ci] === 0) add(ci);
+    }
+    const bestA = a.slice();
+    let bestUnsat = unsat.length;
+    const flips = opts.walkFlips ?? nVars;
+    for (let f = 0; f < flips && unsat.length; f++) {
+      const c = clauses[unsat[Math.floor(walkRng() * unsat.length)]];
+      otherReads++;
+      let x: number;
+      if (walkRng() < 0.5) x = Math.abs(c[Math.floor(walkRng() * c.length)]);
+      else {
+        // break count: clauses that x's current literal alone satisfies
+        let bx = 0,
+          bb = Infinity;
+        for (const l of c) {
+          const v = Math.abs(l);
+          const mine = a[v] === 1 ? pos[v] : neg[v];
+          let br = 0;
+          for (const ci of mine) if (tc[ci] === 1) br++;
+          otherReads += mine.length;
+          if (br < bb) [bb, bx] = [br, v];
+        }
+        x = bx;
+      }
+      const was = a[x] === 1 ? pos[x] : neg[x],
+        now = a[x] === 1 ? neg[x] : pos[x];
+      a[x] = a[x] === 1 ? -1 : 1;
+      walkFlipsDone++;
+      for (const ci of was) if (--tc[ci] === 0) add(ci);
+      for (const ci of now) if (tc[ci]++ === 0) drop(ci);
+      otherReads += was.length + now.length;
+      if (unsat.length < bestUnsat) {
+        bestUnsat = unsat.length;
+        bestA.set(a);
+      }
+    }
+    return bestA;
+  };
   const value = new Int8Array(nVars + 1);
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
@@ -385,6 +461,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     otherReads,
     choiceSteps,
     rephases,
+    walkFlips: walkFlipsDone,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -599,7 +676,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       conflicts++;
       if (dl() === 0) return result(false);
       if (conflicts > maxConflicts) return result(false, true);
-      if (opts.rephase === "best" && trail.length > bestLen) {
+      if ((opts.rephase === "best" || opts.rephase === "walk") && trail.length > bestLen) {
         bestLen = trail.length;
         for (const l of trail) best[Math.abs(l)] = l > 0 ? 1 : -1;
         otherReads += trail.length;
@@ -654,6 +731,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         if (opts.rephase && restarts % (opts.rephaseEvery ?? 4) === 0) {
           rephases++;
           if (opts.rephase === "true") saved.fill(0);
+          else if (opts.rephase === "walk") saved.set(walk(best));
           else saved.set(best);
         }
       }
@@ -782,4 +860,25 @@ export function cdclChoiceBatch(n: number, ratio: number, seeds: number[], resta
     return row;
   });
   return { rows, totals };
+}
+
+/** Rephasing on a random batch, with restarts: heap without and with phase saving, and the three rephasing targets. */
+export type RephaseMode = "none" | "all" | "rephase-true" | "rephase-best" | "rephase-walk";
+export const REPHASE_MODES: RephaseMode[] = ["none", "all", "rephase-true", "rephase-best", "rephase-walk"];
+export function cdclRephaseBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000, rephaseEvery = 4): { scope: RephaseMode; reads: number; conflicts: number; solved: number; walkFlips: number }[] {
+  const totals = REPHASE_MODES.map((scope) => ({ scope, reads: 0, conflicts: 0, solved: 0, walkFlips: 0 }));
+  for (const seed of seeds) {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    REPHASE_MODES.forEach((mode, k) => {
+      const rephase = mode.startsWith("rephase-") ? (mode.slice(8) as "true" | "best" | "walk") : undefined;
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: mode !== "none", ...(rephase ? { rephase, rephaseEvery, walkSeed: seed } : {}) });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      const t = totals[k];
+      t.reads += r.reads + r.otherReads;
+      t.conflicts += r.conflicts;
+      t.walkFlips += r.walkFlips;
+      if (!r.capped) t.solved++;
+    });
+  }
+  return totals;
 }
