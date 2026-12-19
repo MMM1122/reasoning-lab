@@ -198,6 +198,50 @@ export function trainStump(examples: { features: StepFeatures; shrink: ShrinkStr
   return { ...best, total: examples.length };
 }
 
+/**
+ * The candidate one-split rules for a search by outcome: the two constant rules, then for every feature up to
+ * `perFeature` thresholds at evenly spaced quantile midpoints of the observed step values, with both assignments.
+ */
+export function stumpCandidates(examples: { features: StepFeatures }[], perFeature = 4): ShrinkStump[] {
+  const out: ShrinkStump[] = [
+    { feature: "forced", threshold: Infinity, below: "h", above: "h" },
+    { feature: "forced", threshold: Infinity, below: "bisim", above: "bisim" },
+  ];
+  for (const feature of ["forced", "logProduct", "ratio"] as StepFeature[]) {
+    const vals = [...new Set(examples.map((e) => e.features[feature]))].sort((a, b) => a - b);
+    if (vals.length < 2) continue;
+    const mids = vals.slice(1).map((v, i) => (vals[i] + v) / 2);
+    const picks = mids.length <= perFeature ? mids : Array.from({ length: perFeature }, (_, i) => mids[Math.floor(((i + 0.5) * mids.length) / perFeature)]);
+    for (const threshold of [...new Set(picks)]) {
+      out.push({ feature, threshold, below: "bisim", above: "h" });
+      out.push({ feature, threshold, below: "h", above: "bisim" });
+    }
+  }
+  return out;
+}
+
+/**
+ * Choose a one-split rule by what it is for: build every candidate's abstraction on the training instances and keep
+ * the one with the fewest total A* expansions (an unsolved instance counts as cap + 1). Ties keep the earlier
+ * candidate, so goal distance everywhere wins unless something is strictly cheaper.
+ */
+export function trainStumpByExpansions(train: { seed: number; problem: PlanningProblem }[], bound: number, candidates: ShrinkStump[], cap = 20000): { stump: ShrinkStump; total: number; constant: number; tried: number } {
+  let best = { stump: candidates[0], total: Infinity };
+  let constant = Infinity;
+  for (const stump of candidates) {
+    let total = 0;
+    for (const { seed, problem } of train) {
+      const m = buildMas(problem, bound, { perStep: true, seed, shrinkStump: stump });
+      const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
+      total += r.plan && !r.truncated ? r.expanded : cap + 1;
+      if (total > best.total) break;
+    }
+    if (stump === candidates[0]) constant = total;
+    if (total < best.total) best = { stump, total };
+  }
+  return { ...best, constant, tried: candidates.length };
+}
+
 /** The facts (leaves) of a merge tree. */
 const factsOf = (n: MergeNode, out: string[] = []): string[] => {
   if (n.fact !== undefined && !n.left) out.push(n.fact);
@@ -1242,7 +1286,7 @@ export interface MasVoteSizeRow {
    * its scored plan beat all goal distances on its sub-problems (a voter that found nothing better weighs 0);
    * transfer: the first n vote at another bound (`from`) and the plan is used at this bound
    */
-  kind: "count" | "weighted" | "transfer" | "fact" | "fact-transfer" | "set" | "set-transfer" | "depth" | "depth-transfer" | "stump" | "stump-transfer";
+  kind: "count" | "weighted" | "transfer" | "fact" | "fact-transfer" | "set" | "set-transfer" | "depth" | "depth-transfer" | "stump" | "stump-transfer" | "stump-exp" | "stump-exp-transfer";
   n: number;
   from?: number;
   /** position-keyed plan (count, weighted, transfer) */
@@ -1256,6 +1300,8 @@ export interface MasVoteSizeRow {
   /** stump rows: the one-split rule trained on the voters' steps, and how many of those steps it reproduces */
   stump?: ShrinkStump;
   stumpFit?: { correct: number; total: number; balanced: number };
+  /** stump-exp rows: total training expansions of the chosen rule and of goal distance everywhere, and candidates tried */
+  stumpExp?: { total: number; constant: number; tried: number };
   /**
    * keyed rows: the share of the held-out instances' shrinking steps (goal-distance build) whose key, the fact or the
    * set, appears among the choices of at least one voter, i.e. how often a voter has anything to say at all
@@ -1353,11 +1399,18 @@ export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[]
     return { ...row(kind, voters.length, [], sum(voters), from, undefined, undefined, undefined, fit.stump), stumpFit: { correct: fit.correct, total: fit.total, balanced: fit.balanced } };
   };
   rows.push(stumpRow("stump", three));
+  // and the same kind of rule chosen by what it does: the fewest A* expansions on the voters' own instances
+  const stumpExpRow = (kind: "stump-exp" | "stump-exp-transfer", voters: typeof three, b: number, from?: number) => {
+    const fit = trainStumpByExpansions(train.slice(0, voters.length), b, stumpCandidates(voters.flatMap((x) => x.examples)), cap);
+    return { ...row(kind, voters.length, [], sum(voters), from, undefined, undefined, undefined, fit.stump), stumpExp: { total: fit.total, constant: fit.constant, tried: fit.tried } };
+  };
+  rows.push(stumpExpRow("stump-exp", three, bound));
   if (transferFrom !== undefined) {
     rows.push(row("transfer", transferN, majority(elsewhere.map((x) => x.plan)), sum(elsewhere), transferFrom));
     rows.push({ ...row("fact-transfer", transferN, [], sum(elsewhere), transferFrom, voteByFact(elsewhere.map((x) => x.byFact))), matched: matched(elsewhere.map((x) => x.byFact), byFactKey) });
     rows.push({ ...row("set-transfer", transferN, [], sum(elsewhere), transferFrom, undefined, voteByFact(elsewhere.map((x) => x.bySet))), matched: matched(elsewhere.map((x) => x.bySet), bySetKey) });
     rows.push(stumpRow("stump-transfer", elsewhere, transferFrom));
+    rows.push(stumpExpRow("stump-exp-transfer", elsewhere, transferFrom, transferFrom));
     rows.push({ ...row("depth-transfer", transferN, [], sum(elsewhere), transferFrom, undefined, undefined, voteByFact(elsewhere.map((x) => x.byDepth))), matched: matched(elsewhere.map((x) => x.byDepth), byDepthKey) });
   }
   return rows;

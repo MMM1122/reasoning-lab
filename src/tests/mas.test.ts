@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, astarPlan, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, shrinksBySet, shrinksByDepth, trainStump, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, shrinksBySet, shrinksByDepth, trainStump, stumpCandidates, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
 import { leagueInstance } from "@/lib/algorithms/league";
 import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
@@ -576,6 +576,35 @@ describe("merge strategies and label reduction", () => {
     expect([round(r9("stump").meanShared!, 1), round(r9("stump").meanH!, 1)]).toEqual([85.4, 52.4]);
     expect(r9("stump").stump!.feature).toBe("forced");
     expect(round(job("gripper", 4)("stump-transfer").meanShared!, 1)).toBe(85.4);
+  });
+
+  it("a stump chosen by training expansions never loses at its own bound but does not transfer between bounds", { timeout: 300000 }, () => {
+    const job = (domain: "blocks" | "gripper" | "road", bound: number) => {
+      const r = runPlanJob({ kind: "masvotesize", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound });
+      if (r.kind !== "masvotesize") throw new Error("wrong job");
+      return (k: string) => r.rows.find((x) => x.kind === k)!;
+    };
+    const v = (row: { meanShared: number | null }) => round(row.meanShared!, 1);
+    const r4 = job("gripper", 4);
+    expect([r4("stump-exp").stump!.below, r4("stump-exp").stump!.threshold]).toEqual(["bisim", Infinity]);
+    expect([v(r4("stump-exp")), round(r4("stump-exp").meanH!, 1)]).toEqual([85.4, 107.8]);
+    expect(r4("stump-exp").stumpExp).toEqual({ total: 511, constant: 609, tried: 2 });
+    const r64 = job("gripper", 64);
+    expect([v(r64("stump-exp")), v(r64("stump-exp-transfer")), round(r64("stump-exp").meanH!, 1)]).toEqual([29.6, 76.2, 29.6]);
+    expect(r64("stump-exp").stumpExp!.tried).toBe(26);
+    const t9 = job("blocks", 9);
+    expect([v(t9("stump-exp")), v(t9("stump-exp-transfer"))]).toEqual([7.8, 41]);
+    // at its own bound the rule is never worse than goal distance on these instances
+    for (const by of [r4, r64, t9, job("road", 4)]) expect(by("stump-exp").meanShared!).toBeLessThanOrEqual(by("stump-exp").meanH!);
+  });
+
+  it("stump candidates start with the two constant rules and take at most four thresholds per feature", () => {
+    const ex = Array.from({ length: 10 }, (_, i) => ({ features: { forced: i / 10, logProduct: 5, ratio: 1 + i } }));
+    const c = stumpCandidates(ex);
+    expect(c.slice(0, 2).map((x) => [x.below, x.above, x.threshold])).toEqual([["h", "h", Infinity], ["bisim", "bisim", Infinity]]);
+    // logProduct has one value: no split; forced and ratio: four thresholds × two directions each
+    expect(c.length).toBe(2 + 2 * 4 * 2);
+    expect(c.filter((x) => x.feature === "logProduct" && Number.isFinite(x.threshold))).toEqual([]);
   });
 
   it("depth keys name the fact and the number of facts merged", () => {
