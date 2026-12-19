@@ -270,6 +270,8 @@ export interface CdclOptions {
   /** restart (keep the learned clauses, undo every decision) after luby(k) · restartUnit conflicts */
   restarts?: boolean;
   restartUnit?: number;
+  /** geometric restarts instead of Luby: the k-th restart comes after restartUnit · restartGeometric^(k−1) conflicts */
+  restartGeometric?: number;
   /** when the learned clauses exceed a limit, delete the less active half (never binary clauses or reasons) */
   deletion?: boolean;
   /** the first limit; it grows by 10% after each reduction */
@@ -378,7 +380,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     deleted = 0,
     live = 0,
     limit = opts.firstLimit ?? Math.max(50, Math.floor(nInput / 3)),
-    restartAt = (opts.restartUnit ?? 32) * luby(1),
+    restartAt = (opts.restartUnit ?? 32) * (opts.restartGeometric ? 1 : luby(1)),
     sinceRestart = 0;
   const every = opts.sampleEvery ?? 1;
   const history: CdclResult["history"] = [];
@@ -792,7 +794,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       if (opts.restarts && sinceRestart >= restartAt) {
         restarts++;
         sinceRestart = 0;
-        restartAt = (opts.restartUnit ?? 32) * luby(restarts + 1);
+        restartAt = opts.restartGeometric ? Math.round((opts.restartUnit ?? 32) * opts.restartGeometric ** restarts) : (opts.restartUnit ?? 32) * luby(restarts + 1);
         let keepTo = 0;
         if (opts.restartReuse) {
           choiceSteps += nVars;
@@ -981,4 +983,32 @@ export function cdclDecayBatch(n: number, ratio: number, seeds: number[], restar
     }
   }
   return out;
+}
+
+/** Restart schedules swept by the CDCL choosing panel (Luby with unit 32 is the solver's default). */
+export const RESTART_SCHEDULES = [
+  { id: "luby-16", restartUnit: 16 },
+  { id: "luby-32", restartUnit: 32 },
+  { id: "luby-100", restartUnit: 100 },
+  { id: "luby-400", restartUnit: 400 },
+  { id: "geometric-32x1.2", restartUnit: 32, restartGeometric: 1.2 },
+] as const;
+export type RestartSchedule = (typeof RESTART_SCHEDULES)[number]["id"];
+
+/** The restart-schedule sweep on a random batch: heap choice with phase saving off and on, under each schedule. */
+export function cdclRestartBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000): { schedule: RestartSchedule; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
+  const out = RESTART_SCHEDULES.flatMap((sc) => (["none", "all"] as const).map((phase) => ({ schedule: sc.id as RestartSchedule, sc, phase, reads: 0, conflicts: 0, solved: 0 })));
+  for (const seed of seeds) {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    for (const t of out) {
+      const { id: _id, ...sched } = t.sc;
+      void _id;
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: t.phase === "all", ...sched });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      t.reads += r.reads + r.otherReads;
+      t.conflicts += r.conflicts;
+      if (!r.capped) t.solved++;
+    }
+  }
+  return out.map(({ schedule, phase, reads, conflicts, solved }) => ({ schedule, phase, reads, conflicts, solved }));
 }

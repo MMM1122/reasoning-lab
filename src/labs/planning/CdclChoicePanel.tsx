@@ -7,14 +7,14 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 
 const RANDOM = { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) };
 type Outcome = "fewer" | "same" | "more";
-type Result = { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; instance: string; restarts: boolean; prediction: Outcome; scopePrediction: "facts" | "actions" | null };
+type Result = { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; schedules?: RestartTotals[]; instance: string; restarts: boolean; prediction: Outcome; scopePrediction: "facts" | "actions" | null };
 
 const short = (x: number) => (x >= 1e6 ? `${+(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${+(x / 1e3).toFixed(1)}k` : String(x));
 /** within 2% counts as "about the same" */
@@ -48,7 +48,7 @@ export function CdclChoicePanel() {
       pred = prediction as Outcome,
       spred = planning ? (scopePrediction as "facts" | "actions") : null;
     jobs.run({ kind: "cdclchoice", instance: inst === "random" ? { random: RANDOM } : { source: PROBLEM_SOURCES[inst], maxHorizon: 14 }, restarts: rs }).then(
-      (r) => r.kind === "cdclchoice" && setRes({ totals: r.totals, rows: r.rows, scopes: r.scopes, decays: r.decays, instance: inst, restarts: rs, prediction: pred, scopePrediction: spred }),
+      (r) => r.kind === "cdclchoice" && setRes({ totals: r.totals, rows: r.rows, scopes: r.scopes, decays: r.decays, schedules: r.schedules, instance: inst, restarts: rs, prediction: pred, scopePrediction: spred }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
@@ -401,6 +401,57 @@ export function CdclChoicePanel() {
                             })}
                           </tr>
                         )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
+            {shown.schedules && shown.schedules.length > 0 && (() => {
+              const rs = shown.schedules;
+              const scheds = [...new Set(rs.map((x) => x.schedule))];
+              const phases = [...new Set(rs.map((x) => x.phase))];
+              const at = (sc: string, ph: RestartTotals["phase"]) => rs.find((x) => x.schedule === sc && x.phase === ph)!.reads;
+              const winners = scheds.map((sc) => phases.reduce((w, ph) => (at(sc, ph) < at(sc, w) ? ph : w), phases[0]));
+              const phaseName: Record<RestartTotals["phase"], string> = { none: t("off", "关"), all: t("all variables", "全部变量"), actions: t("action variables", "动作变量") };
+              const schedName = (sc: string) => (sc.startsWith("luby-") ? t(`Luby × ${sc.slice(5)}`, `Luby × ${sc.slice(5)}`) : t("geometric 32 × 1.2ᵏ", "几何 32 × 1.2ᵏ"));
+              const best = rs.reduce((b, x) => (x.reads < b.reads ? x : b), rs[0]);
+              const flips = new Set(winners).size > 1;
+              return (
+                <div className="space-y-1" data-cdclchoice-restarts={winners.join("|")} data-best={`${best.schedule}|${best.phase}`}>
+                  <p className="text-xs text-muted">
+                    {t(
+                      `Restart schedule, with restarts on: Luby restarts after luby(k) × unit conflicts (unit 16, 32, the default, 100 or 400), or geometric restarts after 32 × 1.2ᵏ. Fewest literals read, by schedule: ${scheds.map((sc, i) => `${schedName(sc)} → ${phaseName[winners[i]]}`).join(", ")}. ${
+                        flips ? "The winning phase rule changes with the restart schedule: phase saving helps when restarts are frequent, because it is what lets the solver come back to where it was after each restart, and it can hurt when restarts are rare." : "The same phase rule wins under every schedule on this formula."
+                      } Cheapest overall: ${schedName(best.schedule)} with phase saving ${phaseName[best.phase]} (${best.reads.toLocaleString()} literals). So phase saving and restarts are one design choice, not two: a verdict on either one depends on the other.`,
+                      `重启计划（重启开启）：Luby 在 luby(k) × 单位 次冲突后重启（单位 16、默认 32、100 或 400），或几何重启在 32 × 1.2ᵏ 次冲突后。按计划，读取文字最少的是：${scheds.map((sc, i) => `${schedName(sc)} → ${phaseName[winners[i]]}`).join("，")}。${
+                        flips ? "胜出的相位规则随重启计划而变：重启频繁时相位保存有帮助，因为正是它让求解器在每次重启后回到原来的位置；重启稀少时它可能有害。" : "在这个公式上，每个计划下胜出的都是同一条相位规则。"
+                      }总体最便宜：${schedName(best.schedule)}、相位保存${phaseName[best.phase]}（${best.reads.toLocaleString()} 个文字）。所以相位保存与重启是一个设计选择而不是两个：对其中任一个的结论都取决于另一个。`,
+                    )}
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Literals read by restart schedule", "按重启计划的读取文字")}>
+                      <thead>
+                        <tr className="border-b border-line text-left text-muted">
+                          <th className="px-2 py-1 font-normal">{t("schedule", "计划")}</th>
+                          {phases.map((ph) => (
+                            <th key={ph} className="px-2 py-1 font-normal">
+                              {t(`phase saving ${phaseName[ph]}`, `相位保存：${phaseName[ph]}`)}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {scheds.map((sc, i) => (
+                          <tr key={sc} className="border-b border-line/40" data-cdclchoice-restart-row={sc}>
+                            <td className="px-2 py-0.5">{schedName(sc)}</td>
+                            {phases.map((ph) => (
+                              <td key={ph} className={`px-2 py-0.5 ${winners[i] === ph ? "text-solution" : ""}`} data-reads={at(sc, ph)}>
+                                {at(sc, ph).toLocaleString()}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
                       </tbody>
                     </table>
                   </div>

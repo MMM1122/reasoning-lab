@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRestartBatch, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, phaseMask, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
@@ -669,6 +669,32 @@ describe("phase saving for recent conflict variables only", () => {
     expect(cdclChoice({ source: src, maxHorizon: 14 }, true).decays.filter((x) => x.decay === "race").map((x) => x.reads)).toEqual([1063882, 1346509, 1016489]);
     const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true, 100000, undefined, true).filter((x) => x.decay === "race");
     expect(rand.map((x) => x.reads)).toEqual([8920239, 8593565]);
+  });
+
+  it("restart schedules: with Luby × 16, phase saving on all variables is cheapest on the robot (261,015), while rarer restarts make no phase saving win", { timeout: 180000 }, () => {
+    for (let k = 0; k < 30; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9900 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 2, restartGeometric: 1.5 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+    }
+    // geometric restarts grow: fewer restarts than Luby with the same unit on a long run
+    const cs = random3Sat(100, 426, 3);
+    const g = cdcl(100, cs, { watched: true, keepLearned: 0, heap: true, restarts: true, restartUnit: 32, restartGeometric: 1.2 });
+    const l = cdcl(100, cs, { watched: true, keepLearned: 0, heap: true, restarts: true, restartUnit: 32 });
+    expect(g.restarts / g.conflicts).toBeLessThan(l.restarts / l.conflicts);
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const sc = cdclChoice({ source: src, maxHorizon: 14 }, true).schedules;
+    const at = (id: string, ph: string) => sc.find((x) => x.schedule === id && x.phase === ph)!.reads;
+    expect([at("luby-16", "none"), at("luby-16", "all"), at("luby-16", "actions")]).toEqual([320029, 261015, 264217]);
+    // the default schedule reproduces the scope rows measured with restarts
+    expect([at("luby-32", "none"), at("luby-32", "all"), at("luby-32", "actions")]).toEqual([289599, 362967, 269214]);
+    expect([at("luby-100", "none"), at("luby-400", "none")]).toEqual([387445, 571737]);
+    const rand = cdclRestartBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(rand.filter((x) => x.schedule === "luby-16").map((x) => x.reads)).toEqual([2950863, 2393974]);
+    expect(rand.filter((x) => x.schedule === "luby-32").map((x) => x.reads)).toEqual([2809009, 2569175]);
+    expect(rand.every((x) => x.solved === 20)).toBe(true);
   });
 
   it("action-only phase saving limited to recent conflicts never beats action-only phase saving on the planning encodings", { timeout: 120000 }, () => {

@@ -2,7 +2,7 @@ import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, pla
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type PhaseScope, type SatPlanResult } from "@/lib/algorithms/satplan";
-import { cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclDecayBatch, DECAYS, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
+import { cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclDecayBatch, cdclRestartBatch, DECAYS, RESTART_SCHEDULES, type RestartSchedule, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
 import { masCompare, masLeague, masSweep, masVoteTest, masVoteSizes, type MasVoteSizeRow, type MasVoteResult, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
@@ -83,7 +83,7 @@ export type PlanJobResult =
   | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
   | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
   | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
-  | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; ms: number }
+  | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; schedules?: RestartTotals[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
   | { kind: "masvotesize"; rows: MasVoteSizeRow[]; ms: number }
@@ -140,12 +140,21 @@ export interface DecayTotals {
 /** conflicts per decay in the decay probe */
 export const DECAY_PROBE = 100;
 
-export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays: DecayTotals[] } {
+/** the restart-schedule sweep: literals read under each schedule with phase saving off, on, or (planning only) for action variables only */
+export interface RestartTotals {
+  schedule: RestartSchedule;
+  phase: "none" | "all" | "actions";
+  reads: number;
+  conflicts: number;
+}
+
+export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays: DecayTotals[]; schedules: RestartTotals[] } {
   if ("random" in instance) {
     const batch = cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
     const decays = cdclDecayBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, DECAY_PROBE, true).map(({ decay, phase, reads, conflicts }): DecayTotals => ({ decay, phase, reads, conflicts }));
+    const schedules = cdclRestartBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ schedule, phase, reads, conflicts }): RestartTotals => ({ schedule, phase, reads, conflicts }));
     // with restarts, the random batch also compares the rephasing targets (rows none / all / rephase-*)
-    return restarts ? { ...batch, scopes: cdclRephaseBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ scope, reads, conflicts }) => ({ scope, reads, conflicts })), decays } : { ...batch, decays };
+    return restarts ? { ...batch, scopes: cdclRephaseBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ scope, reads, conflicts }) => ({ scope, reads, conflicts })), decays, schedules } : { ...batch, decays, schedules };
   }
   const p = satProblem(instance.source);
   const runs = CHOICE_VARIANTS.map((v, i) => {
@@ -206,7 +215,13 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
       return { decay, phase, reads: r.reads, conflicts: conflictsOf(r) };
     }),
   );
-  return { totals, rows, scopes, decays };
+  const schedules: RestartTotals[] = RESTART_SCHEDULES.flatMap(({ id, ...sched }) =>
+    (["none", "all", "actions"] as const).map((phase) => {
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: phase !== "none", restarts: true, ...sched }, ...(phase === "actions" ? { phaseScope: "actions" as const } : {}) });
+      return { schedule: id, phase, reads: r.reads, conflicts: conflictsOf(r) };
+    }),
+  );
+  return { totals, rows, scopes, decays, schedules };
 }
 
 /** The bound a plan is transferred from in the vote-size test: N = 9 for N = 4, otherwise N = 4. */
