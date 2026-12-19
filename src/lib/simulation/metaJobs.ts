@@ -22,7 +22,7 @@ export type MetaJob =
   | { kind: "combined"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "estimate"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "split"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
-  | { kind: "regime"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams };
+  | { kind: "regime"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; third?: "add" | "wff" };
 
 export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport } | { kind: "priorrep"; rows: ReplicationRow[] } | { kind: "priorscreen"; rows: PriorScreen[] } | { kind: "switchpoint"; cells: SwitchPointCell[] } | { kind: "metasweep"; cells: MetaSweepCell[] } | { kind: "margin"; cells: MarginCell[] } | { kind: "stagnation"; cells: StagnationCell[] } | { kind: "combined"; cells: CombinedCell[] } | { kind: "estimate"; cells: EstimateCell[] } | { kind: "split"; cells: SplitCell[] } | { kind: "regime"; cells: RegimeCell[] };
 
@@ -41,7 +41,7 @@ export function runJob(job: MetaJob, onProgress?: (done: number, total: number) 
     done += runs;
     onProgress?.(done, total);
   };
-  if (job.kind === "regime") return { kind: "regime", cells: regimeSweep(job.cfg, job.params, onProgress) };
+  if (job.kind === "regime") return { kind: "regime", cells: regimeSweep(job.cfg, job.params, onProgress, job.third ? { lmcut: job.third } : undefined) };
   if (job.kind === "split") return { kind: "split", cells: splitReplication(job.cfg, job.params, onProgress) };
   if (job.kind === "estimate") return { kind: "estimate", cells: estimateReplication(job.cfg, job.params, onProgress) };
   if (job.kind === "combined") return { kind: "combined", cells: combinedReplication(job.cfg, job.params, onProgress) };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, splitReplication, regimeSweep, signTestP, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -560,5 +560,37 @@ describe("is there a regime where the meta level pays", () => {
     expect(at("road", "larger", 250).neverFailed).toBe(90);
     // at the panel's own size the first-ranked search almost never fails
     expect(cells.filter((c) => c.size === "as-set").map((c) => c.neverFailed)).toEqual([0, 0, 0, 0, 1, 0]);
+  });
+});
+
+describe("a different third member for the portfolio", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("greedy best-first on h_add in the LM-cut slot solves every larger towers instance at 250 that the standard members miss", () => {
+    const big = { domain: "blocks" as const, blocks: 8, balls: 7, locations: 8, trucks: 2, packages: 5 };
+    let std = 0,
+      add = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const a = measureMembers(big, seed, { ...p, budget: 250 })!;
+      const b = measureMembers(big, seed, { ...p, budget: 250, memberKinds: { lmcut: "add" } })!;
+      if (a.solved.gc || a.solved.ff || a.solved.lmcut) std++;
+      if (b.solved.lmcut) add++;
+      // the other slots are untouched
+      expect([b.solved.gc, b.solved.ff]).toEqual([a.solved.gc, a.solved.ff]);
+    }
+    expect(add).toBe(20);
+    expect(std).toBeLessThan(20);
+  });
+
+  it("with h_add as the third member the first-ranked search never fails, so the meta level has nothing to rescue and still pays nowhere", { timeout: 600000 }, () => {
+    const cells = regimeSweep(blocks6, p, undefined, { lmcut: "add" });
+    expect(cells.map((c) => c.neverFailed)).toEqual(Array(12).fill(0));
+    for (const c of cells)
+      for (const pt of c.points) {
+        expect(pt.learnedOnly).toBe(0);
+        expect(!!pt.diff && pt.diff.mean + pt.diff.half < 0).toBe(false);
+      }
+    // both fixes leave the controller exactly at never switching
+    for (const c of cells) expect(c.points.find((x) => x.variant === "switch-tuned")!.diff!.mean).toBe(0);
   });
 });

@@ -64,7 +64,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [esPrediction, setEsPrediction] = useState<CbOutcome | "">("");
   const [sp, setSp] = useState<{ cells: SplitCell[]; key: string; prediction: CbOutcome } | null>(null);
   const [spPrediction, setSpPrediction] = useState<CbOutcome | "">("");
-  const [rg, setRg] = useState<{ cells: RegimeCell[]; key: string; prediction: "pays" | "never" } | null>(null);
+  const [rg, setRg] = useState<{ cells: RegimeCell[]; key: string; prediction: "pays" | "never"; third: "lmcut" | "add" | "wff" } | null>(null);
+  const [third, setThird] = useState<"lmcut" | "add" | "wff">("lmcut");
   const [rgPrediction, setRgPrediction] = useState<"pays" | "never" | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
@@ -192,14 +193,15 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
-  const rgShown = rg && rg.key === msKey ? rg : null;
+  const rgShown = rg && rg.key === msKey && rg.third === third ? rg : null;
   const runRg = () => {
     if (rgPrediction === "") return;
     setError(null);
     const k = msKey,
-      pred = rgPrediction;
-    jobs.run({ kind: "regime", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
-      (r) => r.kind === "regime" && setRg({ cells: r.cells, key: k, prediction: pred }),
+      pred = rgPrediction,
+      th = third;
+    jobs.run({ kind: "regime", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, ...(th !== "lmcut" ? { third: th } : {}) }).then(
+      (r) => r.kind === "regime" && setRg({ cells: r.cells, key: k, prediction: pred, third: th }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1149,6 +1151,14 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             <option value="never">{t("pay nowhere", "处处不划算")}</option>
           </select>
         </label>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span>{t("Third member of the portfolio", "组合的第三个成员")}</span>
+          <select className={`${selectClass} max-w-full`} value={third} onChange={(e) => setThird(e.target.value as "lmcut" | "add" | "wff")} aria-label={t("Third member", "第三个成员")}>
+            <option value="lmcut">{t("A* with LM-cut (the standard portfolio)", "A* + LM-cut（标准组合）")}</option>
+            <option value="add">{t("greedy best-first on h_add", "h_add 贪心最佳优先")}</option>
+            <option value="wff">{t("weighted A* on h_FF, w = 5", "加权 A*，h_FF，w = 5")}</option>
+          </select>
+        </label>
         <button className={buttonClass} onClick={runRg} disabled={running || rgPrediction === ""}>
           {jobs.running === "regime" ? t("Running…", "运行中…") : t("▶ 2 budgets × 2 sizes × 3 domains", "▶ 2 个预算 × 2 个规模 × 3 个领域")}
         </button>
@@ -1170,10 +1180,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           const vName: Record<RegimeVariant, string> = { switch: t("switch", "切换"), "switch-tuned": t("switch, both fixes", "切换，两个修正"), split: t("split", "分配") };
           return (
             <div className="space-y-2" data-regime-result>
-              <p className={outcome === rgShown.prediction ? "text-solution" : "text-warn"} data-regime-verdict={outcome} data-worst={`${cellKey(worst)}:${worst.neverFailed}`} data-pays={pays.map(({ c, pt }) => `${cellKey(c)}-${pt.variant}`).join(",")} data-solves-less={lessCount}>
+              <p className={outcome === rgShown.prediction ? "text-solution" : "text-warn"} data-regime-verdict={outcome} data-third={rgShown.third} data-total-failed={rgShown.cells.reduce((a, c) => a + c.neverFailed, 0)} data-worst={`${cellKey(worst)}:${worst.neverFailed}`} data-pays={pays.map(({ c, pt }) => `${cellKey(c)}-${pt.variant}`).join(",")} data-solves-less={lessCount}>
                 {t(
-                  `${outcome === "pays" ? `The meta level pays in ${pays.map(({ c, pt }) => `${cellName(c)} (${vName[pt.variant]})`).join("; ")}.` : "The meta level pays nowhere: in no cell is any controller clearly cheaper than never switching or clearly solving more instances."}${outcome === rgShown.prediction ? " — as you predicted." : " — not what you predicted."} The first-ranked search fails most often in ${cellName(worst)}: ${worst.neverFailed} of ${worst.instances} instances, and the best controller there rescues ${rescued} of them. ${solvable.length ? `The cells where it fails on some instances but not all (${solvable.map(cellName).join("; ")}) are exactly where a meta level should help, and yet ` : ""}in ${lessCount} controller-cell pair${lessCount === 1 ? "" : "s"} never switching solves clearly more. A likely reason: when the first-ranked search runs out of budget, the other members, given only part of the same budget, run out too, so there is little to rescue; and when there is nothing to rescue, every evaluation and switch is pure cost. On these generated domains the prior's first choice already captures what the meta level could know. This is a statement about these domains, members and budgets, not about meta-reasoning in general.`,
-                  `${outcome === "pays" ? `元层在${pays.map(({ c, pt }) => `${cellName(c)}（${vName[pt.variant]}）`).join("；")}划算。` : "元层处处不划算：没有任何格中有控制器明确比永不切换便宜，或明确解出更多实例。"}${outcome === rgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}排名第一的搜索在${cellName(worst)}失败得最多：${worst.instances} 个实例中 ${worst.neverFailed} 个，那里最好的控制器挽救了其中 ${rescued} 个。${solvable.length ? `它对部分而非全部实例失败的格（${solvable.map(cellName).join("；")}）正是元层应该有帮助的地方，然而` : ""}有 ${lessCount} 个控制器与格的组合中，永不切换明确解出更多。一个可能的原因：排名第一的搜索用完预算时，其他成员只分到同一预算的一部分，也会用完，所以没什么可挽救的；而没有可挽救的东西时，每次评估和切换都是纯代价。在这些生成的领域上，先验的第一选择已经包含了元层可能知道的东西。这是关于这些领域、成员和预算的陈述，而不是关于一般元推理的。`,
+                  `${outcome === "pays" ? `The meta level pays in ${pays.map(({ c, pt }) => `${cellName(c)} (${vName[pt.variant]})`).join("; ")}.` : "The meta level pays nowhere: in no cell is any controller clearly cheaper than never switching or clearly solving more instances."}${outcome === rgShown.prediction ? " — as you predicted." : " — not what you predicted."} ${worst.neverFailed === 0 ? `With this portfolio the first-ranked search never fails in any cell${rgShown.third === "add" ? ": greedy best-first search on h_add solves every instance within the budget, including the large road instances that no member of the standard portfolio could solve at 250" : ""}. There is nothing for the meta level to rescue, so all it can add is overhead. A better member did what no meta-level controller did.` : `The first-ranked search fails most often in ${cellName(worst)}: ${worst.neverFailed} of ${worst.instances} instances, and the best controller there rescues ${rescued} of them.`} ${worst.neverFailed === 0 ? "" : `${solvable.length ? `The cells where it fails on some instances but not all (${solvable.map(cellName).join("; ")}) are exactly where a meta level should help, and yet ` : ""}in ${lessCount} controller-cell pair${lessCount === 1 ? "" : "s"} never switching solves clearly more. A likely reason: when the first-ranked search runs out of budget, the other members, given only part of the same budget, run out too, so there is little to rescue; and when there is nothing to rescue, every evaluation and switch is pure cost.`} On these generated domains the prior's first choice already captures what the meta level could know. This is a statement about these domains, members and budgets, not about meta-reasoning in general.`,
+                  `${outcome === "pays" ? `元层在${pays.map(({ c, pt }) => `${cellName(c)}（${vName[pt.variant]}）`).join("；")}划算。` : "元层处处不划算：没有任何格中有控制器明确比永不切换便宜，或明确解出更多实例。"}${outcome === rgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${worst.neverFailed === 0 ? `在这个组合下，排名第一的搜索在任何格中都没有失败${rgShown.third === "add" ? "：h_add 贪心最佳优先搜索在预算内解出了每个实例，包括标准组合中没有成员能在 250 下解出的大型道路实例" : ""}。元层没有什么可挽救的，所以它能增加的只有开销。一个更好的成员做到了任何元层控制器都没做到的事。` : `排名第一的搜索在${cellName(worst)}失败得最多：${worst.instances} 个实例中 ${worst.neverFailed} 个，那里最好的控制器挽救了其中 ${rescued} 个。`}${worst.neverFailed === 0 ? "" : `${solvable.length ? `它对部分而非全部实例失败的格（${solvable.map(cellName).join("；")}）正是元层应该有帮助的地方，然而` : ""}有 ${lessCount} 个控制器与格的组合中，永不切换明确解出更多。一个可能的原因：排名第一的搜索用完预算时，其他成员只分到同一预算的一部分，也会用完，所以没什么可挽救的；而没有可挽救的东西时，每次评估和切换都是纯代价。`}在这些生成的领域上，先验的第一选择已经包含了元层可能知道的东西。这是关于这些领域、成员和预算的陈述，而不是关于一般元推理的。`,
                 )}
               </p>
               <div className="overflow-x-auto">

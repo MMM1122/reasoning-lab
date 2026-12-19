@@ -1,4 +1,4 @@
-import { actionCost, applicable, apply, hFF, planCost, satisfiesGoal, stateKey, type PlanningProblem, type StripsAction } from "./planning";
+import { actionCost, applicable, apply, hAdd, hFF, planCost, satisfiesGoal, stateKey, type PlanningProblem, type StripsAction } from "./planning";
 import { hLmCut } from "./lmcut";
 import { MinHeap } from "./heap";
 import { groundReachable, toProblem } from "./schemas";
@@ -48,15 +48,24 @@ const goalCount = (p: PlanningProblem, s: Iterable<string>) => {
   return p.goal.filter((g) => !set.has(g)).length;
 };
 
-const SPEC: Record<MemberId, { h: (p: PlanningProblem, s: Iterable<string>) => number; gWeight: number }> = {
+/**
+ * The search a member slot runs: the three standard members, plus two that can be put in a slot instead
+ * (greedy best-first on h_add; weighted A* on h_FF with w = 5, i.e. g + 5h, ordered as 0.2 g + h).
+ */
+export type MemberKind = MemberId | "add" | "wff";
+const SPEC: Record<MemberKind, { h: (p: PlanningProblem, s: Iterable<string>) => number; gWeight: number }> = {
   gc: { h: goalCount, gWeight: 0 },
   ff: { h: hFF, gWeight: 0 },
   lmcut: { h: hLmCut, gWeight: 1 },
+  add: { h: hAdd, gWeight: 0 },
+  wff: { h: hFF, gWeight: 0.2 },
 };
 
 /** A best-first search that can be paused after any expansion and resumed later. */
 export class ResumableSearch {
   readonly id: MemberId;
+  /** the search this slot runs (by default the member itself) */
+  readonly kind: MemberKind;
   private frontier: MinHeap<{ s: Set<string>; path: StripsAction[]; g: number; h: number; order: number }>;
   private bestG = new Map<string, number>();
   private order = 0;
@@ -75,9 +84,11 @@ export class ResumableSearch {
   constructor(
     readonly problem: PlanningProblem,
     id: MemberId,
+    kind: MemberKind = id,
   ) {
     this.id = id;
-    const { h, gWeight } = SPEC[id];
+    this.kind = kind;
+    const { h, gWeight } = SPEC[kind];
     this.frontier = new MinHeap((a, b) => gWeight * a.g + a.h - (gWeight * b.g + b.h) || a.h - b.h || a.order - b.order);
     const start = new Set(problem.init);
     this.h0 = h(problem, start);
@@ -98,7 +109,7 @@ export class ResumableSearch {
 
   /** Expand one node (skipping stale entries). */
   step(): void {
-    const { h } = SPEC[this.id];
+    const { h } = SPEC[this.kind];
     const A = Math.max(1, this.problem.actions.length);
     const before = work.actionChecks;
     const charge = (extra: number) => {
@@ -128,7 +139,7 @@ export class ResumableSearch {
         if (g >= (this.bestG.get(k) ?? Infinity)) continue;
         this.bestG.set(k, g);
         const hv = h(this.problem, n);
-        if (this.id === "gc") goalChecks += this.problem.goal.length;
+        if (this.kind === "gc") goalChecks += this.problem.goal.length;
         if (!Number.isFinite(hv)) continue;
         if (hv < this.bestH) {
           this.bestH = hv;
@@ -182,6 +193,8 @@ export interface PortfolioParams {
    * the switch cost is charged each time a member joins the pair that was not in it
    */
   splitBudget?: boolean;
+  /** run a different search in a member's slot (e.g. lmcut: "add"); the slot keeps its name, prior and share */
+  memberKinds?: Partial<Record<MemberId, MemberKind>>;
 }
 
 /** Priors that depend on the instance: bin i holds features ≤ thresholds[i] (the last bin holds the rest). */
@@ -261,7 +274,8 @@ export interface PortfolioRun {
 
 /** Run one controller on one problem. */
 export function runPortfolio(problem: PlanningProblem, controller: ControllerId, p: PortfolioParams): PortfolioRun {
-  const searches: Record<MemberId, ResumableSearch> = { gc: new ResumableSearch(problem, "gc"), ff: new ResumableSearch(problem, "ff"), lmcut: new ResumableSearch(problem, "lmcut") };
+  const kind = (m: MemberId) => p.memberKinds?.[m] ?? m;
+  const searches: Record<MemberId, ResumableSearch> = { gc: new ResumableSearch(problem, "gc", kind("gc")), ff: new ResumableSearch(problem, "ff", kind("ff")), lmcut: new ResumableSearch(problem, "lmcut", kind("lmcut")) };
   const share: Record<MemberId, number> = { gc: 0, ff: 0, lmcut: 0 };
   const events: PortfolioEvent[] = [];
   let expansions = 0,
@@ -533,7 +547,7 @@ export function measureMembers(cfg: LeagueInstanceConfig, seed: number, p: Portf
     solved = { gc: false, ff: false, lmcut: false },
     h0s = { gc: 0, ff: 0, lmcut: 0 };
   for (const m of MEMBERS) {
-    const h0 = new ResumableSearch(problem, m).h0;
+    const h0 = new ResumableSearch(problem, m, p.memberKinds?.[m] ?? m).h0;
     if (!Number.isFinite(h0)) return null;
     h0s[m] = h0;
     const r = runPortfolio(problem, "fixed", { ...p, fixedMember: m, prior: undefined, priorTable: undefined });
@@ -1377,12 +1391,12 @@ export interface RegimeCell {
  * domains (seeds 1–90, prior learned on the other folds): switching as is, switching with stagnation 100 and
  * evaluation every 100, and splitting, each against never switching, with how often the first-ranked search fails.
  */
-export function regimeSweep(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): RegimeCell[] {
+export function regimeSweep(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void, memberKinds?: PortfolioParams["memberKinds"]): RegimeCell[] {
   const seeds = Array.from({ length: 90 }, (_, i) => i + 1);
   const domains = [cfg.domain, ...(["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain)];
   const grid = (["as-set", "larger"] as const).flatMap((size) => domains.flatMap((domain) => REGIME_BUDGETS.map((budget) => ({ cfg: size === "larger" ? regimeLarger({ ...cfg, domain }) : { ...cfg, domain }, size, budget }))));
   return grid.map((g, i) => {
-    const points = learnedVariantsVsNever(g.cfg, seeds, { ...p, budget: g.budget }, REGIME_VARIANTS.map((v) => REGIME_PARAMS[v]), 5, (d, t) => onProgress?.(i * t + d, grid.length * t)).map((x, k) => ({ variant: REGIME_VARIANTS[k], ...x }));
+    const points = learnedVariantsVsNever(g.cfg, seeds, { ...p, budget: g.budget, ...(memberKinds ? { memberKinds } : {}) }, REGIME_VARIANTS.map((v) => REGIME_PARAMS[v]), 5, (d, t) => onProgress?.(i * t + d, grid.length * t)).map((x, k) => ({ variant: REGIME_VARIANTS[k], ...x }));
     return { cfg: g.cfg, size: g.size, budget: g.budget, instances: points[0].instances, neverFailed: points[0].neverFailed ?? 0, points };
   });
 }
