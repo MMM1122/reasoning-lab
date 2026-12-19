@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, astarPlan, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, shrinksBySet, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
 import { leagueInstance } from "@/lib/algorithms/league";
 import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
@@ -507,6 +507,38 @@ describe("merge strategies and label reduction", () => {
     // a fact plan with no bisimulation is goal distance itself
     expect(towers.by("fact").byFact).toEqual({});
     expect(towers.by("fact").meanShared).toBe(towers.by("fact").meanH);
+  });
+
+  it("shrink choices keyed by the whole merged set match fewer held-out steps, never agree across voters, and so vote goal distance everywhere", { timeout: 180000 }, () => {
+    const job = (domain: "blocks" | "gripper" | "road", bound: number) => {
+      const r = runPlanJob({ kind: "masvotesize", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound });
+      if (r.kind !== "masvotesize") throw new Error("wrong job");
+      return (k: string) => r.rows.find((x) => x.kind === k)!;
+    };
+    const cases = [["blocks", 9, "46%"], ["gripper", 4, "58%"], ["road", 4, "15%"]] as const;
+    for (const [domain, bound, share] of cases) {
+      const by = job(domain, bound);
+      for (const k of ["set", "set-transfer"]) {
+        expect(by(k).bySet).toEqual({});
+        expect(by(k).meanShared).toBe(by(k).meanH);
+      }
+      expect(`${Math.round(100 * by("set").matched!)}%`).toBe(share);
+      expect(by("set").matched!).toBeLessThan(by("fact").matched!);
+    }
+  });
+
+  it("a set-keyed plan applies its shrink only when exactly that set is merged", () => {
+    const d = leagueInstance({ domain: "blocks", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, 1);
+    const p = toProblem(d, groundReachable(d));
+    const m = buildMas(p, 4, { perStep: true, shrinkPlan: [], seed: 1 });
+    const shrinking = m.steps.filter((st) => st.choice?.limit !== undefined && st.choice.shrink);
+    expect(shrinking.length).toBeGreaterThan(0);
+    for (const st of m.steps) expect(st.set!.split("+")).toContain(st.fact);
+    const key = shrinking[0].set!;
+    const withSet = buildMas(p, 4, { perStep: true, seed: 1, shrinkBySet: { [key]: "bisim" } });
+    expect(withSet.steps.find((st) => st.set === key)!.choice!.shrink).toBe("bisim");
+    for (const st of withSet.steps) if (st.set !== key && st.choice?.limit !== undefined && st.choice.shrink) expect(st.choice.shrink).toBe("h");
+    expect(shrinksBySet(withSet)[key]).toBe("bisim");
   });
 
   it("a fact-keyed plan applies the chosen shrink when its fact is merged in, and is admissible", () => {
