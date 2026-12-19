@@ -283,6 +283,8 @@ export interface CdclOptions {
   heap?: boolean;
   /** decide a variable's last value instead of always trying true first */
   phaseSaving?: boolean;
+  /** VSIDS decay: after each conflict the bump grows by 1 / decay, so older bumps count for less (default 0.95; 1 = no decay) */
+  decay?: number;
   /** phase saving only for the variables v with phaseMask[v] true (the rest always try true first) */
   phaseMask?: ArrayLike<boolean>;
   /** phase saving only for variables bumped (seen in conflict analysis) within the last `phaseRecent` conflicts */
@@ -658,7 +660,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     for (const q of out) seen[Math.abs(q)] = 0;
     let back = 0;
     for (let i = 1; i < out.length; i++) back = Math.max(back, level[Math.abs(out[i])]);
-    inc /= 0.95;
+    inc /= opts.decay ?? 0.95;
     clauseInc /= 0.999;
     if (inc > 1e100) {
       for (let v = 1; v <= nVars; v++) activity[v] *= 1e-100;
@@ -905,4 +907,26 @@ export function cdclRephaseBatch(n: number, ratio: number, seeds: number[], maxC
     });
   }
   return totals;
+}
+
+/** VSIDS decay factors swept by the CDCL choosing panel (0.95 is the solver's default). */
+export const DECAYS = [0.8, 0.9, 0.95, 0.99];
+
+/**
+ * The decay sweep on a random batch: heap choice with phase saving off and on, at each decay, with or without
+ * restarts (the same settings as cdclRephaseBatch). Totals are summed over the seeds.
+ */
+export function cdclDecayBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000): { decay: number; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
+  const out = DECAYS.flatMap((decay) => (["none", "all"] as const).map((phase) => ({ decay, phase, reads: 0, conflicts: 0, solved: 0 })));
+  for (const seed of seeds) {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    for (const t of out) {
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, heap: true, phaseSaving: t.phase === "all", decay: t.decay });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      t.reads += r.reads + r.otherReads;
+      t.conflicts += r.conflicts;
+      if (!r.capped) t.solved++;
+    }
+  }
+  return out;
 }

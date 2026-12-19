@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cdcl, cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, phaseMask, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
@@ -607,6 +607,30 @@ describe("phase saving for recent conflict variables only", () => {
     // without restarts the short window hurts the robot
     const nr = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, false).scopes!.map((x) => [x.scope, x.reads]));
     expect([nr["recent-8"], nr.all, nr.none]).toEqual([763809, 711992, 571737]);
+  });
+
+  it("VSIDS decay: 0.95 is the default; the phase rule that wins changes with the decay on the robot and the random batch", { timeout: 120000 }, () => {
+    for (let k = 0; k < 30; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 7300 + k);
+      expect(cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1, decay: 0.95 })).toEqual(cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1 }));
+      for (const decay of [0.8, 0.99, 1]) {
+        const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decay });
+        expect(r.sat).toBe(brute(n, cs));
+        if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      }
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const winners = (ds: { decay: number; phase: string; reads: number }[]) =>
+      [...new Set(ds.map((x) => x.decay))].map((d) => ds.filter((x) => x.decay === d).reduce((w, x) => (x.reads < w.reads ? x : w)).phase);
+    const rr = cdclChoice({ source: src, maxHorizon: 14 }, true).decays;
+    expect(rr.filter((x) => x.decay === 0.95).map((x) => x.reads)).toEqual([289599, 362967, 269214]);
+    expect(winners(rr)).toEqual(["actions", "actions", "actions", "none"]);
+    expect(winners(cdclChoice({ source: src, maxHorizon: 14 }, false).decays)).toEqual(["actions", "all", "none", "all"]);
+    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true);
+    expect(rand.filter((x) => x.decay === 0.95).map((x) => x.reads)).toEqual([2809009, 2569175]);
+    expect(winners(rand)).toEqual(["all", "none", "all", "all"]);
+    expect(rand.every((x) => x.solved === 20)).toBe(true);
   });
 
   it("action-only phase saving limited to recent conflicts never beats action-only phase saving on the planning encodings", { timeout: 120000 }, () => {

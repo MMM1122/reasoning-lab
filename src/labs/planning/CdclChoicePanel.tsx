@@ -7,14 +7,14 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 
 const RANDOM = { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) };
 type Outcome = "fewer" | "same" | "more";
-type Result = { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; instance: string; restarts: boolean; prediction: Outcome; scopePrediction: "facts" | "actions" | null };
+type Result = { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; instance: string; restarts: boolean; prediction: Outcome; scopePrediction: "facts" | "actions" | null };
 
 const short = (x: number) => (x >= 1e6 ? `${+(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${+(x / 1e3).toFixed(1)}k` : String(x));
 /** within 2% counts as "about the same" */
@@ -48,7 +48,7 @@ export function CdclChoicePanel() {
       pred = prediction as Outcome,
       spred = planning ? (scopePrediction as "facts" | "actions") : null;
     jobs.run({ kind: "cdclchoice", instance: inst === "random" ? { random: RANDOM } : { source: PROBLEM_SOURCES[inst], maxHorizon: 14 }, restarts: rs }).then(
-      (r) => r.kind === "cdclchoice" && setRes({ totals: r.totals, rows: r.rows, scopes: r.scopes, instance: inst, restarts: rs, prediction: pred, scopePrediction: spred }),
+      (r) => r.kind === "cdclchoice" && setRes({ totals: r.totals, rows: r.rows, scopes: r.scopes, decays: r.decays, instance: inst, restarts: rs, prediction: pred, scopePrediction: spred }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
@@ -309,6 +309,59 @@ export function CdclChoicePanel() {
                 </table>
               </div>
             )}
+            {shown.decays && shown.decays.length > 0 && (() => {
+              const ds = shown.decays;
+              const decays = [...new Set(ds.map((x) => x.decay))];
+              const phases = [...new Set(ds.map((x) => x.phase))];
+              const at = (d: number, ph: DecayTotals["phase"]) => ds.find((x) => x.decay === d && x.phase === ph)!.reads;
+              // the phase rule that reads fewest literals at each decay (ties: the earlier rule, so none wins a tie)
+              const winners = decays.map((d) => phases.reduce((w, ph) => (at(d, ph) < at(d, w) ? ph : w), phases[0]));
+              const phaseName: Record<DecayTotals["phase"], string> = { none: t("off", "关"), all: t("all variables", "全部变量"), actions: t("action variables", "动作变量") };
+              const flips = new Set(winners).size > 1;
+              const best = ds.reduce((b, x) => (x.reads < b.reads ? x : b), ds[0]);
+              return (
+                <div className="space-y-1" data-cdclchoice-decay={winners.join("|")} data-best={`${best.decay}|${best.phase}`}>
+                  <p className="text-xs text-muted">
+                    {t(
+                      `Activity decay: after every conflict the bump grows by 1 / decay, so a variable's old conflicts count for less; 0.95 is this solver's default, 0.80 forgets fast, 0.99 remembers long. Every phase result above was measured at 0.95. Fewest literals read, by decay: ${decays.map((d, i) => `${d} → ${phaseName[winners[i]]}`).join(", ")}. ${
+                        flips
+                          ? "The winning phase rule changes with the decay, so the phase saving verdict on this formula is not a property of phase saving alone: it depends on how fast the activity forgets."
+                          : "The same phase rule wins at every decay, so on this formula the phase verdict does not depend on the decay."
+                      } The cheapest setting overall is decay ${best.decay} with phase saving ${phaseName[best.phase]} (${best.reads.toLocaleString()} literals).`,
+                      `活跃度衰减：每次冲突后增量乘以 1 / 衰减，所以变量较早的冲突分量变小；0.95 是本求解器的默认值，0.80 遗忘得快，0.99 记得久。上面所有相位结果都是在 0.95 下测得的。按衰减，读取文字最少的是：${decays.map((d, i) => `${d} → ${phaseName[winners[i]]}`).join("，")}。${
+                        flips ? "胜出的相位规则随衰减而变，所以这个公式上关于相位保存的结论并不只是相位保存本身的性质：它取决于活跃度遗忘得多快。" : "每个衰减下胜出的都是同一条相位规则，所以在这个公式上相位结论不依赖于衰减。"
+                      }总体最便宜的设置是衰减 ${best.decay}、相位保存${phaseName[best.phase]}（${best.reads.toLocaleString()} 个文字）。`,
+                    )}
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Literals read by activity decay", "按活跃度衰减的读取文字")}>
+                      <thead>
+                        <tr className="border-b border-line text-left text-muted">
+                          <th className="px-2 py-1 font-normal">{t("decay", "衰减")}</th>
+                          {phases.map((ph) => (
+                            <th key={ph} className="px-2 py-1 font-normal">
+                              {t(`phase saving ${phaseName[ph]}`, `相位保存：${phaseName[ph]}`)}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {decays.map((d, i) => (
+                          <tr key={d} className="border-b border-line/40" data-cdclchoice-decay-row={d}>
+                            <td className="px-2 py-0.5">{d}</td>
+                            {phases.map((ph) => (
+                              <td key={ph} className={`px-2 py-0.5 ${winners[i] === ph ? "text-solution" : ""}`} data-reads={at(d, ph)}>
+                                {at(d, ph).toLocaleString()}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="overflow-x-auto">
               <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Four ways of choosing", "四种选择方式")}>
                 <thead>
