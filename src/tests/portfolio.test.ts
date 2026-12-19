@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, selectionBudgetBoundary, selectionReconsider, selectionDomains, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -772,6 +772,24 @@ describe("where the selection effect ends, and reconsidering on top of it", () =
     expect(road.rule.below).toBe("gc");
     expect(road.rule.above).toBe("gc");
     expect([road.selOnly, road.priorOnly, road.rescuable, road.failedRule, road.failedPrior]).toEqual([27, 0, 27, 387, 414]);
+  });
+
+  it("on road at 250: pricing failures only narrows the gap to always goal count, no splitting rule beats it, and nothing is left to rescue", { timeout: 600000 }, () => {
+    const r = roadSelection(blocks6, p);
+    expect(r.priced.map((x) => `${x.k}:${x.gcOnly}/${x.priorOnly}`)).toEqual(["1:27/0", "2:23/0", "5:23/0", "10:23/0"]);
+    expect(r.priced[0].picks.gc).toBeLessThan(r.priced[1].picks.gc);
+    expect(r.split.rule.below).not.toBe(r.split.rule.above);
+    expect(r.split.trainTotal).toBeGreaterThanOrEqual(r.split.constTotal);
+    expect([r.split.splitOnly, r.split.gcOnly]).toEqual([0, 1]);
+    expect(r.headroom).toBe(0);
+  });
+
+  it("the priced prior equals the usual prior at k = 1", () => {
+    const ms = [
+      { seed: 1, feature: 0, h0: { gc: 4, ff: 2, lmcut: 3 }, ratio: { gc: 10, ff: 125, lmcut: 20 }, solved: { gc: true, ff: false, lmcut: true }, total: { gc: 40, ff: 250, lmcut: 60 } },
+    ];
+    expect(pricedPrior(ms, 250, 1)).toEqual({ gc: 10, ff: 125, lmcut: 20 });
+    expect(pricedPrior(ms, 250, 2)).toEqual({ gc: 10, ff: 250, lmcut: 20 });
   });
 
   it("reconsidering loses at 250 and trades spend for rescues at 1,000", { timeout: 600000 }, () => {

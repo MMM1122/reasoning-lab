@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -21,6 +21,8 @@ type ReconsiderOutcome = "both" | "large" | "neither";
 type RecPriceOutcome = "low" | "mid" | "high" | "never";
 type DomainsOutcome = "both" | "one" | "neither";
 type ForestOutcome = "shrinks" | "steady" | "grows";
+type RoadPriceOutcome = "match" | "part" | "nothing";
+type RoadSplitOutcome = "beats" | "ties" | "loses";
 type SplitStartOutcome = "safer" | "worse";
 type PriceOutcome = "low" | "high" | "never";
 
@@ -105,6 +107,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [domPrediction, setDomPrediction] = useState<DomainsOutcome | "">("");
   const [forestPrediction, setForestPrediction] = useState<ForestOutcome | "">("");
   const [forestShown, setForestShown] = useState<ForestOutcome | null>(null);
+  const [road, setRoad] = useState<{ report: RoadReport; key: string; prediction: [RoadPriceOutcome, RoadSplitOutcome] } | null>(null);
+  const [roadPricePrediction, setRoadPricePrediction] = useState<RoadPriceOutcome | "">("");
+  const [roadSplitPrediction, setRoadSplitPrediction] = useState<RoadSplitOutcome | "">("");
   const [recPriceShown, setRecPriceShown] = useState<{ report: ReconsiderReport; prediction: RecPriceOutcome } | null>(null);
   const [ss, setSs] = useState<{ cells: SplitStartCell[]; key: string; prediction: SplitStartOutcome } | null>(null);
   const [ssPrediction, setSsPrediction] = useState<SplitStartOutcome | "">("");
@@ -114,7 +119,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectroad" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -286,6 +291,18 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const bndShown = bnd && bnd.key === msKey ? bnd : null;
   const recShown = rec && rec.key === msKey ? rec : null;
   const domShown = dom && dom.key === msKey ? dom : null;
+  const roadShown = road && road.key === msKey ? road : null;
+  const runRoad = () => {
+    if (roadPricePrediction === "" || roadSplitPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred: [RoadPriceOutcome, RoadSplitOutcome] = [roadPricePrediction, roadSplitPrediction];
+    jobs.run({ kind: "selectroad", cfg, seeds: Array.from({ length: 420 }, (_, i) => i + 361), params }).then(
+      (r) => r.kind === "selectroad" && setRoad({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const goBlock = (attr: string) => document.querySelector(`[${attr}]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   const runDom = () => {
     if (domPrediction === "") return;
     setError(null);
@@ -2061,6 +2078,110 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               </div>
             );
           })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-road>
+          <p className="text-xs text-muted">
+            {t(
+              "Two follow-ups on road delivery at budget 250, both fixed on seeds 1–180 and tested once on 361–780. First, a prior that prices failures: a failed search's cost per unit of h counts k budgets (k = 1, 2, 5, 10) instead of one. Second, the best rule that really splits on a starting feature, constants not allowed.",
+              "道路配送在预算 250 下的两个后续实验，都在种子 1–180 上固定、在 361–780 上只测试一次。第一，给失败定价的先验：失败搜索每单位 h 的代价算作 k 个预算（k = 1、2、5、10），而不是一个。第二，在起始特征上真正做切分的最佳规则，不允许常数规则。",
+            )}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Pricing failures will…", "给失败定价会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={roadPricePrediction} onChange={(e) => setRoadPricePrediction(e.target.value as RoadPriceOutcome | "")} aria-label={t("Road price prediction", "道路定价预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="match">{t("make the prior as good as always goal count", "让先验和总是 goal count 一样好")}</option>
+                <option value="part">{t("close part of the gap", "缩小部分差距")}</option>
+                <option value="nothing">{t("change nothing", "什么也不改变")}</option>
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span>{t("A rule that splits will…", "真正切分的规则会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={roadSplitPrediction} onChange={(e) => setRoadSplitPrediction(e.target.value as RoadSplitOutcome | "")} aria-label={t("Road split prediction", "道路切分预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="beats">{t("solve more than always goal count", "比总是 goal count 解出更多")}</option>
+                <option value="ties">{t("solve the same", "解出同样多")}</option>
+                <option value="loses">{t("solve fewer", "解出更少")}</option>
+              </select>
+            </label>
+          </div>
+          <button className={buttonClass} onClick={runRoad} disabled={running || roadPricePrediction === "" || roadSplitPrediction === ""}>
+            {jobs.running === "selectroad" ? t("Running…", "运行中…") : t("▶ Price the road prior and look for a split", "▶ 为道路先验定价并寻找切分")}
+          </button>
+          {roadShown && (() => {
+            const r = roadShown.report;
+            const base = r.priced.find((x) => x.k === 1) ?? r.priced[0];
+            const best = r.priced.reduce((b, x) => (x.gcOnly - x.priorOnly < b.gcOnly - b.priorOnly ? x : b), r.priced[0]);
+            const po: RoadPriceOutcome = best.gcOnly - best.priorOnly <= 0 ? "match" : best.gcOnly - best.priorOnly < base.gcOnly - base.priorOnly ? "part" : "nothing";
+            const net = r.split.splitOnly - r.split.gcOnly;
+            const so: RoadSplitOutcome = net > 0 ? "beats" : net < 0 ? "loses" : "ties";
+            const ok = po === roadShown.prediction[0] && so === roadShown.prediction[1];
+            return (
+              <div className="space-y-1" data-select-road-result>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Road prior with failures priced", "失败定价的道路先验")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("failure price k", "失败价格 k")}</th>
+                        <th className="px-2 py-1 font-normal">{t("first choice: gc / ff / lmcut", "第一选择：gc / ff / lmcut")}</th>
+                        <th className="px-2 py-1 font-normal">{t("only goal count solves / only the prior's choice", "只有 goal count 解出 / 只有先验选择解出")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.priced.map((x) => (
+                        <tr key={x.k} className="border-b border-line/40" data-select-road-row={x.k} data-only={`${x.gcOnly}/${x.priorOnly}`}>
+                          <td className="px-2 py-1">{x.k}</td>
+                          <td className="px-2 py-1">{x.picks.gc} / {x.picks.ff} / {x.picks.lmcut}</td>
+                          <td className="px-2 py-1">{x.gcOnly} / {x.priorOnly}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="font-mono text-[11px] text-muted" data-select-road-split={`${r.split.splitOnly}/${r.split.gcOnly}`} data-headroom={r.headroom}>
+                  {t(
+                    `best splitting rule: ${r.split.rule.feature} ≤ ${round(r.split.rule.threshold, 2)} → ${r.split.rule.below}, else ${r.split.rule.above} (training spend ${round(r.split.trainTotal, 0)} against ${round(r.split.constTotal, 0)} for always goal count); on 361–780 it solves ${r.split.splitOnly} that goal count misses and misses ${r.split.gcOnly} it solves`,
+                    `最佳切分规则：${r.split.rule.feature} ≤ ${round(r.split.rule.threshold, 2)} → ${r.split.rule.below}，否则 ${r.split.rule.above}（训练花费 ${round(r.split.trainTotal, 0)}，总是 goal count 为 ${round(r.split.constTotal, 0)}）；在 361–780 上它解出 ${r.split.splitOnly} 个 goal count 解不出的，丢掉 ${r.split.gcOnly} 个它能解出的`,
+                  )}
+                </p>
+                <p className={ok ? "text-solution" : "text-warn"} data-select-road-verdict={`${po}|${so}`}>
+                  {t(
+                    `Pricing failures moves the prior's first choice towards goal count (${base.picks.gc} → ${best.picks.gc} of ${r.instances}) but it still loses ${best.gcOnly} instances to always goal count; the best splitting rule ${so === "beats" ? "solves more" : so === "ties" ? "solves the same" : "solves fewer"}.${ok ? " — as you predicted." : " — not what you predicted."} The reason is in the headroom: of the instances goal count fails on seeds 361–780, ${r.headroom === 0 ? "none" : r.headroom} ${r.headroom === 1 ? "is" : "are"} solved by another member, so at this budget always goal count is already the best any choice can do. The prior ranks searches by h times a rate per unit of h, and a search with a small h still ranks first even when it nearly always fails, which pricing cannot fully undo.`,
+                    `给失败定价使先验的第一选择偏向 goal count（${r.instances} 个中 ${base.picks.gc} → ${best.picks.gc}），但它仍比总是 goal count 丢 ${best.gcOnly} 个；最佳切分规则${so === "beats" ? "解出更多" : so === "ties" ? "解出同样多" : "解出更少"}。${ok ? "——与你的预测一致。" : "——与你的预测不同。"}原因在可挽救空间：在种子 361–780 上 goal count 失败的实例中，${r.headroom === 0 ? "没有一个" : `有 ${r.headroom} 个`}被其他成员解出，所以在这个预算下总是 goal count 已经是任何选择能做到的最好。先验按 h 乘以每单位 h 的比率给搜索排序，一个 h 很小的搜索即使几乎总是失败也仍排第一，定价无法完全纠正这一点。`,
+                  )}
+                </p>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-select-summary>
+          <div className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("What we learned about selection", "关于选择我们学到了什么")}</div>
+          <p className="text-xs text-muted">{t("Observations on this lab's generated instances, in the order the tests were run; each links to the block that reruns it.", "本实验室生成实例上的观察，按检验运行的顺序排列；每条都链接到可重新运行它的区块。")}</p>
+          <ol className="list-decimal space-y-1 pl-5 text-xs">
+            {[
+              { b: "data-select", en: "Tuned on seeds 1–90, a one-split rule on h_FF looked perfect on larger towers at budget 250: 10 rescued, none lost.", zh: "在种子 1–90 上调参后，基于 h_FF 的单切分规则在预算 250 的较大积木塔上看起来完美：挽救 10 个，一个不丢。" },
+              { b: "data-select-rep", en: "Fresh seeds cut it to 4 against 2, and a pre-registered test on 180 seeds was inconclusive (6 against 1, p = 0.125).", zh: "新种子把它削减到 4 对 2，180 个种子上的预注册检验没有结论（6 对 1，p = 0.125）。" },
+              { b: "data-select-powered", en: "A power analysis showed that test was too small; on the 420 seeds it asked for the rule won 14 against 3 (p ≈ 0.013).", zh: "功效分析显示那次检验太小；在它要求的 420 个种子上，规则以 14 对 3 获胜（p ≈ 0.013）。" },
+              { b: "data-select-boundary", en: "The effect exists only at the tightest budget: by 375 it is 7 against 4, and at 1,000 it is 3 against 3.", zh: "效应只存在于最紧的预算：到 375 时是 7 对 4，到 1,000 时是 3 对 3。" },
+              { b: "data-select-reconsider", en: "Reconsidering during search on top of selection loses at 250 (3 against 50) and only trades spend for rescues at 1,000.", zh: "在选择之上于搜索中重新考虑，在 250 下输（3 对 50），在 1,000 下只是用花费换挽救。" },
+              { b: "data-select-domains", en: "Elsewhere: the robot has nothing to rescue, and on road always goal count is already the best any choice can do.", zh: "其他领域：机器人没有可挽救的，道路上总是 goal count 已经是任何选择能做到的最好。" },
+            ].map((x) => (
+              <li key={x.b}>
+                {t(x.en, x.zh)}{" "}
+                <button className="font-mono text-[11px] text-accent underline-offset-2 hover:underline" onClick={() => goBlock(x.b)}>
+                  {t("go to block", "前往区块")}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className="text-xs text-muted">
+            {t(
+              "Taken together: a small, narrow and probably real effect of choosing once at the start, found only after replication and a properly sized test had cut the first estimate down. No result here shows a controller that reconsiders during search paying for itself.",
+              "综合来看：在起点选择一次带来一个小而窄、大概真实的效应，而且只是在重复和规模合适的检验把最初的估计削减之后才找到的。这里没有任何结果显示在搜索中重新考虑的控制器能收回自己的成本。",
+            )}
+          </p>
         </div>
         <div className="space-y-2 border-t border-line pt-2" data-select-fallback>
           <p className="text-xs text-muted">

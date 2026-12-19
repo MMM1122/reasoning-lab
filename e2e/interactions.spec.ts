@@ -1054,7 +1054,7 @@ test("reconsidering on top of selection loses at the tight budget and only trade
   await expect(pr.locator("[data-reconsider-price-verdict]")).toHaveAttribute("data-break-even", "2.43");
 });
 
-test("selection in the other domains: nothing to rescue on the robot, a constant rule on road; every test of the rule in one table", async ({ page }) => {
+test("selection in the other domains: nothing to rescue on the robot, a constant rule on road; every test of the rule in one table; the road follow-ups and the summary", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
@@ -1072,6 +1072,18 @@ test("selection in the other domains: nothing to rescue on the robot, a constant
   await expect(f.locator("[data-select-forest-verdict]")).toHaveAttribute("data-select-forest-verdict", "shrinks");
   await expect(f.locator("[data-select-forest-row]")).toHaveCount(10);
   await expect(f.locator('[data-select-forest-row="powered"]')).toHaveAttribute("data-share", "0.824");
+  const rd = p.locator("[data-priorcv] [data-select-road]");
+  await rd.getByLabel("Road price prediction").selectOption("part");
+  await rd.getByLabel("Road split prediction").selectOption("beats");
+  await rd.getByRole("button", { name: "▶ Price the road prior and look for a split" }).click();
+  await expect(rd.locator("[data-select-road-verdict]")).toHaveAttribute("data-select-road-verdict", "part|loses", { timeout: 120000 });
+  await expect(rd.locator('[data-select-road-row="1"]')).toHaveAttribute("data-only", "27/0");
+  await expect(rd.locator('[data-select-road-row="2"]')).toHaveAttribute("data-only", "23/0");
+  await expect(rd.locator("[data-select-road-split]")).toHaveAttribute("data-headroom", "0");
+  const sm = p.locator("[data-priorcv] [data-select-summary]");
+  await expect(sm.locator("li")).toHaveCount(6);
+  await sm.locator("li").nth(3).getByRole("button", { name: "go to block" }).click();
+  await expect(p.locator("[data-select-boundary]").first()).toBeInViewport();
 });
 
 test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
@@ -1111,13 +1123,13 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "21|3|5|9|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(21);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "42|7|2.10|2");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|3|5|10|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(22);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "43|7|2.15|2");
   await f.getByLabel("Findings filter").selectOption("gain");
   await expect(f.locator("[data-finding]")).toHaveCount(8);
   await f.getByLabel("Findings filter").selectOption("rest");
-  await expect(f.locator("[data-finding]")).toHaveCount(13);
+  await expect(f.locator("[data-finding]")).toHaveCount(14);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-regime]").first()).toBeInViewport();
 });

@@ -577,6 +577,12 @@ const aggregatePrior = (ms: MemberMeasure[]): Record<MemberId, number> => {
   for (const m of MEMBERS) out[m] = ms.reduce((a, x) => a + x.ratio[m], 0) / Math.max(1, ms.length);
   return out;
 };
+/** The prior with failures priced: a failed member's ratio counts k budgets instead of one (k = 1 is the usual prior). */
+export function pricedPrior(ms: MemberMeasure[], budget: number, k: number): Record<MemberId, number> {
+  const out = { gc: 0, ff: 0, lmcut: 0 };
+  for (const m of MEMBERS) out[m] = ms.reduce((a, x) => a + (x.solved[m] ? x.ratio[m] : (k * budget) / Math.max(1, x.h0![m])), 0) / Math.max(1, ms.length);
+  return out;
+}
 
 /** Learn a prior per bin of the instance feature (tercile thresholds on the training instances). */
 export function learnPriorTable(ms: MemberMeasure[], bins = 3, feature: PriorFeature = "ff-gc"): PriorTable {
@@ -1515,13 +1521,13 @@ export interface SelectionReport {
 }
 
 /** Choose one member per instance from features of the start state, by the lowest total training spend. */
-export function trainSelectStump(ms: MemberMeasure[], feature: PriorFeature, budget: number, perFeature = 8): SelectStump & { trainTotal: number } {
+export function trainSelectStump(ms: MemberMeasure[], feature: PriorFeature, budget: number, perFeature = 8, allowConstant = true): SelectStump & { trainTotal: number } {
   const f = (m: MemberMeasure) => featureFrom(feature, m.h0!);
   const spend = (m: MemberMeasure, x: MemberId) => (m.solved[x] ? m.total![x] : budget);
   const total = (s: SelectStump) => ms.reduce((a, m) => a + spend(m, f(m) <= s.threshold ? s.below : s.above), 0);
   let best: SelectStump = { feature, threshold: Infinity, below: MEMBERS[0], above: MEMBERS[0] };
   let bestT = Infinity;
-  for (const x of MEMBERS) {
+  for (const x of allowConstant ? MEMBERS : []) {
     const s = { feature, threshold: Infinity, below: x, above: x };
     const t = total(s);
     if (t < bestT) [best, bestT] = [s, t];
@@ -1893,6 +1899,87 @@ function fixSelectionRule(cfg: LeagueInstanceConfig, p: PortfolioParams, train: 
 /** The pre-registered test in the other two domains: the rule and prior fitted per domain on seeds 1–180 (one size up, budget 250), tested once on the powered test's seeds. */
 export function selectionDomains(cfg: LeagueInstanceConfig, p: PortfolioParams, domains: LeagueInstanceConfig["domain"][] = ["gripper", "road"], onProgress?: (done: number, total: number) => void): (PreregisteredReport & { cfg: LeagueInstanceConfig })[] {
   return domains.map((domain, i) => preregisteredSelectionCell({ ...cfg, domain }, p, (d, t) => onProgress?.(i * t + d, domains.length * t), POWERED_TEST));
+}
+
+export interface RoadPricedRow {
+  k: number;
+  /** how often the priced prior's first choice is each member on the test instances */
+  picks: Record<MemberId, number>;
+  /** against always goal count: instances only goal count solves, and only the priced prior's first choice solves */
+  gcOnly: number;
+  priorOnly: number;
+}
+export interface RoadSplitResult {
+  /** the best rule that really splits (no constant), chosen by training spend over every feature */
+  rule: SelectStump;
+  trainTotal: number;
+  /** training spend of always goal count, for comparison */
+  constTotal: number;
+  /** on the test instances, against always goal count */
+  splitOnly: number;
+  gcOnly: number;
+}
+export interface RoadReport {
+  cfg: LeagueInstanceConfig;
+  instances: number;
+  priced: RoadPricedRow[];
+  split: RoadSplitResult;
+  /** test instances goal count fails that some member solves (the most any rule could rescue over it) */
+  headroom: number;
+}
+
+/**
+ * Two follow-ups on road delivery one size up at budget 250, both fixed on seeds 1–180 and tested once on 361–780:
+ * does a prior that prices failures (a failure counted as k budgets) stop losing to "always goal count", and is
+ * there a rule that really splits (no constant allowed) that beats it?
+ */
+export function roadSelection(cfg: LeagueInstanceConfig, p: PortfolioParams, ks = [1, 2, 5, 10], train: [number, number] = [1, 180], test: [number, number] = POWERED_TEST, onProgress?: (done: number, total: number) => void): RoadReport {
+  const big = regimeLarger({ ...cfg, domain: "road" });
+  const q = { ...p, budget: 250 };
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const measure = (r: [number, number]) => {
+    const out: MemberMeasure[] = [];
+    for (let seed = r[0]; seed <= r[1]; seed++) {
+      const m = measureMembers(big, seed, q);
+      if (m) out.push(m);
+      onProgress?.(++done, total);
+    }
+    return out;
+  };
+  const tr = measure(train);
+  const te = measure(test);
+  const first = (m: MemberMeasure, prior: Record<MemberId, number>) => [...MEMBERS].sort((a, b) => m.h0![a] * prior[a] - m.h0![b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
+  const priced = ks.map((k) => {
+    const prior = pricedPrior(tr, q.budget, k);
+    const picks = { gc: 0, ff: 0, lmcut: 0 };
+    let gcOnly = 0,
+      priorOnly = 0;
+    for (const m of te) {
+      const x = first(m, prior);
+      picks[x]++;
+      if (m.solved.gc && !m.solved[x]) gcOnly++;
+      if (!m.solved.gc && m.solved[x]) priorOnly++;
+    }
+    return { k, picks, gcOnly, priorOnly };
+  });
+  const fs = PRIOR_FEATURES.map((feature) => trainSelectStump(tr, feature, q.budget, 8, false));
+  const { trainTotal, ...rule } = fs.reduce((b, x) => (x.trainTotal < b.trainTotal ? x : b), fs[0]);
+  const spend = (m: MemberMeasure, x: MemberId) => (m.solved[x] ? m.total![x] : q.budget);
+  const pick = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  return {
+    cfg: big,
+    instances: te.length,
+    priced,
+    split: {
+      rule,
+      trainTotal,
+      constTotal: tr.reduce((a, m) => a + spend(m, "gc"), 0),
+      splitOnly: te.filter((m) => m.solved[pick(m)] && !m.solved.gc).length,
+      gcOnly: te.filter((m) => !m.solved[pick(m)] && m.solved.gc).length,
+    },
+    headroom: te.filter((m) => !m.solved.gc && MEMBERS.some((x) => m.solved[x])).length,
+  };
 }
 
 export const BOUNDARY_BUDGETS = [250, 375, 500, 750, 1000];

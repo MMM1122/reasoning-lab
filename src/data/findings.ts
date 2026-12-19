@@ -185,6 +185,14 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 27, lost: 0, preregistered: true },
   },
   {
+    id: "road",
+    block: "data-select-road",
+    question: { en: "On road delivery, can a prior that prices failures, or a rule that really splits, match always goal count?", zh: "在道路配送上，给失败定价的先验或真正切分的规则，能赶上总是 goal count 吗？" },
+    result: { en: "No: pricing failures narrows the gap only from 27 to 23 lost instances, and the best splitting rule solves 0 more and 1 fewer. No other member solves an instance goal count fails, so there is nothing to select.", zh: "不能：给失败定价只把差距从丢 27 个缩小到 23 个，最佳切分规则多解 0 个、少解 1 个。没有其他成员能解出 goal count 失败的实例，所以没有可选择的。" },
+    verdict: "none",
+    replication: "untried",
+  },
+  {
     id: "reconsider",
     block: "data-select-reconsider",
     question: { en: "Does reconsidering during search add anything to choosing once at the start?", zh: "在搜索中重新考虑，能给起点处的一次选择增加什么吗？" },
