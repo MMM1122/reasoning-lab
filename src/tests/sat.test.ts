@@ -6,7 +6,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, planRestartCheck, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planRestartCheck, planRestartSelection, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -775,5 +775,17 @@ describe("does the restart result carry over to planning formulas", () => {
     expect(["robot-3", "robot-4", "towers-5", "road-5"].map((c) => round(v(c, "luby-16-all").ratio, 3))).toEqual([0.918, 0.904, 1.089, 1.26]);
     // phase saving alone: helps the robot, hurts the road
     expect([v("robot-3", "luby-32-all").verdict, v("road-5", "luby-32-all").verdict]).toEqual(["cheaper", "dearer"]);
+  });
+});
+
+describe("per-family choice of CDCL settings", () => {
+  it("picked on instances 1–15, the per-family setting is reliably cheaper on 16–30 only on the robot with 4 balls; the global pick nowhere", { timeout: 300000 }, () => {
+    const r = planRestartSelection(Array.from({ length: 15 }, (_, i) => i + 1), Array.from({ length: 15 }, (_, i) => i + 16));
+    expect(r.global).toBe("luby-32-all");
+    expect(r.rows.map((x) => x.picked)).toEqual(["luby-32-all", "luby-16-all", "luby-32-all", "default"]);
+    expect(r.rows.filter((x) => x.test.hi < 1).map((x) => x.cell)).toEqual(["robot-4"]);
+    expect(r.rows.filter((x) => x.globalTest.hi < 1)).toHaveLength(0);
+    // a pick of the default tests as exactly the default
+    expect(r.rows[3].test).toEqual({ ratio: 1, lo: 1, hi: 1 });
   });
 });

@@ -762,6 +762,13 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-cheaper", "robot-3|robot-4");
   await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-dearer", "towers-5|road-5");
   await expect(pr.locator('[data-planrestart-row="road-5"] [data-setting="luby-16-all"]')).toHaveAttribute("data-ratio", "1.26");
+  const ps = c.locator("[data-planselect]");
+  await ps.getByLabel("Per-family choice prediction").selectOption("all");
+  await ps.getByRole("button", { name: "▶ Pick on 15, test on 15, per problem" }).click();
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-planselect-verdict", "some", { timeout: 60000 });
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-picks", "luby-32-all|luby-16-all|luby-32-all|default");
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-cheaper", "robot-4");
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-global-cheaper", "0");
   await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
 });
 

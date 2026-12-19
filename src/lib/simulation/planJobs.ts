@@ -50,6 +50,7 @@ export type PlanJob =
   | { kind: "cdclchoice"; instance: { random: { n: number; ratio: number; seeds: number[] } } | { source: SatSource; maxHorizon: number }; restarts: boolean }
   | { kind: "restartci"; n: number; ratio: number; seeds: number[] }
   | { kind: "planrestart"; seeds: number[] }
+  | { kind: "planselect"; train: number[]; test: number[] }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -88,6 +89,7 @@ export type PlanJobResult =
   | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; schedules?: RestartTotals[]; ms: number }
   | { kind: "restartci"; rows: RestartReliabilityRow[]; ms: number }
   | { kind: "planrestart"; rows: PlanRestartRow[]; ms: number }
+  | { kind: "planselect"; global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
   | { kind: "masvotesize"; rows: MasVoteSizeRow[]; ms: number }
@@ -276,6 +278,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress, job.axis ?? "merge"), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
+  if (job.kind === "planselect") return { kind: "planselect", ...planRestartSelection(job.train, job.test, onProgress), ms: now() - t0 };
   if (job.kind === "planrestart") return { kind: "planrestart", rows: planRestartCheck(job.seeds, onProgress), ms: now() - t0 };
   if (job.kind === "restartci") return { kind: "restartci", rows: cdclRestartReliability(job.n, job.ratio, job.seeds, 100000, onProgress), ms: now() - t0 };
   if (job.kind === "cdclchoice") return { kind: "cdclchoice", ...cdclChoice(job.instance, job.restarts, onProgress), ms: now() - t0 };
@@ -396,4 +399,58 @@ export function planRestartCheck(seeds: number[], onProgress?: JobProgress): Pla
     });
   }
   return rows;
+}
+
+export interface PlanSelectRow {
+  cell: string;
+  /** the setting picked on the training instances (lowest geometric mean ratio to the default; "default" if none is below 1) */
+  picked: "default" | (typeof PLAN_RESTART_SETTINGS)[number]["id"];
+  /** its geometric mean ratio to the default on the training instances */
+  trainRatio: number;
+  /** on the held-out instances: the picked setting against the default, and the one global pick against the default */
+  test: { ratio: number; lo: number; hi: number };
+  globalTest: { ratio: number; lo: number; hi: number };
+}
+
+/**
+ * Per-family choice of CDCL settings: on each planning cell, pick the cheapest setting (relative to the default) on
+ * training instances, and test the pick on held-out instances of the same family; also test one global pick (the
+ * setting with the lowest geometric mean over all training instances) on the same held-out instances.
+ */
+export function planRestartSelection(train: number[], test: number[], onProgress?: JobProgress): { global: PlanSelectRow["picked"]; rows: PlanSelectRow[] } {
+  const all = [...train, ...test];
+  const total = PLAN_RESTART_CELLS.length * all.length;
+  let done = 0;
+  const settings = [{ id: "default" as const, restartUnit: 32, phaseSaving: false }, ...PLAN_RESTART_SETTINGS];
+  // reads[cell][setting][instance]
+  const reads = PLAN_RESTART_CELLS.map((cell) => {
+    const out = settings.map(() => [] as number[]);
+    for (const seed of all) {
+      const d = leagueInstance(cell.cfg, seed);
+      const p = toProblem(d, groundReachable(d));
+      settings.forEach((s, i) => out[i].push(satPlan(p, 16, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, restarts: true, restartUnit: s.restartUnit, phaseSaving: s.phaseSaving } }).reads));
+      onProgress?.(++done, total);
+    }
+    return out;
+  });
+  const nTrain = train.length;
+  const slice = (xs: number[], from: number, to: number) => xs.slice(from, to);
+  const gm = (xs: number[], base: number[]) => Math.exp(xs.reduce((a, x, j) => a + Math.log(x / base[j]), 0) / xs.length);
+  // the global pick: lowest geometric mean ratio over every cell's training instances
+  const pooled = settings.map((_, i) => gm(reads.flatMap((r) => slice(r[i], 0, nTrain)), reads.flatMap((r) => slice(r[0], 0, nTrain))));
+  const g = pooled.reduce((b, x, i) => (x < pooled[b] ? i : b), 0);
+  const rows = PLAN_RESTART_CELLS.map((cell, c) => {
+    const r = reads[c];
+    const trainRatios = settings.map((_, i) => gm(slice(r[i], 0, nTrain), slice(r[0], 0, nTrain)));
+    const k = trainRatios.reduce((b, x, i) => (x < trainRatios[b] ? i : b), 0);
+    const testBase = slice(r[0], nTrain, all.length);
+    return {
+      cell: cell.id,
+      picked: settings[k].id,
+      trainRatio: trainRatios[k],
+      test: ratioInterval(slice(r[k], nTrain, all.length), testBase),
+      globalTest: ratioInterval(slice(r[g], nTrain, all.length), testBase),
+    };
+  });
+  return { global: settings[g].id, rows };
 }

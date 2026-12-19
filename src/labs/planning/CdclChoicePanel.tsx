@@ -7,7 +7,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, PlanRestartRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -35,7 +35,18 @@ export function CdclChoicePanel() {
   const [ci, setCi] = useState<{ rows: RestartReliabilityRow[]; prediction: "none" | "few" | "most" } | null>(null);
   const [prPrediction, setPrPrediction] = useState<"all" | "some" | "none" | "">("");
   const [pr, setPr] = useState<{ rows: PlanRestartRow[]; prediction: "all" | "some" | "none" } | null>(null);
-  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart";
+  const [psPrediction, setPsPrediction] = useState<"all" | "some" | "none" | "">("");
+  const [ps, setPs] = useState<{ global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; prediction: "all" | "some" | "none" } | null>(null);
+  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect";
+  const runPs = () => {
+    if (!psPrediction) return;
+    setError(null);
+    const pred = psPrediction;
+    jobs.run({ kind: "planselect", train: Array.from({ length: 15 }, (_, i) => i + 1), test: Array.from({ length: 15 }, (_, i) => i + 16) }).then(
+      (r) => r.kind === "planselect" && setPs({ global: r.global, rows: r.rows, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
   const runPr = () => {
     if (!prPrediction) return;
     setError(null);
@@ -702,6 +713,70 @@ export function CdclChoicePanel() {
                                 ×{round(r.ratio, 3)} ({round(r.lo, 2)}–{round(r.hi, 2)})
                               </td>
                             ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-3" data-planselect>
+          <p className="text-xs text-muted">
+            {t(
+              "If the best setting depends on the family, choose it per family. For each planning problem, the cheapest of the four settings (the default, Luby × 16 with phase saving, phase saving alone, Luby × 16 alone) relative to the default is picked on instances 1–15, then tested on instances 16–30 of the same problem. For comparison, one global pick (the cheapest over all four problems' training instances) is tested on the same held-out instances.",
+              "如果最佳设置取决于问题类别，那就按类别选择。对每个规划问题，在实例 1–15 上从四种设置（默认、Luby × 16 加相位保存、只用相位保存、只用 Luby × 16）中挑出相对默认最便宜的，再在同一问题的实例 16–30 上测试。作为对照，一个全局选择（在四个问题全部训练实例上最便宜的设置）在同样的留出实例上测试。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("On the held-out instances, the per-family pick will be reliably cheaper than the default on…", "在留出实例上，按类别的选择会可靠地比默认便宜的是……")}</span>
+            <select className={`${selectClass} max-w-full`} value={psPrediction} onChange={(e) => setPsPrediction(e.target.value as "all" | "some" | "none" | "")} aria-label={t("Per-family choice prediction", "按类别选择预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="all">{t("all four problems", "全部四个问题")}</option>
+              <option value="some">{t("some of them", "其中一些")}</option>
+              <option value="none">{t("none of them", "一个也没有")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runPs} disabled={running || !psPrediction}>
+            {jobs.busy === "planselect" ? t("Running…", "运行中…") : t("▶ Pick on 15, test on 15, per problem", "▶ 每个问题在 15 个上选择、15 个上测试")}
+          </button>
+          {ps && (() => {
+            const cheap = ps.rows.filter((r) => r.test.hi < 1);
+            const dear = ps.rows.filter((r) => r.test.lo > 1);
+            const outcome = cheap.length === ps.rows.length ? "all" : cheap.length > 0 ? "some" : "none";
+            const globalCheap = ps.rows.filter((r) => r.globalTest.hi < 1);
+            const cellName: Record<string, string> = { "robot-3": t("robot, 3 balls", "机器人，3 个球"), "robot-4": t("robot, 4 balls", "机器人，4 个球"), "towers-5": t("towers of 5", "5 个积木的塔"), "road-5": t("road, 5 places, 2 packages", "道路，5 个地点 2 个包裹") };
+            const setName: Record<PlanSelectRow["picked"], string> = { default: t("the default", "默认"), "luby-16-all": t("Luby × 16 + phase saving", "Luby × 16 + 相位保存"), "luby-32-all": t("phase saving alone", "只用相位保存"), "luby-16-none": t("Luby × 16 alone", "只用 Luby × 16") };
+            const iv = (x: { ratio: number; lo: number; hi: number }) => `×${round(x.ratio, 3)} (${round(x.lo, 2)}–${round(x.hi, 2)})`;
+            return (
+              <div className="space-y-1" data-planselect-result>
+                <p className={outcome === ps.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-planselect-verdict={outcome} data-picks={ps.rows.map((r) => r.picked).join("|")} data-cheaper={cheap.map((r) => r.cell).join("|")} data-global={ps.global} data-global-cheaper={globalCheap.length}>
+                  {t(
+                    `The per-family pick is reliably cheaper than the default on held-out instances of ${cheap.length ? cheap.map((r) => cellName[r.cell]).join(" and ") : "none of the problems"}${dear.length ? `, and reliably dearer on ${dear.map((r) => cellName[r.cell]).join(" and ")}` : ""}${outcome === ps.prediction ? " — as you predicted." : " — not what you predicted."} The global pick, ${setName[ps.global]}, is reliably cheaper on ${globalCheap.length} of 4. Choosing per family keeps the one solid gain and, where the training instances showed nothing (a pick of the default or a ratio near 1), costs nothing; but 15 instances are few, so most picks are within the noise on new instances. Tuning a solver per family is worth something only when the family has a large, consistent difference, as phase saving has on the robot.`,
+                    `按类别的选择在${cheap.length ? cheap.map((r) => cellName[r.cell]).join("和") : "任何问题上都不"}的留出实例上可靠地比默认便宜${dear.length ? `，在${dear.map((r) => cellName[r.cell]).join("和")}可靠地更贵` : ""}${outcome === ps.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}全局选择（${setName[ps.global]}）在 4 个问题中的 ${globalCheap.length} 个上可靠地更便宜。按类别选择保住了那个扎实的收益，在训练实例看不出差别的地方（选了默认或比率接近 1）也不付出代价；但 15 个实例太少，大多数选择在新实例上都在噪声之内。只有当一个类别有大而一致的差别时（像机器人上的相位保存那样），按类别调整求解器才值得。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Per-family choice of CDCL settings", "按类别选择 CDCL 设置")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("problem", "问题")}</th>
+                        <th className="px-2 py-1 font-normal">{t("picked on 1–15", "在 1–15 上选出")}</th>
+                        <th className="px-2 py-1 font-normal">{t("training × default", "训练 × 默认")}</th>
+                        <th className="px-2 py-1 font-normal">{t("held-out 16–30, per-family pick", "留出 16–30，按类别选择")}</th>
+                        <th className="px-2 py-1 font-normal">{t("held-out, global pick", "留出，全局选择")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ps.rows.map((r) => (
+                        <tr key={r.cell} className="border-b border-line/40" data-planselect-row={r.cell} data-test={round(r.test.ratio, 3)}>
+                          <td className="px-2 py-0.5">{cellName[r.cell] ?? r.cell}</td>
+                          <td className="px-2 py-0.5">{setName[r.picked]}</td>
+                          <td className="px-2 py-0.5">×{round(r.trainRatio, 3)}</td>
+                          <td className={`px-2 py-0.5 ${r.test.hi < 1 ? "text-solution" : r.test.lo > 1 ? "text-warn" : ""}`}>{iv(r.test)}</td>
+                          <td className={`px-2 py-0.5 ${r.globalTest.hi < 1 ? "text-solution" : r.globalTest.lo > 1 ? "text-warn" : ""}`}>{iv(r.globalTest)}</td>
                         </tr>
                       ))}
                     </tbody>
