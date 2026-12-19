@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, astarPlan, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, shrinksBySet, shrinksByDepth, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, shrinksBySet, shrinksByDepth, trainStump, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
 import { leagueInstance } from "@/lib/algorithms/league";
 import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
@@ -547,6 +547,35 @@ describe("merge strategies and label reduction", () => {
     }
     // every depth key is the step's fact and the size of its merged set
     expect(Object.keys(r4("depth").byDepth!).every((k) => /@\d+$/.test(k))).toBe(true);
+  });
+
+  it("the stump trainer scores by balanced accuracy and falls back to the constant rule", () => {
+    const f = (forced: number) => ({ forced, logProduct: 4, ratio: 2 });
+    // a clean split on forced
+    const clean = trainStump([{ features: f(0.1), shrink: "h" }, { features: f(0.2), shrink: "h" }, { features: f(0.8), shrink: "bisim" }]);
+    expect(clean.stump).toEqual({ feature: "forced", threshold: 0.5, below: "h", above: "bisim" });
+    expect(clean.balanced).toBe(1);
+    // one label only: the constant rule
+    const flat = trainStump([{ features: f(0.1), shrink: "h" }, { features: f(0.9), shrink: "h" }]);
+    expect(flat.stump.threshold).toBe(Infinity);
+    expect([flat.stump.below, flat.stump.above]).toEqual(["h", "h"]);
+  });
+
+  it("a stump on step features finds no useful split: none on the towers and road, a degenerate one that hurts the robot at N = 9 and 64", { timeout: 300000 }, () => {
+    const job = (domain: "blocks" | "gripper" | "road", bound: number) => {
+      const r = runPlanJob({ kind: "masvotesize", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound });
+      if (r.kind !== "masvotesize") throw new Error("wrong job");
+      return (k: string) => r.rows.find((x) => x.kind === k)!;
+    };
+    for (const [d, b] of [["blocks", 4], ["road", 4]] as const) {
+      const s = job(d, b)("stump");
+      expect(s.stump!.threshold).toBe(Infinity);
+      expect(s.meanShared).toBe(s.meanH);
+    }
+    const r9 = job("gripper", 9);
+    expect([round(r9("stump").meanShared!, 1), round(r9("stump").meanH!, 1)]).toEqual([85.4, 52.4]);
+    expect(r9("stump").stump!.feature).toBe("forced");
+    expect(round(job("gripper", 4)("stump-transfer").meanShared!, 1)).toBe(85.4);
   });
 
   it("depth keys name the fact and the number of facts merged", () => {

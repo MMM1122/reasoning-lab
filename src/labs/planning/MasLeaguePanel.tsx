@@ -459,6 +459,11 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               const str = sizesShown.rows.find((r) => r.kind === "set-transfer");
               const dr = sizesShown.rows.find((r) => r.kind === "depth");
               const dtr = sizesShown.rows.find((r) => r.kind === "depth-transfer");
+              const sk = sizesShown.rows.find((r) => r.kind === "stump");
+              const skt = sizesShown.rows.find((r) => r.kind === "stump-transfer");
+              const featName = { forced: t("share of states forced together", "被迫合并的状态比例"), logProduct: t("log₂ of the refused product", "被拒绝乘积的 log₂"), ratio: t("size ratio of the two systems", "两个系统的规模比") };
+              const ruleText = (s: NonNullable<typeof sk>["stump"]) =>
+                !s || !Number.isFinite(s.threshold) ? t("goal distance everywhere (no split beat the constant rule)", "处处目标距离（没有切分胜过常数规则）") : t(`${s.below === "bisim" ? "bisimulation" : "goal distance"} when the ${featName[s.feature]} is at most ${round(s.threshold, 3)}, otherwise ${s.above === "bisim" ? "bisimulation" : "goal distance"}`, `${featName[s.feature]}不超过 ${round(s.threshold, 3)} 时用${s.below === "bisim" ? "双模拟" : "目标距离"}，否则用${s.above === "bisim" ? "双模拟" : "目标距离"}`);
               const pct = (x: number | undefined) => (x === undefined ? "—" : `${Math.round(100 * x)}%`);
               const factText = (m: Record<string, string> | undefined) => {
                 const fs = Object.entries(m ?? {}).filter(([, v]) => v === "bisim").map(([f]) => f);
@@ -497,6 +502,14 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
                         `A key in between: the fact merged in together with how many facts are already merged ("fact@n"). It reaches ${pct(dr.matched)} of the held-out shrinking steps here and gives ${fmt(dr.meanShared)} at this bound${dtr ? ` and ${fmt(dtr.meanShared)} with the N = ${dtr.from} choices` : ""}, against goal distance ${fmt(dr.meanH)}. On the instances we tried it was the best key on the robot at N = 9 (48.4 against 49.6 for facts and 52.4 for goal distance), kept part of the fact keys' gain at N = 4 (89.8 against 83.0 and 107.8), and stopped the bad transfers of fact keys from N = 4 to 9 on the towers and from 4 to 64 on the robot (both back to goal distance). It did not fix the robot from N = 4 to 9 (70.8 against 52.4): there the same fact at the same depth still wants a different shrink at the larger bound. Better, but not safe.`,
                         `一个介于两者之间的键：合并进来的事实，加上已经合并了多少个事实（"fact@n"）。它在这里覆盖留出实例 ${pct(dr.matched)} 的收缩步骤，本界限下得到 ${fmt(dr.meanShared)}${dtr ? `，用 N = ${dtr.from} 的选择时为 ${fmt(dtr.meanShared)}` : ""}，目标距离为 ${fmt(dr.meanH)}。在我们试过的实例上，它是 N = 9 机器人上最好的键（48.4，事实键 49.6，目标距离 52.4），在 N = 4 保留了事实键的一部分收益（89.8，对 83.0 和 107.8），并且阻止了事实键在积木塔 N = 4 到 9、机器人 N = 4 到 64 的糟糕迁移（两者都回到目标距离）。它没有修好机器人从 N = 4 到 9 的迁移（70.8 对 52.4）：在那里，同一深度的同一事实在更大的界限下仍然需要不同的收缩。更好，但不安全。`,
                       )}
+                  {sk && (
+                    <p className="text-xs text-muted" data-mas-vote-stump data-stump={fmt(sk.meanShared)} data-stump-transfer={skt ? fmt(skt.meanShared) : ""} data-stump-rule={sk.stump && Number.isFinite(sk.stump.threshold) ? `${sk.stump.feature}|${sk.stump.below}|${sk.stump.above}` : "constant"} data-stump-balanced={sk.stumpFit ? round(sk.stumpFit.balanced, 2) : ""}>
+                      {t(
+                        `Choosing from what a step looks like instead of what it is called: a one-split rule on three features of the step (the share of states forced together, the size of the refused product, the size ratio of the two systems), trained on the voters' steps. Bisimulation is rare among their choices, so the rule is scored by balanced accuracy, or it would always say goal distance. Trained here: ${ruleText(sk.stump)}${sk.stumpFit ? ` (balanced accuracy ${round(sk.stumpFit.balanced, 2)} on ${sk.stumpFit.total} steps)` : ""}; held-out ${fmt(sk.meanShared)}${skt ? `, and ${fmt(skt.meanShared)} with the rule trained at N = ${skt.from} (${ruleText(skt.stump)})` : ""}, against goal distance ${fmt(sk.meanH)}. On the instances we tried the rule either found no split at all (the towers and road) or a nearly useless one that calls bisimulation on most steps to catch the few the voters chose; that made the robot worse at N = 9 (85.4 against 52.4) and N = 64 (46.2 against 29.6) and, once, better by luck (from N = 9 to 4: 85.4 against 107.8). These three features do not say when bisimulation pays.`,
+                        `按步骤的样子而不是名字来选择：在步骤的三个特征（被迫合并的状态比例、被拒绝乘积的大小、两个系统的规模比）上用一次切分的规则，在投票者的步骤上训练。投票者的选择中双模拟很少，所以规则用平衡准确率打分，否则它总会说目标距离。这里训练出的是：${ruleText(sk.stump)}${sk.stumpFit ? `（在 ${sk.stumpFit.total} 个步骤上平衡准确率 ${round(sk.stumpFit.balanced, 2)}）` : ""}；留出 ${fmt(sk.meanShared)}${skt ? `，用在 N = ${skt.from} 训练的规则时为 ${fmt(skt.meanShared)}（${ruleText(skt.stump)}）` : ""}，目标距离为 ${fmt(sk.meanH)}。在我们试过的实例上，规则要么根本找不到切分（积木塔和道路），要么找到一个几乎无用的切分：为了抓住投票者选的那几步，它在大多数步骤上都说双模拟；这让机器人在 N = 9（85.4 对 52.4）和 N = 64（46.2 对 29.6）变差，只有一次靠运气变好（从 N = 9 到 4：85.4 对 107.8）。这三个特征说明不了双模拟何时划算。`,
+                      )}
+                    </p>
+                  )}
                     </p>
                   )}
                     </p>

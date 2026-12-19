@@ -61,7 +61,7 @@ export interface MasStep {
    * per-step choice only: the share of states the bound forced together, 1 − limit / size, for the larger system
    * that had to shrink (0 when nothing shrank); the shrink strategy it picked; whether labels were reduced
    */
-  choice?: { forced: number; shrink: ShrinkStrategy | null; labels: boolean; limit?: number; spread?: number };
+  choice?: { forced: number; shrink: ShrinkStrategy | null; labels: boolean; limit?: number; spread?: number; features?: StepFeatures };
 }
 
 /**
@@ -141,6 +141,61 @@ export interface MasOptions {
    * holds ("fact@n"), between the fact key (always applies) and the set key (applies only to the same system)
    */
   shrinkByDepth?: Record<string, ShrinkStrategy>;
+  /** perStep: the larger system's shrink chosen by a one-split rule on what the step looks like; overrides the keyed plans */
+  shrinkStump?: ShrinkStump;
+}
+
+/** What a shrinking step looks like when the choice is made, independent of the facts' names. */
+export interface StepFeatures {
+  /** share of the larger system's states the bound forces together, 1 − limit / size */
+  forced: number;
+  /** log2 of the product size the bound refused */
+  logProduct: number;
+  /** larger system's size ÷ the partner's */
+  ratio: number;
+}
+export type StepFeature = keyof StepFeatures;
+/** A one-split rule: bisimulation or goal distance on each side of a threshold on one feature. */
+export interface ShrinkStump {
+  feature: StepFeature;
+  threshold: number;
+  below: ShrinkStrategy;
+  above: ShrinkStrategy;
+}
+const stumpPick = (s: ShrinkStump, f: StepFeatures): ShrinkStrategy => (f[s.feature] <= s.threshold ? s.below : s.above);
+const stepFeatures = (bigN: number, smallN: number, limit: number): StepFeatures => ({ forced: 1 - limit / bigN, logProduct: Math.log2(bigN * smallN), ratio: bigN / smallN });
+
+/**
+ * Train a one-split rule on labelled steps: every feature, every midpoint between neighbouring values, both
+ * assignments of bisimulation and goal distance. Bisimulation is rare among the voters' choices, so plain accuracy
+ * would always pick "goal distance everywhere"; the rule is scored by balanced accuracy (the mean of the share of
+ * bisimulation steps it calls bisimulation and the share of goal-distance steps it calls goal distance), and must beat
+ * the constant rule's 0.5 to be used (the constant rule is a split at +∞).
+ */
+export function trainStump(examples: { features: StepFeatures; shrink: ShrinkStrategy }[]): { stump: ShrinkStump; correct: number; total: number; balanced: number } {
+  const bis = examples.filter((e) => e.shrink === "bisim").length;
+  const hs = examples.length - bis;
+  const major: ShrinkStrategy = 2 * bis > examples.length ? "bisim" : "h";
+  const score = (pick: (e: (typeof examples)[number]) => ShrinkStrategy) => {
+    let tb = 0,
+      th = 0;
+    for (const e of examples) if (pick(e) === e.shrink) e.shrink === "bisim" ? tb++ : th++;
+    return { balanced: (bis ? tb / bis : 1) / 2 + (hs ? th / hs : 1) / 2, correct: tb + th };
+  };
+  let best: { stump: ShrinkStump; correct: number; balanced: number } = { stump: { feature: "forced", threshold: Infinity, below: major, above: major }, ...score(() => major) };
+  if (bis === 0 || hs === 0) return { ...best, total: examples.length };
+  for (const feature of ["forced", "logProduct", "ratio"] as StepFeature[]) {
+    const vals = [...new Set(examples.map((e) => e.features[feature]))].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < vals.length; i++) {
+      const threshold = (vals[i] + vals[i + 1]) / 2;
+      for (const below of ["bisim", "h"] as ShrinkStrategy[]) {
+        const above: ShrinkStrategy = below === "bisim" ? "h" : "bisim";
+        const sc = score((e) => (e.features[feature] <= threshold ? below : above));
+        if (sc.balanced > best.balanced + 1e-12) best = { stump: { feature, threshold, below, above }, ...sc };
+      }
+    }
+  }
+  return { ...best, total: examples.length };
 }
 
 /** The facts (leaves) of a merge tree. */
@@ -693,7 +748,8 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
       if (A.ts.n * B.ts.n > bound) {
         const [la, lb] = limits(A.ts.n, B.ts.n);
         const big = A.ts.n - la >= B.ts.n - lb ? { ts: A.ts, l: la } : { ts: B.ts, l: lb };
-        if (big.ts.n > big.l) choice = { forced: 1 - big.l / big.ts.n, shrink: checkTest || check2Test ? null : pickShrink(big.ts, big.l), labels: reduce, limit: big.l, ...(spreadTest ? { spread: hSpread(big.ts) } : {}) };
+        const smallN = big.ts === A.ts ? B.ts.n : A.ts.n;
+        if (big.ts.n > big.l) choice = { forced: 1 - big.l / big.ts.n, shrink: checkTest || check2Test ? null : pickShrink(big.ts, big.l), labels: reduce, limit: big.l, features: stepFeatures(big.ts.n, smallN, big.l), ...(spreadTest ? { spread: hSpread(big.ts) } : {}) };
       }
     }
     const bigIsA = A.ts.n * B.ts.n > bound && (() => {
@@ -713,9 +769,9 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
         worse(t.how);
         ready = t.P;
         if (choice) choice.shrink = t.used;
-      } else if (perStep && (opts.shrinkPlan || opts.shrinkByFact || opts.shrinkBySet || opts.shrinkByDepth)) {
+      } else if (perStep && (opts.shrinkPlan || opts.shrinkByFact || opts.shrinkBySet || opts.shrinkByDepth || opts.shrinkStump)) {
         const bigShrinks = bigIsA ? A.ts.n > la : B.ts.n > lb;
-        const mine = bigShrinks ? (opts.shrinkByDepth ? (opts.shrinkByDepth[depthKey] ?? "h") : opts.shrinkBySet ? (opts.shrinkBySet[setKey] ?? "h") : opts.shrinkByFact ? (opts.shrinkByFact[describe] ?? "h") : (opts.shrinkPlan![planIdx++] ?? "h")) : "h";
+        const mine = bigShrinks ? (opts.shrinkStump ? stumpPick(opts.shrinkStump, bigIsA ? stepFeatures(A.ts.n, B.ts.n, la) : stepFeatures(B.ts.n, A.ts.n, lb)) : opts.shrinkByDepth ? (opts.shrinkByDepth[depthKey] ?? "h") : opts.shrinkBySet ? (opts.shrinkBySet[setKey] ?? "h") : opts.shrinkByFact ? (opts.shrinkByFact[describe] ?? "h") : (opts.shrinkPlan![planIdx++] ?? "h")) : "h";
         if (A.ts.n > la) worse(doShrink(A, la, bigIsA ? mine : "h"));
         if (B.ts.n > lb) worse(doShrink(B, lb, bigIsA ? "h" : mine));
         if (choice && bigShrinks) choice.shrink = mine;
@@ -1186,7 +1242,7 @@ export interface MasVoteSizeRow {
    * its scored plan beat all goal distances on its sub-problems (a voter that found nothing better weighs 0);
    * transfer: the first n vote at another bound (`from`) and the plan is used at this bound
    */
-  kind: "count" | "weighted" | "transfer" | "fact" | "fact-transfer" | "set" | "set-transfer" | "depth" | "depth-transfer";
+  kind: "count" | "weighted" | "transfer" | "fact" | "fact-transfer" | "set" | "set-transfer" | "depth" | "depth-transfer" | "stump" | "stump-transfer";
   n: number;
   from?: number;
   /** position-keyed plan (count, weighted, transfer) */
@@ -1197,6 +1253,9 @@ export interface MasVoteSizeRow {
   bySet?: Record<string, ShrinkStrategy>;
   /** depth-keyed plan (depth, depth-transfer): the shrink chosen when this fact is merged in as the n-th fact */
   byDepth?: Record<string, ShrinkStrategy>;
+  /** stump rows: the one-split rule trained on the voters' steps, and how many of those steps it reproduces */
+  stump?: ShrinkStump;
+  stumpFit?: { correct: number; total: number; balanced: number };
   /**
    * keyed rows: the share of the held-out instances' shrinking steps (goal-distance build) whose key, the fact or the
    * set, appears among the choices of at least one voter, i.e. how often a voter has anything to say at all
@@ -1231,7 +1290,8 @@ export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[]
   const search = (b: number) => ({ seed, problem }: { seed: number; problem: PlanningProblem }) => {
     const m = masSearch(problem, b, k, seed, "astar");
     onRow?.(++done, total);
-    return { plan: m.plan, byFact: shrinksByFact(m), bySet: shrinksBySet(m), byDepth: shrinksByDepth(m), scoring: m.scoreExpanded, gain: m.scoreGain };
+    const examples = m.steps.filter((st) => st.choice?.limit !== undefined && st.choice.shrink && st.choice.features).map((st) => ({ features: st.choice!.features!, shrink: st.choice!.shrink! }));
+    return { plan: m.plan, byFact: shrinksByFact(m), bySet: shrinksBySet(m), byDepth: shrinksByDepth(m), examples, scoring: m.scoreExpanded, gain: m.scoreGain };
   };
   const searched = train.map(search(bound));
   const elsewhere = transferFrom !== undefined ? train.slice(0, transferN).map(search(transferFrom)) : [];
@@ -1254,18 +1314,24 @@ export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[]
     const all = heldOutSteps.flat();
     return all.length ? all.filter((st) => known.has(key(st) ?? "")).length / all.length : 0;
   };
-  const test = (plan: ShrinkStrategy[], byFact?: Record<string, ShrinkStrategy>, bySet?: Record<string, ShrinkStrategy>, byDepth?: Record<string, ShrinkStrategy>) => {
+  const test = (plan: ShrinkStrategy[], byFact?: Record<string, ShrinkStrategy>, bySet?: Record<string, ShrinkStrategy>, byDepth?: Record<string, ShrinkStrategy>, stump?: ShrinkStump) => {
+    if (stump) {
+      const key = `stump:${JSON.stringify(stump)}`;
+      const trivial = stump.below === "h" && stump.above === "h";
+      if (!cache.has(key)) cache.set(key, heldOut.map(({ seed, problem }, i) => (trivial ? baseline[i] : ex(problem, buildMas(problem, bound, { perStep: true, seed, shrinkStump: stump })))));
+      return cache.get(key)!;
+    }
     const key = byDepth ? `depth:${JSON.stringify(Object.entries(byDepth).sort())}` : bySet ? `set:${JSON.stringify(Object.entries(bySet).sort())}` : byFact ? `fact:${JSON.stringify(Object.entries(byFact).sort())}` : plan.join(",");
     const keyed = byDepth ?? bySet ?? byFact;
     const trivial = keyed ? !Object.values(keyed).some((x) => x === "bisim") : plan.every((x) => x === "h");
     if (!cache.has(key)) cache.set(key, heldOut.map(({ seed, problem }, i) => (trivial ? baseline[i] : ex(problem, buildMas(problem, bound, { perStep: true, seed, ...(byDepth ? { shrinkByDepth: byDepth } : bySet ? { shrinkBySet: bySet } : byFact ? { shrinkByFact: byFact } : { shrinkPlan: plan }) })))));
     return cache.get(key)!;
   };
-  const row = (kind: MasVoteSizeRow["kind"], n: number, vote: ShrinkStrategy[], scoring: number, from?: number, byFact?: Record<string, ShrinkStrategy>, bySet?: Record<string, ShrinkStrategy>, byDepth?: Record<string, ShrinkStrategy>): MasVoteSizeRow => {
-    const shared = test(vote, byFact, bySet, byDepth);
+  const row = (kind: MasVoteSizeRow["kind"], n: number, vote: ShrinkStrategy[], scoring: number, from?: number, byFact?: Record<string, ShrinkStrategy>, bySet?: Record<string, ShrinkStrategy>, byDepth?: Record<string, ShrinkStrategy>, stump?: ShrinkStump): MasVoteSizeRow => {
+    const shared = test(vote, byFact, bySet, byDepth, stump);
     const ok = heldOut.map((_, j) => j).filter((j) => baseline[j] !== null && shared[j] !== null);
     const mean = (xs: (number | null)[]) => (ok.length ? ok.reduce((a, j) => a + (xs[j] as number), 0) / ok.length : null);
-    return { kind, n, ...(from !== undefined ? { from } : {}), vote, ...(byFact ? { byFact } : {}), ...(bySet ? { bySet } : {}), ...(byDepth ? { byDepth } : {}), scoring, meanH: mean(baseline), meanShared: mean(shared) };
+    return { kind, n, ...(from !== undefined ? { from } : {}), vote, ...(byFact ? { byFact } : {}), ...(bySet ? { bySet } : {}), ...(byDepth ? { byDepth } : {}), ...(stump ? { stump } : {}), scoring, meanH: mean(baseline), meanShared: mean(shared) };
   };
   const sum = (xs: { scoring: number }[]) => xs.reduce((a, x) => a + x.scoring, 0);
   const rows = sizes.map((n) => row("count", n, majority(searched.slice(0, n).map((x) => x.plan)), sum(searched.slice(0, n))));
@@ -1281,10 +1347,17 @@ export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[]
   rows.push({ ...row("set", three.length, [], sum(three), undefined, undefined, voteByFact(three.map((x) => x.bySet))), matched: matched(three.map((x) => x.bySet), bySetKey) });
   // and keyed by the fact with how many facts are already merged: between the two
   rows.push({ ...row("depth", three.length, [], sum(three), undefined, undefined, undefined, voteByFact(three.map((x) => x.byDepth))), matched: matched(three.map((x) => x.byDepth), byDepthKey) });
+  // and by a one-split rule on what the step looks like, trained on the same voters' steps
+  const stumpRow = (kind: "stump" | "stump-transfer", voters: typeof three, from?: number) => {
+    const fit = trainStump(voters.flatMap((x) => x.examples));
+    return { ...row(kind, voters.length, [], sum(voters), from, undefined, undefined, undefined, fit.stump), stumpFit: { correct: fit.correct, total: fit.total, balanced: fit.balanced } };
+  };
+  rows.push(stumpRow("stump", three));
   if (transferFrom !== undefined) {
     rows.push(row("transfer", transferN, majority(elsewhere.map((x) => x.plan)), sum(elsewhere), transferFrom));
     rows.push({ ...row("fact-transfer", transferN, [], sum(elsewhere), transferFrom, voteByFact(elsewhere.map((x) => x.byFact))), matched: matched(elsewhere.map((x) => x.byFact), byFactKey) });
     rows.push({ ...row("set-transfer", transferN, [], sum(elsewhere), transferFrom, undefined, voteByFact(elsewhere.map((x) => x.bySet))), matched: matched(elsewhere.map((x) => x.bySet), bySetKey) });
+    rows.push(stumpRow("stump-transfer", elsewhere, transferFrom));
     rows.push({ ...row("depth-transfer", transferN, [], sum(elsewhere), transferFrom, undefined, undefined, voteByFact(elsewhere.map((x) => x.byDepth))), matched: matched(elsewhere.map((x) => x.byDepth), byDepthKey) });
   }
   return rows;
