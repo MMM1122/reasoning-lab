@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -16,6 +16,8 @@ type Clear = "conditional" | "pooled" | "both" | "neither";
 type MsOutcome = "pays" | "free-only" | "never";
 /** stagnation sweep: some threshold clearly beats never switching, some cell's loss shrinks outside its interval at 20, or nothing changes */
 type SgOutcome = "beats" | "partly" | "nothing";
+/** both fixes together against never switching: clearly cheaper somewhere, clearly dearer somewhere, or no clear difference */
+type CbOutcome = "beats" | "ties" | "loses";
 /** a paired interval (normal and bootstrap) entirely below 0 */
 const clearlyBelow = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean + pt.freeDiff.half < 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.hi < 0;
 const clearlyAbove = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean - pt.freeDiff.half > 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.lo > 0;
@@ -56,11 +58,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [mgPrediction, setMgPrediction] = useState<"yes" | "no" | "">("");
   const [sg, setSg] = useState<{ cells: StagnationCell[]; key: string; prediction: SgOutcome } | null>(null);
   const [sgPrediction, setSgPrediction] = useState<SgOutcome | "">("");
+  const [cb, setCb] = useState<{ cells: CombinedCell[]; key: string; prediction: CbOutcome } | null>(null);
+  const [cbPrediction, setCbPrediction] = useState<CbOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -146,6 +150,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = sgPrediction;
     jobs.run({ kind: "stagnation", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "stagnation" && setSg({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const cbShown = cb && cb.key === msKey ? cb : null;
+  const runCb = () => {
+    if (cbPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = cbPrediction;
+    jobs.run({ kind: "combined", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "combined" && setCb({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -827,6 +842,86 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "stagnation-thresholds", cfg, params },
                     `${outcome}; ${shrunk.length} cells with a clearly smaller loss`,
                     sgShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, stagnation: sName(pt.stagnation), common: pt.common, switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-combined>
+        <p className="text-xs text-muted">
+          {t(
+            `Both fixes together: write a search off only after 100 expansions without progress, and evaluate only every 100 expansions. Each fix alone and both together are compared with never switching on the same four cells at your evaluation cost (${params.metaCost}), and both together once more with free evaluations, which gives the break-even evaluation cost as in the sweep above.`,
+            `两个修正一起：只有在 100 次扩展没有进展后才放弃一个搜索，并且每 100 次扩展才评估一次。每个修正单独以及两者一起，都在同样的四个格上按你的评估代价（${params.metaCost}）与永不切换比较；两者一起再用免费评估运行一次，像上面的扫描一样得到盈亏平衡评估代价。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("With both fixes, against never switching, the learned controller will…", "有了两个修正，与永不切换相比，学习型控制器会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={cbPrediction} onChange={(e) => setCbPrediction(e.target.value as CbOutcome | "")} aria-label={t("Combined fixes prediction", "组合修正预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("be clearly cheaper somewhere", "在某处明确更便宜")}</option>
+            <option value="ties">{t("show no clear difference anywhere", "处处没有明确差别")}</option>
+            <option value="loses">{t("still be clearly dearer somewhere", "仍在某处明确更贵")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runCb} disabled={running || cbPrediction === ""}>
+          {jobs.running === "combined" ? t("Running…", "运行中…") : t("▶ Both fixes on 4 × 90 seeds", "▶ 两个修正，4 × 90 个种子")}
+        </button>
+        {cbShown && (() => {
+          const both = cbShown.cells.map((c) => c.points.find((x) => x.variant === "both")!);
+          const clear = (pt: CombinedPoint, below: boolean) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && (below ? pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0 : pt.diff.mean - pt.diff.half > 0 && pt.diffBoot.lo > 0);
+          const outcome: CbOutcome = both.some((x) => clear(x, true)) ? "beats" : both.some((x) => clear(x, false)) ? "loses" : "ties";
+          const losers = cbShown.cells.filter((_, i) => clear(both[i], false));
+          const vName: Record<CombinedVariant, string> = { "as-is": t("as it is", "原样"), "stagnation-100": t("stagnation 100", "停滞 100"), "every-100": t("every 100", "每 100"), both: t("both", "两者"), "both-free": t("both, free evaluations", "两者，免费评估") };
+          const labelName = (c: CombinedCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          const be = (c: CombinedCell) => (c.breakEven === null ? t("no evaluations", "无评估") : c.breakEven < 0 ? t(`none (${round(c.breakEven, 1)})`, `无（${round(c.breakEven, 1)}）`) : round(c.breakEven, 1));
+          return (
+            <div className="space-y-2" data-combined-result>
+              <p className={outcome === cbShown.prediction ? "text-solution" : "text-warn"} data-combined-verdict={outcome} data-losers={losers.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")}>
+                {t(
+                  `${outcome === "beats" ? "With both fixes the learned controller is clearly cheaper than never switching somewhere." : outcome === "loses" ? `With both fixes the learned controller is still clearly dearer than never switching in ${losers.map(labelName).join(", ")}, and nowhere clearly cheaper.` : "With both fixes there is no clear difference from never switching in any cell."}${outcome === cbShown.prediction ? " — as you predicted." : " — not what you predicted."} Look at how it gets there: evaluating every 100 expansions does almost all of the work on its own, because the controller then evaluates less than once per instance on average and so almost never switches. The best version of the meta level found in these sweeps is one that has nearly been switched off. That is a result about this controller and these domains, not about meta-reasoning in general: a better estimate of a search's remaining cost could change it.`,
+                  `${outcome === "beats" ? "有了两个修正，学习型控制器在某处明确比永不切换便宜。" : outcome === "loses" ? `有了两个修正，学习型控制器在${losers.map(labelName).join("、")}仍明确比永不切换贵，且没有任何地方明确更便宜。` : "有了两个修正，任何格中都与永不切换没有明确差别。"}${outcome === cbShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}看它是怎么做到的：每 100 次扩展评估一次几乎单独完成了全部工作，因为这时控制器平均每个实例评估不到一次，所以几乎从不切换。这些扫描中找到的最好的元层版本，是一个几乎被关掉的版本。这是关于这个控制器和这些领域的结果，而不是关于一般元推理的：对搜索剩余代价更好的估计可能会改变它。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Both fixes against never switching", "两个修正与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cbShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.variant}`} className="border-b border-line/40" data-combined-row={`${c.label}-${c.cfg.domain}-${pt.variant}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{vName[pt.variant]}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 2)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <p className="font-mono text-[11px] text-muted" data-combined-break-even={cbShown.cells.map((c) => (c.breakEven === null ? "" : round(c.breakEven, 2))).join("|")}>
+                {t("break-even evaluation cost with both fixes", "两个修正下的盈亏平衡评估代价")}: {cbShown.cells.map((c) => `${labelName(c)} ${be(c)}`).join("; ")}
+              </p>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · both fixes · ${cfg.domain}`,
+                    { experiment: "combined-fixes", cfg, params },
+                    `${outcome}; break-even ${cbShown.cells.map((c) => (c.breakEven === null ? "—" : round(c.breakEven, 2))).join(", ")}`,
+                    cbShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", breakEven: c.breakEven === null ? "" : round(c.breakEven, 2) }))),
                   )
                 }
               >

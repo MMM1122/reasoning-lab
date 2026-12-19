@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -463,5 +463,23 @@ describe("stagnation threshold: write a search off later", () => {
     expect(`${round(road[0].diff!.mean, 1)}±${round(road[0].diff!.half, 1)}`).toBe("131.8±14.5");
     // with no write-off, no switch follows stagnation
     for (const c of cells) expect(c.points[3].stagnantSwitches).toBe(0);
+  });
+});
+
+describe("both fixes for the learned controller: stagnation 100 and evaluation every 100 expansions", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("on four cells it comes close to never switching only by almost never evaluating, and road still loses clearly (+8.8 ± 5.8)", { timeout: 300000 }, () => {
+    const cells = combinedReplication(blocks6, p);
+    expect(cells[0].points.map((x) => x.variant)).toEqual(["as-is", "stagnation-100", "every-100", "both", "both-free"]);
+    const both = cells.map((c) => c.points.find((x) => x.variant === "both")!);
+    expect(both.map((x) => `${round(x.diff!.mean, 1)}±${round(x.diff!.half, 1)}`)).toEqual(["2.4±2.9", "-0.3±1.7", "0±0", "8.8±5.8"]);
+    // fewer than one evaluation per instance on average
+    for (const x of both) expect(x.meanEvaluations).toBeLessThan(1);
+    // evaluating every 100 expansions does nearly all the work: with it, stagnation 20 or 100 makes no difference
+    for (const c of cells) expect(c.points.find((x) => x.variant === "every-100")!.diff).toEqual(c.points.find((x) => x.variant === "both")!.diff);
+    expect(cells.map((c) => (c.breakEven === null ? null : round(c.breakEven, 2)))).toEqual([-7.58, 7.24, null, -4.3]);
+    // the as-is row is the learned controller the earlier sweeps measured
+    expect(`${round(cells[3].points[0].diff!.mean, 1)}±${round(cells[3].points[0].diff!.half, 1)}`).toBe("131.8±14.5");
   });
 });

@@ -1064,6 +1064,8 @@ export interface MarginPoint {
   meanSwitches: number;
   /** switches made because the current search had stagnated (its estimate was infinite), which no margin can stop */
   stagnantSwitches: number;
+  /** mean meta-level evaluations on the instances both solve */
+  meanEvaluations: number;
   meanLearned: number;
   meanNever: number;
   /** paired learned minus never-switch, at the panel's evaluation cost */
@@ -1120,6 +1122,7 @@ function learnedVariantsVsNever(cfg: LeagueInstanceConfig, seeds: number[], p: P
       common: both.length,
       meanSwitches: mean(obs.map((o) => o.runs[k].switches)),
       stagnantSwitches: obs.reduce((a, o) => a + o.runs[k].events.filter((e) => e.kind === "switch" && e.note?.startsWith("needs ≈∞")).length, 0),
+      meanEvaluations: mean(both.map((o) => o.runs[k].evaluations)),
       meanLearned: mean(both.map((o) => o.runs[k].total)),
       meanNever: mean(both.map((o) => o.never.total)),
       diff: meanCI(d),
@@ -1181,4 +1184,46 @@ export function marginSweepReplication(cfg: LeagueInstanceConfig, p: PortfolioPa
     ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
   ];
   return cells.map((c, i) => ({ label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], points: marginSweep(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t)) }));
+}
+
+/** The two fixes for the learned controller, alone and together, at the panel's evaluation cost, and together with free evaluations. */
+export const COMBINED_VARIANTS = ["as-is", "stagnation-100", "every-100", "both", "both-free"] as const;
+export type CombinedVariant = (typeof COMBINED_VARIANTS)[number];
+const COMBINED_PARAMS: Record<CombinedVariant, Partial<PortfolioParams>> = {
+  "as-is": {},
+  "stagnation-100": { stagnation: 100 },
+  "every-100": { metaEvery: 100 },
+  both: { stagnation: 100, metaEvery: 100 },
+  "both-free": { stagnation: 100, metaEvery: 100, metaCost: 0 },
+};
+
+export type CombinedPoint = LearnedVsNever & { variant: CombinedVariant };
+
+export interface CombinedCell {
+  label: ReplicationRow["label"];
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  points: CombinedPoint[];
+  /**
+   * break-even evaluation cost for both fixes together against never switching: (never − learned with free
+   * evaluations) ÷ evaluations, as in metaSweep (negative: it loses even when evaluation is free; null: no evaluations)
+   */
+  breakEven: number | null;
+}
+
+/** Both fixes for the learned controller on the four replication cells, with the break-even evaluation cost. */
+export function combinedReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): CombinedCell[] {
+  const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
+  const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
+    { label: "original", cfg, from: 1 },
+    { label: "fresh-seeds", cfg, from: 91 },
+    ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
+  ];
+  return cells.map((c, i) => {
+    const points = learnedVariantsVsNever(c.cfg, range(c.from), p, COMBINED_VARIANTS.map((v) => COMBINED_PARAMS[v]), 5, (d, t) => onProgress?.(i * t + d, cells.length * t)).map((x, k) => ({ variant: COMBINED_VARIANTS[k], ...x }));
+    const free = points.find((x) => x.variant === "both-free")!;
+    const breakEven = free.diff && free.meanEvaluations > 0 ? -free.diff.mean / free.meanEvaluations : null;
+    return { label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], points, breakEven };
+  });
 }
