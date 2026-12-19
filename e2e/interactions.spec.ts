@@ -884,6 +884,13 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(rep.locator('[data-priorrep-row="other-domain-gripper"]')).toHaveAttribute("data-identical", "1");
   await rep.getByLabel("Prior feature").selectOption("lmcut-ff");
   await expect(rep.locator("[data-priorrep-plan]")).toBeVisible();
+  const scr = rep.locator("[data-priorscreen]");
+  await scr.getByLabel("Screen prediction").selectOption("0");
+  await scr.getByRole("button", { name: "▶ Screen (3 × 90 seeds, searches alone)" }).click();
+  await expect(scr.locator("[data-priorscreen-verdict]")).toHaveAttribute("data-priorscreen-verdict", "0", { timeout: 120000 });
+  await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("as you predicted");
+  await expect(scr.locator('[data-priorscreen-row="gripper"]')).toHaveAttribute("data-verdict", "cannot-change");
+  await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("blocks would show 7 changed starts against 0 with folds");
   await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
   await rep.getByLabel("Replication prediction").selectOption("0");
   await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();

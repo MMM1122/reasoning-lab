@@ -447,6 +447,8 @@ export function learnPrior(cfg: LeagueInstanceConfig, trainSeeds: number[], p: P
 export interface MemberMeasure {
   seed: number;
   feature: number;
+  /** each member's h at the start */
+  h0?: Record<MemberId, number>;
   ratio: Record<MemberId, number>;
   solved: Record<MemberId, boolean>;
 }
@@ -464,7 +466,7 @@ export function measureMembers(cfg: LeagueInstanceConfig, seed: number, p: Portf
     ratio[m] = (r.solved ? r.total : p.budget) / Math.max(1, h0);
     solved[m] = r.solved;
   }
-  return { seed, feature: featureFrom(feature, h0s), ratio, solved };
+  return { seed, feature: featureFrom(feature, h0s), h0: h0s, ratio, solved };
 }
 const aggregatePrior = (ms: MemberMeasure[]): Record<MemberId, number> => {
   const out = { gc: 0, ff: 0, lmcut: 0 };
@@ -698,4 +700,80 @@ export function priorReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, 
       identical: r.better === 0 && r.worse === 0,
     };
   });
+}
+
+/** One domain's screen of a prior feature: can a per-bin prior on it change any decision of the learned controller? */
+export interface PriorScreen {
+  cfg: LeagueInstanceConfig;
+  feature: PriorFeature;
+  instances: number;
+  /** distinct feature values among the instances (1 means a single bin) */
+  distinct: number;
+  counts: number[];
+  /** test instances whose first search differs between the per-bin and the global prior learned on the other folds */
+  changedStart: number;
+  /** as changedStart, but with one table learned on every instance (no folds): what a screen without folds would report */
+  changedStartNoFolds: number;
+  /** fold bins (holding a test instance) whose prior is not a multiple of that fold's global prior, so later switches could differ */
+  unlikeBins: number;
+  verdict: "cannot-change" | "switches-only" | "changes-starts";
+  /** searches run: each member alone on each instance, against the 5-fold replication's member runs plus two learned runs per instance in four cells */
+  screenRuns: number;
+  replicationRuns: number;
+}
+
+/**
+ * A cheap screen before a replication: measure each member alone on the seeds, and for each of the same 5 folds as
+ * the cross-validation learn the global prior and the per-bin table on the other folds, then check two things
+ * without running the learned controller.
+ * The learned controller starts with the member of smallest h(start) × prior, and later compares best h × prior,
+ * so a bin prior that is a positive multiple of the global one makes every decision the same. Instances whose
+ * start differs are counted; bins whose prior is not such a multiple could still change later switches.
+ */
+export function priorScreen(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, feature: PriorFeature, onProgress?: (done: number, total: number) => void, folds = 5): PriorScreen {
+  const ms: MemberMeasure[] = [];
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p, feature);
+    if (m) ms.push(m);
+    onProgress?.(i + 1, seeds.length);
+  });
+  const startOf = (h0: Record<MemberId, number>, prior: Record<MemberId, number>) =>
+    [...MEMBERS].filter((m) => Number.isFinite(h0[m])).sort((a, b) => h0[a] * prior[a] - h0[b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
+  const proportional = (q: Record<MemberId, number>, global: Record<MemberId, number>) => {
+    const k = q.gc / global.gc;
+    return MEMBERS.every((m) => Math.abs(q[m] - k * global[m]) <= 1e-9 * Math.max(1, q[m]));
+  };
+  let changedStart = 0,
+    unlikeBins = 0;
+  for (let f = 0; f < folds; f++) {
+    const test = ms.filter((m) => seeds.indexOf(m.seed) % folds === f);
+    const train = ms.filter((m) => seeds.indexOf(m.seed) % folds !== f);
+    const global = aggregatePrior(train);
+    const t = learnPriorTable(train, 3, feature);
+    changedStart += test.filter((m) => startOf(m.h0!, t.priors[binOf(t, m.feature)]) !== startOf(m.h0!, global)).length;
+    unlikeBins += t.priors.filter((q, b) => test.some((m) => binOf(t, m.feature) === b) && !proportional(q, global)).length;
+  }
+  const table = learnPriorTable(ms, 3, feature),
+    allGlobal = aggregatePrior(ms);
+  const changedStartNoFolds = ms.filter((m) => startOf(m.h0!, table.priors[binOf(table, m.feature)]) !== startOf(m.h0!, allGlobal)).length;
+  return {
+    cfg,
+    feature,
+    instances: ms.length,
+    distinct: new Set(ms.map((m) => m.feature)).size,
+    counts: table.counts,
+    changedStart,
+    changedStartNoFolds,
+    unlikeBins,
+    verdict: changedStart > 0 ? "changes-starts" : unlikeBins > 0 ? "switches-only" : "cannot-change",
+    screenRuns: MEMBERS.length * seeds.length,
+    replicationRuns: 4 * (MEMBERS.length + 2) * seeds.length,
+  };
+}
+
+/** The screen on seeds 1–90 of every league domain, for one feature. */
+export function priorScreenAll(cfg: LeagueInstanceConfig, p: PortfolioParams, feature: PriorFeature, onProgress?: (done: number, total: number) => void): PriorScreen[] {
+  const seeds = Array.from({ length: 90 }, (_, i) => i + 1);
+  const domains = (["blocks", "gripper", "road"] as const).map((domain) => ({ ...cfg, domain }));
+  return domains.map((c, i) => priorScreen(c, seeds, p, feature, (d, t) => onProgress?.(i * t + d, domains.length * t)));
 }

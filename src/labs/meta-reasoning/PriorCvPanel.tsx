@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorTable, type ReplicationRow } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -36,12 +36,14 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [rep, setRep] = useState<{ rows: ReplicationRow[]; key: string; prediction: number; feature: PriorFeature } | null>(null);
   const [repPrediction, setRepPrediction] = useState<number | "">("");
   const [feature, setFeature] = useState<PriorFeature>("ff-gc");
+  const [screen, setScreen] = useState<{ rows: PriorScreen[]; key: string; prediction: number } | null>(null);
+  const [screenPrediction, setScreenPrediction] = useState<number | "">("");
   const [nSeeds, setNSeeds] = useState(30);
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -69,6 +71,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     const f = feature;
     jobs.run({ kind: "priorrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature: f }).then(
       (r) => r.kind === "priorrep" && setRep({ rows: r.rows, key: k, prediction: pred, feature: f }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const screenShown = screen && screen.key === repKey ? screen : null;
+  const runScreen = () => {
+    if (screenPrediction === "") return;
+    setError(null);
+    const k = repKey,
+      pred = screenPrediction;
+    jobs.run({ kind: "priorscreen", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature }).then(
+      (r) => r.kind === "priorscreen" && setScreen({ rows: r.rows, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -258,6 +271,66 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             )}
           </p>
         )}
+        <div className="space-y-2 border-l border-line pl-3" data-priorscreen>
+          <p className="text-[11px] text-muted">
+            {t(
+              "Screen first (cheap): the learned controller starts with the search whose h(start) × prior is smallest, and later compares best h × prior. On seeds 1–90 of each domain, run each search alone once (the measurements the priors are learned from), learn the global and per-bin priors on the same 5 folds as the cross-validation, and count the test instances whose first search would differ. No learned controller is run.",
+              "先筛查（便宜）：学习型控制器从 h(起点) × 先验最小的搜索开始，之后比较最佳 h × 先验。在每个领域的种子 1–90 上，每个搜索单独运行一次（学习先验所用的测量），在与交叉验证相同的 5 折上学习全局先验和分区间先验，并统计第一个搜索会不同的测试实例数。不运行学习型控制器。",
+            )}
+          </p>
+          <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("In how many of the three domains will the per-bin prior change the first search on at least one instance?", "在三个领域中，有几个领域的分区间先验会在至少一个实例上改变第一个搜索？")}</span>
+            <select className={selectClass} value={screenPrediction} onChange={(e) => setScreenPrediction(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("Screen prediction", "筛查预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              {[0, 1, 2, 3].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runScreen} disabled={running || screenPrediction === ""}>
+            {jobs.running === "priorscreen" ? t("Running…", "运行中…") : t("▶ Screen (3 × 90 seeds, searches alone)", "▶ 筛查（3 × 90 个种子，单独搜索）")}
+          </button>
+          {screenShown && (() => {
+            const pass = screenShown.rows.filter((r) => r.changedStart > 0).length;
+            const runs = screenShown.rows.reduce((a, r) => a + r.screenRuns, 0);
+            const off = screenShown.rows.find((r) => r.changedStartNoFolds !== r.changedStart);
+            return (
+              <div className="space-y-2" data-priorscreen-result>
+                <p className={pass === screenShown.prediction ? "text-solution" : "text-warn"} data-priorscreen-verdict={pass}>
+                  {t(
+                    `The per-bin prior changes the first search in ${pass} of 3 domains${pass === screenShown.prediction ? " — as you predicted." : " — not what you predicted."} Where it changes no first search, the two priors can still differ in later switches (the bins' budgets are not multiples of the global ones), but in every replication cell we ran so far, zero changed starts went with identical choices on every instance, and the one cell with changed starts (h_FF / goal count on the towers: 6) was the one with 6 instances that spent less. The screen ran ${runs.toLocaleString()} searches; the replication runs ${screenShown.rows[0].replicationRuns.toLocaleString()}.${off ? ` Folds matter: with one table learned on all 90 seeds, ${off.cfg.domain} would show ${off.changedStartNoFolds} changed starts against ${off.changedStart} with folds.` : ""}`,
+                    `分区间先验在 3 个领域中的 ${pass} 个改变了第一个搜索${pass === screenShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在不改变第一个搜索的地方，两个先验之后的切换仍可能不同（各区间的预算不是全局预算的倍数），但在我们目前运行过的每个复现格中，起点零改变都对应每个实例上完全相同的选择；唯一有起点改变的格（积木塔上的 h_FF / 目标计数：6 个）正是有 6 个实例花费更少的那一格。筛查运行了 ${runs.toLocaleString()} 次搜索；复现要运行 ${screenShown.rows[0].replicationRuns.toLocaleString()} 次。${off ? `分折很重要：若用全部 90 个种子学一张表，${off.cfg.domain} 会显示 ${off.changedStartNoFolds} 个起点改变，而分折时为 ${off.changedStart} 个。` : ""}`,
+                  )}
+                </p>
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Feature screen", "特征筛查")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("domain", "领域")}</th>
+                      <th className="px-2 py-1 font-normal">{t("distinct feature values", "不同特征值")}</th>
+                      <th className="px-2 py-1 font-normal">{t("first search changed (folds)", "第一个搜索改变（分折）")}</th>
+                      <th className="px-2 py-1 font-normal">{t("without folds", "不分折")}</th>
+                      <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {screenShown.rows.map((r) => (
+                      <tr key={r.cfg.domain} className="border-b border-line/40" data-priorscreen-row={r.cfg.domain} data-changed={r.changedStart} data-verdict={r.verdict}>
+                        <td className="px-2 py-0.5">{r.cfg.domain}</td>
+                        <td className="px-2 py-0.5">{r.distinct}</td>
+                        <td className="px-2 py-0.5">{r.changedStart}</td>
+                        <td className="px-2 py-0.5">{r.changedStartNoFolds}</td>
+                        <td className="px-2 py-0.5">{r.verdict === "cannot-change" ? t("cannot change any choice", "不可能改变任何选择") : r.verdict === "switches-only" ? t("same first search; switches only", "第一个搜索相同；仅切换可能不同") : t("changes first searches", "改变第一个搜索")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </div>
         <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
           <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
           <span>

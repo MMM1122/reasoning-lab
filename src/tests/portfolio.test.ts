@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, priorScreenAll, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -308,3 +308,27 @@ describe("prior feature fixed in advance: LM-cut / h_FF at the start", () => {
     for (let seed = 1; seed <= 10; seed++) expect(instanceFeature(instance(seed, { ...blocks6, domain: "gripper" }), "lmcut-ff")).toBe(1);
   });
 });
+
+describe("screening a prior feature before the replication", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+  it("counts first searches changed in cross-validated folds; on seeds 1–90 the original feature changes 6 on the towers and none elsewhere, matching the replication's 6 instances that spent less", { timeout: 120000 }, () => {
+    const rows = priorScreenAll(blocks6, p, "ff-gc");
+    expect(rows.map((r) => [r.cfg.domain, r.changedStart, r.verdict])).toEqual([
+      ["blocks", 6, "changes-starts"],
+      ["gripper", 0, "switches-only"],
+      ["road", 0, "switches-only"],
+    ]);
+    expect(rows.map((r) => r.instances)).toEqual([90, 90, 90]);
+    expect([rows[0].screenRuns, rows[0].replicationRuns]).toEqual([270, 1800]);
+  });
+
+  it("LM-cut / h_FF: the robot has one feature value and cannot change any choice; on the towers a table without folds shows 7 changed starts that no fold reproduces", { timeout: 120000 }, () => {
+    const rows = priorScreenAll(blocks6, p, "lmcut-ff");
+    expect(rows.map((r) => [r.cfg.domain, r.distinct, r.changedStart, r.changedStartNoFolds, r.verdict])).toEqual([
+      ["blocks", 14, 0, 7, "switches-only"],
+      ["gripper", 1, 0, 0, "cannot-change"],
+      ["road", 12, 0, 0, "switches-only"],
+    ]);
+  });
+});
+
