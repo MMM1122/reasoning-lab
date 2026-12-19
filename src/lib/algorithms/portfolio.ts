@@ -189,16 +189,22 @@ export function meanCI(xs: number[]): { mean: number; half: number } | null {
 /**
  * Instance features for the conditional prior, both read at the start state:
  * "ff-gc": h_FF / goal count, how much more the relaxed plan says than the plain goal count;
- * "lmcut-ff": LM-cut / h_FF, how much of the (inadmissible) relaxed-plan length the admissible LM-cut bound confirms.
+ * "lmcut-ff": LM-cut / h_FF, how much of the (inadmissible) relaxed-plan length the admissible LM-cut bound confirms;
+ * "gc": the goal count, how many goal facts are false (instance size as the planner sees it at the start);
+ * "ff": h_FF itself, the relaxed plan's length;
+ * "gap": (h_FF − LM-cut) / goal count, how far the relaxed plan runs past the admissible bound, per open goal.
  */
-export type PriorFeature = "ff-gc" | "lmcut-ff";
-export const PRIOR_FEATURES: PriorFeature[] = ["ff-gc", "lmcut-ff"];
+export type PriorFeature = "ff-gc" | "lmcut-ff" | "gc" | "ff" | "gap";
+export const PRIOR_FEATURES: PriorFeature[] = ["ff-gc", "lmcut-ff", "gc", "ff", "gap"];
 const featureFrom = (feature: PriorFeature, h: { gc: number; ff: number; lmcut: number }) => {
+  if (feature === "gc") return h.gc;
+  if (feature === "ff") return h.ff;
+  if (feature === "gap") return Number.isFinite(h.ff) && Number.isFinite(h.lmcut) ? (h.ff - h.lmcut) / Math.max(1, h.gc) : Infinity;
   if (feature === "lmcut-ff") return Number.isFinite(h.ff) && Number.isFinite(h.lmcut) ? h.lmcut / Math.max(1, h.ff) : Infinity;
   return Number.isFinite(h.ff) ? h.ff / Math.max(1, h.gc) : Infinity;
 };
 export const instanceFeature = (problem: PlanningProblem, feature: PriorFeature = "ff-gc") =>
-  featureFrom(feature, { gc: goalCount(problem, problem.init), ff: hFF(problem, problem.init), lmcut: feature === "lmcut-ff" ? hLmCut(problem, problem.init) : 0 });
+  featureFrom(feature, { gc: goalCount(problem, problem.init), ff: hFF(problem, problem.init), lmcut: feature === "lmcut-ff" || feature === "gap" ? hLmCut(problem, problem.init) : 0 });
 export const binOf = (t: PriorTable, x: number) => {
   const i = t.thresholds.findIndex((th) => x <= th);
   return i < 0 ? t.thresholds.length : i;
@@ -737,6 +743,12 @@ export function priorScreen(cfg: LeagueInstanceConfig, seeds: number[], p: Portf
     if (m) ms.push(m);
     onProgress?.(i + 1, seeds.length);
   });
+  return screenMeasures(cfg, seeds, ms, feature, folds);
+}
+
+/** The screen from members already measured: the feature is recomputed from each instance's h(start) values. */
+export function screenMeasures(cfg: LeagueInstanceConfig, seeds: number[], measured: MemberMeasure[], feature: PriorFeature, folds = 5): PriorScreen {
+  const ms = measured.map((m) => ({ ...m, feature: featureFrom(feature, m.h0!) }));
   const startOf = (h0: Record<MemberId, number>, prior: Record<MemberId, number>) =>
     [...MEMBERS].filter((m) => Number.isFinite(h0[m])).sort((a, b) => h0[a] * prior[a] - h0[b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
   const proportional = (q: Record<MemberId, number>, global: Record<MemberId, number>) => {
@@ -769,6 +781,23 @@ export function priorScreen(cfg: LeagueInstanceConfig, seeds: number[], p: Portf
     screenRuns: MEMBERS.length * seeds.length,
     replicationRuns: 4 * (MEMBERS.length + 2) * seeds.length,
   };
+}
+
+/** Every candidate feature on seeds 1–90 of every league domain; each domain's members are measured once and shared. */
+export function priorScreenFeatures(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): PriorScreen[] {
+  const seeds = Array.from({ length: 90 }, (_, i) => i + 1);
+  const domains = (["blocks", "gripper", "road"] as const).map((domain) => ({ ...cfg, domain }));
+  const out: PriorScreen[] = [];
+  domains.forEach((c, i) => {
+    const ms: MemberMeasure[] = [];
+    seeds.forEach((seed, k) => {
+      const m = measureMembers(c, seed, p);
+      if (m) ms.push(m);
+      onProgress?.(i * seeds.length + k + 1, domains.length * seeds.length);
+    });
+    for (const f of PRIOR_FEATURES) out.push(screenMeasures(c, seeds, ms, f));
+  });
+  return out;
 }
 
 /** The screen on seeds 1–90 of every league domain, for one feature. */

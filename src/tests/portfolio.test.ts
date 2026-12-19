@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, priorScreenAll, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, priorScreenAll, priorScreenFeatures, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -329,6 +329,30 @@ describe("screening a prior feature before the replication", () => {
       ["gripper", 1, 0, 0, "cannot-change"],
       ["road", 12, 0, 0, "switches-only"],
     ]);
+  });
+});
+
+describe("screening five features, then replicating the one new feature that passes", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+  it("on the robot and road no feature changes a first search; on the towers h_FF / goal count (6) and h_FF (4) pass", { timeout: 180000 }, () => {
+    const rows = priorScreenFeatures(blocks6, p);
+    expect(rows).toHaveLength(15);
+    const passing = rows.filter((r) => r.changedStart > 0).map((r) => `${r.cfg.domain}:${r.feature}:${r.changedStart}`);
+    expect(passing).toEqual(["blocks:ff-gc:6", "blocks:ff:4"]);
+    // the shared measurements give the same screen as measuring for one feature
+    const one = priorScreenAll(blocks6, p, "lmcut-ff");
+    expect(rows.filter((r) => r.feature === "lmcut-ff").map((r) => [r.changedStart, r.changedStartNoFolds, r.distinct])).toEqual(one.map((r) => [r.changedStart, r.changedStartNoFolds, r.distinct]));
+    expect(rows.filter((r) => r.verdict === "cannot-change").map((r) => `${r.cfg.domain}:${r.feature}`)).toEqual(["gripper:lmcut-ff", "gripper:gap", "road:gc"]);
+  });
+
+  it("h_FF at the start, replicated: 4 instances spend less on seeds 1–90 (as the screen's 4 changed starts), but no cell is clear and fresh seeds give −0.2 ± 1.4", { timeout: 300000 }, () => {
+    const rows = priorReplication(blocks6, p, undefined, "ff");
+    expect(rows.map((r) => r.clear)).toEqual([false, false, false, false]);
+    expect([rows[0].better, rows[0].worse]).toEqual([4, 0]);
+    expect([round(rows[0].diff!.mean, 1), round(rows[0].diff!.half, 1)]).toEqual([-1.8, 1.8]);
+    expect([round(rows[0].boot!.lo, 1), round(rows[0].boot!.hi, 1)]).toEqual([-3.9, -0.2]);
+    expect([round(rows[1].diff!.mean, 1), round(rows[1].diff!.half, 1)]).toEqual([-0.2, 1.4]);
+    expect(rows.map((r) => r.identical)).toEqual([false, false, true, true]);
   });
 });
 

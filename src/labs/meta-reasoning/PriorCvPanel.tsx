@@ -36,8 +36,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [rep, setRep] = useState<{ rows: ReplicationRow[]; key: string; prediction: number; feature: PriorFeature } | null>(null);
   const [repPrediction, setRepPrediction] = useState<number | "">("");
   const [feature, setFeature] = useState<PriorFeature>("ff-gc");
-  const [screen, setScreen] = useState<{ rows: PriorScreen[]; key: string; prediction: number } | null>(null);
+  const [screen, setScreen] = useState<{ rows: PriorScreen[]; key: string; prediction: number; all: boolean } | null>(null);
   const [screenPrediction, setScreenPrediction] = useState<number | "">("");
+  const [screenAll, setScreenAll] = useState(false);
   const [nSeeds, setNSeeds] = useState(30);
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
@@ -74,16 +75,25 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
-  const screenShown = screen && screen.key === repKey ? screen : null;
+  const screenKey = screenAll ? JSON.stringify({ cfg, params, all: true }) : repKey;
+  const screenShown = screen && screen.key === screenKey ? screen : null;
   const runScreen = () => {
     if (screenPrediction === "") return;
     setError(null);
-    const k = repKey,
-      pred = screenPrediction;
-    jobs.run({ kind: "priorscreen", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature }).then(
-      (r) => r.kind === "priorscreen" && setScreen({ rows: r.rows, key: k, prediction: pred }),
+    const k = screenKey,
+      pred = screenPrediction,
+      all = screenAll;
+    jobs.run({ kind: "priorscreen", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature: all ? "all" : feature }).then(
+      (r) => r.kind === "priorscreen" && setScreen({ rows: r.rows, key: k, prediction: pred, all }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
+  };
+  const featureName: Record<PriorFeature, string> = {
+    "ff-gc": t("h_FF / goal count at the start", "起点 h_FF / 目标计数"),
+    "lmcut-ff": t("LM-cut / h_FF at the start", "起点 LM-cut / h_FF"),
+    ff: t("h_FF at the start", "起点 h_FF"),
+    gc: t("the goal count at the start", "起点目标计数"),
+    gap: t("(h_FF − LM-cut) / goal count at the start", "起点 (h_FF − LM-cut) / 目标计数"),
   };
   const memberName = { gc: t("goal-count", "目标计数"), ff: "h_FF", lmcut: "LM-cut" };
   const name: Record<PriorKind, string> = { global: t("one prior for every instance", "所有实例一个先验"), conditional: t("a prior per feature bin", "每个特征区间一个先验"), pooled: t("per bin, pooled with neighbouring sizes", "每个区间，合并相邻规模") };
@@ -261,8 +271,19 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           >
             <option value="ff-gc">{t("h_FF / goal count at the start (the original)", "起点 h_FF / 目标计数（原始）")}</option>
             <option value="lmcut-ff">{t("LM-cut / h_FF at the start (fixed in advance)", "起点 LM-cut / h_FF（事先固定）")}</option>
+            <option value="ff">{t("h_FF at the start (passed the screen on the towers)", "起点 h_FF（在积木塔上通过筛查）")}</option>
+            <option value="gc">{t("goal count at the start", "起点目标计数")}</option>
+            <option value="gap">{t("(h_FF − LM-cut) / goal count at the start", "起点 (h_FF − LM-cut) / 目标计数")}</option>
           </select>
         </label>
+        {feature !== "ff-gc" && feature !== "lmcut-ff" && (
+          <p className="text-[11px] text-muted" data-priorrep-plan>
+            {t(
+              `Fixed before running, and not changed after: the bins are terciles of ${featureName[feature]}, with everything else as for the original feature. No result was found with this feature first, so all four runs are tests, including seeds 1–90. Screen it first: a feature that changes no first search in a domain will almost certainly make the same choices there.`,
+              `运行前固定、之后不再更改：区间是 ${featureName[feature]} 的三分位数，其余一切与原始特征相同。这个特征事先没有得出任何结果，所以四次运行都是检验，包括种子 1–90。先筛查：在某个领域中不改变任何第一个搜索的特征，几乎肯定会在那里做出相同的选择。`,
+            )}
+          </p>
+        )}
         {feature === "lmcut-ff" && (
           <p className="text-[11px] text-muted" data-priorrep-plan>
             {t(
@@ -280,35 +301,53 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           </p>
           <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
-            <span>{t("In how many of the three domains will the per-bin prior change the first search on at least one instance?", "在三个领域中，有几个领域的分区间先验会在至少一个实例上改变第一个搜索？")}</span>
+            <span>
+              {screenAll
+                ? t("Of the 15 feature–domain pairs (5 features × 3 domains), in how many will the per-bin prior change the first search on at least one instance?", "15 个特征–领域组合（5 个特征 × 3 个领域）中，有几个组合的分区间先验会在至少一个实例上改变第一个搜索？")
+                : t("In how many of the three domains will the per-bin prior change the first search on at least one instance?", "在三个领域中，有几个领域的分区间先验会在至少一个实例上改变第一个搜索？")}
+            </span>
             <select className={selectClass} value={screenPrediction} onChange={(e) => setScreenPrediction(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("Screen prediction", "筛查预测")}>
               <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
-              {[0, 1, 2, 3].map((n) => (
+              {(screenAll ? Array.from({ length: 16 }, (_, i) => i) : [0, 1, 2, 3]).map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
               ))}
             </select>
           </label>
+          <label className="flex items-center gap-2 text-[12.5px]">
+            <input
+              type="checkbox"
+              checked={screenAll}
+              onChange={(e) => {
+                setScreenAll(e.target.checked);
+                setScreenPrediction("");
+              }}
+            />
+            {t("Screen all five features (the searches are measured once per domain and shared)", "筛查全部五个特征（每个领域的搜索只测量一次并共享）")}
+          </label>
           <button className={buttonClass} onClick={runScreen} disabled={running || screenPrediction === ""}>
             {jobs.running === "priorscreen" ? t("Running…", "运行中…") : t("▶ Screen (3 × 90 seeds, searches alone)", "▶ 筛查（3 × 90 个种子，单独搜索）")}
           </button>
           {screenShown && (() => {
             const pass = screenShown.rows.filter((r) => r.changedStart > 0).length;
-            const runs = screenShown.rows.reduce((a, r) => a + r.screenRuns, 0);
+            // with all features the searches are measured once per domain
+            const runs = screenShown.all ? 3 * screenShown.rows[0].screenRuns : screenShown.rows.reduce((a, r) => a + r.screenRuns, 0);
+            const passing = screenShown.rows.filter((r) => r.changedStart > 0);
             const off = screenShown.rows.find((r) => r.changedStartNoFolds !== r.changedStart);
             return (
               <div className="space-y-2" data-priorscreen-result>
                 <p className={pass === screenShown.prediction ? "text-solution" : "text-warn"} data-priorscreen-verdict={pass}>
                   {t(
-                    `The per-bin prior changes the first search in ${pass} of 3 domains${pass === screenShown.prediction ? " — as you predicted." : " — not what you predicted."} Where it changes no first search, the two priors can still differ in later switches (the bins' budgets are not multiples of the global ones), but in every replication cell we ran so far, zero changed starts went with identical choices on every instance, and the one cell with changed starts (h_FF / goal count on the towers: 6) was the one with 6 instances that spent less. The screen ran ${runs.toLocaleString()} searches; the replication runs ${screenShown.rows[0].replicationRuns.toLocaleString()}.${off ? ` Folds matter: with one table learned on all 90 seeds, ${off.cfg.domain} would show ${off.changedStartNoFolds} changed starts against ${off.changedStart} with folds.` : ""}`,
-                    `分区间先验在 3 个领域中的 ${pass} 个改变了第一个搜索${pass === screenShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在不改变第一个搜索的地方，两个先验之后的切换仍可能不同（各区间的预算不是全局预算的倍数），但在我们目前运行过的每个复现格中，起点零改变都对应每个实例上完全相同的选择；唯一有起点改变的格（积木塔上的 h_FF / 目标计数：6 个）正是有 6 个实例花费更少的那一格。筛查运行了 ${runs.toLocaleString()} 次搜索；复现要运行 ${screenShown.rows[0].replicationRuns.toLocaleString()} 次。${off ? `分折很重要：若用全部 90 个种子学一张表，${off.cfg.domain} 会显示 ${off.changedStartNoFolds} 个起点改变，而分折时为 ${off.changedStart} 个。` : ""}`,
+                    `The per-bin prior changes the first search in ${pass} of ${screenShown.rows.length} ${screenShown.all ? "feature–domain pairs" : "domains"}${pass === screenShown.prediction ? " — as you predicted." : " — not what you predicted."}${screenShown.all ? ` Passing: ${passing.length ? passing.map((r) => `${r.feature} on ${r.cfg.domain} (${r.changedStart})`).join(", ") : "none"}. On the robot and road no feature changes a single first search: there one search is so much cheaper per unit of h that no bin's budgets reverse the order, so a per-bin prior there needs a different kind of prior, not a different feature.` : ""} Where it changes no first search, the two priors can still differ in later switches (the bins' budgets are not multiples of the global ones), but in every replication cell we ran so far, zero changed starts went with identical choices on every instance, and the one cell with changed starts (h_FF / goal count on the towers: 6) was the one with 6 instances that spent less. The screen ran ${runs.toLocaleString()} searches; the replication runs ${screenShown.rows[0].replicationRuns.toLocaleString()}.${off ? ` Folds matter: with one table learned on all 90 seeds, ${off.cfg.domain} would show ${off.changedStartNoFolds} changed starts against ${off.changedStart} with folds.` : ""}`,
+                    `分区间先验在 ${screenShown.rows.length} 个${screenShown.all ? "特征–领域组合" : "领域"}中的 ${pass} 个改变了第一个搜索${pass === screenShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${screenShown.all ? `通过的：${passing.length ? passing.map((r) => `${r.cfg.domain} 上的 ${r.feature}（${r.changedStart}）`).join("，") : "无"}。在机器人和道路上，没有任何特征改变哪怕一个第一个搜索：那里某个搜索每单位 h 便宜得多，任何区间的预算都不会颠倒顺序，所以那里的分区间先验需要另一种先验，而不是另一个特征。` : ""}在不改变第一个搜索的地方，两个先验之后的切换仍可能不同（各区间的预算不是全局预算的倍数），但在我们目前运行过的每个复现格中，起点零改变都对应每个实例上完全相同的选择；唯一有起点改变的格（积木塔上的 h_FF / 目标计数：6 个）正是有 6 个实例花费更少的那一格。筛查运行了 ${runs.toLocaleString()} 次搜索；复现要运行 ${screenShown.rows[0].replicationRuns.toLocaleString()} 次。${off ? `分折很重要：若用全部 90 个种子学一张表，${off.cfg.domain} 会显示 ${off.changedStartNoFolds} 个起点改变，而分折时为 ${off.changedStart} 个。` : ""}`,
                   )}
                 </p>
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Feature screen", "特征筛查")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
                       <th className="px-2 py-1 font-normal">{t("domain", "领域")}</th>
+                      {screenShown.all && <th className="px-2 py-1 font-normal">{t("feature", "特征")}</th>}
                       <th className="px-2 py-1 font-normal">{t("distinct feature values", "不同特征值")}</th>
                       <th className="px-2 py-1 font-normal">{t("first search changed (folds)", "第一个搜索改变（分折）")}</th>
                       <th className="px-2 py-1 font-normal">{t("without folds", "不分折")}</th>
@@ -317,8 +356,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                   </thead>
                   <tbody>
                     {screenShown.rows.map((r) => (
-                      <tr key={r.cfg.domain} className="border-b border-line/40" data-priorscreen-row={r.cfg.domain} data-changed={r.changedStart} data-verdict={r.verdict}>
+                      <tr key={`${r.cfg.domain}-${r.feature}`} className="border-b border-line/40" data-priorscreen-row={screenShown.all ? `${r.cfg.domain}-${r.feature}` : r.cfg.domain} data-changed={r.changedStart} data-verdict={r.verdict}>
                         <td className="px-2 py-0.5">{r.cfg.domain}</td>
+                        {screenShown.all && <td className="px-2 py-0.5">{r.feature}</td>}
                         <td className="px-2 py-0.5">{r.distinct}</td>
                         <td className="px-2 py-0.5">{r.changedStart}</td>
                         <td className="px-2 py-0.5">{r.changedStartNoFolds}</td>
@@ -334,13 +374,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
         <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
           <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
           <span>
-            {feature === "lmcut-ff"
+            {feature !== "ff-gc"
               ? t("Of the four runs (seeds 1–90, fresh seeds and two other domains), how many will show a clear difference?", "四次运行（种子 1–90、新种子和两个其他领域）中，有几次会显示明确的差异？")
               : t("Of the three replications (fresh seeds and two other domains), how many will show a clear difference?", "三次复现（新种子和两个其他领域）中，有几次会显示明确的差异？")}
           </span>
           <select className={selectClass} value={repPrediction} onChange={(e) => setRepPrediction(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("Replication prediction", "复现预测")}>
             <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
-            {(feature === "lmcut-ff" ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).map((n) => (
+            {(feature !== "ff-gc" ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
@@ -351,7 +391,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           {jobs.running === "priorrep" ? t("Running…", "运行中…") : t("▶ Replicate (4 × 90 seeds)", "▶ 复现（4 × 90 个种子）")}
         </button>
         {repShown && (() => {
-          const fresh = repShown.feature === "lmcut-ff";
+          const fresh = repShown.feature !== "ff-gc";
+          const generic = fresh && repShown.feature !== "lmcut-ff";
           const reps = fresh ? repShown.rows : repShown.rows.filter((r) => r.label !== "original");
           const clearCount = reps.filter((r) => r.clear).length;
           const identicalCount = repShown.rows.filter((r) => r.identical).length;
@@ -360,7 +401,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           return (
             <div className="space-y-2" data-priorrep-result>
               <p className={clearCount === repShown.prediction ? "text-solution" : "text-warn"} data-priorrep-verdict={clearCount}>
-                {fresh ? t(
+                {generic ? t(
+                  `${clearCount} of 4 runs clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} The per-bin prior made the same choices as the global one on every instance in ${identicalCount} of the 4 runs. ${clearCount === 0 ? "Where the choices differ, the difference does not pass both intervals; a saving on the seeds a feature was screened on that does not hold on fresh seeds is the same pattern as the original feature." : "Check the size of the clear difference and whether it holds in the fresh-seed cell, not only on seeds 1–90."}`,
+                  `4 次运行中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在 4 次运行中的 ${identicalCount} 次里，分区间先验在每个实例上都与全局先验做出相同选择。${clearCount === 0 ? "选择有差异的地方，差异没有同时通过两种区间；在筛查所用种子上的节省到新种子上不成立，这与原始特征的模式相同。" : "要看明确差异的大小，以及它在新种子格中是否成立，而不只在种子 1–90 上。"}`,
+                ) : fresh ? t(
                   `${clearCount} of 4 runs clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} ${clearCount === 0 ? `With this feature the per-bin prior made the same choices as the global prior on every instance in ${identicalCount} of the 4 runs: on the robot LM-cut equals h_FF at every start, so every instance falls into one bin and the per-bin prior is the global one; on the towers the bins' budgets do differ (goal count is cheapest per unit of h in the low bin, h_FF in the high one), but on seeds 1–90 not by enough to change which search the controller runs. Where the choices differ, the difference is inside the noise. On these domains, neither feature we tried gives a per-bin prior that holds up; a feature that changed which member starts on some instances would be needed before the bins can matter.` : "A clear run with a feature fixed in advance is better evidence than one found by trying features, but check its size and whether it holds in the other cells."}`,
                   `4 次运行中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${clearCount === 0 ? `使用这个特征时，在 4 次运行中的 ${identicalCount} 次里，分区间先验在每个实例上都与全局先验做出相同选择：在机器人领域，每个起点的 LM-cut 都等于 h_FF，所以所有实例落入同一区间，分区间先验就是全局先验；在积木塔上各区间的预算确实不同（低区间里目标计数每单位 h 最便宜，高区间里是 h_FF），但在种子 1–90 上差得不够多，不足以改变控制器运行哪个搜索。选择有差异的地方，差异也在噪声之内。在这些领域上，我们试过的两个特征都没有给出站得住的分区间先验；需要一个能在某些实例上改变起始成员的特征，区间才可能起作用。` : "使用事先固定的特征得到的明确结果，比通过尝试多个特征找到的结果更有说服力，但仍要看它的大小以及在其他格中是否成立。"}`,
                 ) : t(

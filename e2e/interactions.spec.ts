@@ -894,6 +894,12 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("as you predicted");
   await expect(scr.locator('[data-priorscreen-row="gripper"]')).toHaveAttribute("data-verdict", "cannot-change");
   await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("blocks would show 7 changed starts against 0 with folds");
+  await scr.getByLabel("Screen all five features (the searches are measured once per domain and shared)").check();
+  await scr.getByLabel("Screen prediction").selectOption("2");
+  await scr.getByRole("button", { name: "▶ Screen (3 × 90 seeds, searches alone)" }).click();
+  await expect(scr.locator("[data-priorscreen-verdict]")).toHaveAttribute("data-priorscreen-verdict", "2", { timeout: 120000 });
+  await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("Passing: ff-gc on blocks (6), ff on blocks (4)");
+  await expect(scr.locator("[data-priorscreen-row]")).toHaveCount(15);
   await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
   await rep.getByLabel("Replication prediction").selectOption("0");
   await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();
