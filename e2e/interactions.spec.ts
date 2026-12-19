@@ -914,6 +914,13 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(swp.locator("[data-switchpoint-verdict]")).toHaveAttribute("data-switchpoint-verdict", "learned", { timeout: 180000 });
   await expect(swp.locator("[data-switchpoint-verdict]")).toContainText("not what you predicted");
   await expect(swp.locator("[data-switchpoint-row]")).toHaveCount(4);
+  const msw = cv.locator("[data-metasweep]");
+  await msw.getByLabel("Meta sweep prediction").selectOption("free-only");
+  await msw.getByRole("button", { name: "▶ Evaluation sweep on 4 × 90 seeds" }).click();
+  await expect(msw.locator("[data-metasweep-verdict]")).toHaveAttribute("data-metasweep-verdict", "never", { timeout: 180000 });
+  await expect(msw.locator("[data-metasweep-verdict]")).toHaveAttribute("data-free-losses", "3");
+  await expect(msw.locator("[data-metasweep-row]")).toHaveCount(16);
+  await expect(msw.locator('[data-metasweep-row="other-domain-road-10"]')).toHaveAttribute("data-break-even", "-28.19");
   await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
   await rep.getByLabel("Replication prediction").selectOption("0");
   await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();

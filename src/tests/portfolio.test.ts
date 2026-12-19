@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -384,3 +384,38 @@ describe("switch points: a different kind of prior", () => {
   });
 });
 
+
+describe("meta evaluation sweep: break-even evaluation cost against never switching", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the learned controller's total is its free-evaluation total plus cost × evaluations, while the budget does not cut it short", () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const prob = instance(seed);
+      const free = runPortfolio(prob, "learned", { ...p, metaCost: 0 });
+      const paid = runPortfolio(prob, "learned", p);
+      if (free.solved && paid.solved && free.total + 5 * free.evaluations <= p.budget) {
+        expect(paid.total).toBe(free.total + 5 * free.evaluations);
+        expect(paid.switches).toBe(free.switches);
+        if (free.evaluations > 0) checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(8);
+  });
+
+  it("on four cells it never clearly beats never switching, even with free evaluations; road loses clearly at 10, 25 and 50 expansions, and break-even is negative there", { timeout: 300000 }, () => {
+    const cells = metaSweepReplication(blocks6, p);
+    expect(cells.map((c) => `${c.label}-${c.cfg.domain}`)).toEqual(["original-blocks", "fresh-seeds-blocks", "other-domain-gripper", "other-domain-road"]);
+    const below = (x: MetaSweepPoint) => !!x.freeDiff && x.freeDiff.mean + x.freeDiff.half < 0 && !!x.freeDiffBoot && x.freeDiffBoot.hi < 0;
+    const above = (x: MetaSweepPoint) => !!x.freeDiff && x.freeDiff.mean - x.freeDiff.half > 0 && !!x.freeDiffBoot && x.freeDiffBoot.lo > 0;
+    expect(cells.flatMap((c) => c.points).filter(below)).toHaveLength(0);
+    const road = cells[3].points;
+    expect(road.map(above)).toEqual([true, true, true, false]);
+    expect(road.map((x) => round(x.breakEven!, 1))).toEqual([-28.2, -43.3, -19.1, -4.3]);
+    expect(cells[0].points.map((x) => round(x.breakEven!, 2))).toEqual([-0.39, -1.53, -1.44, -7.58]);
+    // the robot finishes before the 50th expansion: no evaluations, so it is never switching
+    expect(cells[2].points.slice(2).map((x) => x.breakEven)).toEqual([null, null]);
+    // evaluating less often means fewer evaluations
+    for (const c of cells) for (let i = 1; i < c.points.length; i++) expect(c.points[i].meanEvaluations).toBeLessThanOrEqual(c.points[i - 1].meanEvaluations);
+  });
+});

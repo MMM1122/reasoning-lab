@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -12,6 +12,11 @@ import { download } from "@/lib/persistence/download";
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
 type Clear = "conditional" | "pooled" | "both" | "neither";
+/** meta sweep: does the learned controller clearly beat never switching anywhere when evaluations are free, and does it at the panel's cost */
+type MsOutcome = "pays" | "free-only" | "never";
+/** a paired interval (normal and bootstrap) entirely below 0 */
+const clearlyBelow = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean + pt.freeDiff.half < 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.hi < 0;
+const clearlyAbove = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean - pt.freeDiff.half > 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.lo > 0;
 /** which priors differ from the global one at 95%: the paired interval on the difference (normal, or bootstrap) excludes 0 */
 export const clearOf = (r: PriorCvReport, method: "normal" | "bootstrap" = "normal"): Clear => {
   const ex = (k: PriorKind) => {
@@ -43,11 +48,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [sw, setSw] = useState<{ cells: SwitchPointCell[]; key: string; prediction: SwOutcome } | null>(null);
   const [swPrediction, setSwPrediction] = useState<SwOutcome | "">("");
   const [nSeeds, setNSeeds] = useState(30);
+  const [ms, setMs] = useState<{ cells: MetaSweepCell[]; key: string; prediction: MsOutcome } | null>(null);
+  const [msPrediction, setMsPrediction] = useState<MsOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -99,6 +106,18 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = swPrediction;
     jobs.run({ kind: "switchpoint", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature }).then(
       (r) => r.kind === "switchpoint" && setSw({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const msKey = JSON.stringify({ cfg, params });
+  const msShown = ms && ms.key === msKey ? ms : null;
+  const runMs = () => {
+    if (msPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = msPrediction;
+    jobs.run({ kind: "metasweep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "metasweep" && setMs({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -541,6 +560,85 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "switch-points", cfg, params, feature },
                     swShown.cells.map((c) => `${c.label} ${c.cfg.domain}: per-bin − learned ${pm(c.report.vsLearned)}, per-bin − single ${pm(c.report.vsGlobalPoint)}`).join("; "),
                     swShown.cells.map((c) => ({ run: c.label, domain: c.cfg.domain, common: c.report.common, learned: meanOf(c, "learned") ?? "", single: meanOf(c, "pointGlobal") ?? "", perBin: meanOf(c, "pointBin") ?? "", diffLearned: c.report.vsLearned ? round(c.report.vsLearned.mean, 2) : "", diffSingle: c.report.vsGlobalPoint ? round(c.report.vsGlobalPoint.mean, 2) : "", clearLearned: c.clearVsLearned, clearBin: c.clearBin })),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-metasweep>
+        <p className="text-xs text-muted">
+          {t(
+            `The switch points beat the learned controller. Is that only because its evaluations cost ${params.metaCost} each? The learned controller's choices do not depend on the evaluation cost, only its budget checks do, so its total is its total with free evaluations plus cost × evaluations. Running it with free evaluations, every 10, 25, 50 and 100 expansions, against never switching on the same four cells gives the break-even cost for each interval: (never − learned with free evaluations) ÷ evaluations. Below that cost, meta-level evaluation pays; a negative break-even means it loses even when evaluation is free, so the loss comes from the switches themselves. A run at your cost checks the arithmetic (the budget can cut a run short).`,
+            `切换点胜过了学习型控制器。这只是因为它每次评估要花 ${params.metaCost} 吗？学习型控制器的选择不依赖评估代价，只有预算检查依赖，所以它的总花费等于免费评估时的总花费加上 代价 × 评估次数。让它在免费评估下每 10、25、50、100 次扩展评估一次，在同样的四个格上与“永不切换”比较，就得到每个间隔的盈亏平衡代价：(永不切换 − 免费评估的学习型) ÷ 评估次数。代价低于它时元层评估才划算；盈亏平衡为负表示即使评估免费它也输，所以损失来自切换本身。按你的代价再运行一次用来核对这一算术（预算可能使运行提前截断）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("When does the learned controller clearly beat never switching?", "学习型控制器何时会明确胜过永不切换？")}</span>
+          <select className={`${selectClass} max-w-full`} value={msPrediction} onChange={(e) => setMsPrediction(e.target.value as MsOutcome | "")} aria-label={t("Meta sweep prediction", "元评估扫描预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="pays">{t("somewhere, even at my evaluation cost", "在某处，即使按我的评估代价")}</option>
+            <option value="free-only">{t("only if evaluations were free", "只有评估免费时")}</option>
+            <option value="never">{t("nowhere, not even with free evaluations", "无处，即使评估免费也不")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runMs} disabled={running || msPrediction === ""}>
+          {jobs.running === "metasweep" ? t("Running…", "运行中…") : t("▶ Evaluation sweep on 4 × 90 seeds", "▶ 评估扫描，4 × 90 个种子")}
+        </button>
+        {msShown && (() => {
+          const pts = msShown.cells.flatMap((c) => c.points);
+          const freeWins = pts.filter(clearlyBelow).length,
+            freeLosses = pts.filter(clearlyAbove).length;
+          const paidWins = pts.filter((pt) => clearlyBelow(pt) && pt.breakEven !== null && pt.breakEven > params.metaCost).length;
+          const outcome: MsOutcome = paidWins ? "pays" : freeWins ? "free-only" : "never";
+          const be = (pt: MetaSweepPoint) => (pt.breakEven === null ? t("no evaluations", "无评估") : pt.breakEven < 0 ? t(`none (${round(pt.breakEven, 1)})`, `无（${round(pt.breakEven, 1)}）`) : round(pt.breakEven, 1));
+          const labelName = (c: MetaSweepCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-metasweep-result>
+              <p className={outcome === msShown.prediction ? "text-solution" : "text-warn"} data-metasweep-verdict={outcome} data-free-losses={freeLosses}>
+                {t(
+                  `With free evaluations the learned controller is clearly cheaper than never switching at ${freeWins} of ${pts.length} cell–interval pairs and clearly dearer at ${freeLosses}${outcome === msShown.prediction ? " — as you predicted." : " — not what you predicted."} ${outcome === "never" ? "So the evaluation cost was not the problem: when the meta level is right it is right too rarely, and each wrong switch throws away the work already done on the first search plus the switch cost. Evaluating less often helps only because it switches less; at 100 expansions it is close to never switching, which is what never switching already is." : outcome === "free-only" ? "So meta-level evaluation could pay, but only below the break-even cost shown, which is under your evaluation cost." : "So at your evaluation cost meta-level evaluation pays somewhere: look at which domain and interval."} The break-even cost is the most an evaluation could cost before never switching is cheaper; a domain whose break-even is negative at every interval has no cost low enough.`,
+                  `在免费评估下，学习型控制器在 ${pts.length} 个格–间隔组合中有 ${freeWins} 个明确比永不切换便宜，有 ${freeLosses} 个明确更贵${outcome === msShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${outcome === "never" ? "所以问题不在评估代价：元层判断正确的时候太少，而每次错误的切换都会丢掉在第一个搜索上已做的工作，外加切换代价。评估得越少越好，只是因为切换得越少；每 100 次扩展评估一次时它已接近永不切换，而永不切换本身就是那样。" : outcome === "free-only" ? "所以元层评估可能划算，但只有在下面显示的盈亏平衡代价以下，而那低于你的评估代价。" : "所以按你的评估代价，元层评估在某处是划算的：看是哪个领域和间隔。"}盈亏平衡代价是在永不切换变得更便宜之前一次评估最多能花多少；一个领域如果在每个间隔上盈亏平衡都为负，就没有足够低的代价。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Break-even evaluation cost", "盈亏平衡评估代价")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("every", "每")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("free − never ± 95%", "免费 − 永不 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("break-even cost", "盈亏平衡代价")}</th>
+                    <th className="px-2 py-1 font-normal">{t(`at cost ${params.metaCost} − never`, `代价 ${params.metaCost} − 永不`)}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {msShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.metaEvery}`} className="border-b border-line/40" data-metasweep-row={`${c.label}-${c.cfg.domain}-${pt.metaEvery}`} data-break-even={pt.breakEven === null ? "" : round(pt.breakEven, 2)}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{pt.metaEvery}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 1)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.freeDiff)}</td>
+                        <td className="px-2 py-0.5">{be(pt)}</td>
+                        <td className="px-2 py-0.5">{pt.atCost ? round(pt.atCost.mean, 1) : "—"}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · evaluation sweep · ${cfg.domain}`,
+                    { experiment: "meta-sweep", cfg, params },
+                    `free wins ${freeWins}, free losses ${freeLosses} of ${pts.length}`,
+                    msShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, every: pt.metaEvery, common: pt.common, evaluations: round(pt.meanEvaluations, 2), learnedFree: round(pt.meanLearnedFree, 2), never: round(pt.meanNever, 2), diffFree: pt.freeDiff ? round(pt.freeDiff.mean, 2) : "", breakEven: pt.breakEven === null ? "" : round(pt.breakEven, 2), atCost: pt.atCost ? round(pt.atCost.mean, 2) : "" }))),
                   )
                 }
               >

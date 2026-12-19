@@ -943,3 +943,109 @@ export function switchPointReplication(cfg: LeagueInstanceConfig, p: PortfolioPa
   });
 }
 
+
+/** Meta-evaluation intervals swept by metaSweep (expansions between evaluations). */
+export const META_INTERVALS = [10, 25, 50, 100];
+
+export interface MetaSweepPoint {
+  metaEvery: number;
+  /** instances both the learned controller (free evaluations) and never-switch solve */
+  common: number;
+  /** mean evaluations per instance on those, and the learned controller's mean total with free evaluations */
+  meanEvaluations: number;
+  meanLearnedFree: number;
+  /** mean total of the never-switch point on the same instances */
+  meanNever: number;
+  /** paired learned (free evaluations) minus never-switch */
+  freeDiff: { mean: number; half: number } | null;
+  freeDiffBoot: { lo: number; hi: number } | null;
+  /**
+   * the evaluation cost at which the learned controller's mean total equals never-switch's: (never − learned free) /
+   * evaluations. Negative: it loses even when evaluations are free. A cost below it makes the learned controller cheaper.
+   */
+  breakEven: number | null;
+  /** check at the panel's own cost: learned minus never-switch on instances both solve (budget cut-offs make it not exactly linear) */
+  atCost: { metaCost: number; common: number; mean: number } | null;
+}
+
+export interface MetaSweepCell {
+  label: ReplicationRow["label"];
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  points: MetaSweepPoint[];
+}
+
+/**
+ * When does meta-level evaluation pay? The learned controller's decisions do not depend on the evaluation cost (only
+ * its budget checks do), so its total is its total with free evaluations plus cost × evaluations. Running it once with
+ * free evaluations per interval gives the break-even cost against the never-switch point exactly, up to budget
+ * cut-offs, which the run at the panel's own cost checks. The prior that orders the searches is learned on the other
+ * folds, as in switchPointCV.
+ */
+export function metaSweep(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): MetaSweepPoint[] {
+  const problems = new Map<number, PlanningProblem>();
+  const ms: MemberMeasure[] = [];
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p);
+    if (m) {
+      ms.push(m);
+      const d = leagueInstance(cfg, seed);
+      problems.set(seed, toProblem(d, groundReachable(d)));
+    }
+    onProgress?.(i + 1, 2 * seeds.length);
+  });
+  type Obs = { never: { solved: boolean; total: number }; free: { solved: boolean; total: number; evaluations: number }[]; paid: { solved: boolean; total: number }[] };
+  const obs: Obs[] = [];
+  let done = seeds.length;
+  for (let f = 0; f < folds; f++) {
+    const test = ms.filter((m) => seeds.indexOf(m.seed) % folds === f);
+    const prior = aggregatePrior(ms.filter((m) => seeds.indexOf(m.seed) % folds !== f));
+    for (const m of test) {
+      const problem = problems.get(m.seed)!;
+      const base = { ...p, prior, priorTable: undefined };
+      const n = runPortfolio(problem, "learned", { ...base, switchAfter: Infinity });
+      obs.push({
+        never: { solved: n.solved, total: n.total },
+        free: META_INTERVALS.map((k) => {
+          const r = runPortfolio(problem, "learned", { ...base, metaEvery: k, metaCost: 0 });
+          return { solved: r.solved, total: r.total, evaluations: r.evaluations };
+        }),
+        paid: META_INTERVALS.map((k) => {
+          const r = runPortfolio(problem, "learned", { ...base, metaEvery: k });
+          return { solved: r.solved, total: r.total };
+        }),
+      });
+      onProgress?.(++done, 2 * seeds.length);
+    }
+  }
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  return META_INTERVALS.map((metaEvery, k) => {
+    const both = obs.filter((o) => o.never.solved && o.free[k].solved);
+    const d = both.map((o) => o.free[k].total - o.never.total);
+    const evals = mean(both.map((o) => o.free[k].evaluations));
+    const paid = obs.filter((o) => o.never.solved && o.paid[k].solved);
+    return {
+      metaEvery,
+      common: both.length,
+      meanEvaluations: evals,
+      meanLearnedFree: mean(both.map((o) => o.free[k].total)),
+      meanNever: mean(both.map((o) => o.never.total)),
+      freeDiff: meanCI(d),
+      freeDiffBoot: bootstrapCI(d),
+      breakEven: both.length && evals > 0 ? -mean(d) / evals : null,
+      atCost: paid.length ? { metaCost: p.metaCost, common: paid.length, mean: mean(paid.map((o) => o.paid[k].total - o.never.total)) } : null,
+    };
+  });
+}
+
+/** metaSweep on the four replication cells (seeds 1–90, fresh seeds 91–180, the two other domains). */
+export function metaSweepReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): MetaSweepCell[] {
+  const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
+  const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
+    { label: "original", cfg, from: 1 },
+    { label: "fresh-seeds", cfg, from: 91 },
+    ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
+  ];
+  return cells.map((c, i) => ({ label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], points: metaSweep(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t)) }));
+}
