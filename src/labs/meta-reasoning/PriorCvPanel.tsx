@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -15,6 +15,8 @@ type FallbackOutcome = "helps" | "never";
 type PreregOutcome = "clear" | "direction" | "reversed";
 type PowerOutcome = "enough" | "few" | "many";
 type SeqOutcome = "early" | "late" | "none";
+type BoundaryOutcome = "250" | "500" | "1000" | "beyond";
+type ReconsiderOutcome = "both" | "large" | "neither";
 type SplitStartOutcome = "safer" | "worse";
 type PriceOutcome = "low" | "high" | "never";
 
@@ -90,6 +92,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [powdPrediction, setPowdPrediction] = useState<PreregOutcome | "">("");
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
   const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
+  const [bnd, setBnd] = useState<{ report: BoundaryReport; key: string; prediction: BoundaryOutcome } | null>(null);
+  const [bndPrediction, setBndPrediction] = useState<BoundaryOutcome | "">("");
+  const [rec, setRec] = useState<{ report: ReconsiderReport; key: string; prediction: ReconsiderOutcome } | null>(null);
+  const [recPrediction, setRecPrediction] = useState<ReconsiderOutcome | "">("");
   const [ss, setSs] = useState<{ cells: SplitStartCell[]; key: string; prediction: SplitStartOutcome } | null>(null);
   const [ssPrediction, setSsPrediction] = useState<SplitStartOutcome | "">("");
   const [pricePrediction, setPricePrediction] = useState<PriceOutcome | "">("");
@@ -98,7 +104,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectsplit";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectboundary" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -267,6 +273,28 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   };
   const preShown = pre && pre.key === msKey ? pre : null;
   const powdShown = powd && powd.key === msKey ? powd : null;
+  const bndShown = bnd && bnd.key === msKey ? bnd : null;
+  const recShown = rec && rec.key === msKey ? rec : null;
+  const runBnd = () => {
+    if (bndPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = bndPrediction;
+    jobs.run({ kind: "selectboundary", cfg, seeds: Array.from({ length: 420 }, (_, i) => i + 361), params }).then(
+      (r) => r.kind === "selectboundary" && setBnd({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runRec = () => {
+    if (recPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = recPrediction;
+    jobs.run({ kind: "selectreconsider", cfg, seeds: Array.from({ length: 420 }, (_, i) => i + 361), params }).then(
+      (r) => r.kind === "selectreconsider" && setRec({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
   const runPowd = () => {
     if (powdPrediction === "") return;
     setError(null);
@@ -1708,6 +1736,133 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     );
                   })()}
                 </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-boundary>
+          <p className="text-xs text-muted">
+            {t(
+              "Where does the effect end? The rule and prior stay exactly as fixed for the powered test (seeds 1–180, budget 250) and are applied to the same 420 fresh seeds at budgets 250, 375, 500, 750 and 1,000. Each search is run once at 1,000: a fixed search is deterministic, so it solves within a smaller budget exactly when it finished below it.",
+              "效应在哪里结束？规则和先验保持为足够功效检验所固定的样子（种子 1–180，预算 250），应用到同样 420 个新种子上，预算分别为 250、375、500、750 和 1,000。每个搜索只在 1,000 下运行一次：固定搜索是确定性的，所以它在更小预算内能解出，当且仅当它在低于该预算时完成。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Rescues will stop clearly outnumbering losses…", "挽救不再明显多于损失的地方……")}</span>
+            <select className={`${selectClass} max-w-full`} value={bndPrediction} onChange={(e) => setBndPrediction(e.target.value as BoundaryOutcome | "")} aria-label={t("Boundary prediction", "边界预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="250">{t("right after 250 (by 375)", "紧接 250 之后（到 375 时）")}</option>
+              <option value="500">{t("around 500 to 750", "大约在 500 到 750")}</option>
+              <option value="1000">{t("only at 1,000", "只在 1,000")}</option>
+              <option value="beyond">{t("not even at 1,000", "到 1,000 也不会")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runBnd} disabled={running || bndPrediction === ""}>
+            {jobs.running === "selectboundary" ? t("Running…", "运行中…") : t("▶ Apply the fixed rule at five budgets", "▶ 在五个预算下应用固定规则")}
+          </button>
+          {bndShown && (() => {
+            const r = bndShown.report;
+            const clear = (x: { selOnly: number; priorOnly: number }) => x.selOnly > x.priorOnly && signTestP(x.selOnly, x.priorOnly) < 0.05;
+            const firstNot = r.rows.find((x) => !clear(x));
+            const outcome: BoundaryOutcome = !firstNot ? "beyond" : firstNot.budget <= 375 ? "250" : firstNot.budget <= 750 ? "500" : "1000";
+            return (
+              <div className="space-y-1" data-select-boundary-result>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Selection effect by budget", "按预算的选择效应")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                        <th className="px-2 py-1 font-normal">{t("rescued / lost", "挽救 / 损失")}</th>
+                        <th className="px-2 py-1 font-normal">{t("sign test p", "符号检验 p")}</th>
+                        <th className="px-2 py-1 font-normal">{t("rescuable", "可挽救")}</th>
+                        <th className="px-2 py-1 font-normal">{t("failures: rule / prior", "失败：规则 / 先验")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.rows.map((x) => (
+                        <tr key={x.budget} className="border-b border-line/40" data-select-boundary-row={x.budget} data-only={`${x.selOnly}/${x.priorOnly}`}>
+                          <td className="px-2 py-1">{x.budget}</td>
+                          <td className="px-2 py-1">{x.selOnly} / {x.priorOnly}</td>
+                          <td className="px-2 py-1">{round(signTestP(x.selOnly, x.priorOnly), 3)}</td>
+                          <td className="px-2 py-1">{x.rescuable}</td>
+                          <td className="px-2 py-1">{x.failedRule} / {x.failedPrior}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className={outcome === bndShown.prediction ? "text-solution" : "text-warn"} data-select-boundary-verdict={outcome}>
+                  {t(
+                    `${firstNot ? `The rescues stop clearly outnumbering the losses at budget ${firstNot.budget} (${firstNot.selOnly} against ${firstNot.priorOnly}).` : "The rescues clearly outnumber the losses at every budget."}${outcome === bndShown.prediction ? " — as you predicted." : " — not what you predicted."} More instances are rescuable at larger budgets, yet the rule rescues fewer of them: once both searches have room to finish, picking h_FF on easy-looking towers no longer matters. The effect lives only where the budget is tight.`,
+                    `${firstNot ? `在预算 ${firstNot.budget} 时挽救不再明显多于损失（${firstNot.selOnly} 对 ${firstNot.priorOnly}）。` : "在每个预算下挽救都明显多于损失。"}${outcome === bndShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}预算越大可挽救的实例越多，规则挽救的却越少：一旦两个搜索都有余地完成，在看起来容易的积木塔上选 h_FF 就不再重要。效应只存在于预算紧张的地方。`,
+                  )}
+                </p>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-reconsider>
+          <p className="text-xs text-muted">
+            {t(
+              "Does reconsidering during search add anything to choosing once at the start? On each of the 420 fresh seeds the learned controller starts with the member the fixed rule picks, then evaluates and switches as usual (to the prior's best other member first), paying for every evaluation and switch. It is compared instance by instance with selection alone, at budgets 250 and 1,000.",
+              "在搜索中重新考虑，能给起点处的一次选择增加什么吗？在 420 个新种子的每一个上，学习控制器从固定规则选出的成员开始，然后照常评估和切换（先切到先验认为最好的另一个成员），每次评估和切换都要付费。在预算 250 和 1,000 下，逐实例与单纯选择比较。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Adding reconsideration will solve more instances…", "加上重新考虑会解出更多实例……")}</span>
+            <select className={`${selectClass} max-w-full`} value={recPrediction} onChange={(e) => setRecPrediction(e.target.value as ReconsiderOutcome | "")} aria-label={t("Reconsideration prediction", "重新考虑预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="both">{t("at both budgets", "在两个预算下都会")}</option>
+              <option value="large">{t("only at the larger budget", "只在较大预算下")}</option>
+              <option value="neither">{t("at neither budget", "两个预算下都不会")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runRec} disabled={running || recPrediction === ""}>
+            {jobs.running === "selectreconsider" ? t("Running…", "运行中…") : t("▶ Selection, then reconsider, on 420 fresh seeds", "▶ 先选择再重新考虑，420 个新种子")}
+          </button>
+          {recShown && (() => {
+            const r = recShown.report;
+            const more = (x: { recOnly: number; aloneOnly: number }) => x.recOnly > x.aloneOnly;
+            const at = (b: number) => r.rows.find((x) => x.budget === b);
+            const small = at(250),
+              large = at(1000);
+            const outcome: ReconsiderOutcome = small && large && more(small) && more(large) ? "both" : large && more(large) ? "large" : "neither";
+            return (
+              <div className="space-y-1" data-select-reconsider-result>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Selection with and without reconsidering", "有无重新考虑的选择")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                        <th className="px-2 py-1 font-normal">{t("only reconsidering solves / only selection alone", "只有重新考虑解出 / 只有单纯选择解出")}</th>
+                        <th className="px-2 py-1 font-normal">{t("sign test p", "符号检验 p")}</th>
+                        <th className="px-2 py-1 font-normal">{t("failures: alone / reconsidering", "失败：单纯 / 重新考虑")}</th>
+                        <th className="px-2 py-1 font-normal">{t("spend difference per instance", "每实例花费差")}</th>
+                        <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.rows.map((x) => (
+                        <tr key={x.budget} className="border-b border-line/40" data-select-reconsider-row={x.budget} data-only={`${x.recOnly}/${x.aloneOnly}`} data-diff={x.diff ? round(x.diff.mean, 1) : ""}>
+                          <td className="px-2 py-1">{x.budget}</td>
+                          <td className="px-2 py-1">{x.recOnly} / {x.aloneOnly}</td>
+                          <td className="px-2 py-1">{round(signTestP(x.recOnly, x.aloneOnly), 3)}</td>
+                          <td className="px-2 py-1">{x.alone.failed} / {x.reconsider.failed}</td>
+                          <td className="px-2 py-1">{pm(x.diff)}{x.diffBoot ? ` [${round(x.diffBoot.lo, 1)}, ${round(x.diffBoot.hi, 1)}]` : ""}</td>
+                          <td className="px-2 py-1">{x.reconsider.switches}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className={outcome === recShown.prediction ? "text-solution" : "text-warn"} data-select-reconsider-verdict={outcome}>
+                  {t(
+                    `${small ? `At 250 reconsidering solves ${small.recOnly} instances selection alone misses and loses ${small.aloneOnly} it solves, spending ${pm(small.diff)} more per instance.` : ""} ${large ? `At 1,000 it solves ${large.recOnly} that selection alone misses and loses ${large.aloneOnly} (p = ${round(signTestP(large.recOnly, large.aloneOnly), 3)}), spending ${pm(large.diff)} more.` : ""}${outcome === recShown.prediction ? " — as you predicted." : " — not what you predicted."} Where selection works, at the tight budget, the meta level's evaluations and switches eat the budget that selection saved. With room to spare it can rescue selection's failures, but not clearly, and it costs more on average: the old trade-off of reconsidering, now on top of a good first choice.`,
+                    `${small ? `在 250 下，重新考虑解出 ${small.recOnly} 个单纯选择解不出的实例，丢掉 ${small.aloneOnly} 个它能解出的，每实例多花 ${pm(small.diff)}。` : ""}${large ? `在 1,000 下，它解出 ${large.recOnly} 个单纯选择解不出的，丢掉 ${large.aloneOnly} 个（p = ${round(signTestP(large.recOnly, large.aloneOnly), 3)}），多花 ${pm(large.diff)}。` : ""}${outcome === recShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在选择有效的地方，也就是预算紧张时，元层的评估和切换吃掉了选择省下的预算。预算宽裕时它能挽救选择的失败，但并不明确，而且平均花费更多：这是重新考虑的老取舍，只不过现在叠加在一个好的初始选择之上。`,
+                  )}
+                </p>
               </div>
             );
           })()}

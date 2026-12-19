@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, selectionBudgetBoundary, selectionReconsider, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -738,6 +738,42 @@ describe("the powered pre-registered test", () => {
     expect(r.outcomes.filter((o) => o === -1)).toHaveLength(3);
     expect(sequentialSignTest(r.outcomes, 6 / 7)).toMatchObject({ decision: "effect", stoppedAt: 184, rescues: 6, losses: 0 });
     expect(peekingStop(r.outcomes)).toBe(184);
+  });
+});
+
+describe("where the selection effect ends, and reconsidering on top of it", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("a fixed search solves within a smaller budget exactly when it finished below it", { timeout: 300000 }, () => {
+    const big = regimeLarger(blocks6);
+    for (let seed = 361; seed <= 370; seed++) {
+      const top = measureMembers(big, seed, { ...p, budget: 1000 });
+      for (const b of [250, 500]) {
+        const direct = measureMembers(big, seed, { ...p, budget: b });
+        if (!top || !direct) continue;
+        for (const x of MEMBERS) expect(direct.solved[x], `${seed} ${x} ${b}`).toBe(top.solved[x] && top.total![x] < b);
+      }
+    }
+  });
+
+  it("the rule fixed for the powered test stops paying right after 250", { timeout: 600000 }, () => {
+    const r = selectionBudgetBoundary(blocks6, p);
+    const only = r.rows.map((x) => `${x.budget}:${x.selOnly}/${x.priorOnly}`);
+    expect(only).toEqual(["250:14/3", "375:7/4", "500:8/4", "750:5/4", "1000:3/3"]);
+    // the 250 row is the powered test itself
+    expect(r.rows[0].rescuable).toBe(54);
+    expect(signTestP(7, 4)).toBeGreaterThan(0.05);
+  });
+
+  it("reconsidering loses at 250 and trades spend for rescues at 1,000", { timeout: 600000 }, () => {
+    const r = selectionReconsider(blocks6, p);
+    const at = (b: number) => r.rows.find((x) => x.budget === b)!;
+    expect([at(250).recOnly, at(250).aloneOnly]).toEqual([3, 50]);
+    expect([at(1000).recOnly, at(1000).aloneOnly]).toEqual([34, 22]);
+    expect(at(250).diffBoot!.lo).toBeGreaterThan(0);
+    expect(at(1000).diffBoot!.lo).toBeGreaterThan(0);
+    expect(signTestP(34, 22)).toBeGreaterThan(0.05);
+    expect(at(1000).reconsider.switches).toBeGreaterThan(0);
   });
 });
 

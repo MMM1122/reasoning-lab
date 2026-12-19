@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
-import { FINDINGS, PLANNING_FINDINGS, findingsRows, type FindingReplication, type FindingVerdict } from "@/data/findings";
+import { FINDINGS, PLANNING_FINDINGS, chanceReport, findingsRows, type FindingReplication, type FindingVerdict } from "@/data/findings";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
@@ -34,6 +34,19 @@ export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" })
           `目前的记录：对组合提出了 ${FINDINGS_.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。每个明确收益都来自做更少的元推理或选择更好的成员，而不是来自在搜索中重新考虑的控制器。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成领域上的观察，不是关于元推理的一般结论。`,
         )}
       </p>
+      {(() => {
+        const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
+        const r2 = (x: number) => (x < 0.001 ? "< 0.001" : x.toFixed(3));
+        const pre = c.preregistered.map((x) => `${x.id} p = ${r2(x.p)} → ${r2(x.holm)}`).join(", ");
+        return (
+          <p className="text-xs text-muted" data-findings-chance={`${c.questions}|${c.gains}|${c.expected.toFixed(2)}|${c.preregistered.filter((x) => x.holm < 0.05).length}`}>
+            {t(
+              `Could the gains be luck? The two records ask ${c.questions} questions and record ${c.gains} clear gains. If no idea worked and each question had a 5% chance of a false gain, about ${c.expected.toFixed(1)} would be expected, and ${c.gains} or more would happen with probability ${r2(c.pAtLeast)}; but most rows report no formal test, so this is a rough check, not a correction. The gains that held up on new seeds or domains (${c.replicated.join(", ")}) are the ones least likely to be luck. Only the pre-registered sign tests can be corrected properly: Holm's correction over them gives ${pre}.`,
+              `这些收益会是运气吗？两份记录共提出 ${c.questions} 个问题，记录了 ${c.gains} 个明确收益。如果没有任何想法有效、每个问题有 5% 的概率出现虚假收益，预期约有 ${c.expected.toFixed(1)} 个，而出现 ${c.gains} 个或更多的概率为 ${r2(c.pAtLeast)}；但大多数行没有报告正式检验，所以这只是粗略检查，不是校正。在新种子或领域上成立的收益（${c.replicated.join(", ")}）最不可能是运气。只有预注册的符号检验能被正确校正：对它们做 Holm 校正 (Holm correction) 得到 ${pre}。`,
+            )}
+          </p>
+        );
+      })()}
       <details className="text-xs text-muted" data-findings-howto>
         <summary className="cursor-pointer text-accent">{t("How to read the record", "如何阅读这份记录")}</summary>
         <ul className="mt-1 list-disc space-y-1 pl-5">

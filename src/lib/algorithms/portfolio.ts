@@ -1874,6 +1874,141 @@ export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: Portfol
 /** The powered test: the same rule, fixed on seeds 1–180, applied once to the 420 fresh seeds 361–780 the power analysis asked for. */
 export const POWERED_TEST: [number, number] = [361, 780];
 
+/** The rule and prior of the pre-registered test, fixed on the training seeds at the given parameters. */
+function fixSelectionRule(cfg: LeagueInstanceConfig, p: PortfolioParams, train: [number, number], onEach?: () => void) {
+  const tr: MemberMeasure[] = [];
+  for (let seed = train[0]; seed <= train[1]; seed++) {
+    const m = measureMembers(cfg, seed, p);
+    if (m) tr.push(m);
+    onEach?.();
+  }
+  const fs = PRIOR_FEATURES.map((feature) => trainSelectStump(tr, feature, p.budget));
+  const { trainTotal: _t, ...rule } = fs.reduce((b, x) => (x.trainTotal < b.trainTotal ? x : b), fs[0]);
+  const prior = aggregatePrior(tr);
+  const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const ranked = (m: MemberMeasure) => [...MEMBERS].sort((a, b) => m.h0![a] * prior[a] - m.h0![b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b));
+  return { rule: rule as SelectStump, prior, ruleOf, priorOf: (m: MemberMeasure) => ranked(m)[0], ranked };
+}
+
+export const BOUNDARY_BUDGETS = [250, 375, 500, 750, 1000];
+export interface BoundaryRow {
+  budget: number;
+  selOnly: number;
+  priorOnly: number;
+  rescuable: number;
+  failedRule: number;
+  failedPrior: number;
+}
+export interface BoundaryReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  instances: number;
+  rows: BoundaryRow[];
+}
+
+/**
+ * Where does the selection effect end? The rule and prior are fixed exactly as in the pre-registered test (seeds 1–180
+ * at budget 250, one size up), and applied unchanged to the powered test's seeds at several budgets. Each member is run
+ * once at the largest budget: a fixed search is deterministic, so it solves within a smaller budget b exactly when it
+ * solved with total spend below b (checked against direct runs in the tests).
+ */
+export function selectionBudgetBoundary(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = BOUNDARY_BUDGETS, train: [number, number] = [1, 180], test: [number, number] = POWERED_TEST, onProgress?: (done: number, total: number) => void): BoundaryReport {
+  const big = regimeLarger(cfg);
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const fixed = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const top = Math.max(...budgets);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(big, seed, { ...p, budget: top });
+    if (m) te.push(m);
+    tick();
+  }
+  const rows = budgets.map((b) => {
+    const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
+    return {
+      budget: b,
+      selOnly: te.filter((m) => ok(m, fixed.ruleOf(m)) && !ok(m, fixed.priorOf(m))).length,
+      priorOnly: te.filter((m) => !ok(m, fixed.ruleOf(m)) && ok(m, fixed.priorOf(m))).length,
+      rescuable: te.filter((m) => !ok(m, fixed.priorOf(m)) && MEMBERS.some((x) => ok(m, x))).length,
+      failedRule: te.filter((m) => !ok(m, fixed.ruleOf(m))).length,
+      failedPrior: te.filter((m) => !ok(m, fixed.priorOf(m))).length,
+    };
+  });
+  return { cfg: big, rule: fixed.rule, instances: te.length, rows };
+}
+
+export interface ReconsiderRow {
+  budget: number;
+  /** selection alone: the rule's member runs to the end */
+  alone: { mean: number; failed: number };
+  /** selection, then the learned controller's usual evaluations and switches (to the prior's best other member first) */
+  reconsider: { mean: number; failed: number; switches: number; evaluations: number };
+  /** instances only reconsidering solves, and only selection alone solves */
+  recOnly: number;
+  aloneOnly: number;
+  /** paired spend, reconsidering minus alone (a failure counted at the budget) */
+  diff: { mean: number; half: number } | null;
+  diffBoot: { lo: number; hi: number } | null;
+}
+export interface ReconsiderReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  instances: number;
+  rows: ReconsiderRow[];
+}
+
+/**
+ * Does reconsidering during search add anything to choosing once at the start? The rule and prior are fixed as in the
+ * pre-registered test; on each fresh instance the learned controller starts with the rule's member (and the prior's
+ * best other member as its first alternative) and evaluates and switches as usual, paying for every evaluation and
+ * switch. It is compared, instance by instance, with selection alone at each budget.
+ */
+export function selectionReconsider(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = REGIME_BUDGETS, train: [number, number] = [1, 180], test: [number, number] = POWERED_TEST, onProgress?: (done: number, total: number) => void): ReconsiderReport {
+  const big = regimeLarger(cfg);
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const fixed = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const top = Math.max(...budgets);
+  const te: { m: MemberMeasure; problem: PlanningProblem }[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(big, seed, { ...p, budget: top });
+    if (m) {
+      const d = leagueInstance(big, seed);
+      te.push({ m, problem: toProblem(d, groundReachable(d)) });
+    }
+    tick();
+  }
+  const rows = budgets.map((b) => {
+    const alone = te.map(({ m }) => {
+      const x = fixed.ruleOf(m);
+      const ok = m.solved[x] && m.total![x] < b;
+      return { ok, spend: ok ? m.total![x] : b };
+    });
+    const rec = te.map(({ m, problem }) => {
+      const first = fixed.ruleOf(m);
+      const second = fixed.ranked(m).find((x) => x !== first)!;
+      // no switchAfter: the learned controller's own evaluations (every metaEvery expansions) decide when to switch
+      return runPortfolio(problem, "learned", { ...p, budget: b, prior: fixed.prior, priorTable: undefined, switchAfter: undefined, startWith: [first, second] });
+    });
+    const recSpend = rec.map((r) => (r.solved ? r.total : b));
+    const d = recSpend.map((x, i) => x - alone[i].spend);
+    const n = Math.max(1, te.length);
+    return {
+      budget: b,
+      alone: { mean: alone.reduce((a, x) => a + x.spend, 0) / n, failed: alone.filter((x) => !x.ok).length },
+      reconsider: { mean: recSpend.reduce((a, x) => a + x, 0) / n, failed: rec.filter((r) => !r.solved).length, switches: rec.reduce((a, r) => a + r.switches, 0), evaluations: rec.reduce((a, r) => a + r.evaluations, 0) },
+      recOnly: rec.filter((r, i) => r.solved && !alone[i].ok).length,
+      aloneOnly: rec.filter((r, i) => !r.solved && alone[i].ok).length,
+      diff: meanCI(d),
+      diffBoot: bootstrapCI(d),
+    };
+  });
+  return { cfg: big, rule: fixed.rule, instances: te.length, rows };
+}
+
 export interface SequentialResult {
   decision: "effect" | "none" | "undecided";
   /** instances looked at when the test stopped (all of them when undecided) */

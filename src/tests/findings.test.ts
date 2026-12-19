@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FINDINGS, PLANNING_FINDINGS, findingsRows } from "@/data/findings";
+import { FINDINGS, PLANNING_FINDINGS, findingsRows, holmAdjust, binomialTail, chanceReport } from "@/data/findings";
+import { signTestP } from "@/lib/algorithms/portfolio";
 import { toCSV } from "@/lib/statistics/stats";
 
 describe("the findings record", () => {
@@ -21,7 +22,7 @@ describe("the findings record", () => {
   it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
     expect(gains).toEqual(["switchpoint", "member", "powered"]);
-    expect(FINDINGS).toHaveLength(18);
+    expect(FINDINGS).toHaveLength(20);
   });
 });
 
@@ -56,5 +57,26 @@ describe("exporting the findings records", () => {
     expect(csv.trim().split("\n")).toHaveLength(FINDINGS.length + 1);
     const withComma = FINDINGS.find((f) => f.result.en.includes(","))!;
     expect(csv).toContain(`"${withComma.result.en}"`);
+  });
+});
+
+describe("how many of the gains could be luck", () => {
+  it("Holm's adjustment and the binomial tail match hand calculations", () => {
+    expect(holmAdjust([0.01, 0.04, 0.03])).toEqual([0.03, 0.06, 0.06]);
+    expect(holmAdjust([0.5])).toEqual([0.5]);
+    // P(X ≥ 1) for Binomial(2, 1/2) = 3/4
+    expect(binomialTail(2, 0.5, 1)).toBeCloseTo(0.75, 12);
+    expect(binomialTail(10, 0.05, 0)).toBeCloseTo(1, 12);
+  });
+
+  it("across both records: 41 questions, 7 clear gains, and only the powered test survives Holm among the pre-registered tests", () => {
+    const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
+    expect([c.questions, c.gains]).toEqual([41, 7]);
+    expect(c.expected).toBeCloseTo(2.05, 10);
+    expect(c.pAtLeast).toBeLessThan(0.01);
+    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered"]);
+    expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(2 * signTestP(14, 3), 12);
+    expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(0.125, 9);
+    expect(c.replicated).toEqual(["switchpoint", "member", "powered", "vote"]);
   });
 });

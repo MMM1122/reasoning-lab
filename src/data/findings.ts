@@ -1,3 +1,5 @@
+import { signTestP } from "@/lib/algorithms/portfolio";
+
 /**
  * The record of the meta-lab's portfolio experiments: every question asked so far, what the instances we tried
  * showed, and whether it held up on new seeds or other domains. Each entry names the data attribute of the block
@@ -13,6 +15,8 @@ export interface Finding {
   result: { en: string; zh: string };
   verdict: FindingVerdict;
   replication: FindingReplication;
+  /** rows that report a paired sign test: rescues, losses, and whether the rule was fixed before the test seeds were seen */
+  test?: { rescued: number; lost: number; preregistered: boolean };
 }
 
 export const FINDINGS: Finding[] = [
@@ -127,6 +131,7 @@ export const FINDINGS: Finding[] = [
     result: { en: "10 rescued and none lost on larger towers at 250 (seeds 1–90), but only 4 against 2 on fresh seeds and 7 against 0 pooled over 180.", zh: "在预算 250 的较大积木塔上救回 10 个、一个不丢（种子 1–90），但新种子上只有 4 对 2，合并 180 个种子为 7 对 0。" },
     verdict: "weak",
     replication: "partly",
+    test: { rescued: 10, lost: 0, preregistered: false },
   },
   {
     id: "prereg",
@@ -135,6 +140,7 @@ export const FINDINGS: Finding[] = [
     result: { en: "The right direction (6 rescued, 1 lost) but not clear (p = 0.125): a small effect at most.", zh: "方向对（救回 6 个、丢 1 个）但不明确（p = 0.125）：至多是个小效应。" },
     verdict: "weak",
     replication: "partly",
+    test: { rescued: 6, lost: 1, preregistered: true },
   },
   {
     id: "fallback",
@@ -159,6 +165,23 @@ export const FINDINGS: Finding[] = [
     result: { en: "Yes, narrowly: 14 rescued against 3 lost on seeds 361–780 (p ≈ 0.013), a net 11 of 420 on larger towers at budget 250; the spend interval includes zero.", zh: "是的，但很窄：在种子 361–780 上救回 14 个、丢 3 个（p ≈ 0.013），在预算 250 的较大积木塔上 420 个中净多 11 个；花费区间包含零。" },
     verdict: "gain",
     replication: "yes",
+    test: { rescued: 14, lost: 3, preregistered: true },
+  },
+  {
+    id: "boundary",
+    block: "data-select-boundary",
+    question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
+    result: { en: "Right after 250: on the same 420 seeds the fixed rule rescues 7 against 4 at 375, 8 against 4 at 500 and 3 against 3 at 1,000. The effect lives only where the budget is tight.", zh: "紧接 250 之后：在同样 420 个种子上，固定规则在 375 下挽救 7 对 4，在 500 下 8 对 4，在 1,000 下 3 对 3。效应只存在于预算紧张的地方。" },
+    verdict: "none",
+    replication: "untried",
+  },
+  {
+    id: "reconsider",
+    block: "data-select-reconsider",
+    question: { en: "Does reconsidering during search add anything to choosing once at the start?", zh: "在搜索中重新考虑，能给起点处的一次选择增加什么吗？" },
+    result: { en: "At 250 it rescues 3 and loses 50 (+17.3 spend per instance); at 1,000 it rescues 34 and loses 22 (p ≈ 0.14) while spending about 41 more per instance.", zh: "在 250 下挽救 3 个、丢 50 个（每实例多花 17.3）；在 1,000 下挽救 34 个、丢 22 个（p ≈ 0.14），每实例多花约 41。" },
+    verdict: "loss",
+    replication: "untried",
   },
 ];
 
@@ -349,4 +372,48 @@ export function findingsRows(findings: readonly Finding[]): Record<string, strin
     question_zh: f.question.zh,
     result_zh: f.result.zh,
   }));
+}
+
+/** Holm's step-down adjustment: the k-th smallest of m p-values is multiplied by m − k + 1, then made non-decreasing. */
+export function holmAdjust(ps: readonly number[]): number[] {
+  const order = ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
+  const out = new Array<number>(ps.length);
+  let run = 0;
+  order.forEach(({ p, i }, k) => {
+    run = Math.max(run, Math.min(1, p * (ps.length - k)));
+    out[i] = run;
+  });
+  return out;
+}
+
+/** P(X ≥ k) for X ~ Binomial(n, q). */
+export function binomialTail(n: number, q: number, k: number): number {
+  let lnC = 0,
+    tail = 0;
+  for (let x = 0; x <= n; x++) {
+    if (x > 0) lnC += Math.log(n - x + 1) - Math.log(x);
+    if (x >= k) tail += Math.exp(lnC + x * Math.log(q) + (n - x) * Math.log(1 - q));
+  }
+  return Math.min(1, tail);
+}
+
+/**
+ * How many of the recorded gains could be luck? Across both records: the questions asked, the clear gains, how many
+ * clear gains chance alone would give if every question had a `rate` chance of a false one, and Holm's correction over
+ * the sign tests that were pre-registered.
+ */
+export function chanceReport(records: readonly (readonly Finding[])[], rate = 0.05) {
+  const all = records.flat();
+  const gains = all.filter((f) => f.verdict === "gain");
+  const tested = all.filter((f) => f.test?.preregistered);
+  const ps = tested.map((f) => signTestP(f.test!.rescued, f.test!.lost));
+  const adj = holmAdjust(ps);
+  return {
+    questions: all.length,
+    gains: gains.length,
+    replicated: gains.filter((f) => f.replication === "yes").map((f) => f.id),
+    expected: all.length * rate,
+    pAtLeast: binomialTail(all.length, rate, gains.length),
+    preregistered: tested.map((f, i) => ({ id: f.id, p: ps[i], holm: adj[i] })),
+  };
 }

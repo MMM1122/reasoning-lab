@@ -1019,6 +1019,36 @@ test("the powered test on 420 fresh seeds comes out clear, and a sequential test
   await expect(sq.getByRole("table", { name: "Sequential test error rates" }).locator("[data-select-sequential-row]")).toHaveCount(2);
 });
 
+test("the selection effect ends right after budget 250", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-boundary]");
+  await b.getByLabel("Boundary prediction").selectOption("500");
+  await b.getByRole("button", { name: "▶ Apply the fixed rule at five budgets" }).click();
+  await expect(b.locator("[data-select-boundary-verdict]")).toHaveAttribute("data-select-boundary-verdict", "250", { timeout: 270000 });
+  await expect(b.locator('[data-select-boundary-row="250"]')).toHaveAttribute("data-only", "14/3");
+  await expect(b.locator('[data-select-boundary-row="375"]')).toHaveAttribute("data-only", "7/4");
+  await expect(b.locator('[data-select-boundary-row="1000"]')).toHaveAttribute("data-only", "3/3");
+});
+
+test("reconsidering on top of selection loses at the tight budget and only trades spend for rescues at 1,000", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const r = p.locator("[data-priorcv] [data-select-reconsider]");
+  await r.getByLabel("Reconsideration prediction").selectOption("large");
+  await r.getByRole("button", { name: "▶ Selection, then reconsider, on 420 fresh seeds" }).click();
+  await expect(r.locator("[data-select-reconsider-verdict]")).toHaveAttribute("data-select-reconsider-verdict", "large", { timeout: 270000 });
+  await expect(r.locator('[data-select-reconsider-row="250"]')).toHaveAttribute("data-only", "3/50");
+  await expect(r.locator('[data-select-reconsider-row="1000"]')).toHaveAttribute("data-only", "34/22");
+  await expect(r.locator("[data-select-reconsider-verdict]")).toContainText("as you predicted");
+});
+
 test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");
@@ -1056,12 +1086,13 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "18|3|4|8|3");
-  await expect(f.locator("[data-finding]")).toHaveCount(18);
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "20|3|4|9|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(20);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "41|7|2.05|1");
   await f.getByLabel("Findings filter").selectOption("gain");
   await expect(f.locator("[data-finding]")).toHaveCount(7);
   await f.getByLabel("Findings filter").selectOption("rest");
-  await expect(f.locator("[data-finding]")).toHaveCount(11);
+  await expect(f.locator("[data-finding]")).toHaveCount(13);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-regime]").first()).toBeInViewport();
 });
