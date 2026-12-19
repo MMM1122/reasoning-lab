@@ -1,8 +1,10 @@
 "use client";
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
-import { FINDINGS, PLANNING_FINDINGS, type FindingReplication, type FindingVerdict } from "@/data/findings";
-import { selectClass } from "@/components/simulation/Controls";
+import { FINDINGS, PLANNING_FINDINGS, findingsRows, type FindingReplication, type FindingVerdict } from "@/data/findings";
+import { buttonClass, selectClass } from "@/components/simulation/Controls";
+import { toCSV } from "@/lib/statistics/stats";
+import { download } from "@/lib/persistence/download";
 
 type Filter = "all" | "gain" | "rest";
 
@@ -28,10 +30,20 @@ export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" })
           `The record so far: ${FINDINGS_.length} questions asked of the CDCL settings and the merge-and-shrink shrink rules, with ${count("gain")} clear gains, ${count("weak")} weak or trade-off results, ${count("none")} with no gain and ${count("loss")} where the idea made things worse. Every gain was found on one kind of problem or at one bound, and none has been shown to carry over to every problem family or bound we tried. Each row can be rerun in its block above; these are observations on this lab's generated problems, not general claims about SAT solvers or abstractions.`,
           `目前的记录：对 CDCL 设置和 merge-and-shrink 收缩规则提出了 ${FINDINGS_.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。每个收益都是在一类问题或一个界上发现的，没有一个被证明能迁移到我们试过的每个问题族或界。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成问题上的观察，不是关于 SAT 求解器或抽象的一般结论。`,
         ) : t(
-          `The record so far: ${FINDINGS_.length} questions asked of the portfolio, with ${count("gain")} clear gains, ${count("weak")} weak or trade-off results, ${count("none")} with no gain and ${count("loss")} where the idea made things worse. Both clear gains came from doing less meta-reasoning or using a better member, not from a smarter controller. Every row can be rerun in its block above; these are observations on this lab's generated domains, not general claims about meta-reasoning.`,
-          `目前的记录：对组合提出了 ${FINDINGS_.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。两个明确收益都来自做更少的元推理或用更好的成员，而不是更聪明的控制器。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成领域上的观察，不是关于元推理的一般结论。`,
+          `The record so far: ${FINDINGS_.length} questions asked of the portfolio, with ${count("gain")} clear gains, ${count("weak")} weak or trade-off results, ${count("none")} with no gain and ${count("loss")} where the idea made things worse. Every clear gain came from doing less meta-reasoning or from choosing a better member, not from a controller that reconsiders during search. Every row can be rerun in its block above; these are observations on this lab's generated domains, not general claims about meta-reasoning.`,
+          `目前的记录：对组合提出了 ${FINDINGS_.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。每个明确收益都来自做更少的元推理或选择更好的成员，而不是来自在搜索中重新考虑的控制器。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成领域上的观察，不是关于元推理的一般结论。`,
         )}
       </p>
+      <details className="text-xs text-muted" data-findings-howto>
+        <summary className="cursor-pointer text-accent">{t("How to read the record", "如何阅读这份记录")}</summary>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          <li>{t("Clear gain: better on the instances measured, with no loss found on them, and checked on held-out instances where the experiment had them. It is not a claim of statistical significance unless the row reports a test or an interval.", "明确收益：在测量的实例上更好，在这些实例上没有发现损失，且在实验有留出实例时也在其上检查过。除非该行报告了检验或区间，否则它不是统计显著性的断言。")}</li>
+          <li>{t("Weak or a trade-off: the right direction but not clear, or a gain in one place paid for in another (more work, more failures, another domain).", "微弱或有取舍：方向对但不明确，或者一处的收益要在另一处付出代价（更多工作、更多失败、另一个领域）。")}</li>
+          <li>{t("No gain: within the noise of the instances we tried. Worse: more work or more failures than the default on the instances we tried.", "无收益：在我们试过的实例的噪声范围内。更差：在我们试过的实例上比默认设置需要更多工作或更多失败。")}</li>
+          <li>{t("Held up: rerun on fresh seeds, other domains, problem families or bounds. \"Not tried\" means the row rests on one set of instances.", "成立：在新种子、其他领域、问题族或界上重新运行过。“未尝试”表示该行只基于一组实例。")}</li>
+          <li>{t("Each verdict is a judgement about this lab's generated instances only. Rerun a block before relying on its row.", "每个结论都只是关于本实验室生成实例的判断。依赖某一行之前，请先重新运行对应区块。")}</li>
+        </ul>
+      </details>
       <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
         <span>{t("Show", "显示")}</span>
         <select className={`${selectClass} max-w-full`} value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label={t("Findings filter", "发现筛选")}>
@@ -39,6 +51,9 @@ export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" })
           <option value="gain">{t("gains, weak or clear", "收益（微弱或明确）")}</option>
           <option value="rest">{t("no gain or worse", "无收益或更差")}</option>
         </select>
+        <button className={buttonClass} onClick={() => download(`findings-${kind}.csv`, toCSV(findingsRows(FINDINGS_)), "text/csv")}>
+          ⤓ {t("Export the record as CSV", "将记录导出为 CSV")}
+        </button>
       </label>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12px]" aria-label={kind === "planning" ? t("Findings of the planning experiments", "规划实验的发现") : t("Findings of the portfolio experiments", "组合实验的发现")}>

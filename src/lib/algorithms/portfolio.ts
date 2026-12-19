@@ -1746,6 +1746,8 @@ export interface PreregisteredReport {
   trainInstances: number;
   trainSelOnly: number;
   trainPriorOnly: number;
+  /** each test instance in seed order: 1 only the rule's member solves it, −1 only the prior's choice does, 0 a tie */
+  outcomes: (1 | -1 | 0)[];
 }
 
 /**
@@ -1791,6 +1793,7 @@ export function preregisteredSelection(cfg: LeagueInstanceConfig, p: PortfolioPa
     trainInstances: tr.length,
     trainSelOnly: tr.filter((m) => m.solved[ruleOf(m)] && !m.solved[priorOf(m)]).length,
     trainPriorOnly: tr.filter((m) => !m.solved[ruleOf(m)] && m.solved[priorOf(m)]).length,
+    outcomes: te.map((m) => (m.solved[ruleOf(m)] === m.solved[priorOf(m)] ? 0 : m.solved[ruleOf(m)] ? 1 : -1)),
   };
 }
 
@@ -1863,9 +1866,108 @@ export function seedsForPower(rescue: number, loss: number, target = 0.8, alpha 
 }
 
 /** The pre-registered selection test one size up at budget 250 (rule fixed on seeds 1–180, tested on 181–360). */
-export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): PreregisteredReport & { cfg: LeagueInstanceConfig } {
+export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void, test: [number, number] = [181, 360]): PreregisteredReport & { cfg: LeagueInstanceConfig } {
   const big = regimeLarger(cfg);
-  return { cfg: big, ...preregisteredSelection(big, { ...p, budget: 250 }, [1, 180], [181, 360], onProgress) };
+  return { cfg: big, ...preregisteredSelection(big, { ...p, budget: 250 }, [1, 180], test, onProgress) };
+}
+
+/** The powered test: the same rule, fixed on seeds 1–180, applied once to the 420 fresh seeds 361–780 the power analysis asked for. */
+export const POWERED_TEST: [number, number] = [361, 780];
+
+export interface SequentialResult {
+  decision: "effect" | "none" | "undecided";
+  /** instances looked at when the test stopped (all of them when undecided) */
+  stoppedAt: number;
+  rescues: number;
+  losses: number;
+  llr: number;
+}
+
+/**
+ * Wald's sequential probability ratio test on the discordant pairs of a paired comparison. H0: a discordant pair is
+ * a rescue with probability 1/2; H1: with probability p1. After each instance the log likelihood ratio moves by
+ * log(2·p1) for a rescue and log(2·(1 − p1)) for a loss (ties carry no information); the test stops for H1 when it
+ * reaches log((1 − β)/α) and for H0 when it falls to log(β/(1 − α)). Wald's bounds keep the error rates near α and β
+ * however early it stops, which is what looking at a fixed-n p-value after every instance does not do.
+ */
+export function sequentialSignTest(outcomes: readonly (1 | -1 | 0)[], p1: number, alpha = 0.05, beta = 0.2): SequentialResult {
+  const up = Math.log((1 - beta) / alpha),
+    down = Math.log(beta / (1 - alpha));
+  const win = Math.log(2 * p1),
+    lose = Math.log(2 * (1 - p1));
+  let llr = 0,
+    rescues = 0,
+    losses = 0;
+  for (let i = 0; i < outcomes.length; i++) {
+    if (outcomes[i] === 1) {
+      rescues++;
+      llr += win;
+    } else if (outcomes[i] === -1) {
+      losses++;
+      llr += lose;
+    } else continue;
+    if (llr >= up) return { decision: "effect", stoppedAt: i + 1, rescues, losses, llr };
+    if (llr <= down) return { decision: "none", stoppedAt: i + 1, rescues, losses, llr };
+  }
+  return { decision: "undecided", stoppedAt: outcomes.length, rescues, losses, llr };
+}
+
+/** The first instance at which the fixed-n sign test, recomputed after every instance, says p < alpha with rescues ahead (null if never). */
+export function peekingStop(outcomes: readonly (1 | -1 | 0)[], alpha = 0.05): number | null {
+  let a = 0,
+    b = 0;
+  for (let i = 0; i < outcomes.length; i++) {
+    if (outcomes[i] === 1) a++;
+    else if (outcomes[i] === -1) b++;
+    else continue;
+    if (a > b && signTestP(a, b) < alpha) return i + 1;
+  }
+  return null;
+}
+
+export interface SequentialOperating {
+  /** the rates the simulated instances were drawn with */
+  rescue: number;
+  loss: number;
+  n: number;
+  sims: number;
+  /** share of runs the sequential test stopped for an effect, for none, or ran out undecided, and its mean stopping point */
+  effect: number;
+  none: number;
+  undecided: number;
+  meanStop: number;
+  /** share of runs where the fixed-n test looked at after every instance ever said p < alpha (rescues ahead) */
+  peeking: number;
+  /** the fixed-n test run once at n */
+  fixed: number;
+}
+
+/** Operating characteristics of the sequential test and of peeking, from seeded simulated sequences of n instances. */
+export function sequentialOperating(n: number, rescue: number, loss: number, p1: number, sims = 2000, seed = 1, alpha = 0.05, beta = 0.2): SequentialOperating {
+  const rng = mulberry32(seed);
+  let effect = 0,
+    none = 0,
+    stop = 0,
+    peeking = 0,
+    fixed = 0;
+  const seq: (1 | -1 | 0)[] = new Array(n);
+  for (let k = 0; k < sims; k++) {
+    let a = 0,
+      b = 0;
+    for (let i = 0; i < n; i++) {
+      const u = rng();
+      seq[i] = u < rescue ? 1 : u < rescue + loss ? -1 : 0;
+      if (seq[i] === 1) a++;
+      else if (seq[i] === -1) b++;
+    }
+    const r = sequentialSignTest(seq, p1, alpha, beta);
+    if (r.decision === "effect") effect++;
+    else if (r.decision === "none") none++;
+    stop += r.stoppedAt;
+    if (peekingStop(seq, alpha) !== null) peeking++;
+    if (a > b && signTestP(a, b) < alpha) fixed++;
+  }
+  return { rescue, loss, n, sims, effect: effect / sims, none: none / sims, undecided: (sims - effect - none) / sims, meanStop: stop / sims, peeking: peeking / sims, fixed: fixed / sims };
 }
 
 export interface SplitStartPoint {

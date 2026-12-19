@@ -3,7 +3,7 @@
  * (so long sweeps do not freeze the page) and on the main thread as a fallback; splitting a job into
  * pieces does not change its result, because every piece runs on the same seeds.
  */
-import { combinedReplication, type CombinedCell, estimateReplication, type EstimateCell, splitReplication, type SplitCell, regimeSweep, type RegimeCell, selectionCells, type SelectionCell, selectionReplication, type SelectionReplicationCell, selectionFallbackCells, type FallbackCell, preregisteredSelectionCell, type PreregisteredReport, selectionSplitStartCells, type SplitStartCell, marginSweepReplication, stagnationSweepReplication, type MarginCell, type StagnationCell, metaSweepReplication, type MetaSweepCell, portfolioBatch, priorCrossValidation, priorReplication, priorScreenAll, priorScreenFeatures, switchPointReplication, type SwitchPointCell, type PortfolioParams, type PortfolioReport, type PriorCvReport, type PriorFeature, type PriorScreen, type ReplicationRow } from "@/lib/algorithms/portfolio";
+import { combinedReplication, type CombinedCell, estimateReplication, type EstimateCell, splitReplication, type SplitCell, regimeSweep, type RegimeCell, selectionCells, type SelectionCell, selectionReplication, type SelectionReplicationCell, selectionFallbackCells, type FallbackCell, preregisteredSelectionCell, POWERED_TEST, type PreregisteredReport, selectionSplitStartCells, type SplitStartCell, marginSweepReplication, stagnationSweepReplication, type MarginCell, type StagnationCell, metaSweepReplication, type MetaSweepCell, portfolioBatch, priorCrossValidation, priorReplication, priorScreenAll, priorScreenFeatures, switchPointReplication, type SwitchPointCell, type PortfolioParams, type PortfolioReport, type PriorCvReport, type PriorFeature, type PriorScreen, type ReplicationRow } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { runBatch, runSweep, runSweep2, type BatchRow, type MetaAgentParams, type MetaEnvParams, type Sweep2Cell, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
 
@@ -27,14 +27,15 @@ export type MetaJob =
   | { kind: "selectrep"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "selectfallback"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "selectprereg"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
+  | { kind: "selectpowered"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "selectsplit"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams };
 
-export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport } | { kind: "priorrep"; rows: ReplicationRow[] } | { kind: "priorscreen"; rows: PriorScreen[] } | { kind: "switchpoint"; cells: SwitchPointCell[] } | { kind: "metasweep"; cells: MetaSweepCell[] } | { kind: "margin"; cells: MarginCell[] } | { kind: "stagnation"; cells: StagnationCell[] } | { kind: "combined"; cells: CombinedCell[] } | { kind: "estimate"; cells: EstimateCell[] } | { kind: "split"; cells: SplitCell[] } | { kind: "regime"; cells: RegimeCell[] } | { kind: "select"; cells: SelectionCell[] } | { kind: "selectrep"; cells: SelectionReplicationCell[] } | { kind: "selectfallback"; cells: FallbackCell[] } | { kind: "selectprereg"; report: PreregisteredReport & { cfg: LeagueInstanceConfig } } | { kind: "selectsplit"; cells: SplitStartCell[] };
+export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport } | { kind: "priorrep"; rows: ReplicationRow[] } | { kind: "priorscreen"; rows: PriorScreen[] } | { kind: "switchpoint"; cells: SwitchPointCell[] } | { kind: "metasweep"; cells: MetaSweepCell[] } | { kind: "margin"; cells: MarginCell[] } | { kind: "stagnation"; cells: StagnationCell[] } | { kind: "combined"; cells: CombinedCell[] } | { kind: "estimate"; cells: EstimateCell[] } | { kind: "split"; cells: SplitCell[] } | { kind: "regime"; cells: RegimeCell[] } | { kind: "select"; cells: SelectionCell[] } | { kind: "selectrep"; cells: SelectionReplicationCell[] } | { kind: "selectfallback"; cells: FallbackCell[] } | { kind: "selectprereg"; report: PreregisteredReport & { cfg: LeagueInstanceConfig } } | { kind: "selectpowered"; report: PreregisteredReport & { cfg: LeagueInstanceConfig } } | { kind: "selectsplit"; cells: SplitStartCell[] };
 
 /** Number of agent runs a job performs (3 agents per seed per setting). */
 export function jobRuns(job: MetaJob): number {
   const n = job.seeds.length * 3;
-  if (job.kind === "batch" || job.kind === "portfolio" || job.kind === "priorcv" || job.kind === "priorrep" || job.kind === "priorscreen" || job.kind === "switchpoint" || job.kind === "metasweep" || job.kind === "margin" || job.kind === "stagnation" || job.kind === "combined" || job.kind === "estimate" || job.kind === "split" || job.kind === "regime" || job.kind === "select" || job.kind === "selectrep" || job.kind === "selectfallback" || job.kind === "selectprereg" || job.kind === "selectsplit") return n;
+  if (job.kind === "batch" || job.kind === "portfolio" || job.kind === "priorcv" || job.kind === "priorrep" || job.kind === "priorscreen" || job.kind === "switchpoint" || job.kind === "metasweep" || job.kind === "margin" || job.kind === "stagnation" || job.kind === "combined" || job.kind === "estimate" || job.kind === "split" || job.kind === "regime" || job.kind === "select" || job.kind === "selectrep" || job.kind === "selectfallback" || job.kind === "selectprereg" || job.kind === "selectpowered" || job.kind === "selectsplit") return n;
   if (job.kind === "sweep") return n * job.values.length;
   return n * job.valuesA.length * job.valuesB.length;
 }
@@ -47,6 +48,7 @@ export function runJob(job: MetaJob, onProgress?: (done: number, total: number) 
     onProgress?.(done, total);
   };
   if (job.kind === "selectsplit") return { kind: "selectsplit", cells: selectionSplitStartCells(job.cfg, job.params, onProgress) };
+  if (job.kind === "selectpowered") return { kind: "selectpowered", report: preregisteredSelectionCell(job.cfg, job.params, onProgress, POWERED_TEST) };
   if (job.kind === "selectprereg") return { kind: "selectprereg", report: preregisteredSelectionCell(job.cfg, job.params, onProgress) };
   if (job.kind === "selectfallback") return { kind: "selectfallback", cells: selectionFallbackCells(job.cfg, job.params, onProgress) };
   if (job.kind === "selectrep") return { kind: "selectrep", cells: selectionReplication(job.cfg, job.params, onProgress) };

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FINDINGS, PLANNING_FINDINGS } from "@/data/findings";
+import { FINDINGS, PLANNING_FINDINGS, findingsRows } from "@/data/findings";
+import { toCSV } from "@/lib/statistics/stats";
 
 describe("the findings record", () => {
   const dir = join(__dirname, "..", "labs", "meta-reasoning");
@@ -17,10 +18,10 @@ describe("the findings record", () => {
     for (const f of FINDINGS) if (f.result.en.includes("h_add")) expect(f.result.zh).toContain("h_add");
   });
 
-  it("the record's tallies: two clear gains, and neither comes from a smarter controller", () => {
+  it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
-    expect(gains).toEqual(["switchpoint", "member"]);
-    expect(FINDINGS).toHaveLength(17);
+    expect(gains).toEqual(["switchpoint", "member", "powered"]);
+    expect(FINDINGS).toHaveLength(18);
   });
 });
 
@@ -42,5 +43,18 @@ describe("the planning lab's findings record", () => {
     const count = (v: string) => PLANNING_FINDINGS.filter((f) => f.verdict === v).length;
     expect([PLANNING_FINDINGS.length, count("gain"), count("weak"), count("none"), count("loss")]).toEqual([21, 4, 7, 5, 5]);
     expect(PLANNING_FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id)).toEqual(["restartci", "labels", "vote", "stumpexp"]);
+  });
+});
+
+describe("exporting the findings records", () => {
+  it("one CSV row per finding with both languages, and commas and quotes escaped", () => {
+    const rows = findingsRows(PLANNING_FINDINGS);
+    expect(rows).toHaveLength(PLANNING_FINDINGS.length);
+    expect(Object.keys(rows[0])).toEqual(["id", "block", "verdict", "replication", "question_en", "result_en", "question_zh", "result_zh"]);
+    const csv = toCSV(findingsRows(FINDINGS));
+    // a header plus one line per finding: no field breaks a line
+    expect(csv.trim().split("\n")).toHaveLength(FINDINGS.length + 1);
+    const withComma = FINDINGS.find((f) => f.result.en.includes(","))!;
+    expect(csv).toContain(`"${withComma.result.en}"`);
   });
 });

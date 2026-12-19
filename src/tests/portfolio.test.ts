@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -723,6 +723,44 @@ describe("a pre-registered selection test", () => {
     // the paired spend interval includes zero
     expect(r.diffBoot!.lo).toBeLessThan(0);
     expect(r.diffBoot!.hi).toBeGreaterThan(0);
+  });
+});
+
+describe("the powered pre-registered test", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the same rule on 420 fresh seeds (361–780) rescues 14 and loses 3: clear at p < 0.05; the sequential test stops at 184", { timeout: 600000 }, () => {
+    const r = preregisteredSelectionCell(blocks6, p, undefined, POWERED_TEST);
+    expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
+    expect([r.selOnly, r.priorOnly, r.rescuable, r.instances]).toEqual([14, 3, 54, 420]);
+    expect(signTestP(14, 3)).toBeLessThan(0.05);
+    expect(r.outcomes.filter((o) => o === 1)).toHaveLength(14);
+    expect(r.outcomes.filter((o) => o === -1)).toHaveLength(3);
+    expect(sequentialSignTest(r.outcomes, 6 / 7)).toMatchObject({ decision: "effect", stoppedAt: 184, rescues: 6, losses: 0 });
+    expect(peekingStop(r.outcomes)).toBe(184);
+  });
+});
+
+describe("the sequential sign test", () => {
+  it("moves by log(2·p1) per rescue and log(2·(1 − p1)) per loss, ignores ties, and stops at Wald's bounds", () => {
+    // p1 = 6/7: each rescue adds log(12/7) ≈ 0.539, and log(16) ≈ 2.773 needs 6 rescues in a row
+    const six = [0, 1, 1, 0, 1, 1, 1, 1, 1] as const;
+    expect(sequentialSignTest(six, 6 / 7)).toMatchObject({ decision: "effect", stoppedAt: 8, rescues: 6, losses: 0 });
+    // each loss adds log(2/7) ≈ −1.253; log(0.2/0.95) ≈ −1.558 is passed by the second loss
+    expect(sequentialSignTest([-1, 0, -1, 1], 6 / 7)).toMatchObject({ decision: "none", stoppedAt: 3, losses: 2 });
+    expect(sequentialSignTest([1, -1, 1, -1], 6 / 7).decision).toBe("undecided");
+    expect(peekingStop([1, 1, 1, 1, 1])).toBeNull();
+    expect(peekingStop([1, 1, 1, 1, 1, 0, 1])).toBe(7);
+  });
+
+  it("keeps its error rates near alpha and beta and uses about half the instances, while peeking inflates false alarms", () => {
+    const none = sequentialOperating(420, 3.5 / 180, 3.5 / 180, 6 / 7, 2000, 1);
+    const eff = sequentialOperating(420, 6 / 180, 1 / 180, 6 / 7, 2000, 2);
+    expect(none.effect).toBeLessThanOrEqual(0.05);
+    expect(none.peeking).toBeGreaterThan(2 * none.fixed);
+    expect(eff.effect).toBeGreaterThan(0.75);
+    expect(eff.meanStop).toBeLessThan(0.6 * 420);
+    expect(none.effect + none.none + none.undecided).toBeCloseTo(1, 12);
   });
 });
 

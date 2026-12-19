@@ -152,6 +152,14 @@ export const FINDINGS: Finding[] = [
     verdict: "weak",
     replication: "untried",
   },
+  {
+    id: "powered",
+    block: "data-select-powered",
+    question: { en: "Does the selection rule pass a pre-registered test of the size the power analysis asked for (420 fresh seeds)?", zh: "选择规则能通过按功效分析要求的规模（420 个新种子）做的预注册检验吗？" },
+    result: { en: "Yes, narrowly: 14 rescued against 3 lost on seeds 361–780 (p ≈ 0.013), a net 11 of 420 on larger towers at budget 250; the spend interval includes zero.", zh: "是的，但很窄：在种子 361–780 上救回 14 个、丢 3 个（p ≈ 0.013），在预算 250 的较大积木塔上 420 个中净多 11 个；花费区间包含零。" },
+    verdict: "gain",
+    replication: "yes",
+  },
 ];
 
 /**
@@ -328,3 +336,17 @@ export const PLANNING_FINDINGS: Finding[] = [
     replication: "yes",
   },
 ];
+
+/** One flat row per finding, in both languages, for CSV export. */
+export function findingsRows(findings: readonly Finding[]): Record<string, string>[] {
+  return findings.map((f) => ({
+    id: f.id,
+    block: f.block,
+    verdict: f.verdict,
+    replication: f.replication,
+    question_en: f.question.en,
+    result_en: f.result.en,
+    question_zh: f.question.zh,
+    result_zh: f.result.zh,
+  }));
+}

@@ -999,6 +999,26 @@ test("algorithm selection: choosing one member at the start solves more one size
   await expect(pw.locator('[data-select-power-row="train"]')).toHaveAttribute("data-power", "0.704");
 });
 
+test("the powered test on 420 fresh seeds comes out clear, and a sequential test would have stopped at instance 184", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const pw = p.locator("[data-priorcv] [data-select-powered]");
+  await pw.getByLabel("Powered test prediction").selectOption("direction");
+  await pw.getByRole("button", { name: "▶ Test once on 420 fresh seeds (361–780)" }).click();
+  await expect(pw.locator("[data-select-powered-verdict]")).toHaveAttribute("data-select-powered-verdict", "clear", { timeout: 270000 });
+  await expect(pw.locator("[data-select-powered-verdict]")).toHaveAttribute("data-only", "14/3");
+  await expect(pw.locator("[data-select-powered-verdict]")).toContainText("not what you predicted");
+  const sq = pw.locator("[data-select-sequential]");
+  await sq.getByLabel("Sequential prediction").selectOption("early");
+  await sq.getByRole("button", { name: "▶ Run the sequential test and simulate its error rates" }).click();
+  await expect(sq.locator("[data-select-sequential-verdict]")).toHaveAttribute("data-stopped", "184");
+  await expect(sq.locator("[data-select-sequential-verdict]")).toHaveAttribute("data-select-sequential-verdict", "early");
+  await expect(sq.getByRole("table", { name: "Sequential test error rates" }).locator("[data-select-sequential-row]")).toHaveCount(2);
+});
+
 test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");
@@ -1036,10 +1056,10 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "17|2|4|8|3");
-  await expect(f.locator("[data-finding]")).toHaveCount(17);
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "18|3|4|8|3");
+  await expect(f.locator("[data-finding]")).toHaveCount(18);
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(6);
+  await expect(f.locator("[data-finding]")).toHaveCount(7);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(11);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
@@ -1056,6 +1076,11 @@ test("the planning lab's findings record covers CDCL settings and shrink rules a
   await expect(f.locator("[data-finding]")).toHaveCount(11);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(10);
+  const dl = page.waitForEvent("download");
+  await f.getByRole("button", { name: "⤓ Export the record as CSV" }).click();
+  expect((await dl).suggestedFilename()).toBe("findings-planning.csv");
+  await f.getByText("How to read the record").click();
+  await expect(f.locator("[data-findings-howto] li")).toHaveCount(5);
   await f.locator('[data-finding="bounds"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-mas-bounds]").first()).toBeInViewport();
 });

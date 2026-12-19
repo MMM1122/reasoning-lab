@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -14,6 +14,7 @@ type SelRepOutcome = "holds" | "weaker" | "gone";
 type FallbackOutcome = "helps" | "never";
 type PreregOutcome = "clear" | "direction" | "reversed";
 type PowerOutcome = "enough" | "few" | "many";
+type SeqOutcome = "early" | "late" | "none";
 type SplitStartOutcome = "safer" | "worse";
 type PriceOutcome = "low" | "high" | "never";
 
@@ -85,6 +86,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prePrediction, setPrePrediction] = useState<PreregOutcome | "">("");
   const [powPrediction, setPowPrediction] = useState<PowerOutcome | "">("");
   const [powShown, setPowShown] = useState<{ report: PreregisteredReport; prediction: PowerOutcome } | null>(null);
+  const [powd, setPowd] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [powdPrediction, setPowdPrediction] = useState<PreregOutcome | "">("");
+  const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
+  const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
   const [ss, setSs] = useState<{ cells: SplitStartCell[]; key: string; prediction: SplitStartOutcome } | null>(null);
   const [ssPrediction, setSsPrediction] = useState<SplitStartOutcome | "">("");
   const [pricePrediction, setPricePrediction] = useState<PriceOutcome | "">("");
@@ -93,7 +98,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectsplit";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectsplit";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -261,6 +266,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     );
   };
   const preShown = pre && pre.key === msKey ? pre : null;
+  const powdShown = powd && powd.key === msKey ? powd : null;
+  const runPowd = () => {
+    if (powdPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = powdPrediction;
+    jobs.run({ kind: "selectpowered", cfg, seeds: Array.from({ length: 420 }, (_, i) => i + 361), params }).then(
+      (r) => r.kind === "selectpowered" && setPowd({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
   const runPre = () => {
     if (prePrediction === "") return;
     setError(null);
@@ -1577,6 +1593,117 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                             `按这次检验的比率，180 个种子的检验有 ${pct(testRow.p180)} 的概率得到明确结果，要达到 80% 功效约需 ${testRow.need ?? "4,000 以上"} 个种子。${outcome === powShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}所以这里的 p = 0.125 正是这种大小的效应在 180 个实例上通常的样子，而不是没有效应的证据。${trainRow ? `即使用偏乐观的训练比率，180 个种子的检验也只有 ${pct(trainRow.p180)} 的功效，所以这次检验在运行前就太小了；按这次检验的比率规划下一次检验，约需 ${testRow.need ?? "4,000"} 个新种子。` : ""}`,
                           )}
                         </p>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-powered>
+          <p className="text-xs text-muted">
+            {t(
+              "The power analysis asks for about 420 seeds, so here is that test, written down before it runs: the same rule and prior, fixed on seeds 1–180, applied once to 420 fresh seeds (361–780), one size up at budget 250. It counts as clear only if rescues outnumber losses with sign test p < 0.05.",
+              "功效分析要求约 420 个种子，所以这里就是那个检验，在运行前写下：同样的规则和先验，在种子 1–180 上固定，只应用一次到 420 个新种子（361–780）上，大一级，预算 250。只有挽救多于损失且符号检验 p < 0.05 才算明确。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("On seeds 361–780 the fixed rule will…", "在种子 361–780 上，固定的规则会……")}</span>
+            <select className={`${selectClass} max-w-full`} value={powdPrediction} onChange={(e) => setPowdPrediction(e.target.value as PreregOutcome | "")} aria-label={t("Powered test prediction", "足够功效检验预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="clear">{t("clearly solve more (sign test p < 0.05)", "明确解出更多（符号检验 p < 0.05）")}</option>
+              <option value="direction">{t("solve more, but not clearly", "解出更多，但不明确")}</option>
+              <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runPowd} disabled={running || powdPrediction === ""}>
+            {jobs.running === "selectpowered" ? t("Running…", "运行中…") : t("▶ Test once on 420 fresh seeds (361–780)", "▶ 在 420 个新种子（361–780）上测试一次")}
+          </button>
+          {powdShown && (() => {
+            const r = powdShown.report;
+            const pv = signTestP(r.selOnly, r.priorOnly);
+            const outcome: PreregOutcome = r.selOnly > r.priorOnly && pv < 0.05 ? "clear" : r.selOnly > r.priorOnly ? "direction" : "reversed";
+            const net = r.selOnly - r.priorOnly;
+            const spendZero = r.diffBoot !== null && r.diffBoot.lo < 0 && r.diffBoot.hi > 0;
+            return (
+              <div className="space-y-1" data-select-powered-result>
+                <p className={outcome === powdShown.prediction ? "text-solution" : "text-warn"} data-select-powered-verdict={outcome} data-only={`${r.selOnly}/${r.priorOnly}`} data-p={round(pv, 4)}>
+                  {t(
+                    `On seeds 361–780 the fixed rule solves ${r.selOnly} instances the prior's first choice misses and misses ${r.priorOnly} it solves (sign test p = ${round(pv, 4)}), out of ${r.rescuable} that some member solves and the prior's choice does not; spend changes by ${pm(r.diff)} per instance${r.diffBoot ? ` (bootstrap ${round(r.diffBoot.lo, 1)} to ${round(r.diffBoot.hi, 1)})` : ""}.${outcome === powdShown.prediction ? " — as you predicted." : " — not what you predicted."}${outcome === "clear" ? ` A test of the size the power analysis asked for, fixed in advance, came out clear. The effect is small and narrow: ${net} more instances solved out of ${r.instances}, on larger towers at a tight budget only, from one split on a starting estimate rather than from a controller that reconsiders during search${spendZero ? "; the spend interval still includes zero" : ""}.` : ""}`,
+                    `在种子 361–780 上，固定的规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的（符号检验 p = ${round(pv, 4)}），而某个成员能解、先验选择解不出的实例共有 ${r.rescuable} 个；每实例花费变化 ${pm(r.diff)}${r.diffBoot ? `（bootstrap ${round(r.diffBoot.lo, 1)} 到 ${round(r.diffBoot.hi, 1)}）` : ""}。${outcome === powdShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${outcome === "clear" ? `一个按功效分析要求的规模、事先固定的检验得到了明确结果。效应小而窄：${r.instances} 个实例中多解出 ${net} 个，只在预算紧张下的较大积木塔上，来自对起始估计的一次切分，而不是来自在搜索中重新考虑的控制器${spendZero ? "；花费区间仍然包含零" : ""}。` : ""}`,
+                  )}
+                </p>
+                <div className="space-y-2 border-t border-line/60 pt-2" data-select-sequential>
+                  <p className="text-xs text-muted">
+                    {t(
+                      "Could the test have stopped sooner? A sequential probability ratio test (SPRT, Wald) looks after every instance and stops once the evidence is strong enough either way. Its alternative was fixed before this test, at the rates seeds 181–360 showed (a disagreement is a rescue with probability 6/7), and it is set for at most 5% false alarms and 20% misses. Recomputing the ordinary sign test after every instance and stopping at the first p < 0.05 (peeking) has no such guarantee.",
+                      "检验能更早停下吗？序贯概率比检验 (SPRT, Wald) 在每个实例之后都看一次，一旦证据在任一方向上足够强就停止。它的备择假设在这次检验之前就已固定，取种子 181–360 显示的比率（一次分歧是挽救的概率为 6/7），并设定为至多 5% 误报和 20% 漏报。每个实例后重新计算普通符号检验、在第一次 p < 0.05 时停下（偷看, peeking）则没有这样的保证。",
+                    )}
+                  </p>
+                  <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                    <span>{t("Reading seeds 361–780 in order, the sequential test will…", "按顺序读取种子 361–780，序贯检验会……")}</span>
+                    <select className={`${selectClass} max-w-full`} value={seqPrediction} onChange={(e) => setSeqPrediction(e.target.value as SeqOutcome | "")} aria-label={t("Sequential prediction", "序贯预测")}>
+                      <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                      <option value="early">{t("stop for an effect within the first half", "在前一半内因效应停下")}</option>
+                      <option value="late">{t("stop for an effect in the second half", "在后一半因效应停下")}</option>
+                      <option value="none">{t("stop for no effect, or never decide", "因无效应停下，或始终不决")}</option>
+                    </select>
+                  </label>
+                  <button className={buttonClass} onClick={() => seqPrediction && setSeqShown({ report: r, prediction: seqPrediction })} disabled={seqPrediction === ""}>
+                    {t("▶ Run the sequential test and simulate its error rates", "▶ 运行序贯检验并模拟其错误率")}
+                  </button>
+                  {seqShown && seqShown.report === r && (() => {
+                    const p1 = 6 / 7;
+                    const sq = sequentialSignTest(r.outcomes, p1);
+                    const peek = peekingStop(r.outcomes);
+                    const half = r.outcomes.length / 2;
+                    const so: SeqOutcome = sq.decision !== "effect" ? "none" : sq.stoppedAt <= half ? "early" : "late";
+                    const n = r.outcomes.length;
+                    const sims = [
+                      { id: "none", name: t("no effect (3.5 rescues and 3.5 losses per 180)", "无效应（每 180 个挽救 3.5、损失 3.5）"), o: sequentialOperating(n, 3.5 / 180, 3.5 / 180, p1, 2000, 1) },
+                      { id: "effect", name: t("the effect seeds 181–360 showed (6 and 1 per 180)", "种子 181–360 显示的效应（每 180 个 6 和 1）"), o: sequentialOperating(n, 6 / 180, 1 / 180, p1, 2000, 2) },
+                    ];
+                    const pct = (v: number) => `${round(v * 100, 1)}%`;
+                    const z = sims[0].o;
+                    return (
+                      <div className="space-y-1" data-select-sequential-result>
+                        <p className={so === seqShown.prediction ? "text-solution" : "text-warn"} data-select-sequential-verdict={so} data-stopped={sq.stoppedAt} data-decision={sq.decision} data-peek={peek ?? "never"}>
+                          {t(
+                            `${sq.decision === "effect" ? `The sequential test stops for an effect after ${sq.stoppedAt} of ${n} instances (${sq.rescues} rescues, ${sq.losses} losses).` : sq.decision === "none" ? `The sequential test stops for no effect after ${sq.stoppedAt} of ${n} instances (${sq.rescues} rescues, ${sq.losses} losses).` : `The sequential test never decides in ${n} instances (${sq.rescues} rescues, ${sq.losses} losses).`}${so === seqShown.prediction ? " — as you predicted." : " — not what you predicted."} Peeking at the fixed test would first have said p < 0.05 ${peek === null ? "never" : `after ${peek} instances`}. In 2,000 simulated runs with no effect the sequential test raises a false alarm ${pct(z.effect)} of the time and uses ${round(z.meanStop, 0)} instances on average, while peeking raises one ${pct(z.peeking)} of the time against ${pct(z.fixed)} for the fixed test run once (counting only false alarms in the rescue direction).`,
+                            `${sq.decision === "effect" ? `序贯检验在 ${n} 个实例中的第 ${sq.stoppedAt} 个之后因效应停下（${sq.rescues} 次挽救，${sq.losses} 次损失）。` : sq.decision === "none" ? `序贯检验在 ${n} 个实例中的第 ${sq.stoppedAt} 个之后因无效应停下（${sq.rescues} 次挽救，${sq.losses} 次损失）。` : `序贯检验在 ${n} 个实例中始终未决（${sq.rescues} 次挽救，${sq.losses} 次损失）。`}${so === seqShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}偷看固定检验会${peek === null ? "从不" : `在第 ${peek} 个实例之后`}第一次显示 p < 0.05。在 2,000 次无效应的模拟中，序贯检验误报的比例为 ${pct(z.effect)}，平均使用 ${round(z.meanStop, 0)} 个实例；偷看的误报比例为 ${pct(z.peeking)}，而只运行一次的固定检验为 ${pct(z.fixed)}（只计挽救方向的误报）。`,
+                          )}
+                        </p>
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Sequential test error rates", "序贯检验错误率")}>
+                            <thead>
+                              <tr className="border-b border-line text-left text-muted">
+                                <th className="px-2 py-1 font-normal">{t("simulated truth", "模拟的真实情况")}</th>
+                                <th className="px-2 py-1 font-normal">{t("SPRT: effect", "SPRT：有效应")}</th>
+                                <th className="px-2 py-1 font-normal">{t("SPRT: none", "SPRT：无效应")}</th>
+                                <th className="px-2 py-1 font-normal">{t("SPRT: undecided", "SPRT：未决")}</th>
+                                <th className="px-2 py-1 font-normal">{t("SPRT: mean instances", "SPRT：平均实例数")}</th>
+                                <th className="px-2 py-1 font-normal">{t("peeking: effect", "偷看：有效应")}</th>
+                                <th className="px-2 py-1 font-normal">{t(`fixed at ${n}: effect`, `固定 ${n}：有效应`)}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {sims.map((x) => (
+                                <tr key={x.id} className="border-b border-line/40" data-select-sequential-row={x.id} data-effect={round(x.o.effect, 3)} data-peeking={round(x.o.peeking, 3)} data-fixed={round(x.o.fixed, 3)} data-mean-stop={round(x.o.meanStop, 0)}>
+                                  <td className="px-2 py-1">{x.name}</td>
+                                  <td className="px-2 py-1">{pct(x.o.effect)}</td>
+                                  <td className="px-2 py-1">{pct(x.o.none)}</td>
+                                  <td className="px-2 py-1">{pct(x.o.undecided)}</td>
+                                  <td className="px-2 py-1">{round(x.o.meanStop, 0)}</td>
+                                  <td className="px-2 py-1">{pct(x.o.peeking)}</td>
+                                  <td className="px-2 py-1">{pct(x.o.fixed)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
                     );
                   })()}
