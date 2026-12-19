@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FINDINGS, PLANNING_FINDINGS, findingsRows, holmAdjust, binomialTail, chanceReport } from "@/data/findings";
+import { FINDINGS, PLANNING_FINDINGS, SELECTION_TESTS, findingsRows, holmAdjust, binomialTail, chanceReport } from "@/data/findings";
+import { wilson } from "@/lib/statistics/stats";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { toCSV } from "@/lib/statistics/stats";
 
@@ -22,7 +23,7 @@ describe("the findings record", () => {
   it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
     expect(gains).toEqual(["switchpoint", "member", "powered"]);
-    expect(FINDINGS).toHaveLength(20);
+    expect(FINDINGS).toHaveLength(21);
   });
 });
 
@@ -69,14 +70,33 @@ describe("how many of the gains could be luck", () => {
     expect(binomialTail(10, 0.05, 0)).toBeCloseTo(1, 12);
   });
 
-  it("across both records: 41 questions, 7 clear gains, and only the powered test survives Holm among the pre-registered tests", () => {
+  it("across both records: 42 questions, 7 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([41, 7]);
-    expect(c.expected).toBeCloseTo(2.05, 10);
+    expect([c.questions, c.gains]).toEqual([42, 7]);
+    expect(c.expected).toBeCloseTo(2.1, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
-    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered"]);
+    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "domains"]);
     expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(2 * signTestP(14, 3), 12);
+    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(3 * signTestP(27, 0), 15);
     expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(0.125, 9);
     expect(c.replicated).toEqual(["switchpoint", "member", "powered", "vote"]);
+  });
+});
+
+describe("every test of the selection rule", () => {
+  it("lists each test once, and the Wilson interval matches a hand calculation", () => {
+    expect(new Set(SELECTION_TESTS.map((x) => x.id)).size).toBe(SELECTION_TESTS.length);
+    expect(SELECTION_TESTS.find((x) => x.id === "powered")).toMatchObject({ rescued: 14, lost: 3, kind: "preregistered" });
+    // 6 of 7: centre (6/7 + 1.96²/14) / (1 + 1.96²/7)
+    const ci = wilson(6, 7)!;
+    const z2 = 1.96 ** 2;
+    const centre = (6 / 7 + z2 / 14) / (1 + z2 / 7);
+    const half = (1.96 * Math.sqrt(((6 / 7) * (1 / 7)) / 7 + z2 / 196)) / (1 + z2 / 7);
+    expect(ci.lo).toBeCloseTo(centre - half, 12);
+    expect(ci.hi).toBeCloseTo(centre + half, 12);
+    expect(ci.lo).toBeLessThan(0.5);
+    expect(wilson(14, 17)!.lo).toBeGreaterThan(0.5);
+    expect(wilson(0, 0)).toBeNull();
+    expect(wilson(10, 10)!.hi).toBe(1);
   });
 });

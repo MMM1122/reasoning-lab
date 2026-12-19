@@ -1047,6 +1047,31 @@ test("reconsidering on top of selection loses at the tight budget and only trade
   await expect(r.locator('[data-select-reconsider-row="250"]')).toHaveAttribute("data-only", "3/50");
   await expect(r.locator('[data-select-reconsider-row="1000"]')).toHaveAttribute("data-only", "34/22");
   await expect(r.locator("[data-select-reconsider-verdict]")).toContainText("as you predicted");
+  const pr = r.locator("[data-reconsider-price]");
+  await pr.getByLabel("Reconsideration price prediction").selectOption("mid");
+  await pr.getByRole("button", { name: "▶ Price failures for reconsidering" }).click();
+  await expect(pr.locator("[data-reconsider-price-verdict]")).toHaveAttribute("data-reconsider-price-verdict", "mid");
+  await expect(pr.locator("[data-reconsider-price-verdict]")).toHaveAttribute("data-break-even", "2.43");
+});
+
+test("selection in the other domains: nothing to rescue on the robot, a constant rule on road; every test of the rule in one table", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const d = p.locator("[data-priorcv] [data-select-domains]");
+  await d.getByLabel("Domains prediction").selectOption("both");
+  await d.getByRole("button", { name: "▶ Fit and test once on the robot and road delivery" }).click();
+  await expect(d.locator("[data-select-domains-verdict]")).toHaveAttribute("data-select-domains-verdict", "one", { timeout: 270000 });
+  await expect(d.locator('[data-select-domains-row="gripper"]')).toHaveAttribute("data-only", "0/0");
+  await expect(d.locator('[data-select-domains-row="road"]')).toHaveAttribute("data-only", "27/0");
+  const f = p.locator("[data-priorcv] [data-select-forest]");
+  await f.getByLabel("Forest prediction").selectOption("shrinks");
+  await f.getByRole("button", { name: "▶ Show every test of the rule" }).click();
+  await expect(f.locator("[data-select-forest-verdict]")).toHaveAttribute("data-select-forest-verdict", "shrinks");
+  await expect(f.locator("[data-select-forest-row]")).toHaveCount(10);
+  await expect(f.locator('[data-select-forest-row="powered"]')).toHaveAttribute("data-share", "0.824");
 });
 
 test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
@@ -1086,11 +1111,11 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "20|3|4|9|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(20);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "41|7|2.05|1");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "21|3|5|9|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(21);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "42|7|2.10|2");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(7);
+  await expect(f.locator("[data-finding]")).toHaveCount(8);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(13);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();

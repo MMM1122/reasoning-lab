@@ -17,3 +17,13 @@ export function toCSV(rows: Record<string, string | number | boolean>[]): string
   return [keys.join(","), ...rows.map((r) => keys.map((k) => esc(r[k])).join(","))].join("\n");
 }
 export const round = (x: number, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
+
+/** Wilson score interval for a proportion k/n (95% by default); null when n = 0. */
+export function wilson(k: number, n: number, z = 1.96): { lo: number; hi: number } | null {
+  if (n === 0) return null;
+  const ph = k / n;
+  const den = 1 + (z * z) / n;
+  const centre = (ph + (z * z) / (2 * n)) / den;
+  const half = (z * Math.sqrt((ph * (1 - ph)) / n + (z * z) / (4 * n * n))) / den;
+  return { lo: Math.max(0, centre - half), hi: Math.min(1, centre + half) };
+}

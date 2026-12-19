@@ -1890,6 +1890,11 @@ function fixSelectionRule(cfg: LeagueInstanceConfig, p: PortfolioParams, train: 
   return { rule: rule as SelectStump, prior, ruleOf, priorOf: (m: MemberMeasure) => ranked(m)[0], ranked };
 }
 
+/** The pre-registered test in the other two domains: the rule and prior fitted per domain on seeds 1–180 (one size up, budget 250), tested once on the powered test's seeds. */
+export function selectionDomains(cfg: LeagueInstanceConfig, p: PortfolioParams, domains: LeagueInstanceConfig["domain"][] = ["gripper", "road"], onProgress?: (done: number, total: number) => void): (PreregisteredReport & { cfg: LeagueInstanceConfig })[] {
+  return domains.map((domain, i) => preregisteredSelectionCell({ ...cfg, domain }, p, (d, t) => onProgress?.(i * t + d, domains.length * t), POWERED_TEST));
+}
+
 export const BOUNDARY_BUDGETS = [250, 375, 500, 750, 1000];
 export interface BoundaryRow {
   budget: number;

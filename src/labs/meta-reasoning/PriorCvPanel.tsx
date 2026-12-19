@@ -6,7 +6,8 @@ import { useMetaJobs } from "@/hooks/useMetaJobs";
 import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
-import { round, toCSV } from "@/lib/statistics/stats";
+import { round, toCSV, wilson } from "@/lib/statistics/stats";
+import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 
 type SelOutcome = "more" | "cheaper" | "neither";
@@ -17,6 +18,9 @@ type PowerOutcome = "enough" | "few" | "many";
 type SeqOutcome = "early" | "late" | "none";
 type BoundaryOutcome = "250" | "500" | "1000" | "beyond";
 type ReconsiderOutcome = "both" | "large" | "neither";
+type RecPriceOutcome = "low" | "mid" | "high" | "never";
+type DomainsOutcome = "both" | "one" | "neither";
+type ForestOutcome = "shrinks" | "steady" | "grows";
 type SplitStartOutcome = "safer" | "worse";
 type PriceOutcome = "low" | "high" | "never";
 
@@ -96,6 +100,12 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [bndPrediction, setBndPrediction] = useState<BoundaryOutcome | "">("");
   const [rec, setRec] = useState<{ report: ReconsiderReport; key: string; prediction: ReconsiderOutcome } | null>(null);
   const [recPrediction, setRecPrediction] = useState<ReconsiderOutcome | "">("");
+  const [recPricePrediction, setRecPricePrediction] = useState<RecPriceOutcome | "">("");
+  const [dom, setDom] = useState<{ reports: (PreregisteredReport & { cfg: LeagueInstanceConfig })[]; key: string; prediction: DomainsOutcome } | null>(null);
+  const [domPrediction, setDomPrediction] = useState<DomainsOutcome | "">("");
+  const [forestPrediction, setForestPrediction] = useState<ForestOutcome | "">("");
+  const [forestShown, setForestShown] = useState<ForestOutcome | null>(null);
+  const [recPriceShown, setRecPriceShown] = useState<{ report: ReconsiderReport; prediction: RecPriceOutcome } | null>(null);
   const [ss, setSs] = useState<{ cells: SplitStartCell[]; key: string; prediction: SplitStartOutcome } | null>(null);
   const [ssPrediction, setSsPrediction] = useState<SplitStartOutcome | "">("");
   const [pricePrediction, setPricePrediction] = useState<PriceOutcome | "">("");
@@ -104,7 +114,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectboundary" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -275,6 +285,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const powdShown = powd && powd.key === msKey ? powd : null;
   const bndShown = bnd && bnd.key === msKey ? bnd : null;
   const recShown = rec && rec.key === msKey ? rec : null;
+  const domShown = dom && dom.key === msKey ? dom : null;
+  const runDom = () => {
+    if (domPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = domPrediction;
+    jobs.run({ kind: "selectdomains", cfg, seeds: Array.from({ length: 420 }, (_, i) => i + 361), params }).then(
+      (r) => r.kind === "selectdomains" && setDom({ reports: r.reports, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
   const runBnd = () => {
     if (bndPrediction === "") return;
     setError(null);
@@ -1861,6 +1882,180 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                   {t(
                     `${small ? `At 250 reconsidering solves ${small.recOnly} instances selection alone misses and loses ${small.aloneOnly} it solves, spending ${pm(small.diff)} more per instance.` : ""} ${large ? `At 1,000 it solves ${large.recOnly} that selection alone misses and loses ${large.aloneOnly} (p = ${round(signTestP(large.recOnly, large.aloneOnly), 3)}), spending ${pm(large.diff)} more.` : ""}${outcome === recShown.prediction ? " — as you predicted." : " — not what you predicted."} Where selection works, at the tight budget, the meta level's evaluations and switches eat the budget that selection saved. With room to spare it can rescue selection's failures, but not clearly, and it costs more on average: the old trade-off of reconsidering, now on top of a good first choice.`,
                     `${small ? `在 250 下，重新考虑解出 ${small.recOnly} 个单纯选择解不出的实例，丢掉 ${small.aloneOnly} 个它能解出的，每实例多花 ${pm(small.diff)}。` : ""}${large ? `在 1,000 下，它解出 ${large.recOnly} 个单纯选择解不出的，丢掉 ${large.aloneOnly} 个（p = ${round(signTestP(large.recOnly, large.aloneOnly), 3)}），多花 ${pm(large.diff)}。` : ""}${outcome === recShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在选择有效的地方，也就是预算紧张时，元层的评估和切换吃掉了选择省下的预算。预算宽裕时它能挽救选择的失败，但并不明确，而且平均花费更多：这是重新考虑的老取舍，只不过现在叠加在一个好的初始选择之上。`,
+                  )}
+                </p>
+                <div className="space-y-2 border-t border-line/60 pt-2" data-reconsider-price>
+                  <p className="text-xs text-muted">
+                    {t(
+                      "Fewer failures for more spend is worth it only if a failure is expensive. Count each failure as k budgets (as in the split-from-start pricing above): from which k does reconsidering on top of selection cost less on average than selection alone?",
+                      "用更多花费换更少失败，只有在失败代价高时才值得。把每次失败算作 k 个预算（与上面从起点分配的定价相同）：从哪个 k 起，选择加重新考虑的平均代价低于单纯选择？",
+                    )}
+                  </p>
+                  <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                    <span>{t("At 1,000 reconsidering pays once a failure costs…", "在 1,000 下，当一次失败的代价达到……时重新考虑才划算")}</span>
+                    <select className={`${selectClass} max-w-full`} value={recPricePrediction} onChange={(e) => setRecPricePrediction(e.target.value as RecPriceOutcome | "")} aria-label={t("Reconsideration price prediction", "重新考虑定价预测")}>
+                      <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                      <option value="low">{t("under 2 budgets", "不到 2 个预算")}</option>
+                      <option value="mid">{t("2 to 5 budgets", "2 到 5 个预算")}</option>
+                      <option value="high">{t("more than 5 budgets", "超过 5 个预算")}</option>
+                      <option value="never">{t("it never pays", "永远不划算")}</option>
+                    </select>
+                  </label>
+                  <button className={buttonClass} onClick={() => recPricePrediction && setRecPriceShown({ report: r, prediction: recPricePrediction })} disabled={recPricePrediction === ""}>
+                    {t("▶ Price failures for reconsidering", "▶ 为重新考虑的失败定价")}
+                  </button>
+                  {recPriceShown && recPriceShown.report === r && (() => {
+                    const price = (x: ReconsiderReport["rows"][number]) => breakEvenPrice(x.reconsider, x.alone, r.instances, x.budget);
+                    const k1000 = large ? price(large) : null;
+                    const k250 = small ? price(small) : null;
+                    const po: RecPriceOutcome = k1000 === null ? "never" : k1000 < 2 ? "low" : k1000 <= 5 ? "mid" : "high";
+                    return (
+                      <p className={po === recPriceShown.prediction ? "text-solution" : "text-warn"} data-reconsider-price-verdict={po} data-break-even={k1000 === null ? "never" : round(k1000, 2)}>
+                        {t(
+                          `At 1,000 reconsidering costs less than selection alone once a failure counts as ${k1000 === null ? "— never" : `${round(k1000, 2)} budgets or more`}; at 250 ${k250 === null ? "it never pays, because it also fails more often" : `from ${round(k250, 2)} budgets`}.${po === recPriceShown.prediction ? " — as you predicted." : " — not what you predicted."} This is close to the break-even of the 10% split from the start (about 2.5 budgets): with room to spare, two different kinds of insurance against failure cost about the same.`,
+                          `在 1,000 下，当一次失败算作 ${k1000 === null ? "——永远不" : `${round(k1000, 2)} 个预算或更多`}时，重新考虑的代价低于单纯选择；在 250 下${k250 === null ? "永远不划算，因为它也失败得更多" : `从 ${round(k250, 2)} 个预算起`}。${po === recPriceShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}这接近从起点分 10% 的盈亏平衡点（约 2.5 个预算）：预算宽裕时，两种不同的失败保险代价差不多。`,
+                        )}
+                      </p>
+                    );
+                  })()}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-domains>
+          <p className="text-xs text-muted">
+            {t(
+              "Is the tight-budget effect special to the towers? The same procedure runs in the other two domains: a one-split rule and a prior fitted on seeds 1–180 of the robot and of road delivery (one size up, budget 250), written down, then tested once on seeds 361–780.",
+              "预算紧张时的效应是积木塔特有的吗？在另外两个领域运行同样的流程：在机器人和道路配送的种子 1–180 上（大一级，预算 250）拟合单切分规则和先验，写下来，然后在种子 361–780 上只测试一次。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("The rule will clearly solve more than the prior's first choice on…", "规则会明确比先验的第一选择解出更多的领域……")}</span>
+            <select className={`${selectClass} max-w-full`} value={domPrediction} onChange={(e) => setDomPrediction(e.target.value as DomainsOutcome | "")} aria-label={t("Domains prediction", "领域预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="both">{t("both domains", "两个领域")}</option>
+              <option value="one">{t("one of them", "其中一个")}</option>
+              <option value="neither">{t("neither", "都不会")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runDom} disabled={running || domPrediction === ""}>
+            {jobs.running === "selectdomains" ? t("Running…", "运行中…") : t("▶ Fit and test once on the robot and road delivery", "▶ 在机器人和道路配送上拟合并测试一次")}
+          </button>
+          {domShown && (() => {
+            const clear = (r: PreregisteredReport) => r.selOnly > r.priorOnly && signTestP(r.selOnly, r.priorOnly) < 0.05;
+            const n = domShown.reports.filter(clear).length;
+            const outcome: DomainsOutcome = n === domShown.reports.length ? "both" : n > 0 ? "one" : "neither";
+            const dn = (d: string) => (d === "gripper" ? t("robot", "机器人") : d === "road" ? t("road delivery", "道路配送") : t("towers", "积木塔"));
+            const ruleText = (r: PreregisteredReport) => (Number.isFinite(r.rule.threshold) ? `${r.rule.feature} ≤ ${round(r.rule.threshold, 2)} → ${r.rule.below}, ${t("else", "否则")} ${r.rule.above}` : t(`always ${r.rule.below}`, `总是 ${r.rule.below}`));
+            return (
+              <div className="space-y-1" data-select-domains-result>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Selection in the other domains", "其他领域中的选择")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("domain", "领域")}</th>
+                        <th className="px-2 py-1 font-normal">{t("fixed rule", "固定规则")}</th>
+                        <th className="px-2 py-1 font-normal">{t("rescued / lost", "挽救 / 损失")}</th>
+                        <th className="px-2 py-1 font-normal">{t("sign test p", "符号检验 p")}</th>
+                        <th className="px-2 py-1 font-normal">{t("failures: rule / prior", "失败：规则 / 先验")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {domShown.reports.map((r) => (
+                        <tr key={r.cfg.domain} className="border-b border-line/40" data-select-domains-row={r.cfg.domain} data-only={`${r.selOnly}/${r.priorOnly}`}>
+                          <td className="px-2 py-1">{dn(r.cfg.domain)}</td>
+                          <td className="px-2 py-1">{ruleText(r)}</td>
+                          <td className="px-2 py-1">{r.selOnly} / {r.priorOnly}</td>
+                          <td className="px-2 py-1">{round(signTestP(r.selOnly, r.priorOnly), 4)}</td>
+                          <td className="px-2 py-1">{r.failedRule} / {r.failedPrior} {t(`of ${r.instances}`, `/ ${r.instances}`)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className={outcome === domShown.prediction ? "text-solution" : "text-warn"} data-select-domains-verdict={outcome}>
+                  {t(
+                    `The rule clearly solves more in ${n} of ${domShown.reports.length} domains.${outcome === domShown.prediction ? " — as you predicted." : " — not what you predicted."} Read the rules before the counts: on the robot every instance is solved at 250, so there is nothing to rescue, and on road delivery the training seeds chose a constant rule (always goal count) that beats the prior's per-instance first choice while nine in ten instances fail either way. That is a miscalibrated prior corrected, not per-instance selection; only the towers show a rule that actually splits.`,
+                    `规则在 ${domShown.reports.length} 个领域中的 ${n} 个明确解出更多。${outcome === domShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}先读规则再读计数：在机器人上 250 下每个实例都能解出，没有可挽救的；在道路配送上训练种子选出的是常数规则（总是 goal count），它胜过先验逐实例的第一选择，而两种做法都有九成实例失败。这是修正了一个失准的先验，而不是逐实例选择；只有积木塔上的规则真正做了切分。`,
+                  )}
+                </p>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-forest>
+          <p className="text-xs text-muted">
+            {t(
+              "Every sign test of the selection rule so far, in the order it was run, as the share of disagreements the rule wins (rescues ÷ (rescues + losses)) with a 95% Wilson interval. 0.5 means no effect. Hollow dots are tests on seeds the rule was tuned on or replications; filled dots were fixed before the seeds were seen.",
+              "到目前为止选择规则的每一次符号检验，按运行顺序排列，显示规则赢下的分歧比例（挽救 ÷（挽救 + 损失））及 95% Wilson 区间。0.5 表示无效应。空心点是在调过规则的种子上的检验或重复；实心点是在看到种子之前就固定的检验。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Read from the tuned seeds to the powered test, the towers' rescue share…", "从调过的种子读到足够功效的检验，积木塔的挽救比例……")}</span>
+            <select className={`${selectClass} max-w-full`} value={forestPrediction} onChange={(e) => setForestPrediction(e.target.value as ForestOutcome | "")} aria-label={t("Forest prediction", "森林图预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="shrinks">{t("shrinks towards 0.5", "向 0.5 收缩")}</option>
+              <option value="steady">{t("stays about the same", "大致不变")}</option>
+              <option value="grows">{t("grows", "增大")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={() => forestPrediction && setForestShown(forestPrediction)} disabled={forestPrediction === ""}>
+            {t("▶ Show every test of the rule", "▶ 显示规则的每一次检验")}
+          </button>
+          {forestShown && (() => {
+            const share = (x: { rescued: number; lost: number }) => (x.rescued + x.lost ? x.rescued / (x.rescued + x.lost) : null);
+            const tuned = share(SELECTION_TESTS.find((x) => x.id === "tuned")!)!;
+            const powered = share(SELECTION_TESTS.find((x) => x.id === "powered")!)!;
+            const outcome: ForestOutcome = powered < tuned - 0.05 ? "shrinks" : powered > tuned + 0.05 ? "grows" : "steady";
+            const W = 160;
+            return (
+              <div className="space-y-1" data-select-forest-result>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Every test of the selection rule", "选择规则的每一次检验")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("test", "检验")}</th>
+                        <th className="px-2 py-1 font-normal">{t("rescued / lost", "挽救 / 损失")}</th>
+                        <th className="px-2 py-1 font-normal">{t("share won [95% interval]", "赢下比例 [95% 区间]")}</th>
+                        <th className="px-2 py-1 font-normal">
+                          <span className="sr-only">{t("interval drawn on 0 to 1", "在 0 到 1 上画出的区间")}</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {SELECTION_TESTS.map((x) => {
+                        const sh = share(x);
+                        const ci = wilson(x.rescued, x.rescued + x.lost);
+                        return (
+                          <tr key={x.id} className="border-b border-line/40" data-select-forest-row={x.id} data-share={sh === null ? "none" : round(sh, 3)} data-kind={x.kind}>
+                            <td className="px-2 py-1">{t(x.label.en, x.label.zh)}</td>
+                            <td className="px-2 py-1">{x.rescued} / {x.lost}</td>
+                            <td className="px-2 py-1">{sh === null || !ci ? t("no disagreements", "没有分歧") : `${round(sh, 2)} [${round(ci.lo, 2)}, ${round(ci.hi, 2)}]`}</td>
+                            <td className="px-2 py-1">
+                              <svg width={W} height={14} viewBox={`0 0 ${W} 14`} aria-hidden="true" className="text-accent">
+                                <line x1={W / 2} x2={W / 2} y1={0} y2={14} stroke="var(--muted)" strokeDasharray="2 2" strokeWidth={1} />
+                                {ci && sh !== null && (
+                                  <>
+                                    <line x1={ci.lo * W} x2={ci.hi * W} y1={7} y2={7} stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+                                    <circle cx={sh * W} cy={7} r={4} fill={x.kind === "preregistered" ? "currentColor" : "var(--surface)"} stroke="currentColor" strokeWidth={2} />
+                                  </>
+                                )}
+                              </svg>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className={outcome === forestShown ? "text-solution" : "text-warn"} data-select-forest-verdict={outcome}>
+                  {t(
+                    `On the towers the share falls from ${round(tuned, 2)} on the tuned seeds to ${round(powered, 2)} in the powered test.${outcome === forestShown ? " — as you predicted." : " — not what you predicted."} The first estimate was inflated by tuning on the same seeds (a winner's curse); the pre-registered tests point to a smaller effect, and on the towers only the powered test's interval stays clear of 0.5. At larger budgets every interval covers 0.5, and the road row, though far from 0.5, measures a constant rule rather than selection.`,
+                    `在积木塔上，比例从调过的种子上的 ${round(tuned, 2)} 降到足够功效检验中的 ${round(powered, 2)}。${outcome === forestShown ? "——与你的预测一致。" : "——与你的预测不同。"}第一个估计因在同一批种子上调参而被夸大（赢家诅咒, winner's curse）；预注册的检验指向一个更小的效应，在积木塔上只有足够功效检验的区间完全高于 0.5。在更大预算下每个区间都覆盖 0.5；道路那一行虽然离 0.5 很远，测的却是常数规则，而不是选择。`,
                   )}
                 </p>
               </div>

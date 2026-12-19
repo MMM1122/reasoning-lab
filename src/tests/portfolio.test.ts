@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, selectionBudgetBoundary, selectionReconsider, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, selectionBudgetBoundary, selectionReconsider, selectionDomains, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -765,6 +765,15 @@ describe("where the selection effect ends, and reconsidering on top of it", () =
     expect(signTestP(7, 4)).toBeGreaterThan(0.05);
   });
 
+  it("in the other domains: nothing to rescue on the robot, and a constant rule (always goal count) on road", { timeout: 600000 }, () => {
+    const [robot, road] = selectionDomains(blocks6, p);
+    expect(robot.cfg.domain).toBe("gripper");
+    expect([robot.selOnly, robot.priorOnly, robot.rescuable, robot.failedPrior]).toEqual([0, 0, 0, 0]);
+    expect(road.rule.below).toBe("gc");
+    expect(road.rule.above).toBe("gc");
+    expect([road.selOnly, road.priorOnly, road.rescuable, road.failedRule, road.failedPrior]).toEqual([27, 0, 27, 387, 414]);
+  });
+
   it("reconsidering loses at 250 and trades spend for rescues at 1,000", { timeout: 600000 }, () => {
     const r = selectionReconsider(blocks6, p);
     const at = (b: number) => r.rows.find((x) => x.budget === b)!;
@@ -774,6 +783,11 @@ describe("where the selection effect ends, and reconsidering on top of it", () =
     expect(at(1000).diffBoot!.lo).toBeGreaterThan(0);
     expect(signTestP(34, 22)).toBeGreaterThan(0.05);
     expect(at(1000).reconsider.switches).toBeGreaterThan(0);
+    // priced: at 1,000 reconsidering pays once a failure costs about 2.4 budgets; at 250 it never does (it fails more)
+    expect(breakEvenPrice(at(1000).reconsider, at(1000).alone, r.instances, 1000)).toBeCloseTo(1 + ((at(1000).reconsider.mean - at(1000).alone.mean) * 420) / (1000 * 12), 9);
+    expect(breakEvenPrice(at(1000).reconsider, at(1000).alone, r.instances, 1000)!).toBeGreaterThan(2);
+    expect(breakEvenPrice(at(1000).reconsider, at(1000).alone, r.instances, 1000)!).toBeLessThan(3);
+    expect(breakEvenPrice(at(250).reconsider, at(250).alone, r.instances, 250)).toBeNull();
   });
 });
 

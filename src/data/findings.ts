@@ -176,6 +176,15 @@ export const FINDINGS: Finding[] = [
     replication: "untried",
   },
   {
+    id: "domains",
+    block: "data-select-domains",
+    question: { en: "Does the same kind of rule, fitted per domain, help on the robot and road delivery at the tight budget?", zh: "同类规则按领域拟合后，在预算紧张时对机器人和道路配送有帮助吗？" },
+    result: { en: "Robot: nothing to rescue, every instance is solved at 250. Road: 27 rescued, 0 lost (p < 0.001), but the rule is a constant (always goal count) beating the prior's first choice where 92% of instances fail either way.", zh: "机器人：没有可挽救的，250 下每个实例都能解出。道路：挽救 27 个、丢 0 个（p < 0.001），但规则是常数（总是 goal count），在两种做法都有 92% 实例失败的情况下胜过先验的第一选择。" },
+    verdict: "weak",
+    replication: "untried",
+    test: { rescued: 27, lost: 0, preregistered: true },
+  },
+  {
     id: "reconsider",
     block: "data-select-reconsider",
     question: { en: "Does reconsidering during search add anything to choosing once at the start?", zh: "在搜索中重新考虑，能给起点处的一次选择增加什么吗？" },
@@ -417,3 +426,20 @@ export function chanceReport(records: readonly (readonly Finding[])[], rate = 0.
     preregistered: tested.map((f, i) => ({ id: f.id, p: ps[i], holm: adj[i] })),
   };
 }
+
+/**
+ * Every sign test of the selection rule so far, in the order they were run. Each count is checked by a unit test in
+ * src/tests/portfolio.test.ts (selection, replication, pre-registered, powered, boundary and domain tests).
+ */
+export const SELECTION_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; kind: "exploratory" | "replication" | "preregistered" }[] = [
+  { id: "tuned", label: { en: "towers, seeds 1–90, rule tuned on them", zh: "积木塔，种子 1–90，规则在其上调过" }, rescued: 10, lost: 0, kind: "exploratory" },
+  { id: "fresh", label: { en: "towers, fresh seeds 91–180", zh: "积木塔，新种子 91–180" }, rescued: 4, lost: 2, kind: "replication" },
+  { id: "prereg", label: { en: "towers, seeds 181–360, pre-registered", zh: "积木塔，种子 181–360，预注册" }, rescued: 6, lost: 1, kind: "preregistered" },
+  { id: "powered", label: { en: "towers, seeds 361–780, pre-registered and powered", zh: "积木塔，种子 361–780，预注册且功效足够" }, rescued: 14, lost: 3, kind: "preregistered" },
+  { id: "b375", label: { en: "the same seeds and rule at budget 375", zh: "同样的种子和规则，预算 375" }, rescued: 7, lost: 4, kind: "preregistered" },
+  { id: "b500", label: { en: "… at budget 500", zh: "……预算 500" }, rescued: 8, lost: 4, kind: "preregistered" },
+  { id: "b750", label: { en: "… at budget 750", zh: "……预算 750" }, rescued: 5, lost: 4, kind: "preregistered" },
+  { id: "b1000", label: { en: "… at budget 1,000", zh: "……预算 1,000" }, rescued: 3, lost: 3, kind: "preregistered" },
+  { id: "road", label: { en: "road delivery, seeds 361–780 (rule: always goal count)", zh: "道路配送，种子 361–780（规则：总是 goal count）" }, rescued: 27, lost: 0, kind: "preregistered" },
+  { id: "robot", label: { en: "robot, seeds 361–780 (nothing to rescue)", zh: "机器人，种子 361–780（没有可挽救的）" }, rescued: 0, lost: 0, kind: "preregistered" },
+];
