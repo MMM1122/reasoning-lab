@@ -721,7 +721,8 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   const rr = c.locator("[data-cdclchoice-rephase-random]");
   await expect(rr.locator('[data-cdclchoice-scope="rephase-walk"]')).toHaveAttribute("data-reads", "2768955", { timeout: 60000 });
   await expect(rr.locator('[data-cdclchoice-scope="all"]')).toHaveAttribute("data-reads", "2569175");
-  await expect(rr.locator("[data-cdclchoice-rephase]")).toHaveAttribute("data-cdclchoice-rephase", "no-gain");
+  await expect(rr.locator("[data-cdclchoice-rephase]")).toHaveAttribute("data-cdclchoice-rephase", "between");
+  await expect(rr.locator("[data-cdclchoice-rephase]")).toContainText("It beats trying true every time but not plain phase saving");
   await expect(rr.locator("[data-cdclchoice-rephase]")).toContainText("The WalkSAT target read 2,768,955");
 });
 
