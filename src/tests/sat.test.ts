@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { round } from "@/lib/statistics/stats";
-import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRestartBatch, cdclRestartReliability, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRestartBatch, cdclRestartReliability, ratioInterval, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, phaseMask, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planRestartCheck, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -756,5 +756,24 @@ describe("which restart settings differ reliably from the default", () => {
     const first20 = cdclRestartReliability(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
     const batch = cdclRestartBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
     expect(first20.map((r) => r.reads)).toEqual(batch.map((r) => r.reads));
+  });
+});
+
+describe("does the restart result carry over to planning formulas", () => {
+  it("the paired ratio interval is exact on constant ratios and brackets the geometric mean", () => {
+    expect(ratioInterval([2, 4, 8], [1, 2, 4])).toEqual({ ratio: 2, lo: 2, hi: 2 });
+    const r = ratioInterval([1, 4], [2, 2]);
+    expect(r.ratio).toBeCloseTo(Math.sqrt(0.5 * 2), 10);
+    expect(r.lo).toBeLessThanOrEqual(r.ratio);
+    expect(r.hi).toBeGreaterThanOrEqual(r.ratio);
+  });
+
+  it("Luby × 16 with phase saving is reliably cheaper on the robot but reliably dearer on towers and road", { timeout: 300000 }, () => {
+    const rows = planRestartCheck(Array.from({ length: 30 }, (_, i) => i + 1));
+    const v = (cell: string, s: string) => rows.find((r) => r.cell === cell && r.setting === s)!;
+    expect(["robot-3", "robot-4", "towers-5", "road-5"].map((c) => v(c, "luby-16-all").verdict)).toEqual(["cheaper", "cheaper", "dearer", "dearer"]);
+    expect(["robot-3", "robot-4", "towers-5", "road-5"].map((c) => round(v(c, "luby-16-all").ratio, 3))).toEqual([0.918, 0.904, 1.089, 1.26]);
+    // phase saving alone: helps the robot, hurts the road
+    expect([v("robot-3", "luby-32-all").verdict, v("road-5", "luby-32-all").verdict]).toEqual(["cheaper", "dearer"]);
   });
 });

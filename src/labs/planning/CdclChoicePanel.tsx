@@ -7,7 +7,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanRestartRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -33,7 +33,18 @@ export function CdclChoicePanel() {
   const [error, setError] = useState<string | null>(null);
   const [ciPrediction, setCiPrediction] = useState<"none" | "few" | "most" | "">("");
   const [ci, setCi] = useState<{ rows: RestartReliabilityRow[]; prediction: "none" | "few" | "most" } | null>(null);
-  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci";
+  const [prPrediction, setPrPrediction] = useState<"all" | "some" | "none" | "">("");
+  const [pr, setPr] = useState<{ rows: PlanRestartRow[]; prediction: "all" | "some" | "none" } | null>(null);
+  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart";
+  const runPr = () => {
+    if (!prPrediction) return;
+    setError(null);
+    const pred = prPrediction;
+    jobs.run({ kind: "planrestart", seeds: Array.from({ length: 30 }, (_, i) => i + 1) }).then(
+      (r) => r.kind === "planrestart" && setPr({ rows: r.rows, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
   const runCi = () => {
     if (!ciPrediction) return;
     setError(null);
@@ -623,6 +634,74 @@ export function CdclChoicePanel() {
                           <td className="px-2 py-0.5">{r.reads.toLocaleString()}</td>
                           <td className={`px-2 py-0.5 ${r.verdict === "cheaper" ? "text-solution" : r.verdict === "dearer" ? "text-warn" : ""}`}>{r.verdict === "default" ? t("default", "默认") : `×${round(r.ratio, 3)}`}</td>
                           <td className="px-2 py-0.5">{r.verdict === "default" ? "—" : `${round(r.lo, 3)}–${round(r.hi, 3)}`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-3" data-planrestart>
+          <p className="text-xs text-muted">
+            {t(
+              "Does that result carry over to planning? Random formulas have no structure; planning formulas do. Here 30 seeded instances of each of four planning problems (the robot with 3 and with 4 balls, towers of 5 blocks, road with 5 places and 2 packages) are solved as SAT, and Luby × 16 with phase saving, phase saving alone and Luby × 16 alone are each compared with the default instance by instance, as above.",
+              "这个结果能延续到规划吗？随机公式没有结构，规划公式有。这里四个规划问题（3 个球和 4 个球的机器人、5 个积木的塔、5 个地点 2 个包裹的道路）各取 30 个带种子的实例按 SAT 求解，把 Luby × 16 加相位保存、只用相位保存、只用 Luby × 16 分别与默认设置逐个实例比较，方法同上。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Luby × 16 with phase saving will be reliably cheaper than the default on…", "Luby × 16 加相位保存会可靠地比默认便宜的是……")}</span>
+            <select className={`${selectClass} max-w-full`} value={prPrediction} onChange={(e) => setPrPrediction(e.target.value as "all" | "some" | "none" | "")} aria-label={t("Planning restart prediction", "规划重启预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="all">{t("all four problems", "全部四个问题")}</option>
+              <option value="some">{t("some of them", "其中一些")}</option>
+              <option value="none">{t("none of them", "一个也没有")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runPr} disabled={running || !prPrediction}>
+            {jobs.busy === "planrestart" ? t("Running…", "运行中…") : t("▶ 3 settings on 4 planning problems × 30 instances", "▶ 3 种设置，4 个规划问题 × 30 个实例")}
+          </button>
+          {pr && (() => {
+            const combo = pr.rows.filter((r) => r.setting === "luby-16-all");
+            const cheap = combo.filter((r) => r.verdict === "cheaper");
+            const dear = combo.filter((r) => r.verdict === "dearer");
+            const outcome = cheap.length === combo.length ? "all" : cheap.length > 0 ? "some" : "none";
+            const cellName: Record<string, string> = { "robot-3": t("robot, 3 balls", "机器人，3 个球"), "robot-4": t("robot, 4 balls", "机器人，4 个球"), "towers-5": t("towers of 5", "5 个积木的塔"), "road-5": t("road, 5 places, 2 packages", "道路，5 个地点 2 个包裹") };
+            const setName: Record<PlanRestartRow["setting"], string> = { "luby-16-all": t("Luby × 16 + phase saving", "Luby × 16 + 相位保存"), "luby-32-all": t("phase saving alone", "只用相位保存"), "luby-16-none": t("Luby × 16 alone", "只用 Luby × 16") };
+            const cells = [...new Set(pr.rows.map((r) => r.cell))];
+            return (
+              <div className="space-y-1" data-planrestart-result>
+                <p className={outcome === pr.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-planrestart-verdict={outcome} data-cheaper={cheap.map((r) => r.cell).join("|")} data-dearer={dear.map((r) => r.cell).join("|")}>
+                  {t(
+                    `Luby × 16 with phase saving is reliably cheaper on ${cheap.length ? cheap.map((r) => cellName[r.cell]).join(" and ") : "none of the problems"}${dear.length ? ` and reliably dearer on ${dear.map((r) => cellName[r.cell]).join(" and ")}` : ""}${outcome === pr.prediction ? " — as you predicted." : " — not what you predicted."} The one setting that survived 100 random formulas does not carry over as a rule: which restart and phase settings help depends on the problem's structure, and on these encodings phase saving is what helps the robot and hurts the road. A solver default is a bet on the formulas it will meet; a test on one family of formulas says little about another.`,
+                    `Luby × 16 加相位保存在${cheap.length ? cheap.map((r) => cellName[r.cell]).join("和") : "任何问题上都不"}可靠地更便宜${dear.length ? `，在${dear.map((r) => cellName[r.cell]).join("和")}可靠地更贵` : ""}${outcome === pr.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在 100 个随机公式上经受住检验的唯一设置，并不能作为规则延续下去：哪些重启和相位设置有帮助取决于问题的结构，在这些编码上，相位保存帮助了机器人，却伤害了道路。求解器的默认设置是对它将遇到的公式下的赌注；在一类公式上的检验，对另一类公式说明不了多少。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Restart settings on planning formulas against the default", "规划公式上的重启设置与默认比较")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("problem", "问题")}</th>
+                        {(["luby-16-all", "luby-32-all", "luby-16-none"] as const).map((s) => (
+                          <th key={s} className="px-2 py-1 font-normal">
+                            {t(`${setName[s]} (× default, 95%)`, `${setName[s]}（× 默认，95%）`)}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cells.map((c) => (
+                        <tr key={c} className="border-b border-line/40" data-planrestart-row={c}>
+                          <td className="px-2 py-0.5">{cellName[c] ?? c}</td>
+                          {pr.rows
+                            .filter((r) => r.cell === c)
+                            .map((r) => (
+                              <td key={r.setting} className={`px-2 py-0.5 ${r.verdict === "cheaper" ? "text-solution" : r.verdict === "dearer" ? "text-warn" : ""}`} data-setting={r.setting} data-ratio={round(r.ratio, 3)}>
+                                ×{round(r.ratio, 3)} ({round(r.lo, 2)}–{round(r.hi, 2)})
+                              </td>
+                            ))}
                         </tr>
                       ))}
                     </tbody>

@@ -1085,20 +1085,26 @@ export function cdclRestartReliability(n: number, ratio: number, seeds: number[]
   });
   const base = settings.findIndex((s) => s.sc.id === "luby-32" && s.phase === "none");
   return settings.map((s, i) => {
-    const logs = reads[i].map((x, j) => Math.log(x / reads[base][j]));
-    const mean = logs.reduce((a, x) => a + x, 0) / logs.length;
-    // bootstrap over formulas (seeded, so the interval is reproducible)
-    const rng = mulberry32(7);
-    const means: number[] = [];
-    for (let b = 0; b < 2000; b++) {
-      let sum = 0;
-      for (let j = 0; j < logs.length; j++) sum += logs[Math.floor(rng() * logs.length)];
-      means.push(sum / logs.length);
-    }
-    means.sort((a, b) => a - b);
-    const lo = Math.exp(means[50]),
-      hi = Math.exp(means[1949]);
+    const { ratio: gm, lo, hi } = ratioInterval(reads[i], reads[base]);
     const verdict = i === base ? "default" : hi < 1 ? "cheaper" : lo > 1 ? "dearer" : "unclear";
-    return { schedule: s.sc.id as RestartSchedule, phase: s.phase, reads: reads[i].reduce((a, x) => a + x, 0), ratio: Math.exp(mean), lo, hi, verdict };
+    return { schedule: s.sc.id as RestartSchedule, phase: s.phase, reads: reads[i].reduce((a, x) => a + x, 0), ratio: gm, lo, hi, verdict };
   });
+}
+
+/**
+ * Paired comparison of two cost lists on the same instances: the geometric mean of xs[j] / base[j] with a 95%
+ * bootstrap interval from resampling instances (seeded, so the interval is reproducible).
+ */
+export function ratioInterval(xs: number[], base: number[]): { ratio: number; lo: number; hi: number } {
+  const logs = xs.map((x, j) => Math.log(x / base[j]));
+  const mean = logs.reduce((a, x) => a + x, 0) / logs.length;
+  const rng = mulberry32(7);
+  const means: number[] = [];
+  for (let b = 0; b < 2000; b++) {
+    let sum = 0;
+    for (let j = 0; j < logs.length; j++) sum += logs[Math.floor(rng() * logs.length)];
+    means.push(sum / logs.length);
+  }
+  means.sort((a, b) => a - b);
+  return { ratio: Math.exp(mean), lo: Math.exp(means[50]), hi: Math.exp(means[1949]) };
 }

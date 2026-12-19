@@ -755,6 +755,13 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-cheaper", "luby-16|all");
   await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-dearer", "luby-400|none,glucose-0.8|none");
   await expect(ci.locator('[data-restartci-row="luby-16|all"]')).toHaveAttribute("data-ratio", "0.836");
+  const pr = c.locator("[data-planrestart]");
+  await pr.getByLabel("Planning restart prediction").selectOption("all");
+  await pr.getByRole("button", { name: "▶ 3 settings on 4 planning problems × 30 instances" }).click();
+  await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-planrestart-verdict", "some", { timeout: 60000 });
+  await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-cheaper", "robot-3|robot-4");
+  await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-dearer", "towers-5|road-5");
+  await expect(pr.locator('[data-planrestart-row="road-5"] [data-setting="luby-16-all"]')).toHaveAttribute("data-ratio", "1.26");
   await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
 });
 
