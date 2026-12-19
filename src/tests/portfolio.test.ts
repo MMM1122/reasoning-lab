@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, marginSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -445,5 +445,23 @@ describe("switching margin: the learned controller switches only when the altern
     expect(road.map((x) => Math.round(x.meanSwitches * x.instances))).toEqual([80, 80, 80, 80]);
     expect(road.map((x) => x.stagnantSwitches)).toEqual([80, 80, 80, 80]);
     expect(`${round(road[0].diff!.mean, 1)}±${round(road[0].diff!.half, 1)}`).toBe("131.8±14.5");
+  });
+});
+
+describe("stagnation threshold: write a search off later", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("on four cells a later write-off shrinks road's loss from +131.8 to +73.6 (80 switches to 9) but never beats never switching", { timeout: 300000 }, () => {
+    const cells = stagnationSweepReplication(blocks6, p);
+    const pts = cells.flatMap((c) => c.points);
+    expect(pts.map((x) => x.stagnation).slice(0, 4)).toEqual([20, 50, 100, Infinity]);
+    expect(pts.filter((x) => !!x.diff && x.diff.mean + x.diff.half < 0)).toHaveLength(0);
+    const road = cells[3].points;
+    expect(road.map((x) => Math.round(x.meanSwitches * x.instances))).toEqual([80, 24, 9, 10]);
+    expect(road.map((x) => round(x.diff!.mean, 1))).toEqual([131.8, 90.9, 73.6, 73.9]);
+    // the default threshold is the margin-1 learned controller
+    expect(`${round(road[0].diff!.mean, 1)}±${round(road[0].diff!.half, 1)}`).toBe("131.8±14.5");
+    // with no write-off, no switch follows stagnation
+    for (const c of cells) expect(c.points[3].stagnantSwitches).toBe(0);
   });
 });

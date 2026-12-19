@@ -1081,12 +1081,14 @@ export interface MarginCell {
   points: MarginPoint[];
 }
 
+/** One learned-controller variant against never switching: the fields of MarginPoint without the variant's own value. */
+type LearnedVsNever = Omit<MarginPoint, "margin">;
+
 /**
- * Make the learned controller switch less: it switches only when the alternative looks at least `margin` times
- * cheaper. Each margin is compared with never switching on the same instances, with the prior learned on the other
- * folds; the panel's evaluation cost and interval apply.
+ * Run the learned controller with each parameter change in `variants`, and never switching, on the same instances,
+ * with the prior learned on the other folds; everything else comes from p.
  */
-export function marginSweep(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): MarginPoint[] {
+function learnedVariantsVsNever(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, variants: Partial<PortfolioParams>[], folds: number, onProgress?: (done: number, total: number) => void): LearnedVsNever[] {
   const problems = new Map<number, PlanningProblem>();
   const ms: MemberMeasure[] = [];
   seeds.forEach((seed, i) => {
@@ -1105,16 +1107,15 @@ export function marginSweep(cfg: LeagueInstanceConfig, seeds: number[], p: Portf
     for (const m of ms.filter((x) => seeds.indexOf(x.seed) % folds === f)) {
       const problem = problems.get(m.seed)!;
       const base = { ...p, prior, priorTable: undefined };
-      obs.push({ never: runPortfolio(problem, "learned", { ...base, switchAfter: Infinity }), runs: SWITCH_MARGINS.map((switchMargin) => runPortfolio(problem, "learned", { ...base, switchMargin })) });
+      obs.push({ never: runPortfolio(problem, "learned", { ...base, switchAfter: Infinity }), runs: variants.map((v) => runPortfolio(problem, "learned", { ...base, ...v })) });
       onProgress?.(++done, 2 * seeds.length);
     }
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-  return SWITCH_MARGINS.map((margin, k) => {
+  return variants.map((_, k) => {
     const both = obs.filter((o) => o.never.solved && o.runs[k].solved);
     const d = both.map((o) => o.runs[k].total - o.never.total);
     return {
-      margin,
       instances: obs.length,
       common: both.length,
       meanSwitches: mean(obs.map((o) => o.runs[k].switches)),
@@ -1127,6 +1128,47 @@ export function marginSweep(cfg: LeagueInstanceConfig, seeds: number[], p: Portf
       neverOnly: obs.filter((o) => !o.runs[k].solved && o.never.solved).length,
     };
   });
+}
+
+/**
+ * Make the learned controller switch less: it switches only when the alternative looks at least `margin` times
+ * cheaper. Each margin is compared with never switching on the same instances, with the prior learned on the other
+ * folds; the panel's evaluation cost and interval apply.
+ */
+export function marginSweep(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): MarginPoint[] {
+  return learnedVariantsVsNever(cfg, seeds, p, SWITCH_MARGINS.map((switchMargin) => ({ switchMargin })), folds, onProgress).map((x, k) => ({ margin: SWITCH_MARGINS[k], ...x }));
+}
+
+/** Stagnation thresholds swept by stagnationSweep (expansions without a fall in best h; Infinity: a search is never written off). */
+export const STAGNATIONS = [20, 50, 100, Infinity];
+
+export type StagnationPoint = LearnedVsNever & { stagnation: number };
+
+export interface StagnationCell {
+  label: ReplicationRow["label"];
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  points: StagnationPoint[];
+}
+
+/**
+ * Stagnation triggers almost every switch of the learned controller: a search whose best h has not fallen for
+ * `stagnation` expansions gets an infinite estimate. Sweep the threshold against never switching.
+ */
+export function stagnationSweep(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): StagnationPoint[] {
+  return learnedVariantsVsNever(cfg, seeds, p, STAGNATIONS.map((stagnation) => ({ stagnation })), folds, onProgress).map((x, k) => ({ stagnation: STAGNATIONS[k], ...x }));
+}
+
+/** stagnationSweep on the four replication cells. */
+export function stagnationSweepReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): StagnationCell[] {
+  const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
+  const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
+    { label: "original", cfg, from: 1 },
+    { label: "fresh-seeds", cfg, from: 91 },
+    ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
+  ];
+  return cells.map((c, i) => ({ label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], points: stagnationSweep(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t)) }));
 }
 
 /** marginSweep on the four replication cells (seeds 1–90, fresh seeds 91–180, the two other domains). */

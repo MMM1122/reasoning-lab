@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -14,6 +14,8 @@ const FOLDS = 5;
 type Clear = "conditional" | "pooled" | "both" | "neither";
 /** meta sweep: does the learned controller clearly beat never switching anywhere when evaluations are free, and does it at the panel's cost */
 type MsOutcome = "pays" | "free-only" | "never";
+/** stagnation sweep: some threshold clearly beats never switching, some cell's loss shrinks outside its interval at 20, or nothing changes */
+type SgOutcome = "beats" | "partly" | "nothing";
 /** a paired interval (normal and bootstrap) entirely below 0 */
 const clearlyBelow = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean + pt.freeDiff.half < 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.hi < 0;
 const clearlyAbove = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean - pt.freeDiff.half > 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.lo > 0;
@@ -52,11 +54,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [msPrediction, setMsPrediction] = useState<MsOutcome | "">("");
   const [mg, setMg] = useState<{ cells: MarginCell[]; key: string; prediction: "yes" | "no" } | null>(null);
   const [mgPrediction, setMgPrediction] = useState<"yes" | "no" | "">("");
+  const [sg, setSg] = useState<{ cells: StagnationCell[]; key: string; prediction: SgOutcome } | null>(null);
+  const [sgPrediction, setSgPrediction] = useState<SgOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -131,6 +135,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = mgPrediction;
     jobs.run({ kind: "margin", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "margin" && setMg({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const sgShown = sg && sg.key === msKey ? sg : null;
+  const runSg = () => {
+    if (sgPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = sgPrediction;
+    jobs.run({ kind: "stagnation", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "stagnation" && setSg({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -731,6 +746,87 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "switch-margins", cfg, params },
                     `clear wins ${wins} of ${pts.length}; ${stagnantShare}% of switches after stagnation`,
                     mgShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, margin: pt.margin, common: pt.common, switches: round(pt.meanSwitches, 3), stagnantSwitches: pt.stagnantSwitches, learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-stagnation>
+        <p className="text-xs text-muted">
+          {t(
+            `Since stagnation triggers almost every switch, write a search off later: its estimate becomes infinite only after 20, 50 or 100 expansions without a fall in its best h, or never. Each threshold is compared with never switching on the same four cells, at your evaluation cost (${params.metaCost}) and interval (${params.metaEvery}).`,
+            `既然几乎每次切换都由停滞触发，就晚一点放弃一个搜索：只有在其最佳 h 连续 20、50 或 100 次扩展没有下降后，它的估计才变为无穷大，或者永不。每个阈值都在同样的四个格上与永不切换比较，使用你的评估代价（${params.metaCost}）和间隔（${params.metaEvery}）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Raising the stagnation threshold will…", "提高停滞阈值会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={sgPrediction} onChange={(e) => setSgPrediction(e.target.value as SgOutcome | "")} aria-label={t("Stagnation prediction", "停滞预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("make it beat never switching somewhere", "让它在某处胜过永不切换")}</option>
+            <option value="partly">{t("shrink its loss, but not below never switching", "缩小它的损失，但不低于永不切换")}</option>
+            <option value="nothing">{t("change nothing that matters", "不改变任何要紧的东西")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSg} disabled={running || sgPrediction === ""}>
+          {jobs.running === "stagnation" ? t("Running…", "运行中…") : t("▶ Stagnation thresholds on 4 × 90 seeds", "▶ 停滞阈值，4 × 90 个种子")}
+        </button>
+        {sgShown && (() => {
+          const pts = sgShown.cells.flatMap((c) => c.points);
+          const isBelow = (pt: StagnationPoint) => !!pt.diff && Number.isFinite(pt.diff.half) && pt.diff.mean + pt.diff.half < 0 && !!pt.diffBoot && pt.diffBoot.hi < 0;
+          const shrunk = sgShown.cells.filter((c) => {
+            const first = c.points[0].diff;
+            return !!first && c.points.slice(1).some((pt) => !!pt.diff && pt.diff.mean < first.mean - first.half);
+          });
+          const outcome: SgOutcome = pts.some(isBelow) ? "beats" : shrunk.length ? "partly" : "nothing";
+          const sName = (x: number) => (Number.isFinite(x) ? String(x) : t("never", "永不"));
+          const labelName = (c: StagnationCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-stagnation-result>
+              <p className={outcome === sgShown.prediction ? "text-solution" : "text-warn"} data-stagnation-verdict={outcome} data-shrunk={shrunk.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")}>
+                {t(
+                  `${outcome === "beats" ? "Some threshold makes the learned controller clearly cheaper than never switching." : outcome === "partly" ? `A later write-off shrinks the loss clearly in ${shrunk.length} of 4 cells (${shrunk.map((c) => labelName(c)).join(", ")}), but no threshold makes the learned controller cheaper than never switching.` : "No threshold changes the comparison clearly."}${outcome === sgShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried road delivery falls from +131.8 to about +74 once a search gets 100 expansions before it is written off (80 switches drop to about 10), and what is left is the price of evaluating every ${params.metaEvery} expansions. On the towers and the robot the switches were already rare, so the threshold has little to act on.`,
+                  `${outcome === "beats" ? "某个阈值让学习型控制器明确比永不切换便宜。" : outcome === "partly" ? `更晚放弃在 4 个格中的 ${shrunk.length} 个里明确缩小了损失（${shrunk.map((c) => labelName(c)).join("，")}），但没有哪个阈值让学习型控制器比永不切换便宜。` : "没有阈值明确改变比较结果。"}${outcome === sgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，当一个搜索在被放弃前能有 100 次扩展时，道路配送从 +131.8 降到约 +74（80 次切换降到约 10 次），剩下的是每 ${params.metaEvery} 次扩展评估一次的代价。在积木塔和机器人上切换本来就很少，所以阈值没有多少可作用的。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Stagnation thresholds against never switching", "停滞阈值与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("stagnation", "停滞")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved by one only (learned / never)", "仅一方解出（学习型 / 永不）")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sgShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.stagnation}`} className="border-b border-line/40" data-stagnation-row={`${c.label}-${c.cfg.domain}-${sName(pt.stagnation)}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{sName(pt.stagnation)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                        <td className="px-2 py-0.5">
+                          {pt.learnedOnly} / {pt.neverOnly}
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · stagnation thresholds · ${cfg.domain}`,
+                    { experiment: "stagnation-thresholds", cfg, params },
+                    `${outcome}; ${shrunk.length} cells with a clearly smaller loss`,
+                    sgShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, stagnation: sName(pt.stagnation), common: pt.common, switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
                   )
                 }
               >
