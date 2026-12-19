@@ -3,7 +3,7 @@ import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedP
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type PhaseScope, type SatPlanResult } from "@/lib/algorithms/satplan";
 import { cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclDecayBatch, DECAYS, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
-import { masCompare, masLeague, masSweep, masVoteTest, type MasVoteResult, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
+import { masCompare, masLeague, masSweep, masVoteTest, masVoteSizes, type MasVoteSizeRow, type MasVoteResult, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -45,6 +45,7 @@ export type PlanJob =
   | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
   | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number; axis?: MasLeagueAxis }
   | { kind: "masvote"; cfg: LeagueInstanceConfig; bound: number }
+  | { kind: "masvotesize"; cfg: LeagueInstanceConfig; bound: number }
   | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "cdclchoice"; instance: { random: { n: number; ratio: number; seeds: number[] } } | { source: SatSource; maxHorizon: number }; restarts: boolean }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
@@ -85,6 +86,7 @@ export type PlanJobResult =
   | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
+  | { kind: "masvotesize"; rows: MasVoteSizeRow[]; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
@@ -217,6 +219,14 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   if (job.kind === "cdcl") {
     const f = cdclFormula(job.instance);
     return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses, 100000, 10, !!job.watched), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
+  }
+  if (job.kind === "masvotesize") {
+    // the first 1, 3 or 5 of seeds 1–5 vote; every vote is tested on held-out seeds 6–10
+    const at = (seed: number) => {
+      const d = leagueInstance(job.cfg, seed);
+      return { seed, problem: toProblem(d, groundReachable(d)) };
+    };
+    return { kind: "masvotesize", rows: masVoteSizes([1, 2, 3, 4, 5].map(at), [6, 7, 8, 9, 10].map(at), job.bound, [1, 3, 5], 4, 20000, onProgress), ms: now() - t0 };
   }
   if (job.kind === "masvote") {
     // train on seeds 1–3, test on held-out seeds 4–10 and on seeds 1–10 of a one-size-larger instance

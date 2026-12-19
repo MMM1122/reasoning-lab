@@ -457,6 +457,24 @@ describe("merge strategies and label reduction", () => {
     expect([...g.heldOut, ...g.larger].every((x) => x.shared === x.h)).toBe(true);
   });
 
+  it("vote size: one training instance votes the same plan as five on the towers at N = 4, while five voters on the robot at N = 64 pick a bisimulation shrink that raises held-out expansions from 29.6 to 46.2", { timeout: 180000 }, () => {
+    const run = (domain: "blocks" | "gripper", bound: number) => {
+      const r = runPlanJob({ kind: "masvotesize", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound });
+      if (r.kind !== "masvotesize") throw new Error("wrong job");
+      return r.rows;
+    };
+    const towers = run("blocks", 4);
+    expect(towers.map((x) => x.n)).toEqual([1, 3, 5]);
+    expect(towers.map((x) => x.vote.join(","))).toEqual(["h,bisim,h,h", "h,bisim,h,h", "h,bisim,h,h"]);
+    expect(towers.map((x) => round(x.meanShared!, 1))).toEqual([30.2, 30.2, 30.2]);
+    expect(round(towers[0].meanH!, 1)).toBe(43.6);
+    // scoring grows with the voters; the 3-voter cost matches the masvote job's training cost
+    expect(towers.map((x) => x.scoring)).toEqual([3928, 35322, 55026]);
+    const robot = run("gripper", 64);
+    expect(robot.map((x) => x.vote.join(","))).toEqual(["", "h,h,h,h", "h,bisim,h,h"]);
+    expect(robot.map((x) => round(x.meanShared!, 1))).toEqual([29.6, 29.6, 46.2]);
+  });
+
   it("A*-scored search stays admissible, and mean-h scoring spends no scoring expansions", () => {
     for (const [name, p] of problems) {
       const exact = exactDistances(p);

@@ -1150,3 +1150,55 @@ export function masVoteTest(train: { seed: number; problem: PlanningProblem }[],
   };
   return { plans, vote, trainScoring, heldOut: heldOut.map((x) => row(x.seed, x.problem, true)), larger: larger.map((x) => row(x.seed, x.problem, false)) };
 }
+
+export interface MasVoteSizeRow {
+  /** training instances voting (the first n), the plan they vote, and the scoring expansions spent on them */
+  n: number;
+  vote: ShrinkStrategy[];
+  scoring: number;
+  /** mean A* expansions on the held-out instances: goal distance (same label reduction) and the voted plan, over instances both solve */
+  meanH: number | null;
+  meanShared: number | null;
+}
+
+const majority = (plans: ShrinkStrategy[][]): ShrinkStrategy[] => {
+  const len = Math.max(0, ...plans.map((p) => p.length));
+  return Array.from({ length: len }, (_, i) => (2 * plans.filter((p) => p[i] === "bisim").length > plans.length ? "bisim" : "h") as ShrinkStrategy);
+};
+
+/**
+ * How many training instances the vote needs: the A*-scored plans of the training instances are computed once, the
+ * first n of them vote (n in sizes), and every vote is tested on the same held-out instances.
+ */
+export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[], heldOut: { seed: number; problem: PlanningProblem }[], bound: number, sizes = [1, 3, 5], k = 4, cap = 20000, onRow?: (done: number, total: number) => void): MasVoteSizeRow[] {
+  const total = train.length + heldOut.length;
+  let done = 0;
+  const searched = train.map(({ seed, problem }) => {
+    const m = masSearch(problem, bound, k, seed, "astar");
+    onRow?.(++done, total);
+    return { plan: m.plan, scoring: m.scoreExpanded };
+  });
+  const ex = (problem: PlanningProblem, m: MasAbstraction) => {
+    const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
+    return r.plan && !r.truncated ? r.expanded : null;
+  };
+  const votes = sizes.map((n) => majority(searched.slice(0, n).map((x) => x.plan)));
+  // test each distinct plan once per held-out instance
+  const cache = new Map<string, (number | null)[]>();
+  const baseline = heldOut.map(({ seed, problem }) => {
+    const h = ex(problem, buildMas(problem, bound, { perStep: true, shrinkPlan: [], seed }));
+    onRow?.(++done, total);
+    return h;
+  });
+  const test = (plan: ShrinkStrategy[]) => {
+    const key = plan.join(",");
+    if (!cache.has(key)) cache.set(key, heldOut.map(({ seed, problem }, i) => (plan.every((x) => x === "h") ? baseline[i] : ex(problem, buildMas(problem, bound, { perStep: true, shrinkPlan: plan, seed })))));
+    return cache.get(key)!;
+  };
+  return sizes.map((n, i) => {
+    const shared = test(votes[i]);
+    const ok = heldOut.map((_, j) => j).filter((j) => baseline[j] !== null && shared[j] !== null);
+    const mean = (xs: (number | null)[]) => (ok.length ? ok.reduce((a, j) => a + (xs[j] as number), 0) / ok.length : null);
+    return { n, vote: votes[i], scoring: searched.slice(0, n).reduce((a, x) => a + x.scoring, 0), meanH: mean(baseline), meanShared: mean(shared) };
+  });
+}

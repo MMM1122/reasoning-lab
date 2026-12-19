@@ -5,7 +5,7 @@ import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import type { MasLeagueAxis, MasLeagueRow, MasLeagueSummary, MasLeagueVariant, MergeStrategy, ShrinkStrategy, StepVariant } from "@/lib/algorithms/mas";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
-import type { MasVoteResult, MasVoteRow } from "@/lib/algorithms/mas";
+import type { MasVoteResult, MasVoteRow, MasVoteSizeRow } from "@/lib/algorithms/mas";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
@@ -15,6 +15,8 @@ const SEEDS = Array.from({ length: 10 }, (_, i) => i + 1);
 type Domain = LeagueInstanceConfig["domain"];
 /** the voted plan on held-out instances, against goal-distance shrinking */
 type VoteOutcome = "fewer" | "same" | "more";
+/** the number of voting instances with the fewest held-out expansions (the smallest when several tie), or "tie" when all three agree */
+type SizeOutcome = "1" | "3" | "5" | "tie";
 type Result = { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; domain: Domain; bound: number; axis: MasLeagueAxis };
 
 /** Every merge strategy on ten seeded random instances: what the building costs against what A* saves. */
@@ -27,6 +29,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
   const [axis, setAxis] = useState<MasLeagueAxis>("merge");
   const [vote, setVote] = useState<(MasVoteResult & { domain: Domain; bound: number; prediction: VoteOutcome }) | null>(null);
   const [votePrediction, setVotePrediction] = useState<VoteOutcome | "">("");
+  const [sizes, setSizes] = useState<{ rows: MasVoteSizeRow[]; domain: Domain; bound: number; prediction: SizeOutcome } | null>(null);
+  const [sizePrediction, setSizePrediction] = useState<SizeOutcome | "">("");
   const shrinkName: Record<ShrinkStrategy, string> = {
     h: t("goal distance, then bisimulation (default)", "目标距离，再双模拟（默认）"),
     bisim: t("bisimulation alone", "仅双模拟"),
@@ -78,6 +82,18 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     );
   };
   const voteShown = vote && vote.domain === domain && vote.bound === bound ? vote : null;
+  const runSizes = () => {
+    if (sizePrediction === "") return;
+    setError(null);
+    const d = domain,
+      b = bound,
+      pred = sizePrediction;
+    jobs.run({ kind: "masvotesize", cfg: { ...BASE, domain: d }, bound: b }).then(
+      (r) => r.kind === "masvotesize" && setSizes({ rows: r.rows, domain: d, bound: b, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const sizesShown = sizes && sizes.domain === domain && sizes.bound === bound ? sizes : null;
   const fewest = shown ? Math.min(...shown.summary.map((s) => s.meanExpanded ?? Infinity)) : null;
   const bisimShare = (v: MasLeagueVariant) => {
     const mine = shown!.rows.filter((r) => r.variant === v && r.rule !== "fixed");
@@ -418,6 +434,39 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               </div>
             );
           })()}
+          <div className="space-y-2 border-t border-line pt-2" data-mas-vote-size>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("How many training instances should vote? The first 1, 3 or 5 of instances 1–5 vote, and every vote is tested on held-out instances 6–10. Fewest held-out expansions with…", "需要几个训练实例投票？实例 1–5 中的前 1、3 或 5 个投票，每次投票都在留出实例 6–10 上测试。留出扩展最少的是……")}</span>
+              <select className={`${selectClass} max-w-full`} value={sizePrediction} onChange={(e) => setSizePrediction(e.target.value as SizeOutcome | "")} aria-label={t("Vote size prediction", "投票规模预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="1">{t("1 instance", "1 个实例")}</option>
+                <option value="3">{t("3 instances", "3 个实例")}</option>
+                <option value="5">{t("5 instances", "5 个实例")}</option>
+                <option value="tie">{t("all the same", "都一样")}</option>
+              </select>
+            </label>
+            <button className={buttonClass} onClick={runSizes} disabled={running || jobs.busy === "masvotesize" || sizePrediction === ""}>
+              {jobs.busy === "masvotesize" ? t("Running…", "运行中…") : t("▶ Vote with 1, 3 and 5 training instances", "▶ 用 1、3、5 个训练实例投票")}
+            </button>
+            {sizesShown && (() => {
+              const rs = sizesShown.rows;
+              const vals = rs.map((r) => r.meanShared ?? Infinity);
+              const lo = Math.min(...vals);
+              const outcome: SizeOutcome = vals.every((v) => Math.abs(v - vals[0]) < 0.05) ? "tie" : (String(rs[vals.findIndex((v) => Math.abs(v - lo) < 0.05)].n) as SizeOutcome);
+              const planText = (plan: string[]) => (plan.length ? plan.map((x) => (x === "bisim" ? "B" : "h")).join("") : "h…");
+              return (
+                <div className="space-y-1" data-mas-vote-size-result>
+                  <p className={outcome === sizesShown.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-mas-vote-size-verdict={outcome} data-shared={rs.map((r) => (r.meanShared === null ? "" : round(r.meanShared, 1))).join("|")}>
+                    {t(
+                      `Held-out expansions with the voted plan: ${rs.map((r) => `${r.n} voting ${r.meanShared === null ? "—" : round(r.meanShared, 1)} (plan ${planText(r.vote)}, ${r.scoring.toLocaleString()} scoring expansions)`).join("; ")}; goal distance ${rs[0].meanH === null ? "—" : round(rs[0].meanH, 1)}${outcome === sizesShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried one instance already votes the same plan as three or five on the towers and the robot at N = 4 and 9, so the extra scoring buys nothing there. On the robot at N = 64 five voters tip one shrink to bisimulation and the held-out expansions rise from 29.6 to 46.2: more votes are not safer when the instances disagree, because a majority of a few can still pick a choice that is bad on average.`,
+                      `投票计划的留出扩展：${rs.map((r) => `${r.n} 个投票 ${r.meanShared === null ? "—" : round(r.meanShared, 1)}（计划 ${planText(r.vote)}，打分扩展 ${r.scoring.toLocaleString()} 次）`).join("；")}；目标距离 ${rs[0].meanH === null ? "—" : round(rs[0].meanH, 1)}${outcome === sizesShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，在 N = 4 和 9 的积木塔与机器人上，一个实例投出的计划已与三个或五个相同，所以额外的打分在那里什么也买不到。在 N = 64 的机器人上，五个投票者把一次收缩翻成了双模拟，留出扩展从 29.6 升到 46.2：当实例之间意见不一时，票数多并不更安全，因为少数几个的多数仍可能选出平均而言不好的选择。`,
+                    )}
+                  </p>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
     </div>

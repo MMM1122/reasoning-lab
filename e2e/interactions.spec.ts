@@ -865,6 +865,10 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(vt.locator("[data-mas-vote-verdict]")).toHaveAttribute("data-mas-vote-verdict", "same", { timeout: 60000 });
   await expect(vt.locator("[data-mas-vote-verdict]")).toHaveAttribute("data-held-out", "24.6|24.6|24");
   await expect(vt.locator("[data-mas-vote-verdict]")).toContainText("not what you predicted");
+  await vt.getByLabel("Vote size prediction").selectOption("5");
+  await vt.getByRole("button", { name: "▶ Vote with 1, 3 and 5 training instances" }).click();
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-mas-vote-size-verdict", "1", { timeout: 60000 });
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-shared", "29.6|29.6|46.2");
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
