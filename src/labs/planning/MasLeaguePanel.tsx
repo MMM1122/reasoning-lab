@@ -450,19 +450,30 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               {jobs.busy === "masvotesize" ? t("Running…", "运行中…") : t("▶ Vote with 1, 3 and 5 training instances", "▶ 用 1、3、5 个训练实例投票")}
             </button>
             {sizesShown && (() => {
-              const rs = sizesShown.rows;
+              const rs = sizesShown.rows.filter((r) => r.kind === "count");
+              const wr = sizesShown.rows.find((r) => r.kind === "weighted");
+              const tr = sizesShown.rows.find((r) => r.kind === "transfer");
+              const fmt = (x: number | null | undefined) => (x === null || x === undefined ? "—" : round(x, 1));
               const vals = rs.map((r) => r.meanShared ?? Infinity);
               const lo = Math.min(...vals);
               const outcome: SizeOutcome = vals.every((v) => Math.abs(v - vals[0]) < 0.05) ? "tie" : (String(rs[vals.findIndex((v) => Math.abs(v - lo) < 0.05)].n) as SizeOutcome);
               const planText = (plan: string[]) => (plan.length ? plan.map((x) => (x === "bisim" ? "B" : "h")).join("") : "h…");
               return (
                 <div className="space-y-1" data-mas-vote-size-result>
-                  <p className={outcome === sizesShown.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-mas-vote-size-verdict={outcome} data-shared={rs.map((r) => (r.meanShared === null ? "" : round(r.meanShared, 1))).join("|")}>
+                  <p className={outcome === sizesShown.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-mas-vote-size-verdict={outcome} data-shared={rs.map((r) => (r.meanShared === null ? "" : round(r.meanShared, 1))).join("|")} data-weighted={wr ? fmt(wr.meanShared) : ""} data-transfer={tr ? fmt(tr.meanShared) : ""}>
                     {t(
                       `Held-out expansions with the voted plan: ${rs.map((r) => `${r.n} voting ${r.meanShared === null ? "—" : round(r.meanShared, 1)} (plan ${planText(r.vote)}, ${r.scoring.toLocaleString()} scoring expansions)`).join("; ")}; goal distance ${rs[0].meanH === null ? "—" : round(rs[0].meanH, 1)}${outcome === sizesShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried one instance already votes the same plan as three or five on the towers and the robot at N = 4 and 9, so the extra scoring buys nothing there. On the robot at N = 64 five voters tip one shrink to bisimulation and the held-out expansions rise from 29.6 to 46.2: more votes are not safer when the instances disagree, because a majority of a few can still pick a choice that is bad on average.`,
                       `投票计划的留出扩展：${rs.map((r) => `${r.n} 个投票 ${r.meanShared === null ? "—" : round(r.meanShared, 1)}（计划 ${planText(r.vote)}，打分扩展 ${r.scoring.toLocaleString()} 次）`).join("；")}；目标距离 ${rs[0].meanH === null ? "—" : round(rs[0].meanH, 1)}${outcome === sizesShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，在 N = 4 和 9 的积木塔与机器人上，一个实例投出的计划已与三个或五个相同，所以额外的打分在那里什么也买不到。在 N = 64 的机器人上，五个投票者把一次收缩翻成了双模拟，留出扩展从 29.6 升到 46.2：当实例之间意见不一时，票数多并不更安全，因为少数几个的多数仍可能选出平均而言不好的选择。`,
                     )}
                   </p>
+                  {(wr || tr) && (
+                    <p className="text-xs text-muted" data-mas-vote-variants>
+                      {t(
+                        `${wr ? `Weighting the five voters by how much their own scored plan beat all goal distances: ${fmt(wr.meanShared)} (plan ${planText(wr.vote)}). A voter that found nothing better than goal distance weighs 0, so its evidence for goal distance is thrown away, and one voter with a large gain can outvote the rest: on the instances we tried this never fixed the robot at N = 64 and made road at N = 4 worse (85.4 against 76.2). ` : ""}${tr ? `The plan voted at N = ${tr.from} by instances 1–3, used at N = ${sizesShown.bound}: ${fmt(tr.meanShared)} (plan ${planText(tr.vote)}). The k-th shrink at one bound is a different merge from the k-th shrink at another, so the plan does not carry over: on the instances we tried a transferred plan was worse than goal distance in most cases (towers N = 4 to 9: 52.8 against 7.8).` : ""}`,
+                        `${wr ? `按各投票者自己打分的计划胜过全目标距离的幅度加权五个投票者：${fmt(wr.meanShared)}（计划 ${planText(wr.vote)}）。没有找到比目标距离更好的投票者权重为 0，所以它支持目标距离的证据被丢掉了，而一个收益大的投票者可能压过其余所有人：在我们试过的实例上，这从未修好 N = 64 的机器人，还让 N = 4 的道路变差（85.4 对 76.2）。` : ""}${tr ? `实例 1–3 在 N = ${tr.from} 投出的计划用于 N = ${sizesShown.bound}：${fmt(tr.meanShared)}（计划 ${planText(tr.vote)}）。一个界限下的第 k 次收缩与另一个界限下的第 k 次收缩是不同的合并，所以计划不能沿用：在我们试过的实例上，迁移的计划在大多数情况下比目标距离更差（积木塔 N = 4 到 9：52.8 对 7.8）。` : ""}`,
+                      )}
+                    </p>
+                  )}
                 </div>
               );
             })()}

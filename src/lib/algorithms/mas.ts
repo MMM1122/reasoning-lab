@@ -1027,7 +1027,7 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
  * problems that start from sampled states other than the start (fewer is better; those expansions are counted in
  * scoreExpanded), so the real problem's answer is never used.
  */
-export function masSearch(problem: PlanningProblem, bound: number, k: number, seed = 1, scoreBy: "h" | "astar" = "h", sub: { problems?: number; cap?: number } = {}): MasAbstraction & { combos: number; plan: ShrinkStrategy[]; scoreExpanded: number } {
+export function masSearch(problem: PlanningProblem, bound: number, k: number, seed = 1, scoreBy: "h" | "astar" = "h", sub: { problems?: number; cap?: number } = {}): MasAbstraction & { combos: number; plan: ShrinkStrategy[]; scoreExpanded: number; scoreGain: number } {
   const subProblems = sub.problems ?? SUB_PROBLEMS,
     subCap = sub.cap ?? SUB_CAP;
   const base = buildMas(problem, bound, { perStep: true, shrinkPlan: [], seed });
@@ -1065,6 +1065,7 @@ export function masSearch(problem: PlanningProblem, bound: number, k: number, se
     return vals.reduce((a, v) => a + (Number.isFinite(v) ? v : top), 0) / Math.max(1, vals.length);
   };
   let best = { m: base, s: score(base), plan: [] as ShrinkStrategy[] };
+  const baseScore = best.s;
   let built = base.built;
   for (let mask = 1; mask < 1 << kk; mask++) {
     const plan = Array.from({ length: kk }, (_, i) => ((mask >> i) & 1 ? "bisim" : "h") as ShrinkStrategy);
@@ -1073,7 +1074,8 @@ export function masSearch(problem: PlanningProblem, bound: number, k: number, se
     const sc = score(m);
     if (sc > best.s) best = { m, s: sc, plan };
   }
-  return { ...best.m, built, trials: 1 << kk, combos: 1 << kk, plan: best.plan, scoreExpanded };
+  // how much better the chosen abstraction scored than all goal distances (sub-problem expansions saved, or mean h gained)
+  return { ...best.m, built, trials: 1 << kk, combos: 1 << kk, plan: best.plan, scoreExpanded, scoreGain: best.s - baseScore };
 }
 
 /**
@@ -1152,37 +1154,52 @@ export function masVoteTest(train: { seed: number; problem: PlanningProblem }[],
 }
 
 export interface MasVoteSizeRow {
-  /** training instances voting (the first n), the plan they vote, and the scoring expansions spent on them */
+  /**
+   * count: the first n training instances vote, one vote each; weighted: the first n vote, each weighted by how much
+   * its scored plan beat all goal distances on its sub-problems (a voter that found nothing better weighs 0);
+   * transfer: the first n vote at another bound (`from`) and the plan is used at this bound
+   */
+  kind: "count" | "weighted" | "transfer";
   n: number;
+  from?: number;
   vote: ShrinkStrategy[];
+  /** scoring expansions spent on the voters */
   scoring: number;
   /** mean A* expansions on the held-out instances: goal distance (same label reduction) and the voted plan, over instances both solve */
   meanH: number | null;
   meanShared: number | null;
 }
 
-const majority = (plans: ShrinkStrategy[][]): ShrinkStrategy[] => {
+const majority = (plans: ShrinkStrategy[][], weights?: number[]): ShrinkStrategy[] => {
   const len = Math.max(0, ...plans.map((p) => p.length));
-  return Array.from({ length: len }, (_, i) => (2 * plans.filter((p) => p[i] === "bisim").length > plans.length ? "bisim" : "h") as ShrinkStrategy);
+  const w = (j: number) => (weights ? weights[j] : 1);
+  return Array.from({ length: len }, (_, i) => {
+    const bisim = plans.reduce((a, p, j) => a + (p[i] === "bisim" ? w(j) : 0), 0);
+    const h = plans.reduce((a, p, j) => a + (p[i] === "bisim" ? 0 : w(j)), 0);
+    return (bisim > h ? "bisim" : "h") as ShrinkStrategy;
+  });
 };
 
 /**
- * How many training instances the vote needs: the A*-scored plans of the training instances are computed once, the
- * first n of them vote (n in sizes), and every vote is tested on the same held-out instances.
+ * How many training instances the vote needs, and two variations: the A*-scored plans of the training instances are
+ * computed once, the first n of them vote (n in sizes), the five vote weighted by their scored gain, and (with
+ * transferFrom) the first three vote at another bound. Every plan is tested on the same held-out instances.
  */
-export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[], heldOut: { seed: number; problem: PlanningProblem }[], bound: number, sizes = [1, 3, 5], k = 4, cap = 20000, onRow?: (done: number, total: number) => void): MasVoteSizeRow[] {
-  const total = train.length + heldOut.length;
+export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[], heldOut: { seed: number; problem: PlanningProblem }[], bound: number, sizes = [1, 3, 5], k = 4, cap = 20000, onRow?: (done: number, total: number) => void, transferFrom?: number): MasVoteSizeRow[] {
+  const transferN = 3;
+  const total = train.length + heldOut.length + (transferFrom !== undefined ? transferN : 0);
   let done = 0;
-  const searched = train.map(({ seed, problem }) => {
-    const m = masSearch(problem, bound, k, seed, "astar");
+  const search = (b: number) => ({ seed, problem }: { seed: number; problem: PlanningProblem }) => {
+    const m = masSearch(problem, b, k, seed, "astar");
     onRow?.(++done, total);
-    return { plan: m.plan, scoring: m.scoreExpanded };
-  });
+    return { plan: m.plan, scoring: m.scoreExpanded, gain: m.scoreGain };
+  };
+  const searched = train.map(search(bound));
+  const elsewhere = transferFrom !== undefined ? train.slice(0, transferN).map(search(transferFrom)) : [];
   const ex = (problem: PlanningProblem, m: MasAbstraction) => {
     const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
     return r.plan && !r.truncated ? r.expanded : null;
   };
-  const votes = sizes.map((n) => majority(searched.slice(0, n).map((x) => x.plan)));
   // test each distinct plan once per held-out instance
   const cache = new Map<string, (number | null)[]>();
   const baseline = heldOut.map(({ seed, problem }) => {
@@ -1195,10 +1212,16 @@ export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[]
     if (!cache.has(key)) cache.set(key, heldOut.map(({ seed, problem }, i) => (plan.every((x) => x === "h") ? baseline[i] : ex(problem, buildMas(problem, bound, { perStep: true, shrinkPlan: plan, seed })))));
     return cache.get(key)!;
   };
-  return sizes.map((n, i) => {
-    const shared = test(votes[i]);
+  const row = (kind: MasVoteSizeRow["kind"], n: number, vote: ShrinkStrategy[], scoring: number, from?: number): MasVoteSizeRow => {
+    const shared = test(vote);
     const ok = heldOut.map((_, j) => j).filter((j) => baseline[j] !== null && shared[j] !== null);
     const mean = (xs: (number | null)[]) => (ok.length ? ok.reduce((a, j) => a + (xs[j] as number), 0) / ok.length : null);
-    return { n, vote: votes[i], scoring: searched.slice(0, n).reduce((a, x) => a + x.scoring, 0), meanH: mean(baseline), meanShared: mean(shared) };
-  });
+    return { kind, n, ...(from !== undefined ? { from } : {}), vote, scoring, meanH: mean(baseline), meanShared: mean(shared) };
+  };
+  const sum = (xs: { scoring: number }[]) => xs.reduce((a, x) => a + x.scoring, 0);
+  const rows = sizes.map((n) => row("count", n, majority(searched.slice(0, n).map((x) => x.plan)), sum(searched.slice(0, n))));
+  const all = searched.slice(0, Math.max(...sizes));
+  rows.push(row("weighted", all.length, majority(all.map((x) => x.plan), all.map((x) => x.gain)), sum(all)));
+  if (transferFrom !== undefined) rows.push(row("transfer", transferN, majority(elsewhere.map((x) => x.plan)), sum(elsewhere), transferFrom));
+  return rows;
 }

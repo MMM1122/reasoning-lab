@@ -461,18 +461,35 @@ describe("merge strategies and label reduction", () => {
     const run = (domain: "blocks" | "gripper", bound: number) => {
       const r = runPlanJob({ kind: "masvotesize", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound });
       if (r.kind !== "masvotesize") throw new Error("wrong job");
-      return r.rows;
+      return { counts: r.rows.filter((x) => x.kind === "count"), weighted: r.rows.find((x) => x.kind === "weighted")!, transfer: r.rows.find((x) => x.kind === "transfer")! };
     };
-    const towers = run("blocks", 4);
+    const { counts: towers, weighted: tw, transfer: tt } = run("blocks", 4);
     expect(towers.map((x) => x.n)).toEqual([1, 3, 5]);
     expect(towers.map((x) => x.vote.join(","))).toEqual(["h,bisim,h,h", "h,bisim,h,h", "h,bisim,h,h"]);
     expect(towers.map((x) => round(x.meanShared!, 1))).toEqual([30.2, 30.2, 30.2]);
     expect(round(towers[0].meanH!, 1)).toBe(43.6);
     // scoring grows with the voters; the 3-voter cost matches the masvote job's training cost
     expect(towers.map((x) => x.scoring)).toEqual([3928, 35322, 55026]);
-    const robot = run("gripper", 64);
+    // weighting changes nothing here; the plan voted at N = 9 (goal distance everywhere) is the baseline at N = 4
+    expect([round(tw.meanShared!, 1), tt.from, round(tt.meanShared!, 1)]).toEqual([30.2, 9, 43.6]);
+    const { counts: robot, weighted: rw, transfer: rt } = run("gripper", 64);
     expect(robot.map((x) => x.vote.join(","))).toEqual(["", "h,h,h,h", "h,bisim,h,h"]);
     expect(robot.map((x) => round(x.meanShared!, 1))).toEqual([29.6, 29.6, 46.2]);
+    // voters that found no gain weigh nothing, so weighting keeps the bad plan; the N = 4 plan is worse still at N = 64
+    expect([rw.vote.join(","), round(rw.meanShared!, 1)]).toEqual(["h,bisim,h,h", 46.2]);
+    expect([rt.from, round(rt.meanShared!, 1)]).toEqual([4, 57.8]);
+  });
+
+  it("weighting voters by their scored gain lets one voter decide: road at N = 4 goes from 76.2 to 85.4, and transferred plans hurt the towers from N = 4 to 9 (52.8 against 7.8)", { timeout: 180000 }, () => {
+    const road = runPlanJob({ kind: "masvotesize", cfg: { domain: "road", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound: 4 });
+    if (road.kind !== "masvotesize") throw new Error("wrong job");
+    const w = road.rows.find((x) => x.kind === "weighted")!;
+    expect([w.vote.join(","), round(w.meanShared!, 1), round(w.meanH!, 1)]).toEqual(["bisim,bisim,h,h", 85.4, 76.2]);
+    expect(road.rows.find((x) => x.kind === "count" && x.n === 5)!.vote.join(",")).toBe("h,h,h,h");
+    const towers = runPlanJob({ kind: "masvotesize", cfg: { domain: "blocks", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound: 9 });
+    if (towers.kind !== "masvotesize") throw new Error("wrong job");
+    const t = towers.rows.find((x) => x.kind === "transfer")!;
+    expect([t.from, round(t.meanShared!, 1), round(t.meanH!, 1)]).toEqual([4, 52.8, 7.8]);
   });
 
   it("A*-scored search stays admissible, and mean-h scoring spends no scoring expansions", () => {

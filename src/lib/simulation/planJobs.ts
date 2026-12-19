@@ -209,6 +209,11 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
   return { totals, rows, scopes, decays };
 }
 
+/** The bound a plan is transferred from in the vote-size test: N = 9 for N = 4, otherwise N = 4. */
+export function voteTransferFrom(bound: number): number {
+  return bound === 4 ? 9 : 4;
+}
+
 /** One size up for the shared-plan transfer test: one more block, ball or place. */
 export function masVoteLarger(cfg: LeagueInstanceConfig): LeagueInstanceConfig {
   return { ...cfg, blocks: cfg.blocks + 1, balls: cfg.balls + 1, locations: cfg.locations + 1 };
@@ -226,7 +231,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
       const d = leagueInstance(job.cfg, seed);
       return { seed, problem: toProblem(d, groundReachable(d)) };
     };
-    return { kind: "masvotesize", rows: masVoteSizes([1, 2, 3, 4, 5].map(at), [6, 7, 8, 9, 10].map(at), job.bound, [1, 3, 5], 4, 20000, onProgress), ms: now() - t0 };
+    return { kind: "masvotesize", rows: masVoteSizes([1, 2, 3, 4, 5].map(at), [6, 7, 8, 9, 10].map(at), job.bound, [1, 3, 5], 4, 20000, onProgress, voteTransferFrom(job.bound)), ms: now() - t0 };
   }
   if (job.kind === "masvote") {
     // train on seeds 1–3, test on held-out seeds 4–10 and on seeds 1–10 of a one-size-larger instance
