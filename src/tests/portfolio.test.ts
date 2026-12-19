@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -716,5 +716,27 @@ describe("a pre-registered selection test", () => {
     // the paired spend interval includes zero
     expect(r.diffBoot!.lo).toBeLessThan(0);
     expect(r.diffBoot!.hi).toBeGreaterThan(0);
+  });
+});
+
+describe("splitting effort from the start", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("a 10% split never fails at 1,000 but spends more; at 250 every split loses; training spend always picks no split", { timeout: 600000 }, () => {
+    const cells = selectionSplitStartCells(blocks6, p);
+    const at = (b: number) => cells.find((c) => c.budget === b)!;
+    const pt = (b: number, sh: number | "chosen") => at(b).points.find((x) => x.share === sh)!;
+    expect([at(250).priorFailed, at(1000).priorFailed]).toEqual([76, 4]);
+    expect([pt(1000, 0.1).failed, pt(1000, 0).failed]).toEqual([0, 9]);
+    expect(pt(1000, 0.1).mean).toBeGreaterThan(pt(1000, 0).mean);
+    for (const sh of [0.1, 0.25, 0.5]) expect(pt(250, sh).priorOnly).toBeGreaterThan(pt(250, sh).selOnly);
+    for (const b of [250, 1000]) expect(pt(b, "chosen").shares).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("a fixed split charges one switch and gives the runner-up about its share of the expansions", () => {
+    const r = runPortfolio(instance(5), "learned", { ...p, budget: 400, switchAfter: Infinity, startWith: ["gc", "ff"], fixedSplit: 0.25 });
+    expect(r.switches).toBe(1);
+    expect(r.share.lmcut).toBe(0);
+    if (!r.solved || r.share.gc + r.share.ff > 20) expect(r.share.ff / (r.share.gc + r.share.ff)).toBeCloseTo(0.25, 1);
   });
 });

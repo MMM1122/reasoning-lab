@@ -1006,6 +1006,20 @@ test("selection with one fallback: no switch point beats choosing once at the st
   await expect(fb.locator('[data-select-fallback-row="250-0.25"]')).toHaveAttribute("data-selected", "6/50");
 });
 
+test("splitting effort from the start: never fails at 1,000 but training spend never picks it", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const ss = p.locator("[data-priorcv] [data-select-split]");
+  await ss.getByLabel("Split-start prediction").selectOption("worse");
+  await ss.getByRole("button", { name: "▶ Split from the start, 180 seeds, 2 budgets" }).click();
+  await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-select-split-verdict", "safer", { timeout: 270000 });
+  await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-big", "4|0");
+  await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-chosen", "250:0|0|0|0|0,1000:0|0|0|0|0");
+});
+
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");

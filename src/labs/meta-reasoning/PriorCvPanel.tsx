@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -13,6 +13,7 @@ type SelOutcome = "more" | "cheaper" | "neither";
 type SelRepOutcome = "holds" | "weaker" | "gone";
 type FallbackOutcome = "helps" | "never";
 type PreregOutcome = "clear" | "direction" | "reversed";
+type SplitStartOutcome = "safer" | "worse";
 
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
@@ -80,11 +81,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [fbPrediction, setFbPrediction] = useState<FallbackOutcome | "">("");
   const [pre, setPre] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
   const [prePrediction, setPrePrediction] = useState<PreregOutcome | "">("");
+  const [ss, setSs] = useState<{ cells: SplitStartCell[]; key: string; prediction: SplitStartOutcome } | null>(null);
+  const [ssPrediction, setSsPrediction] = useState<SplitStartOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectsplit";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -259,6 +262,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = prePrediction;
     jobs.run({ kind: "selectprereg", cfg, seeds: Array.from({ length: 180 }, (_, i) => i + 181), params }).then(
       (r) => r.kind === "selectprereg" && setPre({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const ssShown = ss && ss.key === msKey ? ss : null;
+  const runSs = () => {
+    if (ssPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = ssPrediction;
+    jobs.run({ kind: "selectsplit", cfg, seeds: Array.from({ length: 180 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "selectsplit" && setSs({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1554,6 +1568,71 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                             </td>
                             <td className="px-2 py-0.5">
                               {pt.prior.selOnly}/{pt.prior.priorOnly} · {pt.prior.failed}
+                            </td>
+                          </tr>
+                        )),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-split>
+          <p className="text-xs text-muted">
+            {t(
+              "A fallback throws away the budget spent before it. Splitting from the start does not: the selected member leads, and the prior's best other member gets a fixed share of the effort (10%, 25% or 50%) from the first expansion, alternating for free after one switch cost. A share of 0 is selection alone; the last row picks the share with the least training spend on each fold. Seeds 1–180, five folds, one size up, budgets 250 and 1,000; every run is compared with the prior's first choice alone.",
+              "回退会扔掉它之前花掉的预算。从起点就分配则不会：选出的成员领头，先验认为最好的另一个成员从第一次扩展起就分到固定比例的努力（10%、25% 或 50%），付一次切换代价后免费交替。比例为 0 就是单纯选择；最后一行在每一折上选训练花费最少的比例。种子 1–180，五折，大一级，预算 250 和 1,000；每次运行都与只用先验第一选择比较。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("At the larger budget, a small split from the start will…", "在较大的预算下，从起点的小比例分配会……")}</span>
+            <select className={`${selectClass} max-w-full`} value={ssPrediction} onChange={(e) => setSsPrediction(e.target.value as SplitStartOutcome | "")} aria-label={t("Split-start prediction", "起点分配预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="safer">{t("fail on fewer instances than the prior's first choice", "比先验第一选择失败得更少")}</option>
+              <option value="worse">{t("fail on as many or more", "失败得一样多或更多")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runSs} disabled={running || ssPrediction === ""}>
+            {jobs.running === "selectsplit" ? t("Running…", "运行中…") : t("▶ Split from the start, 180 seeds, 2 budgets", "▶ 从起点分配，180 个种子，2 个预算")}
+          </button>
+          {ssShown && (() => {
+            const big = ssShown.cells.find((c) => c.budget === Math.max(...ssShown.cells.map((x) => x.budget)))!;
+            const small = big.points.find((x) => x.share === 0.1);
+            const outcome: SplitStartOutcome = small && small.failed < big.priorFailed ? "safer" : "worse";
+            const chosen = (c: SplitStartCell) => c.points.find((x) => x.share === "chosen")!;
+            const shareName = (sh: number | "chosen") => (sh === "chosen" ? t("chosen on training folds", "在训练折上选") : sh === 0 ? t("0 (selection alone)", "0（单纯选择）") : `${Math.round(100 * sh)}%`);
+            return (
+              <div className="space-y-2" data-select-split-result>
+                <p className={outcome === ssShown.prediction ? "text-solution" : "text-warn"} data-select-split-verdict={outcome} data-big={`${big.priorFailed}|${small ? small.failed : ""}`} data-chosen={ssShown.cells.map((c) => `${c.budget}:${(chosen(c).shares ?? []).join("|")}`).join(",")}>
+                  {t(
+                    `At ${big.budget.toLocaleString()} the prior's first choice fails on ${big.priorFailed} instances and a 10% split from the start on ${small ? small.failed : "—"}.${outcome === ssShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried, at 1,000 a 10% split never failed (0 of 180, against 4 for the prior's choice and 9 for selection alone) but spent more on average (328 against 294 per instance), because every instance pays for the runner-up's share whether it was needed or not. At 250 every split lost far more instances than it saved (about 12–21 against 56–58), since neither member then gets enough budget to finish. Chosen by training spend, every fold picked a share of 0 at both budgets: the split buys insurance, and spend is the wrong measure to buy insurance by. Whether it pays depends on what a failure costs you, which these experiments do not know.`,
+                    `在 ${big.budget.toLocaleString()} 下，先验第一选择在 ${big.priorFailed} 个实例上失败，从起点分 10% 时失败 ${small ? small.failed : "—"} 个。${outcome === ssShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，1,000 下分 10% 从未失败（180 个中 0 个，先验选择 4 个，单纯选择 9 个），但平均花得更多（每实例 328 对 294），因为每个实例都要为第二名的份额付费，不管是否需要。在 250 下，每种分配丢的实例都远多于救回的（约救 12–21 个，丢 56–58 个），因为那时两个成员都得不到足够的预算来完成。按训练花费选择时，每一折在两个预算下都选了 0：分配买的是保险，而花费是衡量保险的错误尺度。它是否划算取决于一次失败对你的代价，这些实验并不知道。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Splitting effort from the start", "从起点分配努力")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                        <th className="px-2 py-1 font-normal">{t("runner-up's share", "第二名的份额")}</th>
+                        <th className="px-2 py-1 font-normal">{t("mean spend", "平均花费")}</th>
+                        <th className="px-2 py-1 font-normal">{t("fails", "失败")}</th>
+                        <th className="px-2 py-1 font-normal">{t("only it / only prior", "仅它 / 仅先验")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ssShown.cells.flatMap((c) =>
+                        c.points.map((pt) => (
+                          <tr key={`${c.budget}-${pt.share}`} className="border-b border-line/40" data-select-split-row={`${c.budget}-${pt.share}`} data-failed={pt.failed} data-only={`${pt.selOnly}/${pt.priorOnly}`}>
+                            <td className="px-2 py-0.5">{c.budget.toLocaleString()}</td>
+                            <td className="px-2 py-0.5">{shareName(pt.share)}</td>
+                            <td className="px-2 py-0.5">{round(pt.mean, 1)}</td>
+                            <td className="px-2 py-0.5">{pt.failed}</td>
+                            <td className="px-2 py-0.5">
+                              {pt.selOnly}/{pt.priorOnly}
                             </td>
                           </tr>
                         )),

@@ -193,6 +193,11 @@ export interface PortfolioParams {
    * the switch cost is charged each time a member joins the pair that was not in it
    */
   splitBudget?: boolean;
+  /**
+   * learned controller with switchAfter = Infinity: from the first expansion, give the runner-up this share of the
+   * effort and the start member the rest, alternating for free; one switch cost is charged when the runner-up joins
+   */
+  fixedSplit?: number;
   /** learned controller: start with the first member and treat the second as the runner-up, instead of the prior's ranking */
   startWith?: [MemberId, MemberId];
   /** run a different search in a member's slot (e.g. lmcut: "add"); the slot keeps its name, prior and share */
@@ -301,6 +306,11 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
   let sliceUsed = 0;
   // splitBudget: the pair sharing effort, the runner-up's share, and expansions each got since the split was set
   let split: { lead: MemberId; alt: MemberId; frac: number; leadRun: number; altRun: number } | null = null;
+  if (controller === "learned" && p.fixedSplit !== undefined && p.fixedSplit > 0 && secondStart && secondStart !== cur) {
+    split = { lead: cur, alt: secondStart, frac: p.fixedSplit, leadRun: 0, altRun: 0 };
+    switches++;
+    events.push({ at: 0, kind: "switch", member: cur, to: secondStart, note: `fixed split: ${secondStart} gets ${Math.round(100 * p.fixedSplit)}%` });
+  }
   // the meta controller's observed rate per member (progress per expansion over its last window); untried = Infinity
   const rate: Record<MemberId, number> = { gc: Infinity, ff: Infinity, lmcut: Infinity };
   let windowStart = { at: 0, progress: 0 };
@@ -1781,4 +1791,96 @@ export function preregisteredSelection(cfg: LeagueInstanceConfig, p: PortfolioPa
 export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): PreregisteredReport & { cfg: LeagueInstanceConfig } {
   const big = regimeLarger(cfg);
   return { cfg: big, ...preregisteredSelection(big, { ...p, budget: 250 }, [1, 180], [181, 360], onProgress) };
+}
+
+export interface SplitStartPoint {
+  /** the runner-up's share of effort from the first expansion (0: selection alone); "chosen": picked on the training folds */
+  share: number | "chosen";
+  mean: number;
+  failed: number;
+  /** against the prior's first choice alone */
+  selOnly: number;
+  priorOnly: number;
+  /** chosen row: the share each fold picked */
+  shares?: number[];
+}
+
+/**
+ * Split effort from the start: the member the selection rule picks leads and the prior's best other member gets a
+ * fixed share of the effort from the first expansion (no evaluations, one switch cost when it joins). Each share is
+ * compared with the prior's first choice alone; the "chosen" row picks the share with the least training spend on
+ * each fold, using that fold's rule and prior on its training instances.
+ */
+export function selectionSplitStart(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, shares = [0, 0.1, 0.25, 0.5], folds = 5, onProgress?: (done: number, total: number) => void): SplitStartPoint[] {
+  const ms: MemberMeasure[] = [];
+  const problems = new Map<number, PlanningProblem>();
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p);
+    if (m) {
+      ms.push(m);
+      const d = leagueInstance(cfg, seed);
+      problems.set(seed, toProblem(d, groundReachable(d)));
+    }
+    onProgress?.(i + 1, 2 * seeds.length);
+  });
+  const spendOf = (r: PortfolioRun) => (r.solved ? r.total : p.budget);
+  const cache = new Map<string, PortfolioRun>();
+  const run = (m: MemberMeasure, lead: MemberId, alt: MemberId, share: number, prior: Record<MemberId, number>) => {
+    const key = `${m.seed}:${lead}:${alt}:${share}`;
+    if (!cache.has(key)) cache.set(key, runPortfolio(problems.get(m.seed)!, "learned", { ...p, prior, priorTable: undefined, switchAfter: Infinity, startWith: [lead, alt], fixedSplit: share }));
+    return cache.get(key)!;
+  };
+  const rows: { base: PortfolioRun; byShare: PortfolioRun[]; chosen: PortfolioRun }[] = [];
+  const chosenShares: number[] = [];
+  let done = seeds.length;
+  for (let f = 0; f < folds; f++) {
+    const train = ms.filter((m) => seeds.indexOf(m.seed) % folds !== f);
+    const test = ms.filter((m) => seeds.indexOf(m.seed) % folds === f);
+    const prior = aggregatePrior(train);
+    const fs = PRIOR_FEATURES.map((feature) => trainSelectStump(train, feature, p.budget));
+    const rule = fs.reduce((b, s) => (s.trainTotal < b.trainTotal ? s : b), fs[0]);
+    const pair = (m: MemberMeasure): [MemberId, MemberId] => {
+      const lead = featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above;
+      const ranked = [...MEMBERS].sort((a, b) => m.h0![a] * prior[a] - m.h0![b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b));
+      return [lead, ranked.find((x) => x !== lead)!];
+    };
+    const trainSpend = shares.map((sh) => train.reduce((a, m) => a + spendOf(run(m, ...pair(m), sh, prior)), 0));
+    const best = shares[trainSpend.reduce((b, x, i) => (x < trainSpend[b] ? i : b), 0)];
+    chosenShares.push(best);
+    for (const m of test) {
+      rows.push({
+        base: runPortfolio(problems.get(m.seed)!, "learned", { ...p, prior, priorTable: undefined, switchAfter: Infinity }),
+        byShare: shares.map((sh) => run(m, ...pair(m), sh, prior)),
+        chosen: run(m, ...pair(m), best, prior),
+      });
+      onProgress?.(++done, 2 * seeds.length);
+    }
+  }
+  const summary = (xs: PortfolioRun[]) => ({
+    mean: xs.reduce((a, r) => a + spendOf(r), 0) / Math.max(1, xs.length),
+    failed: xs.filter((r) => !r.solved).length,
+    selOnly: xs.filter((r, i) => r.solved && !rows[i].base.solved).length,
+    priorOnly: xs.filter((r, i) => !r.solved && rows[i].base.solved).length,
+  });
+  return [...shares.map((share, k) => ({ share, ...summary(rows.map((r) => r.byShare[k])) })), { share: "chosen" as const, ...summary(rows.map((r) => r.chosen)), shares: chosenShares }];
+}
+
+export interface SplitStartCell {
+  cfg: LeagueInstanceConfig;
+  budget: number;
+  /** the prior's first choice alone, for reference */
+  priorFailed: number;
+  points: SplitStartPoint[];
+}
+/** Split from the start one size up at both regime budgets, seeds 1–180. */
+export function selectionSplitStartCells(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): SplitStartCell[] {
+  const big = regimeLarger(cfg);
+  const seeds = Array.from({ length: 180 }, (_, i) => i + 1);
+  return REGIME_BUDGETS.map((budget, i) => {
+    const q = { ...p, budget };
+    const points = selectionSplitStart(big, seeds, q, undefined, 5, (d, t) => onProgress?.(i * t + d, REGIME_BUDGETS.length * t));
+    // the prior's first choice alone: selection alone with its rescues and losses undone
+    const alone = points.find((x) => x.share === 0)!;
+    return { cfg: big, budget, priorFailed: alone.failed - alone.priorOnly + alone.selOnly, points };
+  });
 }
