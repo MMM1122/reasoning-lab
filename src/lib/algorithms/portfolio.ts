@@ -170,6 +170,12 @@ export interface PortfolioParams {
   switchAfter?: number;
   /** learned controller: switch only when the alternative's estimate (with the switch cost) times this margin is below the current one's (default 1) */
   switchMargin?: number;
+  /**
+   * learned controller: estimate a member's remaining cost as bestH × (prior · k + spent) / (k + removed), the prior
+   * rate counted as k units of h already removed, so the estimate moves smoothly from the prior to the rate this
+   * search has shown on this instance and never jumps to infinity on stagnation (default: off, the original rule)
+   */
+  shrinkageK?: number;
 }
 
 /** Priors that depend on the instance: bin i holds features ≤ thresholds[i] (the last bin holds the rest). */
@@ -372,6 +378,7 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
       const estimate = (m: MemberId) => {
         const s = searches[m];
         if (s.bestH === 0) return 0;
+        if (p.shrinkageK !== undefined) return (s.bestH * (prior[m] * p.shrinkageK + spentOn(m))) / (p.shrinkageK + (s.h0 - s.bestH));
         // the prior until the member has had k expansions of its own, then what it showed
         if (share[m] < p.metaEvery) return s.bestH * prior[m];
         const removed = s.h0 - s.bestH;
@@ -1226,4 +1233,44 @@ export function combinedReplication(cfg: LeagueInstanceConfig, p: PortfolioParam
     const breakEven = free.diff && free.meanEvaluations > 0 ? -free.diff.mean / free.meanEvaluations : null;
     return { label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], points, breakEven };
   });
+}
+/** Learned-controller variants with the shrinkage estimate of a member's remaining cost (round 24). */
+export const ESTIMATE_VARIANTS = ["as-is", "shrink-1", "shrink-4", "shrink-16", "shrink-4-every-100", "shrink-4-free"] as const;
+export type EstimateVariant = (typeof ESTIMATE_VARIANTS)[number];
+const ESTIMATE_PARAMS: Record<EstimateVariant, Partial<PortfolioParams>> = {
+  "as-is": {},
+  "shrink-1": { shrinkageK: 1 },
+  "shrink-4": { shrinkageK: 4 },
+  "shrink-16": { shrinkageK: 16 },
+  "shrink-4-every-100": { shrinkageK: 4, metaEvery: 100 },
+  "shrink-4-free": { shrinkageK: 4, metaCost: 0 },
+};
+
+export type EstimatePoint = LearnedVsNever & { variant: EstimateVariant };
+
+export interface EstimateCell {
+  label: ReplicationRow["label"];
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  points: EstimatePoint[];
+}
+
+/**
+ * The learned controller with a shrinkage estimate of remaining cost, bestH × (prior · k + spent) / (k + removed),
+ * against never switching on the four replication cells (original, fresh seeds, the two other domains).
+ */
+export function estimateReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): EstimateCell[] {
+  const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
+  const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
+    { label: "original", cfg, from: 1 },
+    { label: "fresh-seeds", cfg, from: 91 },
+    ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
+  ];
+  return cells.map((c, i) => ({
+    label: c.label,
+    cfg: c.cfg,
+    seeds: [c.from, c.from + 89] as [number, number],
+    points: learnedVariantsVsNever(c.cfg, range(c.from), p, ESTIMATE_VARIANTS.map((v) => ESTIMATE_PARAMS[v]), 5, (d, t) => onProgress?.(i * t + d, cells.length * t)).map((x, k) => ({ variant: ESTIMATE_VARIANTS[k], ...x })),
+  }));
 }

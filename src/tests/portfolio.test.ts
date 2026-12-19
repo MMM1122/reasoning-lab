@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -481,5 +481,28 @@ describe("both fixes for the learned controller: stagnation 100 and evaluation e
     expect(cells.map((c) => (c.breakEven === null ? null : round(c.breakEven, 2)))).toEqual([-7.58, 7.24, null, -4.3]);
     // the as-is row is the learned controller the earlier sweeps measured
     expect(`${round(cells[3].points[0].diff!.mean, 1)}±${round(cells[3].points[0].diff!.half, 1)}`).toBe("131.8±14.5");
+  });
+});
+
+describe("a shrinkage estimate of remaining cost for the learned controller", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("with k ≥ 4 it never switches, so it loses exactly its evaluation cost and ties never switching when evaluation is free", { timeout: 300000 }, () => {
+    const cells = estimateReplication(blocks6, p);
+    expect(cells[0].points.map((x) => x.variant)).toEqual(["as-is", "shrink-1", "shrink-4", "shrink-16", "shrink-4-every-100", "shrink-4-free"]);
+    const at = (c: (typeof cells)[number], v: string) => c.points.find((x) => x.variant === v)!;
+    for (const c of cells) {
+      expect(at(c, "shrink-4").meanSwitches).toBe(0);
+      expect(at(c, "shrink-16").diff).toEqual(at(c, "shrink-4").diff);
+      // no switches: every instance is solved exactly as never switching would, so free evaluations tie to the unit
+      expect(at(c, "shrink-4-free").diff!.mean).toBe(0);
+      // and the paid version's loss is its evaluation cost: metaCost × evaluations
+      expect(at(c, "shrink-4").diff!.mean).toBeCloseTo(p.metaCost * at(c, "shrink-4").meanEvaluations, 6);
+    }
+    // k = 1 still switches on road (42 times) and still loses clearly there, less than as-is (131.8)
+    const road = cells[3];
+    expect(Math.round(at(road, "shrink-1").meanSwitches * at(road, "shrink-1").instances)).toBe(42);
+    expect(`${round(at(road, "shrink-1").diff!.mean, 1)}±${round(at(road, "shrink-1").diff!.half, 1)}`).toBe("95.9±12.2");
+    expect(cells.map((c) => `${round(at(c, "shrink-4-every-100").diff!.mean, 1)}±${round(at(c, "shrink-4-every-100").diff!.half, 1)}`)).toEqual(["1±0.4", "0.7±0.4", "0±0", "4.8±0.5"]);
   });
 });

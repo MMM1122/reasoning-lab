@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -60,11 +60,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [sgPrediction, setSgPrediction] = useState<SgOutcome | "">("");
   const [cb, setCb] = useState<{ cells: CombinedCell[]; key: string; prediction: CbOutcome } | null>(null);
   const [cbPrediction, setCbPrediction] = useState<CbOutcome | "">("");
+  const [es, setEs] = useState<{ cells: EstimateCell[]; key: string; prediction: CbOutcome } | null>(null);
+  const [esPrediction, setEsPrediction] = useState<CbOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -161,6 +163,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = cbPrediction;
     jobs.run({ kind: "combined", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "combined" && setCb({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const esShown = es && es.key === msKey ? es : null;
+  const runEs = () => {
+    if (esPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = esPrediction;
+    jobs.run({ kind: "estimate", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "estimate" && setEs({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -922,6 +935,86 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "combined-fixes", cfg, params },
                     `${outcome}; break-even ${cbShown.cells.map((c) => (c.breakEven === null ? "—" : round(c.breakEven, 2))).join(", ")}`,
                     cbShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", breakEven: c.breakEven === null ? "" : round(c.breakEven, 2) }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-estimate>
+        <p className="text-xs text-muted">
+          {t(
+            `A better estimate of remaining cost. The learned controller estimates a search's remaining cost from the rate at which it has removed h so far, and jumps to "needs ≈∞" when a search stalls. Here it instead uses a shrinkage estimate: h × (prior · k + spent) ÷ (k + h removed), which treats the prior as k units of h already removed at the prior rate, so the estimate moves smoothly from the prior toward the rate this search has shown on this instance and never jumps to infinity. k = 1, 4 and 16 are compared with never switching on the same four cells at your evaluation cost (${params.metaCost}), plus k = 4 evaluated only every 100 expansions, and k = 4 with free evaluations.`,
+            `更好的剩余代价估计。学习型控制器根据一个搜索到目前为止减少 h 的速率来估计它的剩余代价，搜索停滞时就跳到"需要 ≈∞"。这里改用收缩估计（shrinkage estimate）：h × (先验 · k + 已花费) ÷ (k + 已减少的 h)，把先验当作已按先验速率减少了 k 个单位的 h，所以估计从先验平滑地移向这个搜索在这个实例上表现出的速率，永远不会跳到无穷大。k = 1、4 和 16 在同样的四个格上按你的评估代价（${params.metaCost}）与永不切换比较，另加 k = 4 每 100 次扩展才评估一次，以及 k = 4 免费评估。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("With the shrinkage estimate, against never switching, the learned controller will…", "用收缩估计，与永不切换相比，学习型控制器会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={esPrediction} onChange={(e) => setEsPrediction(e.target.value as CbOutcome | "")} aria-label={t("Remaining-cost estimate prediction", "剩余代价估计预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("be clearly cheaper somewhere", "在某处明确更便宜")}</option>
+            <option value="ties">{t("show no clear difference anywhere", "处处没有明确差别")}</option>
+            <option value="loses">{t("still be clearly dearer somewhere, whatever k", "无论 k 多少，仍在某处明确更贵")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runEs} disabled={running || esPrediction === ""}>
+          {jobs.running === "estimate" ? t("Running…", "运行中…") : t("▶ Shrinkage estimates on 4 × 90 seeds", "▶ 收缩估计，4 × 90 个种子")}
+        </button>
+        {esShown && (() => {
+          const paid = (v: EstimateVariant) => v !== "as-is" && v !== "shrink-4-free";
+          const clear = (pt: EstimatePoint, below: boolean) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && (below ? pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0 : pt.diff.mean - pt.diff.half > 0 && pt.diffBoot.lo > 0);
+          const beats = esShown.cells.some((c) => c.points.some((x) => paid(x.variant) && clear(x, true)));
+          const losers = esShown.cells.filter((c) => c.points.filter((x) => paid(x.variant)).every((x) => clear(x, false)));
+          const outcome: CbOutcome = beats ? "beats" : losers.length > 0 ? "loses" : "ties";
+          const k4 = esShown.cells.map((c) => c.points.find((x) => x.variant === "shrink-4")!);
+          const k4Switches = k4.map((x) => Math.round(x.meanSwitches * x.instances));
+          const vName: Record<EstimateVariant, string> = { "as-is": t("as it is", "原样"), "shrink-1": "k = 1", "shrink-4": "k = 4", "shrink-16": "k = 16", "shrink-4-every-100": t("k = 4, every 100", "k = 4，每 100"), "shrink-4-free": t("k = 4, free evaluations", "k = 4，免费评估") };
+          const labelName = (c: EstimateCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          const allZero = k4Switches.every((n) => n === 0);
+          return (
+            <div className="space-y-2" data-estimate-result>
+              <p className={outcome === esShown.prediction ? "text-solution" : "text-warn"} data-estimate-verdict={outcome} data-losers={losers.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")} data-k4-switches={k4Switches.join("|")}>
+                {t(
+                  `${outcome === "beats" ? "With a shrinkage estimate the learned controller is clearly cheaper than never switching somewhere." : outcome === "loses" ? `With a shrinkage estimate the learned controller is still clearly dearer than never switching in ${losers.map(labelName).join(", ")} for every k, and nowhere clearly cheaper.` : "With a shrinkage estimate there is no clear difference from never switching in any cell."}${outcome === esShown.prediction ? " — as you predicted." : " — not what you predicted."} ${allZero ? "Look at the switch column: with k = 4 or more the controller never switches at all, so k = 4 and k = 16 give the same rows, and what it still loses is exactly its evaluation cost (with free evaluations it ties never switching to the last unit). The smoother estimate removed the bad switches, but it found no good ones to replace them." : "Look at the switch column: the smoother estimate cuts the number of switches, but the rows that keep switching are not the cheaper ones."} So on these cells the trouble was never only a noisy estimate: an alternative search rarely looks better by more than the switch cost, and when it does, switching does not pay. A guess, not a result: a controller with a different action set, such as splitting effort between members instead of switching, might still find value here.`,
+                  `${outcome === "beats" ? "用收缩估计，学习型控制器在某处明确比永不切换便宜。" : outcome === "loses" ? `用收缩估计，无论 k 多少，学习型控制器在${losers.map(labelName).join("、")}仍明确比永不切换贵，且没有任何地方明确更便宜。` : "用收缩估计，任何格中都与永不切换没有明确差别。"}${outcome === esShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${allZero ? "看切换列：k = 4 或更大时控制器完全不切换，所以 k = 4 和 k = 16 的行相同，它仍然多出的正好是评估代价（免费评估时与永不切换完全打平）。更平滑的估计去掉了坏的切换，但没有找到好的切换来替代。" : "看切换列：更平滑的估计减少了切换次数，但仍在切换的行并不更便宜。"}所以在这些格上，问题从来不只是估计有噪声：另一个搜索很少比当前搜索好出超过切换代价，即使好出，切换也不划算。这是猜测而非结果：一个动作集不同的控制器，例如在成员间分配精力而不是切换，或许仍能在这里找到价值。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Shrinkage estimates against never switching", "收缩估计与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {esShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.variant}`} className="border-b border-line/40" data-estimate-row={`${c.label}-${c.cfg.domain}-${pt.variant}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{vName[pt.variant]}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 2)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · shrinkage estimate · ${cfg.domain}`,
+                    { experiment: "shrinkage-estimate", cfg, params },
+                    `${outcome}; k = 4 switches ${k4Switches.join(", ")}`,
+                    esShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "" }))),
                   )
                 }
               >

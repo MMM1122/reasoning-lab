@@ -968,6 +968,14 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(cmb.locator("[data-combined-verdict]")).toHaveAttribute("data-losers", "road");
   await expect(cmb.locator('[data-combined-row="other-domain-road-both"]')).toHaveAttribute("data-diff", "8.8±5.8");
   await expect(cmb.locator("[data-combined-break-even]")).toHaveAttribute("data-combined-break-even", "-7.58|7.24||-4.3");
+  const est = cv.locator("[data-estimate]");
+  await est.getByLabel("Remaining-cost estimate prediction").selectOption("beats");
+  await est.getByRole("button", { name: "▶ Shrinkage estimates on 4 × 90 seeds" }).click();
+  await expect(est.locator("[data-estimate-verdict]")).toHaveAttribute("data-estimate-verdict", "loses", { timeout: 180000 });
+  await expect(est.locator("[data-estimate-verdict]")).toHaveAttribute("data-losers", "blocks|blocks-fresh|road");
+  await expect(est.locator("[data-estimate-verdict]")).toHaveAttribute("data-k4-switches", "0|0|0|0");
+  await expect(est.locator("[data-estimate-verdict]")).toContainText("never switches at all");
+  await expect(est.locator('[data-estimate-row="other-domain-road-shrink-1"]')).toHaveAttribute("data-diff", "95.9±12.2");
   await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
   await rep.getByLabel("Replication prediction").selectOption("0");
   await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();
