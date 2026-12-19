@@ -256,12 +256,13 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses, 100000, 10, !!job.watched), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
   }
   if (job.kind === "masbounds") {
-    // rules chosen on seeds 1–3 at two of the bounds 4, 9 and 64, tested on held-out seeds 6–10 at the third
+    // rules chosen on seeds 1–3 at two of the bounds 4, 9 and 64, tested on held-out seeds 6–10 at the third, with the
+    // step features alone and with two features that know the bound
     const at = (seed: number) => {
       const d = leagueInstance(job.cfg, seed);
       return { seed, problem: toProblem(d, groundReachable(d)) };
     };
-    return { kind: "masbounds", rows: masStumpAcrossBounds([1, 2, 3].map(at), [6, 7, 8, 9, 10].map(at), [4, 9, 64], 20000, onProgress), ms: now() - t0 };
+    return { kind: "masbounds", rows: masStumpAcrossBounds([1, 2, 3].map(at), [6, 7, 8, 9, 10].map(at), [4, 9, 64], 20000, onProgress, ["step", "bound"]), ms: now() - t0 };
   }
   if (job.kind === "masvotesize") {
     // the first 1, 3 or 5 of seeds 1–5 vote; every vote is tested on held-out seeds 6–10

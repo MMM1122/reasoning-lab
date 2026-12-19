@@ -932,6 +932,8 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(bd.locator("[data-mas-bounds-verdict]")).toHaveAttribute("data-mas-bounds-verdict", "hurts", { timeout: 60000 });
   await expect(bd.locator("[data-mas-bounds-verdict]")).toHaveAttribute("data-joint", "4:107.8/107.8,9:85.4/52.4,64:29.6/29.6");
   await expect(bd.locator('[data-mas-bounds-row="64-4"]')).toHaveAttribute("data-shared", "76.2");
+  await expect(bd.locator("[data-mas-bounds-verdict]")).toHaveAttribute("data-bound-same", "1");
+  await expect(bd.locator('[data-mas-bounds-row="bound-9-4+64"]')).toHaveAttribute("data-shared", "85.4");
   await expect(vt.locator("[data-mas-vote-variants]")).toContainText("does not carry over");
 });
 

@@ -153,7 +153,15 @@ export interface StepFeatures {
   logProduct: number;
   /** larger system's size ÷ the partner's */
   ratio: number;
+  /** log2 of how far the refused product exceeds the bound, log2(product / N) */
+  excess?: number;
+  /** log2 of the bound N itself */
+  logBound?: number;
 }
+/** The original three step features (used by the label-trained stump and by default). */
+export const STEP_FEATURES: StepFeature[] = ["forced", "logProduct", "ratio"];
+/** The step features plus two that know the bound. */
+export const BOUND_FEATURES: StepFeature[] = ["forced", "logProduct", "ratio", "excess", "logBound"];
 export type StepFeature = keyof StepFeatures;
 /** A one-split rule: bisimulation or goal distance on each side of a threshold on one feature. */
 export interface ShrinkStump {
@@ -162,8 +170,8 @@ export interface ShrinkStump {
   below: ShrinkStrategy;
   above: ShrinkStrategy;
 }
-const stumpPick = (s: ShrinkStump, f: StepFeatures): ShrinkStrategy => (f[s.feature] <= s.threshold ? s.below : s.above);
-const stepFeatures = (bigN: number, smallN: number, limit: number): StepFeatures => ({ forced: 1 - limit / bigN, logProduct: Math.log2(bigN * smallN), ratio: bigN / smallN });
+const stumpPick = (s: ShrinkStump, f: StepFeatures): ShrinkStrategy => ((f[s.feature] ?? 0) <= s.threshold ? s.below : s.above);
+const stepFeatures = (bigN: number, smallN: number, limit: number, bound: number): StepFeatures => ({ forced: 1 - limit / bigN, logProduct: Math.log2(bigN * smallN), ratio: bigN / smallN, excess: Math.log2((bigN * smallN) / bound), logBound: Math.log2(bound) });
 
 /**
  * Train a one-split rule on labelled steps: every feature, every midpoint between neighbouring values, both
@@ -184,7 +192,7 @@ export function trainStump(examples: { features: StepFeatures; shrink: ShrinkStr
   };
   let best: { stump: ShrinkStump; correct: number; balanced: number } = { stump: { feature: "forced", threshold: Infinity, below: major, above: major }, ...score(() => major) };
   if (bis === 0 || hs === 0) return { ...best, total: examples.length };
-  for (const feature of ["forced", "logProduct", "ratio"] as StepFeature[]) {
+  for (const feature of ["forced", "logProduct", "ratio"] as const) {
     const vals = [...new Set(examples.map((e) => e.features[feature]))].sort((a, b) => a - b);
     for (let i = 0; i + 1 < vals.length; i++) {
       const threshold = (vals[i] + vals[i + 1]) / 2;
@@ -202,13 +210,13 @@ export function trainStump(examples: { features: StepFeatures; shrink: ShrinkStr
  * The candidate one-split rules for a search by outcome: the two constant rules, then for every feature up to
  * `perFeature` thresholds at evenly spaced quantile midpoints of the observed step values, with both assignments.
  */
-export function stumpCandidates(examples: { features: StepFeatures }[], perFeature = 4): ShrinkStump[] {
+export function stumpCandidates(examples: { features: StepFeatures }[], perFeature = 4, features: StepFeature[] = STEP_FEATURES): ShrinkStump[] {
   const out: ShrinkStump[] = [
     { feature: "forced", threshold: Infinity, below: "h", above: "h" },
     { feature: "forced", threshold: Infinity, below: "bisim", above: "bisim" },
   ];
-  for (const feature of ["forced", "logProduct", "ratio"] as StepFeature[]) {
-    const vals = [...new Set(examples.map((e) => e.features[feature]))].sort((a, b) => a - b);
+  for (const feature of features) {
+    const vals = [...new Set(examples.map((e) => e.features[feature]).filter((x): x is number => x !== undefined))].sort((a, b) => a - b);
     if (vals.length < 2) continue;
     const mids = vals.slice(1).map((v, i) => (vals[i] + v) / 2);
     const picks = mids.length <= perFeature ? mids : Array.from({ length: perFeature }, (_, i) => mids[Math.floor(((i + 0.5) * mids.length) / perFeature)]);
@@ -793,7 +801,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
         const [la, lb] = limits(A.ts.n, B.ts.n);
         const big = A.ts.n - la >= B.ts.n - lb ? { ts: A.ts, l: la } : { ts: B.ts, l: lb };
         const smallN = big.ts === A.ts ? B.ts.n : A.ts.n;
-        if (big.ts.n > big.l) choice = { forced: 1 - big.l / big.ts.n, shrink: checkTest || check2Test ? null : pickShrink(big.ts, big.l), labels: reduce, limit: big.l, features: stepFeatures(big.ts.n, smallN, big.l), ...(spreadTest ? { spread: hSpread(big.ts) } : {}) };
+        if (big.ts.n > big.l) choice = { forced: 1 - big.l / big.ts.n, shrink: checkTest || check2Test ? null : pickShrink(big.ts, big.l), labels: reduce, limit: big.l, features: stepFeatures(big.ts.n, smallN, big.l, bound), ...(spreadTest ? { spread: hSpread(big.ts) } : {}) };
       }
     }
     const bigIsA = A.ts.n * B.ts.n > bound && (() => {
@@ -815,7 +823,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
         if (choice) choice.shrink = t.used;
       } else if (perStep && (opts.shrinkPlan || opts.shrinkByFact || opts.shrinkBySet || opts.shrinkByDepth || opts.shrinkStump)) {
         const bigShrinks = bigIsA ? A.ts.n > la : B.ts.n > lb;
-        const mine = bigShrinks ? (opts.shrinkStump ? stumpPick(opts.shrinkStump, bigIsA ? stepFeatures(A.ts.n, B.ts.n, la) : stepFeatures(B.ts.n, A.ts.n, lb)) : opts.shrinkByDepth ? (opts.shrinkByDepth[depthKey] ?? "h") : opts.shrinkBySet ? (opts.shrinkBySet[setKey] ?? "h") : opts.shrinkByFact ? (opts.shrinkByFact[describe] ?? "h") : (opts.shrinkPlan![planIdx++] ?? "h")) : "h";
+        const mine = bigShrinks ? (opts.shrinkStump ? stumpPick(opts.shrinkStump, bigIsA ? stepFeatures(A.ts.n, B.ts.n, la, bound) : stepFeatures(B.ts.n, A.ts.n, lb, bound)) : opts.shrinkByDepth ? (opts.shrinkByDepth[depthKey] ?? "h") : opts.shrinkBySet ? (opts.shrinkBySet[setKey] ?? "h") : opts.shrinkByFact ? (opts.shrinkByFact[describe] ?? "h") : (opts.shrinkPlan![planIdx++] ?? "h")) : "h";
         if (A.ts.n > la) worse(doShrink(A, la, bigIsA ? mine : "h"));
         if (B.ts.n > lb) worse(doShrink(B, lb, bigIsA ? "h" : mine));
         if (choice && bigShrinks) choice.shrink = mine;
@@ -1448,6 +1456,8 @@ export function voteByFact(maps: Record<string, ShrinkStrategy>[]): Record<strin
 export interface MasBoundRow {
   /** the bound the rule is tested at, on the held-out instances */
   testBound: number;
+  /** step: the three step features; bound: plus the excess over the bound and log N */
+  featureSet: "step" | "bound";
   /** the bounds it was chosen at, on the training instances */
   trainBounds: number[];
   stump: ShrinkStump;
@@ -1463,7 +1473,7 @@ export interface MasBoundRow {
  * bounds, each bound's total divided by goal distance's so no bound dominates; then tested at the left-out bound on
  * the held-out instances. Rules chosen at each single other bound are tested there too, for comparison.
  */
-export function masStumpAcrossBounds(train: { seed: number; problem: PlanningProblem }[], heldOut: { seed: number; problem: PlanningProblem }[], bounds = [4, 9, 64], cap = 20000, onRow?: (done: number, total: number) => void): MasBoundRow[] {
+export function masStumpAcrossBounds(train: { seed: number; problem: PlanningProblem }[], heldOut: { seed: number; problem: PlanningProblem }[], bounds = [4, 9, 64], cap = 20000, onRow?: (done: number, total: number) => void, featureSets: ("step" | "bound")[] = ["step"]): MasBoundRow[] {
   const ex = (problem: PlanningProblem, m: MasAbstraction) => {
     const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
     return r.plan && !r.truncated ? r.expanded : null;
@@ -1492,8 +1502,8 @@ export function masStumpAcrossBounds(train: { seed: number; problem: PlanningPro
     return testCache.get(key)!;
   };
   const constant: ShrinkStump = { feature: "forced", threshold: Infinity, below: "h", above: "h" };
-  const choose = (bs: number[]) => {
-    const cands = stumpCandidates(bs.flatMap((b) => examples.get(b)!));
+  const choose = (bs: number[], fset: "step" | "bound") => {
+    const cands = stumpCandidates(bs.flatMap((b) => examples.get(b)!), 4, fset === "bound" ? BOUND_FEATURES : STEP_FEATURES);
     let best = { stump: cands[0], score: Infinity };
     for (const stump of cands) {
       const score = bs.reduce((a, b) => a + trainTotal(stump, b) / Math.max(1, trainTotal(constant, b)), 0);
@@ -1502,17 +1512,18 @@ export function masStumpAcrossBounds(train: { seed: number; problem: PlanningPro
     return { stump: best.stump, tried: cands.length };
   };
   const rows: MasBoundRow[] = [];
-  const total = bounds.length * bounds.length;
+  const total = featureSets.length * bounds.length * bounds.length;
   let done = 0;
+  for (const fset of featureSets)
   for (const tb of bounds) {
     const others = bounds.filter((b) => b !== tb);
     for (const bs of [others, ...others.map((b) => [b])]) {
-      const { stump, tried } = choose(bs);
+      const { stump, tried } = choose(bs, fset);
       const base = tested(constant, tb);
       const mine = tested(stump, tb);
       const ok = heldOut.map((_, j) => j).filter((j) => base[j] !== null && mine[j] !== null);
       const mean = (xs: (number | null)[]) => (ok.length ? ok.reduce((a, j) => a + (xs[j] as number), 0) / ok.length : null);
-      rows.push({ testBound: tb, trainBounds: bs, stump, tried, meanH: mean(base), meanShared: mean(mine) });
+      rows.push({ testBound: tb, featureSet: fset, trainBounds: bs, stump, tried, meanH: mean(base), meanShared: mean(mine) });
       onRow?.(++done, total);
     }
   }

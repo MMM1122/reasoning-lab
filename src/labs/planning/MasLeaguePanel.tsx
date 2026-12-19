@@ -477,7 +477,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               const skt = sizesShown.rows.find((r) => r.kind === "stump-transfer");
               const se = sizesShown.rows.find((r) => r.kind === "stump-exp");
               const set_ = sizesShown.rows.find((r) => r.kind === "stump-exp-transfer");
-              const featName = { forced: t("share of states forced together", "被迫合并的状态比例"), logProduct: t("log₂ of the refused product", "被拒绝乘积的 log₂"), ratio: t("size ratio of the two systems", "两个系统的规模比") };
+              const featName: Record<string, string> = { forced: t("share of states forced together", "被迫合并的状态比例"), logProduct: t("log₂ of the refused product", "被拒绝乘积的 log₂"), ratio: t("size ratio of the two systems", "两个系统的规模比"), excess: t("log₂ of the refused product over the bound", "被拒绝乘积超出界限的 log₂"), logBound: t("log₂ of the bound", "界限的 log₂") };
               const ruleText = (s: NonNullable<typeof sk>["stump"]) =>
                 !s || !Number.isFinite(s.threshold) ? t("goal distance everywhere (no split beat the constant rule)", "处处目标距离（没有切分胜过常数规则）") : t(`${s.below === "bisim" ? "bisimulation" : "goal distance"} when the ${featName[s.feature]} is at most ${round(s.threshold, 3)}, otherwise ${s.above === "bisim" ? "bisimulation" : "goal distance"}`, `${featName[s.feature]}不超过 ${round(s.threshold, 3)} 时用${s.below === "bisim" ? "双模拟" : "目标距离"}，否则用${s.above === "bisim" ? "双模拟" : "目标距离"}`);
               const ruleExpText = (s: NonNullable<typeof sk>["stump"]) =>
@@ -566,25 +566,28 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               {jobs.busy === "masbounds" ? t("Running…", "运行中…") : t("▶ Choose at two bounds, test at the third", "▶ 在两个界限选择，在第三个测试")}
             </button>
             {boundsShown && (() => {
-              const joint = boundsShown.rows.filter((r) => r.trainBounds.length > 1);
+              const joint = boundsShown.rows.filter((r) => r.trainBounds.length > 1 && (r.featureSet ?? "step") === "step");
+              const jointBound = boundsShown.rows.filter((r) => r.trainBounds.length > 1 && r.featureSet === "bound");
+              const boundSame = jointBound.length > 0 && jointBound.every((r) => { const s0 = joint.find((x) => x.testBound === r.testBound); return !!s0 && s0.meanShared === r.meanShared; });
               const worse = (r: MasBoundRow) => r.meanShared !== null && r.meanH !== null && r.meanShared > r.meanH + 0.05;
               const better = (r: MasBoundRow) => r.meanShared !== null && r.meanH !== null && r.meanShared < r.meanH - 0.05;
               const outcome: BoundsOutcome = joint.some(worse) ? "hurts" : joint.some(better) ? "gains" : "safe";
-              const featName = { forced: t("share forced together", "被迫合并比例"), logProduct: t("log₂ refused product", "被拒乘积 log₂"), ratio: t("size ratio", "规模比") };
+              const featName: Record<string, string> = { forced: t("share forced together", "被迫合并比例"), logProduct: t("log₂ refused product", "被拒乘积 log₂"), ratio: t("size ratio", "规模比"), excess: t("log₂ product / bound", "log₂ 乘积 / 界限"), logBound: t("log₂ bound", "log₂ 界限") };
               const rule = (s: MasBoundRow["stump"]) => (!Number.isFinite(s.threshold) ? (s.below === "bisim" ? t("bisimulation everywhere", "处处双模拟") : t("goal distance everywhere", "处处目标距离")) : `${s.below === "bisim" ? t("bisimulation", "双模拟") : t("goal distance", "目标距离")} ${t("when", "当")} ${featName[s.feature]} ≤ ${round(s.threshold, 2)}${t(", else ", "，否则")}${s.above === "bisim" ? t("bisimulation", "双模拟") : t("goal distance", "目标距离")}`);
               const fmt = (x: number | null) => (x === null ? "—" : round(x, 1));
               return (
                 <div className="space-y-1" data-mas-bounds-result>
-                  <p className={outcome === boundsShown.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-mas-bounds-verdict={outcome} data-joint={joint.map((r) => `${r.testBound}:${fmt(r.meanShared)}/${fmt(r.meanH)}`).join(",")}>
+                  <p className={outcome === boundsShown.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-mas-bounds-verdict={outcome} data-joint={joint.map((r) => `${r.testBound}:${fmt(r.meanShared)}/${fmt(r.meanH)}`).join(",")} data-bound-same={boundSame ? "1" : "0"}>
                     {t(
-                      `Chosen at two bounds and tested at the third: ${joint.map((r) => `N = ${r.testBound} ${fmt(r.meanShared)} against goal distance ${fmt(r.meanH)} (${rule(r.stump)})`).join("; ")}${outcome === boundsShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried the two-bound rule on the robot and the towers was "bisimulation when the refused product is small, otherwise goal distance". Left out at N = 64 it was harmless, because no product there is that small, which beats the rule chosen at N = 4 alone (robot 76.2, towers 41.0, against 29.6 and 5.4). Left out at N = 9 it hurt as much as the N = 4 rule (robot 85.4 against 52.4, towers 41.0 against 7.8), and left out at N = 4 it never learned that bisimulation pays there. Two bounds make the rule safer only when the new bound is larger than both; between them, a threshold on these features cannot tell a small bound from a large one.`,
-                      `在两个界限选择、在第三个测试：${joint.map((r) => `N = ${r.testBound} 为 ${fmt(r.meanShared)}，目标距离 ${fmt(r.meanH)}（${rule(r.stump)}）`).join("；")}${outcome === boundsShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，机器人和积木塔的两界限规则是"被拒绝的乘积小时用双模拟，否则用目标距离"。留出 N = 64 时它无害，因为那里没有那么小的乘积，这胜过只在 N = 4 选出的规则（机器人 76.2、积木塔 41.0，对 29.6 和 5.4）。留出 N = 9 时它和 N = 4 的规则伤害一样大（机器人 85.4 对 52.4，积木塔 41.0 对 7.8）；留出 N = 4 时它从未学到双模拟在那里划算。两个界限只在新界限比两者都大时让规则更安全；在两者之间，这些特征上的阈值分不清小界限和大界限。`,
+                      `Chosen at two bounds and tested at the third: ${joint.map((r) => `N = ${r.testBound} ${fmt(r.meanShared)} against goal distance ${fmt(r.meanH)} (${rule(r.stump)})`).join("; ")}${outcome === boundsShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried the two-bound rule on the robot and the towers was "bisimulation when the refused product is small, otherwise goal distance". Left out at N = 64 it was harmless, because no product there is that small, which beats the rule chosen at N = 4 alone (robot 76.2, towers 41.0, against 29.6 and 5.4). Left out at N = 9 it hurt as much as the N = 4 rule (robot 85.4 against 52.4, towers 41.0 against 7.8), and left out at N = 4 it never learned that bisimulation pays there. Two bounds make the rule safer only when the new bound is larger than both; between them, a threshold on these features cannot tell a small bound from a large one. ${jointBound.length ? (boundSame ? "Adding two features that know the bound (the refused product over the bound, and log N) changes nothing here: the rules they allow tie the step-feature rules on the training bounds, so the same rule is chosen at every left-out bound. From two bounds a threshold can only be placed somewhere between them, and nothing in the training data says where." : `With two features that know the bound (the refused product over the bound, and log N): ${jointBound.map((r) => `N = ${r.testBound} ${fmt(r.meanShared)}`).join("; ")}.`) : ""}`,
+                      `在两个界限选择、在第三个测试：${joint.map((r) => `N = ${r.testBound} 为 ${fmt(r.meanShared)}，目标距离 ${fmt(r.meanH)}（${rule(r.stump)}）`).join("；")}${outcome === boundsShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，机器人和积木塔的两界限规则是"被拒绝的乘积小时用双模拟，否则用目标距离"。留出 N = 64 时它无害，因为那里没有那么小的乘积，这胜过只在 N = 4 选出的规则（机器人 76.2、积木塔 41.0，对 29.6 和 5.4）。留出 N = 9 时它和 N = 4 的规则伤害一样大（机器人 85.4 对 52.4，积木塔 41.0 对 7.8）；留出 N = 4 时它从未学到双模拟在那里划算。两个界限只在新界限比两者都大时让规则更安全；在两者之间，这些特征上的阈值分不清小界限和大界限。${jointBound.length ? (boundSame ? "加入两个知道界限的特征（被拒绝乘积除以界限，以及 log N）在这里什么也没改变：它们允许的规则在训练界限上与步骤特征的规则打平，所以在每个留出界限上选出的都是同一条规则。从两个界限出发，阈值只能放在两者之间的某处，而训练数据说不出具体在哪里。" : `用两个知道界限的特征（被拒绝乘积除以界限，以及 log N）：${jointBound.map((r) => `N = ${r.testBound} 为 ${fmt(r.meanShared)}`).join("；")}。`) : ""}`,
                     )}
                   </p>
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Shrink rules chosen at other bounds", "在其他界限选出的收缩规则")}>
                       <thead>
                         <tr className="border-b border-line text-left text-muted">
+                          <th className="px-2 py-1 font-normal">{t("features", "特征")}</th>
                           <th className="px-2 py-1 font-normal">{t("tested at", "测试界限")}</th>
                           <th className="px-2 py-1 font-normal">{t("chosen at", "选择界限")}</th>
                           <th className="px-2 py-1 font-normal">{t("rule", "规则")}</th>
@@ -593,7 +596,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
                       </thead>
                       <tbody>
                         {boundsShown.rows.map((r) => (
-                          <tr key={`${r.testBound}-${r.trainBounds.join("+")}`} className={`border-b border-line/40 ${worse(r) ? "text-warn" : better(r) ? "text-solution" : ""}`} data-mas-bounds-row={`${r.testBound}-${r.trainBounds.join("+")}`} data-shared={fmt(r.meanShared)}>
+                          <tr key={`${r.featureSet ?? "step"}-${r.testBound}-${r.trainBounds.join("+")}`} className={`border-b border-line/40 ${worse(r) ? "text-warn" : better(r) ? "text-solution" : ""}`} data-mas-bounds-row={`${r.featureSet === "bound" ? "bound-" : ""}${r.testBound}-${r.trainBounds.join("+")}`} data-shared={fmt(r.meanShared)}>
+                            <td className="px-2 py-0.5">{r.featureSet === "bound" ? t("+ bound", "+ 界限") : t("step", "步骤")}</td>
                             <td className="px-2 py-0.5">N = {r.testBound}</td>
                             <td className="px-2 py-0.5">{r.trainBounds.join(" + ")}</td>
                             <td className="px-2 py-0.5">{rule(r.stump)}</td>

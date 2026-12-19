@@ -602,7 +602,7 @@ describe("merge strategies and label reduction", () => {
     const job = (domain: "blocks" | "gripper" | "road") => {
       const r = runPlanJob({ kind: "masbounds", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 } });
       if (r.kind !== "masbounds") throw new Error("wrong job");
-      return (test: number, train: string) => r.rows.find((x) => x.testBound === test && x.trainBounds.join("+") === train)!;
+      return (test: number, train: string, set: "step" | "bound" = "step") => r.rows.find((x) => x.featureSet === set && x.testBound === test && x.trainBounds.join("+") === train)!;
     };
     const v = (row: { meanShared: number | null; meanH: number | null }) => [round(row.meanShared!, 1), round(row.meanH!, 1)];
     for (const [d, n64, n9, single64] of [["gripper", 29.6, [85.4, 52.4], 76.2], ["blocks", 5.4, [41, 7.8], 41]] as const) {
@@ -613,6 +613,11 @@ describe("merge strategies and label reduction", () => {
       expect(by(9, "4+64").stump.feature).toBe("logProduct");
       expect(by(4, "9+64").stump.threshold).toBe(Infinity);
       expect(by(4, "9+64").meanShared).toBe(by(4, "9+64").meanH);
+      // two features that know the bound change nothing: the same results at every left-out bound
+      for (const [tb, tr] of [[4, "9+64"], [9, "4+64"], [64, "4+9"]] as const) {
+        expect(by(tb, tr, "bound").meanShared).toBe(by(tb, tr).meanShared);
+        expect(by(tb, tr, "bound").tried).toBeGreaterThan(by(tb, tr).tried);
+      }
     }
     // road: goal distance everywhere
     const road = job("road");
