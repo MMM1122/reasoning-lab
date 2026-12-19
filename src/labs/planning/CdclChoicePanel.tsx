@@ -310,7 +310,8 @@ export function CdclChoicePanel() {
               </div>
             )}
             {shown.decays && shown.decays.length > 0 && (() => {
-              const ds = shown.decays;
+              const ds = shown.decays.filter((x): x is DecayTotals & { decay: number } => x.decay !== "probe");
+              const probes = shown.decays.filter((x) => x.decay === "probe");
               const decays = [...new Set(ds.map((x) => x.decay))];
               const phases = [...new Set(ds.map((x) => x.phase))];
               const at = (d: number, ph: DecayTotals["phase"]) => ds.find((x) => x.decay === d && x.phase === ph)!.reads;
@@ -319,8 +320,13 @@ export function CdclChoicePanel() {
               const phaseName: Record<DecayTotals["phase"], string> = { none: t("off", "关"), all: t("all variables", "全部变量"), actions: t("action variables", "动作变量") };
               const flips = new Set(winners).size > 1;
               const best = ds.reduce((b, x) => (x.reads < b.reads ? x : b), ds[0]);
+              const probePct = probes.map((x) => {
+                const base = at(0.95, x.phase);
+                return `${x.reads > base ? "+" : ""}${Math.round((100 * (x.reads - base)) / base)}%`;
+              });
+              const hindsight = phases.map((ph) => Math.min(...decays.map((d) => at(d, ph))));
               return (
-                <div className="space-y-1" data-cdclchoice-decay={winners.join("|")} data-best={`${best.decay}|${best.phase}`}>
+                <div className="space-y-1" data-cdclchoice-decay={winners.join("|")} data-best={`${best.decay}|${best.phase}`} data-cdclchoice-decay-probe={probePct.join("|")}>
                   <p className="text-xs text-muted">
                     {t(
                       `Activity decay: after every conflict the bump grows by 1 / decay, so a variable's old conflicts count for less; 0.95 is this solver's default, 0.80 forgets fast, 0.99 remembers long. Every phase result above was measured at 0.95. Fewest literals read, by decay: ${decays.map((d, i) => `${d} → ${phaseName[winners[i]]}`).join(", ")}. ${
@@ -333,6 +339,14 @@ export function CdclChoicePanel() {
                       }总体最便宜的设置是衰减 ${best.decay}、相位保存${phaseName[best.phase]}（${best.reads.toLocaleString()} 个文字）。`,
                     )}
                   </p>
+                  {probes.length > 0 && (
+                    <p className="text-xs text-muted">
+                      {t(
+                        `Choosing the decay per formula by a probe: run 100 conflicts at each of the four decays; if a probe finishes, keep it, otherwise start again with the decay whose probe learned the shortest clauses. Every probe's reads count. Against the fixed 0.95: ${phases.map((ph, i) => `${phaseName[ph]} ${probePct[i]}`).join(", ")}. The best decay in hindsight would save at most ${phases.map((ph, i) => `${Math.round((100 * (at(0.95, ph) - hindsight[i])) / at(0.95, ph))}%`).join(" / ")} here, and four probes cost far more than that: on the instances we tried the probe read 1.7 to 4 times as many literals as the fixed default. A cheap signal that picks the decay would have to cost much less than one full run per candidate.`,
+                        `按公式用探测选择衰减：在四个衰减上各运行 100 次冲突；如果某个探测完成就保留它，否则用探测中学到子句平均最短的衰减从头再来。每个探测的读取都计入。相对固定的 0.95：${phases.map((ph, i) => `${phaseName[ph]} ${probePct[i]}`).join("，")}。事后最好的衰减在这里最多能省 ${phases.map((ph, i) => `${Math.round((100 * (at(0.95, ph) - hindsight[i])) / at(0.95, ph))}%`).join(" / ")}，而四次探测的代价远大于此：在我们试过的实例上，探测读取的文字是固定默认值的 1.7 到 4 倍。一个能选出衰减的便宜信号，其代价必须远小于每个候选一次完整运行。`,
+                      )}
+                    </p>
+                  )}
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Literals read by activity decay", "按活跃度衰减的读取文字")}>
                       <thead>
@@ -356,6 +370,19 @@ export function CdclChoicePanel() {
                             ))}
                           </tr>
                         ))}
+                        {probes.length > 0 && (
+                          <tr className="border-b border-line/40" data-cdclchoice-decay-row="probe">
+                            <td className="px-2 py-0.5">{t("probe", "探测")}</td>
+                            {phases.map((ph) => {
+                              const x = probes.find((y) => y.phase === ph);
+                              return (
+                                <td key={ph} className="px-2 py-0.5" data-reads={x?.reads}>
+                                  {x ? x.reads.toLocaleString() : "—"}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>

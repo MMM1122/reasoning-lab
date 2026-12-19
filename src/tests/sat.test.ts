@@ -621,8 +621,10 @@ describe("phase saving for recent conflict variables only", () => {
       }
     }
     const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
-    const winners = (ds: { decay: number; phase: string; reads: number }[]) =>
-      [...new Set(ds.map((x) => x.decay))].map((d) => ds.filter((x) => x.decay === d).reduce((w, x) => (x.reads < w.reads ? x : w)).phase);
+    const winners = (all: { decay: number | "probe"; phase: string; reads: number }[]) => {
+      const ds = all.filter((x) => x.decay !== "probe");
+      return [...new Set(ds.map((x) => x.decay))].map((d) => ds.filter((x) => x.decay === d).reduce((w, x) => (x.reads < w.reads ? x : w)).phase);
+    };
     const rr = cdclChoice({ source: src, maxHorizon: 14 }, true).decays;
     expect(rr.filter((x) => x.decay === 0.95).map((x) => x.reads)).toEqual([289599, 362967, 269214]);
     expect(winners(rr)).toEqual(["actions", "actions", "actions", "none"]);
@@ -630,6 +632,25 @@ describe("phase saving for recent conflict variables only", () => {
     const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true);
     expect(rand.filter((x) => x.decay === 0.95).map((x) => x.reads)).toEqual([2809009, 2569175]);
     expect(winners(rand)).toEqual(["all", "none", "all", "all"]);
+    expect(rand.every((x) => x.solved === 20)).toBe(true);
+  });
+
+  it("choosing the decay by a 100-conflict probe at each decay stays correct but reads 1.7–4 times as much as the fixed 0.95", { timeout: 120000 }, () => {
+    for (let k = 0; k < 40; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9100 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decayProbe: 3 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      expect([0.8, 0.9, 0.95, 0.99]).toContain(r.probeDecay);
+      // the probes' reads are part of the total
+      expect(r.reads + r.otherReads).toBeGreaterThanOrEqual(r.probeReads!);
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const probe = cdclChoice({ source: src, maxHorizon: 14 }, true).decays.filter((x) => x.decay === "probe");
+    expect(probe.map((x) => x.reads)).toEqual([888043, 1209202, 867573]);
+    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true, 100000, 100).filter((x) => Number.isNaN(x.decay));
+    expect(rand.map((x) => x.reads)).toEqual([5166485, 4981083]);
     expect(rand.every((x) => x.solved === 20)).toBe(true);
   });
 

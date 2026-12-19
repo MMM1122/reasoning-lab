@@ -128,16 +128,20 @@ export interface ScopeTotals {
 
 /** the VSIDS decay sweep: literals read at each decay with phase saving off, on, or (planning only) for action variables only */
 export interface DecayTotals {
-  decay: number;
+  /** the decay, or "probe": chosen per formula by DECAY_PROBE conflicts at each decay (probe reads included) */
+  decay: number | "probe";
   phase: "none" | "all" | "actions";
   reads: number;
   conflicts: number;
 }
 
+/** conflicts per decay in the decay probe */
+export const DECAY_PROBE = 100;
+
 export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays: DecayTotals[] } {
   if ("random" in instance) {
     const batch = cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
-    const decays = cdclDecayBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts).map(({ decay, phase, reads, conflicts }) => ({ decay, phase, reads, conflicts }));
+    const decays = cdclDecayBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, DECAY_PROBE).map(({ decay, phase, reads, conflicts }): DecayTotals => ({ decay: Number.isNaN(decay) ? "probe" : decay, phase, reads, conflicts }));
     // with restarts, the random batch also compares the rephasing targets (rows none / all / rephase-*)
     return restarts ? { ...batch, scopes: cdclRephaseBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ scope, reads, conflicts }) => ({ scope, reads, conflicts })), decays } : { ...batch, decays };
   }
@@ -194,9 +198,9 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
       return { scope: `actions-recent-${k}` as const, reads: r.reads, conflicts: conflictsOf(r) };
     }),
   ];
-  const decays: DecayTotals[] = DECAYS.flatMap((decay) =>
+  const decays: DecayTotals[] = [...DECAYS, "probe" as const].flatMap((decay) =>
     (["none", "all", "actions"] as const).map((phase) => {
-      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: phase !== "none", restarts, decay }, ...(phase === "actions" ? { phaseScope: "actions" as const } : {}) });
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: phase !== "none", restarts, ...(decay === "probe" ? { decayProbe: DECAY_PROBE } : { decay }) }, ...(phase === "actions" ? { phaseScope: "actions" as const } : {}) });
       return { decay, phase, reads: r.reads, conflicts: conflictsOf(r) };
     }),
   );

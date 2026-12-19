@@ -234,6 +234,11 @@ export interface CdclResult extends DpllResult {
   reusedLevels: number;
   /** clauses learned from conflicts (all of them are implied by the input) */
   learnedCount: number;
+  /** literals in all learned clauses (their mean length is learnedLits / learnedCount) */
+  learnedLits: number;
+  /** decayProbe: the decay chosen, and the literals read by the probes (included in reads / otherReads) */
+  probeDecay?: number;
+  probeReads?: number;
   /** the first learned clauses, kept for display */
   learned: Clause[];
   /** backjumps that skipped at least one decision level (plain backtracking never does) */
@@ -285,6 +290,12 @@ export interface CdclOptions {
   phaseSaving?: boolean;
   /** VSIDS decay: after each conflict the bump grows by 1 / decay, so older bumps count for less (default 0.95; 1 = no decay) */
   decay?: number;
+  /**
+   * choose the decay by a probe: run up to this many conflicts at each of DECAYS; if a probe finishes, keep the cheapest
+   * finished one, otherwise restart from scratch with the decay whose probe learned the shortest clauses on average.
+   * Every probe's reads and conflicts are added to the result.
+   */
+  decayProbe?: number;
   /** phase saving only for the variables v with phaseMask[v] true (the rest always try true first) */
   phaseMask?: ArrayLike<boolean>;
   /** phase saving only for variables bumped (seen in conflict analysis) within the last `phaseRecent` conflicts */
@@ -320,6 +331,24 @@ export interface CdclOptions {
  * preferred for decisions (a simple activity score, bumped on each learned clause and slowly decayed).
  */
 export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): CdclResult {
+  if (opts.decayProbe) {
+    const { decayProbe, ...rest } = opts;
+    const probes = DECAYS.map((decay) => ({ decay, r: cdcl(nVars, input, { ...rest, decay, maxConflicts: Math.min(decayProbe, rest.maxConflicts ?? 200000) }) }));
+    const cost = (r: CdclResult) => r.reads + r.otherReads;
+    const probeReads = probes.reduce((a, p) => a + cost(p.r), 0);
+    const probeConflicts = probes.reduce((a, p) => a + p.r.conflicts, 0);
+    const finished = probes.filter((p) => !p.r.capped);
+    // a finished probe is the answer (ties: the earlier decay); its own reads are already in probeReads
+    if (finished.length) {
+      const best = finished.reduce((b, p) => (cost(p.r) < cost(b.r) ? p : b));
+      return { ...best.r, reads: best.r.reads + probeReads - cost(best.r), conflicts: probeConflicts, probeDecay: best.decay, probeReads: probeReads - cost(best.r) };
+    }
+    const meanLen = (r: CdclResult) => (r.learnedCount ? r.learnedLits / r.learnedCount : Infinity);
+    const pick = probes.reduce((b, p) => (meanLen(p.r) < meanLen(b.r) ? p : b));
+    const left = rest.maxReads !== undefined ? Math.max(0, rest.maxReads - probeReads) : undefined;
+    const r = cdcl(nVars, input, { ...rest, decay: pick.decay, ...(left !== undefined ? { maxReads: left } : {}) });
+    return { ...r, reads: r.reads + probeReads, conflicts: r.conflicts + probeConflicts, probeDecay: pick.decay, probeReads };
+  }
   const maxConflicts = opts.maxConflicts ?? 200000;
   const keep = opts.keepLearned ?? 20;
   const clauses: Clause[] = input.map((c) => [...new Set(c)]);
@@ -443,6 +472,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     propagations = 0,
     conflicts = 0,
     learnedCount = 0,
+    learnedLits = 0,
     longJumps = 0,
     maxJump = 0,
     qhead = 0;
@@ -464,6 +494,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     capped,
     trace: [],
     learnedCount,
+    learnedLits,
     learned,
     longJumps,
     maxJump,
@@ -710,6 +741,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       clauses.push(clause);
       clauseAct.push(clauseInc);
       learnedCount++;
+      learnedLits += clause.length;
       live++;
       sinceRestart++;
       let restarted = false,
@@ -916,12 +948,13 @@ export const DECAYS = [0.8, 0.9, 0.95, 0.99];
  * The decay sweep on a random batch: heap choice with phase saving off and on, at each decay, with or without
  * restarts (the same settings as cdclRephaseBatch). Totals are summed over the seeds.
  */
-export function cdclDecayBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000): { decay: number; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
-  const out = DECAYS.flatMap((decay) => (["none", "all"] as const).map((phase) => ({ decay, phase, reads: 0, conflicts: 0, solved: 0 })));
+export function cdclDecayBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000, probe?: number): { decay: number; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
+  // decay NaN marks the probe rows (decayProbe = probe conflicts per decay)
+  const out = [...DECAYS, ...(probe ? [NaN] : [])].flatMap((decay) => (["none", "all"] as const).map((phase) => ({ decay, phase, reads: 0, conflicts: 0, solved: 0 })));
   for (const seed of seeds) {
     const clauses = random3Sat(n, Math.round(ratio * n), seed);
     for (const t of out) {
-      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, heap: true, phaseSaving: t.phase === "all", decay: t.decay });
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, heap: true, phaseSaving: t.phase === "all", ...(Number.isNaN(t.decay) ? { decayProbe: probe } : { decay: t.decay }) });
       if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
       t.reads += r.reads + r.otherReads;
       t.conflicts += r.conflicts;

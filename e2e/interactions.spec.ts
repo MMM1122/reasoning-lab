@@ -719,6 +719,7 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   // the decay sweep: the winning phase rule changes with the decay
   await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay", "actions|all|none|all");
   await expect(c.locator("[data-cdclchoice-decay]")).toContainText("is not a property of phase saving alone");
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-probe", "+191%|+127%|+109%");
   // random batch with restarts: the three rephasing targets, WalkSAT included
   await c.getByLabel("Choice formulas").selectOption("random");
   await c.getByLabel("Luby restarts (choice)").check();
@@ -733,6 +734,7 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(rr.locator("[data-cdclchoice-reuse]")).toHaveAttribute("data-cdclchoice-reuse", "+2.8%|+1.6%");
   await expect(rr.locator("[data-cdclchoice-recent]")).toHaveAttribute("data-cdclchoice-recent", "+0.1%");
   await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay", "all|none|all|all");
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-probe", "+84%|+94%");
   await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
 });
 
