@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -13,6 +13,7 @@ type SelOutcome = "more" | "cheaper" | "neither";
 type SelRepOutcome = "holds" | "weaker" | "gone";
 type FallbackOutcome = "helps" | "never";
 type PreregOutcome = "clear" | "direction" | "reversed";
+type PowerOutcome = "enough" | "few" | "many";
 type SplitStartOutcome = "safer" | "worse";
 type PriceOutcome = "low" | "high" | "never";
 
@@ -82,6 +83,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [fbPrediction, setFbPrediction] = useState<FallbackOutcome | "">("");
   const [pre, setPre] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
   const [prePrediction, setPrePrediction] = useState<PreregOutcome | "">("");
+  const [powPrediction, setPowPrediction] = useState<PowerOutcome | "">("");
+  const [powShown, setPowShown] = useState<{ report: PreregisteredReport; prediction: PowerOutcome } | null>(null);
   const [ss, setSs] = useState<{ cells: SplitStartCell[]; key: string; prediction: SplitStartOutcome } | null>(null);
   const [ssPrediction, setSsPrediction] = useState<SplitStartOutcome | "">("");
   const [pricePrediction, setPricePrediction] = useState<PriceOutcome | "">("");
@@ -1512,6 +1515,72 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     `在种子 181–360 上，固定的规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的（符号检验 p = ${round(pv, 3)}），而某个成员能解、先验选择解不出的实例共有 ${r.rescuable} 个；每实例花费变化 ${pm(r.diff)}。${outcome === preShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，方向保持住了（6 对 1），但检验并不明确（p = 0.125），规则找到的约为可找到的四分之一。现在三个结果都指向同一个微弱的方向（在调过规则的种子上 10/0，第一批新种子上 4/2，这里 6/1）：在起点做选择大概对预算紧张下的较大积木塔有一点帮助，但小到每次 180 个实例都显示不出来。`,
                   )}
                 </p>
+                <div className="space-y-2 border-t border-line/60 pt-2" data-select-power>
+                  <p className="text-xs text-muted">
+                    {t(
+                      "Was 180 seeds ever enough? A power analysis asks how often a sign test on n fresh instances would come out clear (p < 0.05, rescues ahead) if each instance were a rescue or a loss at a given rate. It is computed exactly from the binomial distribution, for the rates this test saw and for the rates on the training seeds, which are optimistic because the rule was chosen on them.",
+                      "180 个种子到底够不够？功效分析 (power analysis) 问的是：如果每个实例以给定的比率成为挽救或损失，在 n 个新实例上做符号检验，有多大概率得到明确结果（p < 0.05，挽救领先）。它由二项分布精确计算，比率分别取这次检验看到的和训练种子上的；后者偏乐观，因为规则就是在它们上面选的。",
+                    )}
+                  </p>
+                  <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                    <span>{t("To detect an effect the size of this test's with 80% power, a test needs…", "要以 80% 的功效检测到与这次检验同样大小的效应，检验需要……")}</span>
+                    <select className={`${selectClass} max-w-full`} value={powPrediction} onChange={(e) => setPowPrediction(e.target.value as PowerOutcome | "")} aria-label={t("Power prediction", "功效预测")}>
+                      <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                      <option value="enough">{t("about 180 seeds: this test was big enough", "约 180 个种子：这次检验够大")}</option>
+                      <option value="few">{t("two to three times as many", "两到三倍的种子")}</option>
+                      <option value="many">{t("more than three times as many", "三倍以上的种子")}</option>
+                    </select>
+                  </label>
+                  <button className={buttonClass} onClick={() => powPrediction && setPowShown({ report: r, prediction: powPrediction })} disabled={powPrediction === ""}>
+                    {t("▶ Compute the sign test's power", "▶ 计算符号检验的功效")}
+                  </button>
+                  {powShown && powShown.report === r && (() => {
+                    const rows = [
+                      { id: "test", name: t("this test's rates (seeds 181–360)", "这次检验的比率（种子 181–360）"), sel: r.selOnly, prior: r.priorOnly, n: r.instances },
+                      ...(r.trainInstances ? [{ id: "train", name: t("training seeds' rates (1–180, in-sample)", "训练种子的比率（1–180，样本内）"), sel: r.trainSelOnly, prior: r.trainPriorOnly, n: r.trainInstances }] : []),
+                    ].map((x) => ({ ...x, p180: signTestPower(180, x.sel / x.n, x.prior / x.n), p360: signTestPower(360, x.sel / x.n, x.prior / x.n), need: seedsForPower(x.sel / x.n, x.prior / x.n) }));
+                    const testRow = rows[0];
+                    const trainRow = rows.find((x) => x.id === "train");
+                    const ratio = testRow.need === null ? Infinity : testRow.need / 180;
+                    const outcome: PowerOutcome = ratio <= 1.25 ? "enough" : ratio <= 3 ? "few" : "many";
+                    const pct = (v: number) => `${Math.round(v * 100)}%`;
+                    return (
+                      <div className="space-y-1" data-select-power-result>
+                        <div className="overflow-x-auto">
+                          <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Power of the sign test", "符号检验的功效")}>
+                            <thead>
+                              <tr className="border-b border-line text-left text-muted">
+                                <th className="px-2 py-1 font-normal">{t("rates from", "比率来源")}</th>
+                                <th className="px-2 py-1 font-normal">{t("rescued / lost", "挽救 / 损失")}</th>
+                                <th className="px-2 py-1 font-normal">{t("power, 180 seeds", "功效，180 个种子")}</th>
+                                <th className="px-2 py-1 font-normal">{t("power, 360 seeds", "功效，360 个种子")}</th>
+                                <th className="px-2 py-1 font-normal">{t("seeds for 80%", "80% 所需种子")}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {rows.map((x) => (
+                                <tr key={x.id} className="border-b border-line/40" data-select-power-row={x.id} data-power={round(x.p180, 3)} data-need={x.need ?? "none"}>
+                                  <td className="px-2 py-1">{x.name}</td>
+                                  <td className="px-2 py-1">{x.sel} / {x.prior} {t(`of ${x.n}`, `/ ${x.n}`)}</td>
+                                  <td className="px-2 py-1">{pct(x.p180)}</td>
+                                  <td className="px-2 py-1">{pct(x.p360)}</td>
+                                  <td className="px-2 py-1">{x.need === null ? t("not by 4,000", "4,000 内达不到") : `≈ ${x.need}`}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <p className={outcome === powShown.prediction ? "text-solution" : "text-warn"} data-select-power-verdict={outcome}>
+                          {t(
+                            `At this test's rates a 180-seed test comes out clear ${pct(testRow.p180)} of the time and needs about ${testRow.need ?? "more than 4,000"} seeds for 80% power.${outcome === powShown.prediction ? " — as you predicted." : " — not what you predicted."} So p = 0.125 here is what an effect of this size usually looks like on 180 instances, not evidence that there is none.${trainRow ? ` Even the optimistic training rates give a 180-seed test only ${pct(trainRow.p180)} power, so the test was too small before it ran; a next test planned from this test's rates would need about ${testRow.need ?? "4,000"} fresh seeds.` : ""}`,
+                            `按这次检验的比率，180 个种子的检验有 ${pct(testRow.p180)} 的概率得到明确结果，要达到 80% 功效约需 ${testRow.need ?? "4,000 以上"} 个种子。${outcome === powShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}所以这里的 p = 0.125 正是这种大小的效应在 180 个实例上通常的样子，而不是没有效应的证据。${trainRow ? `即使用偏乐观的训练比率，180 个种子的检验也只有 ${pct(trainRow.p180)} 的功效，所以这次检验在运行前就太小了；按这次检验的比率规划下一次检验，约需 ${testRow.need ?? "4,000"} 个新种子。` : ""}`,
+                          )}
+                        </p>
+                      </div>
+                    );
+                  })()}
+                </div>
               </div>
             );
           })()}

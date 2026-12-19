@@ -990,6 +990,13 @@ test("algorithm selection: choosing one member at the start solves more one size
   await expect(pg.locator("[data-select-prereg-verdict]")).toHaveAttribute("data-select-prereg-verdict", "direction", { timeout: 120000 });
   await expect(pg.locator("[data-select-prereg-verdict]")).toHaveAttribute("data-only", "6/1");
   await expect(pg.locator("[data-select-prereg-rule]")).toHaveAttribute("data-select-prereg-rule", "ff|5.5|ff|gc");
+  const pw = pg.locator("[data-select-power]");
+  await pw.getByLabel("Power prediction").selectOption("enough");
+  await pw.getByRole("button", { name: "▶ Compute the sign test's power" }).click();
+  await expect(pw.locator("[data-select-power-verdict]")).toHaveAttribute("data-select-power-verdict", "few");
+  await expect(pw.locator('[data-select-power-row="test"]')).toHaveAttribute("data-need", "420");
+  await expect(pw.locator('[data-select-power-row="test"]')).toHaveAttribute("data-power", "0.315");
+  await expect(pw.locator('[data-select-power-row="train"]')).toHaveAttribute("data-power", "0.704");
 });
 
 test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
@@ -1037,6 +1044,20 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await expect(f.locator("[data-finding]")).toHaveCount(11);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-regime]").first()).toBeInViewport();
+});
+
+test("the planning lab's findings record covers CDCL settings and shrink rules and jumps to a block", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const f = page.locator('[data-findings="planning"]');
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "21|4|7|5|5");
+  await expect(f.locator("[data-finding]")).toHaveCount(21);
+  await f.getByLabel("Findings filter").selectOption("gain");
+  await expect(f.locator("[data-finding]")).toHaveCount(11);
+  await f.getByLabel("Findings filter").selectOption("rest");
+  await expect(f.locator("[data-finding]")).toHaveCount(10);
+  await f.locator('[data-finding="bounds"]').getByRole("button", { name: "go to block" }).click();
+  await expect(page.locator("[data-mas-bounds]").first()).toBeInViewport();
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {

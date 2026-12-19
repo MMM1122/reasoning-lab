@@ -1,27 +1,31 @@
 "use client";
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
-import { FINDINGS, type FindingReplication, type FindingVerdict } from "@/data/findings";
+import { FINDINGS, PLANNING_FINDINGS, type FindingReplication, type FindingVerdict } from "@/data/findings";
 import { selectClass } from "@/components/simulation/Controls";
 
 type Filter = "all" | "gain" | "rest";
 
-/** The whole record of the portfolio experiments in one table, nulls and losses included. */
-export function FindingsPanel() {
+/** The whole record of a lab's experiments in one table, nulls and losses included. */
+export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" }) {
   const { t } = useT();
+  const FINDINGS_ = kind === "meta" ? FINDINGS : PLANNING_FINDINGS;
   const [filter, setFilter] = useState<Filter>("all");
   const verdictName: Record<FindingVerdict, string> = { gain: t("clear gain", "明确收益"), weak: t("weak or a trade-off", "微弱或有取舍"), none: t("no gain", "无收益"), loss: t("loses", "更差") };
   const verdictClass: Record<FindingVerdict, string> = { gain: "text-solution", weak: "text-warn", none: "text-muted", loss: "text-err" };
   const repName: Record<FindingReplication, string> = { yes: t("yes", "是"), partly: t("partly", "部分"), no: t("no", "否"), untried: t("not tried", "未尝试") };
-  const count = (v: FindingVerdict) => FINDINGS.filter((f) => f.verdict === v).length;
-  const rows = FINDINGS.filter((f) => filter === "all" || (filter === "gain" ? f.verdict === "gain" || f.verdict === "weak" : f.verdict === "none" || f.verdict === "loss"));
+  const count = (v: FindingVerdict) => FINDINGS_.filter((f) => f.verdict === v).length;
+  const rows = FINDINGS_.filter((f) => filter === "all" || (filter === "gain" ? f.verdict === "gain" || f.verdict === "weak" : f.verdict === "none" || f.verdict === "loss"));
   const go = (block: string) => document.querySelector(`[${block}]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   return (
-    <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-findings>
-      <p className="text-xs text-muted" data-findings-counts={`${FINDINGS.length}|${count("gain")}|${count("weak")}|${count("none")}|${count("loss")}`}>
-        {t(
-          `The record so far: ${FINDINGS.length} questions asked of the portfolio, with ${count("gain")} clear gains, ${count("weak")} weak or trade-off results, ${count("none")} with no gain and ${count("loss")} where the idea made things worse. Both clear gains came from doing less meta-reasoning or using a better member, not from a smarter controller. Every row can be rerun in its block above; these are observations on this lab's generated domains, not general claims about meta-reasoning.`,
-          `目前的记录：对组合提出了 ${FINDINGS.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。两个明确收益都来自做更少的元推理或用更好的成员，而不是更聪明的控制器。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成领域上的观察，不是关于元推理的一般结论。`,
+    <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-findings={kind}>
+      <p className="text-xs text-muted" data-findings-counts={`${FINDINGS_.length}|${count("gain")}|${count("weak")}|${count("none")}|${count("loss")}`}>
+        {kind === "planning" ? t(
+          `The record so far: ${FINDINGS_.length} questions asked of the CDCL settings and the merge-and-shrink shrink rules, with ${count("gain")} clear gains, ${count("weak")} weak or trade-off results, ${count("none")} with no gain and ${count("loss")} where the idea made things worse. Every gain was found on one kind of problem or at one bound, and none has been shown to carry over to every problem family or bound we tried. Each row can be rerun in its block above; these are observations on this lab's generated problems, not general claims about SAT solvers or abstractions.`,
+          `目前的记录：对 CDCL 设置和 merge-and-shrink 收缩规则提出了 ${FINDINGS_.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。每个收益都是在一类问题或一个界上发现的，没有一个被证明能迁移到我们试过的每个问题族或界。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成问题上的观察，不是关于 SAT 求解器或抽象的一般结论。`,
+        ) : t(
+          `The record so far: ${FINDINGS_.length} questions asked of the portfolio, with ${count("gain")} clear gains, ${count("weak")} weak or trade-off results, ${count("none")} with no gain and ${count("loss")} where the idea made things worse. Both clear gains came from doing less meta-reasoning or using a better member, not from a smarter controller. Every row can be rerun in its block above; these are observations on this lab's generated domains, not general claims about meta-reasoning.`,
+          `目前的记录：对组合提出了 ${FINDINGS_.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。两个明确收益都来自做更少的元推理或用更好的成员，而不是更聪明的控制器。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成领域上的观察，不是关于元推理的一般结论。`,
         )}
       </p>
       <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
@@ -33,7 +37,7 @@ export function FindingsPanel() {
         </select>
       </label>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12px]" aria-label={t("Findings of the portfolio experiments", "组合实验的发现")}>
+        <table className="w-full border-collapse text-[12px]" aria-label={kind === "planning" ? t("Findings of the planning experiments", "规划实验的发现") : t("Findings of the portfolio experiments", "组合实验的发现")}>
           <thead>
             <tr className="border-b border-line text-left text-muted">
               <th className="px-2 py-1 font-normal">{t("question", "问题")}</th>

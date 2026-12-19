@@ -1742,6 +1742,10 @@ export interface PreregisteredReport {
   /** paired spend, rule minus prior's first choice (a failure counted at the budget) */
   diff: { mean: number; half: number } | null;
   diffBoot: { lo: number; hi: number } | null;
+  /** the same counts on the training instances the rule was chosen on (optimistic: in-sample) */
+  trainInstances: number;
+  trainSelOnly: number;
+  trainPriorOnly: number;
 }
 
 /**
@@ -1784,7 +1788,78 @@ export function preregisteredSelection(cfg: LeagueInstanceConfig, p: PortfolioPa
     rescuable: te.filter((m) => !m.solved[priorOf(m)] && MEMBERS.some((x) => m.solved[x])).length,
     diff: meanCI(d),
     diffBoot: bootstrapCI(d),
+    trainInstances: tr.length,
+    trainSelOnly: tr.filter((m) => m.solved[ruleOf(m)] && !m.solved[priorOf(m)]).length,
+    trainPriorOnly: tr.filter((m) => !m.solved[ruleOf(m)] && m.solved[priorOf(m)]).length,
   };
+}
+
+/**
+ * Power of the paired sign test used above. Each test instance is, independently, a rescue (only the new rule
+ * solves it) with probability `rescue`, a loss with probability `loss`, and a tie otherwise. The test "detects" the
+ * effect when rescues outnumber losses and the two-sided sign test on the discordant pairs gives p < alpha.
+ * Computed exactly: the number of discordant pairs D is Binomial(n, rescue + loss), and given D the rescues are
+ * Binomial(D, rescue / (rescue + loss)).
+ */
+const LN_FACT: number[] = [0];
+function lnFactorial(m: number): number {
+  for (let i = LN_FACT.length; i <= m; i++) LN_FACT.push(LN_FACT[i - 1] + Math.log(i));
+  return LN_FACT[m];
+}
+const CRIT = new Map<number, number[]>();
+/** The smallest rescue count the two-sided sign test calls clear (p < alpha) with d discordant pairs; d + 1 if none. */
+function signTestCritical(d: number, alpha: number): number {
+  let table = CRIT.get(alpha);
+  if (!table) CRIT.set(alpha, (table = []));
+  if (table[d] === undefined) {
+    // walk down from k = d while the two-sided tail 2·P(X ≥ k) stays below alpha (X ~ Binomial(d, 1/2))
+    let tail = 0,
+      k = d + 1;
+    for (let a = d; a > d / 2; a--) {
+      tail += Math.exp(lnFactorial(d) - lnFactorial(a) - lnFactorial(d - a) - d * Math.LN2);
+      if (2 * tail >= alpha) break;
+      k = a;
+    }
+    table[d] = k;
+  }
+  return table[d];
+}
+
+export function signTestPower(n: number, rescue: number, loss: number, alpha = 0.05): number {
+  const q = rescue + loss;
+  if (q <= 0 || rescue <= 0) return 0;
+  const pr = rescue / q;
+  const lnC = (m: number, r: number) => lnFactorial(m) - lnFactorial(r) - lnFactorial(m - r);
+  // count · log(probability), with 0 · log 0 = 0
+  const term = (count: number, prob: number) => (count === 0 ? 0 : prob <= 0 ? -Infinity : count * Math.log(prob));
+  let power = 0;
+  for (let d = 1; d <= n; d++) {
+    const lnPd = lnC(n, d) + term(d, q) + term(n - d, 1 - q);
+    if (lnPd < -50) continue;
+    const k = signTestCritical(d, alpha);
+    if (k > d) continue;
+    let tail = 0;
+    for (let a = k; a <= d; a++) {
+      const l = lnC(d, a) + term(a, pr) + term(d - a, 1 - pr);
+      if (Number.isFinite(l)) tail += Math.exp(l);
+    }
+    power += Math.exp(lnPd) * tail;
+  }
+  return Math.min(1, power);
+}
+
+/**
+ * The smallest number of test instances (searched in steps of `step`) at which the sign test reaches `target` power
+ * and stays there for the next few steps (the power of a discrete test rises in a saw-tooth); null if not reached by
+ * `maxN`.
+ */
+export function seedsForPower(rescue: number, loss: number, target = 0.8, alpha = 0.05, maxN = 4000, step = 10): number | null {
+  if (rescue <= loss) return null;
+  for (let n = step; n <= maxN; n += step) {
+    if (signTestPower(n, rescue, loss, alpha) < target) continue;
+    if ([1, 2, 3].every((j) => signTestPower(n + j * step, rescue, loss, alpha) >= target)) return n;
+  }
+  return null;
 }
 
 /** The pre-registered selection test one size up at budget 250 (rule fixed on seeds 1–180, tested on 181–360). */

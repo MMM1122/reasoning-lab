@@ -1,5 +1,6 @@
+import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -712,10 +713,53 @@ describe("a pre-registered selection test", () => {
     expect(r.cfg.blocks).toBe(8);
     expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
     expect([r.selOnly, r.priorOnly, r.rescuable, r.instances]).toEqual([6, 1, 25, 180]);
+    // in-sample, on the seeds the rule was chosen on
+    expect([r.trainSelOnly, r.trainPriorOnly, r.trainInstances]).toEqual([7, 0, 180]);
+    // a 180-seed test at this test's rates is clear only about a third of the time; even the training rates give 70%
+    expect(signTestPower(180, 6 / 180, 1 / 180)).toBeCloseTo(0.315, 3);
+    expect(signTestPower(180, 7 / 180, 0)).toBeCloseTo(0.704, 3);
+    expect(seedsForPower(6 / 180, 1 / 180)).toBe(420);
     expect(signTestP(r.selOnly, r.priorOnly)).toBeCloseTo(0.125, 9);
     // the paired spend interval includes zero
     expect(r.diffBoot!.lo).toBeLessThan(0);
     expect(r.diffBoot!.hi).toBeGreaterThan(0);
+  });
+});
+
+describe("the power of the paired sign test", () => {
+  it("matches hand cases", () => {
+    // every instance a rescue: n = 6 gives p = 2/64 < 0.05, n = 5 gives 2/32 > 0.05
+    expect(signTestPower(6, 1, 0)).toBeCloseTo(1, 12);
+    expect(signTestPower(5, 1, 0)).toBe(0);
+    // half the instances rescues, none lost: clear only when all 6 are rescues, 1/64
+    expect(signTestPower(6, 0.5, 0)).toBeCloseTo(1 / 64, 12);
+    // no effect, or losses ahead: never "rescues ahead and clear" more than alpha/2 of the time
+    expect(signTestPower(200, 0, 0.1)).toBe(0);
+    expect(signTestPower(200, 0.05, 0.05)).toBeLessThan(0.025);
+    expect(seedsForPower(0.02, 0.02)).toBeNull();
+  });
+
+  it("agrees with a seeded simulation of the same test", () => {
+    const rng = mulberry32(5);
+    const n = 180, r = 6 / 180, l = 1 / 180, sims = 4000;
+    let hits = 0;
+    for (let k = 0; k < sims; k++) {
+      let a = 0, b = 0;
+      for (let i = 0; i < n; i++) {
+        const u = rng();
+        if (u < r) a++;
+        else if (u < r + l) b++;
+      }
+      if (a > b && signTestP(a, b) < 0.05) hits++;
+    }
+    expect(Math.abs(hits / sims - signTestPower(n, r, l))).toBeLessThan(0.025);
+  });
+
+  it("power grows with the number of instances (allowing for the saw-tooth of a discrete test)", () => {
+    const at = (n: number) => signTestPower(n, 6 / 180, 1 / 180);
+    expect(at(90)).toBeLessThan(at(180));
+    expect(at(180)).toBeLessThan(at(420));
+    expect(at(420)).toBeGreaterThanOrEqual(0.8);
   });
 });
 

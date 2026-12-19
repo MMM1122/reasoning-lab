@@ -13,6 +13,7 @@ import { CdclRestartsPanel } from "./CdclRestartsPanel";
 import { SatBudgetPanel } from "./SatBudgetPanel";
 import { CdclChoicePanel } from "./CdclChoicePanel";
 import { MergeShrinkPanel } from "./MergeShrinkPanel";
+import { FindingsPanel } from "@/labs/meta-reasoning/FindingsPanel";
 
 export function PlanningPage() {
   const { t } = useT();
@@ -138,6 +139,8 @@ export function PlanningPage() {
         <Practice module="planning" limit={5} />
       </Section>
       <Section id="research">
+        <h3 className="font-mono text-[11px] uppercase tracking-widest text-accent-2">{t("The record so far", "目前的记录")}</h3>
+        <FindingsPanel kind="planning" />
         <Callout kind="speculative">{t("Open question: can an agent learn which subgoal orderings are dangerous from a few failed plans, and transfer that knowledge to new domains? This connects planning to meta-reasoning: deciding how much to plan before acting.", "开放问题：智能体能否从少数失败的规划中学到哪些子目标顺序是危险的，并把这种知识迁移到新领域？这把规划与元推理联系起来：决定行动之前要规划多少。")}</Callout>
       </Section>
     </article>
