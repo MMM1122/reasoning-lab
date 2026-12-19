@@ -138,7 +138,7 @@ export interface SatPlanResult {
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 /** Try horizons 0, 1, 2, … up to maxHorizon; decode the first model into parallel steps and check the plan. */
-export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll", opts: { maxReads?: number; cdcl?: Pick<CdclOptions, "heap" | "phaseSaving" | "restarts" | "phaseSkipLearned" | "rephase" | "rephaseEvery" | "walkFlips" | "walkSeed">; phaseScope?: PhaseScope } = {}): SatPlanResult {
+export function satPlan(problem: PlanningProblem, maxHorizon = 12, maxDecisions = 200000, onProgress?: (done: number, total: number) => void, solver: SatSolver = "dpll", opts: { maxReads?: number; cdcl?: Pick<CdclOptions, "heap" | "phaseSaving" | "restarts" | "phaseSkipLearned" | "rephase" | "rephaseEvery" | "walkFlips" | "walkSeed" | "restartReuse">; phaseScope?: PhaseScope } = {}): SatPlanResult {
   const attempts: HorizonAttempt[] = [];
   const budget = opts.maxReads ?? Infinity;
   let used = 0;

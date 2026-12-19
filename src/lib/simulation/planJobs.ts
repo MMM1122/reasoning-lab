@@ -119,7 +119,7 @@ export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause
  */
 /** planning only: the heap with phase saving off, or on for all / fact / action variables */
 export interface ScopeTotals {
-  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best" | "rephase-walk";
+  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all";
   reads: number;
   conflicts: number;
 }
@@ -163,6 +163,13 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
       ? (["true", "best", "walk"] as const).map((mode) => {
           const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts, rephase: mode, rephaseEvery: 4 } });
           return { scope: `rephase-${mode}` as const, reads: r.reads, conflicts: conflictsOf(r) };
+        })
+      : []),
+    // partial restarts keep the decision levels the solver would rebuild, without and with phase saving
+    ...(restarts
+      ? ([false, true] as const).map((phaseSaving) => {
+          const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving, restarts, restartReuse: true } });
+          return { scope: phaseSaving ? ("reuse-all" as const) : ("reuse-none" as const), reads: r.reads, conflicts: conflictsOf(r) };
         })
       : []),
   ];

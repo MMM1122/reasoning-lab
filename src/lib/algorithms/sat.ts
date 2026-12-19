@@ -230,6 +230,8 @@ export interface CdclResult extends DpllResult {
   rephases: number;
   /** walk rephasing: WalkSAT flips made, over all walks */
   walkFlips: number;
+  /** partial restarts: decision levels kept, summed over restarts */
+  reusedLevels: number;
   /** clauses learned from conflicts (all of them are implied by the input) */
   learnedCount: number;
   /** the first learned clauses, kept for display */
@@ -294,6 +296,12 @@ export interface CdclOptions {
    */
   rephase?: "true" | "best" | "walk";
   rephaseEvery?: number;
+  /**
+   * partial restarts: instead of going back to level 0, keep the decision levels whose decision variable is at least
+   * as active as the variable the solver would decide next (finding it scans the variables, counted as choice steps);
+   * those levels would most likely be rebuilt the same way right after a full restart
+   */
+  restartReuse?: boolean;
   /** walk rephasing: flips per walk (default the number of variables) and the seed of its random choices */
   walkFlips?: number;
   walkSeed?: number;
@@ -335,7 +343,8 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   const best = new Int8Array(nVars + 1);
   let bestLen = 0,
     rephases = 0,
-    walkFlipsDone = 0;
+    walkFlipsDone = 0,
+    reusedLevels = 0;
   const walkRng = mulberry32(opts.walkSeed ?? 1);
   /** WalkSAT from `start` on the input clauses: noise 0.5, otherwise the flip that breaks fewest clauses */
   const walk = (start: Int8Array): Int8Array => {
@@ -462,6 +471,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     choiceSteps,
     rephases,
     walkFlips: walkFlipsDone,
+    reusedLevels,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -726,7 +736,16 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         restarts++;
         sinceRestart = 0;
         restartAt = (opts.restartUnit ?? 32) * luby(restarts + 1);
-        backtrack(0);
+        let keepTo = 0;
+        if (opts.restartReuse) {
+          choiceSteps += nVars;
+          let next = 0,
+            act = -1;
+          for (let v = 1; v <= nVars; v++) if (value[v] === 0 && activity[v] > act) [next, act] = [v, activity[v]];
+          if (next) while (keepTo < dl() && activity[Math.abs(trail[trailLim[keepTo]])] >= act) keepTo++;
+          reusedLevels += keepTo;
+        }
+        backtrack(keepTo);
         restarted = true;
         if (opts.rephase && restarts % (opts.rephaseEvery ?? 4) === 0) {
           rephases++;
@@ -862,16 +881,16 @@ export function cdclChoiceBatch(n: number, ratio: number, seeds: number[], resta
   return { rows, totals };
 }
 
-/** Rephasing on a random batch, with restarts: heap without and with phase saving, and the three rephasing targets. */
-export type RephaseMode = "none" | "all" | "rephase-true" | "rephase-best" | "rephase-walk";
-export const REPHASE_MODES: RephaseMode[] = ["none", "all", "rephase-true", "rephase-best", "rephase-walk"];
+/** Rephasing on a random batch, with restarts: heap without and with phase saving, the three rephasing targets, and partial restarts without and with phase saving. */
+export type RephaseMode = "none" | "all" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all";
+export const REPHASE_MODES: RephaseMode[] = ["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all"];
 export function cdclRephaseBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000, rephaseEvery = 4): { scope: RephaseMode; reads: number; conflicts: number; solved: number; walkFlips: number }[] {
   const totals = REPHASE_MODES.map((scope) => ({ scope, reads: 0, conflicts: 0, solved: 0, walkFlips: 0 }));
   for (const seed of seeds) {
     const clauses = random3Sat(n, Math.round(ratio * n), seed);
     REPHASE_MODES.forEach((mode, k) => {
       const rephase = mode.startsWith("rephase-") ? (mode.slice(8) as "true" | "best" | "walk") : undefined;
-      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: mode !== "none", ...(rephase ? { rephase, rephaseEvery, walkSeed: seed } : {}) });
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: mode !== "none" && mode !== "reuse-none", restartReuse: mode.startsWith("reuse-"), ...(rephase ? { rephase, rephaseEvery, walkSeed: seed } : {}) });
       if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
       const t = totals[k];
       t.reads += r.reads + r.otherReads;

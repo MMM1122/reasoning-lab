@@ -724,6 +724,7 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(rr.locator("[data-cdclchoice-rephase]")).toHaveAttribute("data-cdclchoice-rephase", "between");
   await expect(rr.locator("[data-cdclchoice-rephase]")).toContainText("It beats trying true every time but not plain phase saving");
   await expect(rr.locator("[data-cdclchoice-rephase]")).toContainText("The WalkSAT target read 2,768,955");
+  await expect(rr.locator("[data-cdclchoice-reuse]")).toHaveAttribute("data-cdclchoice-reuse", "+2.8%|+1.6%");
 });
 
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {

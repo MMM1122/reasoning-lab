@@ -468,7 +468,7 @@ describe("phase saving by variable kind", () => {
     expect([by.none, by.actions, by.facts]).toEqual([289599, 269214, 419466]);
     // random formulas have no fact / action kinds: only the rephasing rows, and only with restarts
     expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, false).scopes).toBeUndefined();
-    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes!.map((x) => x.scope)).toEqual(["none", "all", "rephase-true", "rephase-best", "rephase-walk"]);
+    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes!.map((x) => x.scope)).toEqual(["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all"]);
   });
 });
 
@@ -557,3 +557,31 @@ describe("rephasing to a WalkSAT result", () => {
     expect(by["rephase-walk"].walkFlips).toBe(2400);
   });
 });
+
+describe("partial restarts", () => {
+  it("stay sound, keep no levels without restarts, and full restarts are the same as before", () => {
+    let kept = 0;
+    for (let k = 0; k < 80; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 4100 + k);
+      for (const phaseSaving of [false, true]) {
+        const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving, restarts: true, restartUnit: 1, restartReuse: true });
+        expect(r.sat).toBe(brute(n, cs));
+        if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+        kept += r.reusedLevels;
+        expect(cdcl(n, cs, { watched: true, heap: true, phaseSaving, restartReuse: true }).reusedLevels).toBe(0);
+        expect(cdcl(n, cs, { watched: true, heap: true, phaseSaving, restarts: true, restartUnit: 1 }).reusedLevels).toBe(0);
+      }
+    }
+    expect(kept).toBeGreaterThan(0);
+  });
+
+  it("robot and random batch: a few per cent either way (robot 299,442 against 289,599 without phase saving, 356,234 against 362,967 with it)", { timeout: 60000 }, () => {
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const by = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, true).scopes!.map((x) => [x.scope, x.reads]));
+    expect([by["reuse-none"], by.none, by["reuse-all"], by.all]).toEqual([299442, 289599, 356234, 362967]);
+    const rb = Object.fromEntries(cdclRephaseBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1)).map((x) => [x.scope, x.reads]));
+    expect([rb["reuse-none"], rb.none, rb["reuse-all"], rb.all]).toEqual([2886641, 2809009, 2610041, 2569175]);
+  });
+});
+

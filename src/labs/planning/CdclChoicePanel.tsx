@@ -6,7 +6,7 @@ import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
-import { toCSV } from "@/lib/statistics/stats";
+import { round, toCSV } from "@/lib/statistics/stats";
 import type { ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
@@ -67,6 +67,21 @@ export function CdclChoicePanel() {
     "rephase-true": t("all, reset to true every 4 restarts", "全部，每 4 次重启重置为真"),
     "rephase-best": t("all, reset to the best assignment every 4 restarts", "全部，每 4 次重启重置为最佳赋值"),
     "rephase-walk": t("all, reset to a WalkSAT result every 4 restarts", "全部，每 4 次重启重置为 WalkSAT 结果"),
+    "reuse-none": t("none, partial restarts", "无，部分重启"),
+    "reuse-all": t("all, partial restarts", "全部，部分重启"),
+  };
+  const reuseNote = (scopes: ScopeTotals[]) => {
+    const sc = Object.fromEntries(scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
+    if (!sc["reuse-none"] || !sc["reuse-all"]) return null;
+    const pct = (a: number, b: number) => `${a > b ? "+" : ""}${round((100 * (a - b)) / b, 1)}%`;
+    return (
+      <p className="text-xs text-muted" data-cdclchoice-reuse={`${pct(sc["reuse-none"].reads, sc.none.reads)}|${pct(sc["reuse-all"].reads, sc.all.reads)}`}>
+        {t(
+          `Partial restarts keep the decision levels whose decision variable is at least as active as the variable the solver would decide next, since those levels would probably be rebuilt the same way; only the rest is undone. Literals read against full restarts: ${pct(sc["reuse-none"].reads, sc.none.reads)} without phase saving, ${pct(sc["reuse-all"].reads, sc.all.reads)} with it. Keeping levels saves their propagation, but the kept assignments also steer the next decisions somewhere else, so the search after the restart is not the one a full restart would have run. On the instances we tried the net effect is a few per cent either way, smaller than the gap between phase saving on and off.`,
+          `部分重启保留那些决策变量活跃度不低于求解器下一个要决策的变量的决策层，因为这些层很可能会以同样方式重建；只撤销其余部分。与完全重启相比的读取文字数：不保存相位时 ${pct(sc["reuse-none"].reads, sc.none.reads)}，保存相位时 ${pct(sc["reuse-all"].reads, sc.all.reads)}。保留这些层省下了它们的传播，但保留的赋值也会把之后的决策引向别处，所以重启后的搜索并不是完全重启会运行的那一次。在我们试过的实例上，净效果是正负几个百分点，小于相位保存开与关之间的差距。`,
+        )}
+      </p>
+    );
   };
   const rephaseNote = (scopes: ScopeTotals[]) => {
     const sc = Object.fromEntries(scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
@@ -198,6 +213,7 @@ export function CdclChoicePanel() {
                   );
                 })()}
                 {shown.restarts && rephaseNote(shown.scopes)}
+                {shown.restarts && reuseNote(shown.scopes)}
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Phase saving by variable kind", "按变量种类的相位保存")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
@@ -221,6 +237,7 @@ export function CdclChoicePanel() {
             {shown.instance === "random" && shown.restarts && shown.scopes && (
               <div className="space-y-1" data-cdclchoice-rephase-random>
                 {rephaseNote(shown.scopes)}
+                {reuseNote(shown.scopes)}
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Rephasing on the random batch", "随机批次上的重定相位")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
