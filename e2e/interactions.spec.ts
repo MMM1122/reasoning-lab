@@ -876,6 +876,8 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-shared", "29.6|29.6|46.2");
   await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-weighted", "46.2");
   await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-transfer", "57.8");
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-fact", "29.6");
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-fact-transfer", "51.8");
   await expect(vt.locator("[data-mas-vote-variants]")).toContainText("does not carry over");
 });
 

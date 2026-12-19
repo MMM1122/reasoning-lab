@@ -125,6 +125,8 @@ export interface MasOptions {
    * that must shrink); later steps and the partner system use goal distances. Used by masSearch to enumerate choices.
    */
   shrinkPlan?: ShrinkStrategy[];
+  /** perStep: the larger system's shrink chosen by the fact being merged in (missing facts use goal distance); overrides shrinkPlan */
+  shrinkByFact?: Record<string, ShrinkStrategy>;
 }
 
 /** A node of the merge tree: a fact, or the product of two subtrees with its table (left · nRight + right → index). */
@@ -686,9 +688,9 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
         worse(t.how);
         ready = t.P;
         if (choice) choice.shrink = t.used;
-      } else if (perStep && opts.shrinkPlan) {
+      } else if (perStep && (opts.shrinkPlan || opts.shrinkByFact)) {
         const bigShrinks = bigIsA ? A.ts.n > la : B.ts.n > lb;
-        const mine = bigShrinks ? (opts.shrinkPlan[planIdx++] ?? "h") : "h";
+        const mine = bigShrinks ? (opts.shrinkByFact ? (opts.shrinkByFact[describe] ?? "h") : (opts.shrinkPlan![planIdx++] ?? "h")) : "h";
         if (A.ts.n > la) worse(doShrink(A, la, bigIsA ? mine : "h"));
         if (B.ts.n > lb) worse(doShrink(B, lb, bigIsA ? "h" : mine));
         if (choice && bigShrinks) choice.shrink = mine;
@@ -1159,10 +1161,13 @@ export interface MasVoteSizeRow {
    * its scored plan beat all goal distances on its sub-problems (a voter that found nothing better weighs 0);
    * transfer: the first n vote at another bound (`from`) and the plan is used at this bound
    */
-  kind: "count" | "weighted" | "transfer";
+  kind: "count" | "weighted" | "transfer" | "fact" | "fact-transfer";
   n: number;
   from?: number;
+  /** position-keyed plan (count, weighted, transfer) */
   vote: ShrinkStrategy[];
+  /** fact-keyed plan (fact, fact-transfer): the shrink chosen when this fact is merged in */
+  byFact?: Record<string, ShrinkStrategy>;
   /** scoring expansions spent on the voters */
   scoring: number;
   /** mean A* expansions on the held-out instances: goal distance (same label reduction) and the voted plan, over instances both solve */
@@ -1192,7 +1197,7 @@ export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[]
   const search = (b: number) => ({ seed, problem }: { seed: number; problem: PlanningProblem }) => {
     const m = masSearch(problem, b, k, seed, "astar");
     onRow?.(++done, total);
-    return { plan: m.plan, scoring: m.scoreExpanded, gain: m.scoreGain };
+    return { plan: m.plan, byFact: shrinksByFact(m), scoring: m.scoreExpanded, gain: m.scoreGain };
   };
   const searched = train.map(search(bound));
   const elsewhere = transferFrom !== undefined ? train.slice(0, transferN).map(search(transferFrom)) : [];
@@ -1207,21 +1212,43 @@ export function masVoteSizes(train: { seed: number; problem: PlanningProblem }[]
     onRow?.(++done, total);
     return h;
   });
-  const test = (plan: ShrinkStrategy[]) => {
-    const key = plan.join(",");
-    if (!cache.has(key)) cache.set(key, heldOut.map(({ seed, problem }, i) => (plan.every((x) => x === "h") ? baseline[i] : ex(problem, buildMas(problem, bound, { perStep: true, shrinkPlan: plan, seed })))));
+  const test = (plan: ShrinkStrategy[], byFact?: Record<string, ShrinkStrategy>) => {
+    const key = byFact ? `fact:${JSON.stringify(Object.entries(byFact).sort())}` : plan.join(",");
+    const trivial = byFact ? !Object.values(byFact).some((x) => x === "bisim") : plan.every((x) => x === "h");
+    if (!cache.has(key)) cache.set(key, heldOut.map(({ seed, problem }, i) => (trivial ? baseline[i] : ex(problem, buildMas(problem, bound, { perStep: true, seed, ...(byFact ? { shrinkByFact: byFact } : { shrinkPlan: plan }) })))));
     return cache.get(key)!;
   };
-  const row = (kind: MasVoteSizeRow["kind"], n: number, vote: ShrinkStrategy[], scoring: number, from?: number): MasVoteSizeRow => {
-    const shared = test(vote);
+  const row = (kind: MasVoteSizeRow["kind"], n: number, vote: ShrinkStrategy[], scoring: number, from?: number, byFact?: Record<string, ShrinkStrategy>): MasVoteSizeRow => {
+    const shared = test(vote, byFact);
     const ok = heldOut.map((_, j) => j).filter((j) => baseline[j] !== null && shared[j] !== null);
     const mean = (xs: (number | null)[]) => (ok.length ? ok.reduce((a, j) => a + (xs[j] as number), 0) / ok.length : null);
-    return { kind, n, ...(from !== undefined ? { from } : {}), vote, scoring, meanH: mean(baseline), meanShared: mean(shared) };
+    return { kind, n, ...(from !== undefined ? { from } : {}), vote, ...(byFact ? { byFact } : {}), scoring, meanH: mean(baseline), meanShared: mean(shared) };
   };
   const sum = (xs: { scoring: number }[]) => xs.reduce((a, x) => a + x.scoring, 0);
   const rows = sizes.map((n) => row("count", n, majority(searched.slice(0, n).map((x) => x.plan)), sum(searched.slice(0, n))));
   const all = searched.slice(0, Math.max(...sizes));
   rows.push(row("weighted", all.length, majority(all.map((x) => x.plan), all.map((x) => x.gain)), sum(all)));
-  if (transferFrom !== undefined) rows.push(row("transfer", transferN, majority(elsewhere.map((x) => x.plan)), sum(elsewhere), transferFrom));
+  // the same three voters, with their choices keyed by the fact merged in instead of by position
+  const three = searched.slice(0, transferN);
+  rows.push(row("fact", three.length, [], sum(three), undefined, voteByFact(three.map((x) => x.byFact))));
+  if (transferFrom !== undefined) {
+    rows.push(row("transfer", transferN, majority(elsewhere.map((x) => x.plan)), sum(elsewhere), transferFrom));
+    rows.push(row("fact-transfer", transferN, [], sum(elsewhere), transferFrom, voteByFact(elsewhere.map((x) => x.byFact))));
+  }
   return rows;
+}
+
+/** The shrink choices of a finished per-step abstraction, keyed by the fact merged in at each shrinking step. */
+export function shrinksByFact(m: MasAbstraction): Record<string, ShrinkStrategy> {
+  const out: Record<string, ShrinkStrategy> = {};
+  for (const st of m.steps) if (st.choice?.limit !== undefined && st.choice.shrink) out[st.fact] = st.choice.shrink;
+  return out;
+}
+
+/** Majority vote per fact (a voter without the fact votes goal distance; ties keep goal distance). */
+export function voteByFact(maps: Record<string, ShrinkStrategy>[]): Record<string, ShrinkStrategy> {
+  const facts = new Set(maps.flatMap((m) => Object.keys(m)));
+  const out: Record<string, ShrinkStrategy> = {};
+  for (const f of facts) if (2 * maps.filter((m) => m[f] === "bisim").length > maps.length) out[f] = "bisim";
+  return out;
 }

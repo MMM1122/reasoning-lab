@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, astarPlan, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
 import { leagueInstance } from "@/lib/algorithms/league";
 import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
@@ -490,6 +490,33 @@ describe("merge strategies and label reduction", () => {
     if (towers.kind !== "masvotesize") throw new Error("wrong job");
     const t = towers.rows.find((x) => x.kind === "transfer")!;
     expect([t.from, round(t.meanShared!, 1), round(t.meanH!, 1)]).toEqual([4, 52.8, 7.8]);
+  });
+
+  it("shrink choices keyed by the fact merged in: the robot at N = 4 gets 83.0 against 89.4 by position, and transfer from N = 4 to 9 hurts the towers less (27.4 against 52.8) but still more than goal distance (7.8)", { timeout: 180000 }, () => {
+    const job = (domain: "blocks" | "gripper", bound: number) => {
+      const r = runPlanJob({ kind: "masvotesize", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound });
+      if (r.kind !== "masvotesize") throw new Error("wrong job");
+      const by = (k: string) => r.rows.find((x) => x.kind === k)!;
+      return { by, count3: r.rows.find((x) => x.kind === "count" && x.n === 3)! };
+    };
+    const robot = job("gripper", 4);
+    expect([round(robot.by("fact").meanShared!, 1), round(robot.count3.meanShared!, 1)]).toEqual([83, 89.4]);
+    expect(Object.keys(robot.by("fact").byFact!).sort()).toEqual(["Ball(b4,RoomA)", "Free(Left)", "Robot(RoomA)"]);
+    const towers = job("blocks", 9);
+    expect([round(towers.by("fact-transfer").meanShared!, 1), round(towers.by("transfer").meanShared!, 1), round(towers.by("fact-transfer").meanH!, 1)]).toEqual([27.4, 52.8, 7.8]);
+    // a fact plan with no bisimulation is goal distance itself
+    expect(towers.by("fact").byFact).toEqual({});
+    expect(towers.by("fact").meanShared).toBe(towers.by("fact").meanH);
+  });
+
+  it("a fact-keyed plan applies the chosen shrink when its fact is merged in, and is admissible", () => {
+    const d = leagueInstance({ domain: "gripper", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, 2);
+    const p = toProblem(d, groundReachable(d));
+    const m = masSearch(p, 4, 4, 2, "astar");
+    const again = buildMas(p, 4, { perStep: true, shrinkByFact: shrinksByFact(m), seed: 2 });
+    // replaying the facts' choices rebuilds the same abstraction
+    expect(again.steps.map((x) => x.after)).toEqual(m.steps.map((x) => x.after));
+    expect(again.hInit).toBe(m.hInit);
   });
 
   it("A*-scored search stays admissible, and mean-h scoring spends no scoring expansions", () => {
