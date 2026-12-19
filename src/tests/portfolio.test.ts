@@ -283,3 +283,28 @@ describe("portfolio with a work budget", () => {
     expect(rows[0].identical).toBe(false);
   });
 });
+
+describe("prior feature fixed in advance: LM-cut / h_FF at the start", () => {
+  it("the feature is LM-cut(start) / h_FF(start), and a table carrying it bins by it", () => {
+    const p = instance(3);
+    const x = instanceFeature(p, "lmcut-ff");
+    expect(x).toBeCloseTo(hLmCut(p, p.init) / Math.max(1, hFF(p, p.init)), 12);
+    const table = { feature: "lmcut-ff" as const, thresholds: [x - 1e-9], priors: [{ gc: 1000, ff: 1000, lmcut: 1000 }, { gc: 1000, ff: 1, lmcut: 1000 }], counts: [0, 0] };
+    expect(runPortfolio(p, "learned", { ...DEFAULT_PORTFOLIO, priorTable: table }).events[0].member).toBe("ff");
+    // the same thresholds read as h_FF / goal count put the instance in the other bin
+    expect(runPortfolio(p, "learned", { ...DEFAULT_PORTFOLIO, priorTable: { ...table, feature: "ff-gc", thresholds: [instanceFeature(p) + 1] } }).events[0].member).not.toBe("ff");
+  });
+
+  it("replication with the new feature: no run is clear; on seeds 1–90, the robot and road the two priors choose identically, and fresh seeds give −0.2 ± 1.4", { timeout: 300000 }, () => {
+    const rows = priorReplication(blocks6, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 }, undefined, "lmcut-ff");
+    expect(rows.map((r) => r.clear)).toEqual([false, false, false, false]);
+    expect(rows.map((r) => r.identical)).toEqual([true, false, true, true]);
+    expect([round(rows[1].diff!.mean, 1), round(rows[1].diff!.half, 1)]).toEqual([-0.2, 1.4]);
+    expect([rows[1].better, rows[1].worse]).toEqual([1, 2]);
+    expect(rows.map((r) => r.common)).toEqual([89, 88, 90, 82]);
+  });
+
+  it("on the robot LM-cut equals h_FF at every start, so the feature cannot split the instances", () => {
+    for (let seed = 1; seed <= 10; seed++) expect(instanceFeature(instance(seed, { ...blocks6, domain: "gripper" }), "lmcut-ff")).toBe(1);
+  });
+});

@@ -161,12 +161,14 @@ export interface PortfolioParams {
   stagnation: number;
   /** learned controller: budget per unit of starting h for each member, learned on other seeds (default 1 each) */
   prior?: Record<MemberId, number>;
-  /** learned controller: a prior per bin of the instance feature h_FF(start) / goal count(start); overrides prior */
+  /** learned controller: a prior per bin of the table's instance feature (default h_FF(start) / goal count(start)); overrides prior */
   priorTable?: PriorTable;
 }
 
 /** Priors that depend on the instance: bin i holds features ≤ thresholds[i] (the last bin holds the rest). */
 export interface PriorTable {
+  /** the instance feature the bins are on (default "ff-gc") */
+  feature?: PriorFeature;
   thresholds: number[];
   priors: Record<MemberId, number>[];
   /** training instances in each bin (bins with fewer than 3 use the global prior) */
@@ -184,12 +186,19 @@ export function meanCI(xs: number[]): { mean: number; half: number } | null {
   return { mean, half: (1.96 * Math.sqrt(v)) / Math.sqrt(xs.length) };
 }
 
-/** The instance feature: how much more the relaxed plan says than the plain goal count, at the start. */
-export const instanceFeature = (problem: PlanningProblem) => {
-  const gc = goalCount(problem, problem.init);
-  const ff = hFF(problem, problem.init);
-  return Number.isFinite(ff) ? ff / Math.max(1, gc) : Infinity;
+/**
+ * Instance features for the conditional prior, both read at the start state:
+ * "ff-gc": h_FF / goal count, how much more the relaxed plan says than the plain goal count;
+ * "lmcut-ff": LM-cut / h_FF, how much of the (inadmissible) relaxed-plan length the admissible LM-cut bound confirms.
+ */
+export type PriorFeature = "ff-gc" | "lmcut-ff";
+export const PRIOR_FEATURES: PriorFeature[] = ["ff-gc", "lmcut-ff"];
+const featureFrom = (feature: PriorFeature, h: { gc: number; ff: number; lmcut: number }) => {
+  if (feature === "lmcut-ff") return Number.isFinite(h.ff) && Number.isFinite(h.lmcut) ? h.lmcut / Math.max(1, h.ff) : Infinity;
+  return Number.isFinite(h.ff) ? h.ff / Math.max(1, h.gc) : Infinity;
 };
+export const instanceFeature = (problem: PlanningProblem, feature: PriorFeature = "ff-gc") =>
+  featureFrom(feature, { gc: goalCount(problem, problem.init), ff: hFF(problem, problem.init), lmcut: feature === "lmcut-ff" ? hLmCut(problem, problem.init) : 0 });
 export const binOf = (t: PriorTable, x: number) => {
   const i = t.thresholds.findIndex((th) => x <= th);
   return i < 0 ? t.thresholds.length : i;
@@ -238,7 +247,7 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
   const spent = () => (byWork ? workDone : expansions) + p.metaCost * evaluations + p.switchCost * switches;
   const order: MemberId[] = controller === "fixed" ? [p.fixedMember] : MEMBERS;
   let cur: MemberId = controller === "fixed" ? p.fixedMember : MEMBERS[0];
-  const prior = p.priorTable ? p.priorTable.priors[binOf(p.priorTable, searches.ff.h0 / Math.max(1, searches.gc.h0))] : (p.prior ?? { gc: 1, ff: 1, lmcut: 1 });
+  const prior = p.priorTable ? p.priorTable.priors[binOf(p.priorTable, featureFrom(p.priorTable.feature ?? "ff-gc", { gc: searches.gc.h0, ff: searches.ff.h0, lmcut: searches.lmcut.h0 }))] : (p.prior ?? { gc: 1, ff: 1, lmcut: 1 });
   if (controller === "learned") {
     // the cheapest expected start: h(start) × learned budget per unit of h
     const startEst = (m: MemberId) => searches[m].h0 * prior[m];
@@ -441,19 +450,21 @@ export interface MemberMeasure {
   ratio: Record<MemberId, number>;
   solved: Record<MemberId, boolean>;
 }
-export function measureMembers(cfg: LeagueInstanceConfig, seed: number, p: PortfolioParams): MemberMeasure | null {
+export function measureMembers(cfg: LeagueInstanceConfig, seed: number, p: PortfolioParams, feature: PriorFeature = "ff-gc"): MemberMeasure | null {
   const d = leagueInstance(cfg, seed);
   const problem = toProblem(d, groundReachable(d));
   const ratio = { gc: 0, ff: 0, lmcut: 0 },
-    solved = { gc: false, ff: false, lmcut: false };
+    solved = { gc: false, ff: false, lmcut: false },
+    h0s = { gc: 0, ff: 0, lmcut: 0 };
   for (const m of MEMBERS) {
     const h0 = new ResumableSearch(problem, m).h0;
     if (!Number.isFinite(h0)) return null;
+    h0s[m] = h0;
     const r = runPortfolio(problem, "fixed", { ...p, fixedMember: m, prior: undefined, priorTable: undefined });
     ratio[m] = (r.solved ? r.total : p.budget) / Math.max(1, h0);
     solved[m] = r.solved;
   }
-  return { seed, feature: instanceFeature(problem), ratio, solved };
+  return { seed, feature: featureFrom(feature, h0s), ratio, solved };
 }
 const aggregatePrior = (ms: MemberMeasure[]): Record<MemberId, number> => {
   const out = { gc: 0, ff: 0, lmcut: 0 };
@@ -462,11 +473,11 @@ const aggregatePrior = (ms: MemberMeasure[]): Record<MemberId, number> => {
 };
 
 /** Learn a prior per bin of the instance feature (tercile thresholds on the training instances). */
-export function learnPriorTable(ms: MemberMeasure[], bins = 3): PriorTable {
+export function learnPriorTable(ms: MemberMeasure[], bins = 3, feature: PriorFeature = "ff-gc"): PriorTable {
   const global = aggregatePrior(ms);
   const fs = ms.map((x) => x.feature).sort((a, b) => a - b);
   const thresholds = Array.from({ length: bins - 1 }, (_, i) => fs[Math.min(fs.length - 1, Math.floor(((i + 1) * fs.length) / bins) - 1)] ?? 0);
-  const table: PriorTable = { thresholds, priors: [], counts: [], ci: [] };
+  const table: PriorTable = { feature, thresholds, priors: [], counts: [], ci: [] };
   for (let b = 0; b < bins; b++) {
     const mine = ms.filter((x) => binOf(table, x.feature) === b);
     table.counts.push(mine.length);
@@ -538,12 +549,13 @@ export interface PriorCvReport {
  * then run the learned controller with each on the fold's own seeds. No instance is ever scored by a prior
  * learned from it.
  */
-export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void, opts: { pooled?: boolean } = {}): PriorCvReport {
+export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void, opts: { pooled?: boolean; feature?: PriorFeature } = {}): PriorCvReport {
+  const feature = opts.feature ?? "ff-gc";
   const pools = opts.pooled ? poolConfigs(cfg) : [];
   const total = 2 * seeds.length + pools.length * POOL_SEEDS.length;
   const measures = new Map<number, MemberMeasure>();
   seeds.forEach((seed, i) => {
-    const m = measureMembers(cfg, seed, p);
+    const m = measureMembers(cfg, seed, p, feature);
     if (m) measures.set(seed, m);
     onProgress?.(i + 1, total);
   });
@@ -552,7 +564,7 @@ export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[],
   const pool: MemberMeasure[] = [];
   for (const c of pools)
     for (const seed of POOL_SEEDS) {
-      const m = measureMembers(c, seed, p);
+      const m = measureMembers(c, seed, p, feature);
       if (m) pool.push(m);
       onProgress?.(++done, total);
     }
@@ -561,15 +573,15 @@ export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[],
     const test = seeds.filter((_, i) => i % folds === f);
     const train = [...measures.values()].filter((m) => !test.includes(m.seed));
     const prior = aggregatePrior(train);
-    const table = learnPriorTable(train);
-    const pooledTable = opts.pooled ? learnPriorTable([...train, ...pool]) : null;
+    const table = learnPriorTable(train, 3, feature);
+    const pooledTable = opts.pooled ? learnPriorTable([...train, ...pool], 3, feature) : null;
     for (const seed of test) {
       const d = leagueInstance(cfg, seed);
       const problem = toProblem(d, groundReachable(d));
-      const feature = instanceFeature(problem);
+      const x = measures.get(seed)?.feature ?? instanceFeature(problem, feature);
       const g = runPortfolio(problem, "learned", { ...p, prior, priorTable: undefined });
       const c = runPortfolio(problem, "learned", { ...p, prior: undefined, priorTable: table });
-      const row: PriorCvRow = { seed, fold: f, feature, bin: binOf(table, feature), global: { solved: g.solved, total: g.total }, conditional: { solved: c.solved, total: c.total } };
+      const row: PriorCvRow = { seed, fold: f, feature: x, bin: binOf(table, x), global: { solved: g.solved, total: g.total }, conditional: { solved: c.solved, total: c.total } };
       if (pooledTable) {
         const q = runPortfolio(problem, "learned", { ...p, prior: undefined, priorTable: pooledTable });
         row.pooled = { solved: q.solved, total: q.total };
@@ -596,8 +608,8 @@ export function priorCrossValidation(cfg: LeagueInstanceConfig, seeds: number[],
     common: both.length,
     better: twoWay.filter((r) => r.conditional.total < r.global.total).length,
     worse: twoWay.filter((r) => r.conditional.total > r.global.total).length,
-    fullTable: learnPriorTable([...measures.values()]),
-    ...(opts.pooled ? { pooledTable: learnPriorTable([...measures.values(), ...pool]), poolSize: pool.length } : {}),
+    fullTable: learnPriorTable([...measures.values()], 3, feature),
+    ...(opts.pooled ? { pooledTable: learnPriorTable([...measures.values(), ...pool], 3, feature), poolSize: pool.length } : {}),
   };
 }
 
@@ -658,7 +670,7 @@ export interface ReplicationRow {
  * Replication: the 5-fold comparison on the original seeds 1–90, on fresh seeds 91–180 of the same domain, and on
  * seeds 1–90 of the two other league domains. A result that holds only on the seeds it was found on is weak.
  */
-export function priorReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): ReplicationRow[] {
+export function priorReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void, feature: PriorFeature = "ff-gc"): ReplicationRow[] {
   const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
   const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
   const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
@@ -667,7 +679,7 @@ export function priorReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, 
     ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
   ];
   return cells.map((c, i) => {
-    const r = priorCrossValidation(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t));
+    const r = priorCrossValidation(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t), { feature });
     const s = r.summary.find((x) => x.prior === "conditional")!;
     const g = r.summary.find((x) => x.prior === "global")!;
     const normalClear = !!s.diff && Number.isFinite(s.diff.half) && Math.abs(s.diff.mean) > s.diff.half;

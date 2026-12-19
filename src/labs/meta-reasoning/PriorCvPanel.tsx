@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorKind, type PriorTable, type ReplicationRow } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorTable, type ReplicationRow } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -33,8 +33,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [res, setRes] = useState<{ report: PriorCvReport; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pooled, setPooled] = useState(false);
-  const [rep, setRep] = useState<{ rows: ReplicationRow[]; key: string; prediction: number } | null>(null);
+  const [rep, setRep] = useState<{ rows: ReplicationRow[]; key: string; prediction: number; feature: PriorFeature } | null>(null);
   const [repPrediction, setRepPrediction] = useState<number | "">("");
+  const [feature, setFeature] = useState<PriorFeature>("ff-gc");
   const [nSeeds, setNSeeds] = useState(30);
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
@@ -58,15 +59,16 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     );
   };
   const shown = res && res.key === key ? res.report : null;
-  const repKey = JSON.stringify({ cfg, params });
+  const repKey = JSON.stringify({ cfg, params, feature });
   const repShown = rep && rep.key === repKey ? rep : null;
   const runRep = () => {
     if (repPrediction === "") return;
     setError(null);
     const k = repKey,
       pred = repPrediction;
-    jobs.run({ kind: "priorrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
-      (r) => r.kind === "priorrep" && setRep({ rows: r.rows, key: k, prediction: pred }),
+    const f = feature;
+    jobs.run({ kind: "priorrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature: f }).then(
+      (r) => r.kind === "priorrep" && setRep({ rows: r.rows, key: k, prediction: pred, feature: f }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -233,12 +235,39 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             "复现：在试过的多次比较中只有一次明确，这是弱证据；它可能只是碰巧。在种子 1–90、同一领域的新种子 91–180，以及另外两个联赛领域的种子 1–90 上运行同样的 5 折比较（全局先验对分区间先验，不合并）。当配对差值的正态区间和自助法区间都不含 0 时，该格计为明确。",
           )}
         </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Feature", "特征")}</span>
+          <select
+            className={`${selectClass} max-w-full`}
+            value={feature}
+            onChange={(e) => {
+              setFeature(e.target.value as PriorFeature);
+              setRepPrediction("");
+            }}
+            aria-label={t("Prior feature", "先验特征")}
+          >
+            <option value="ff-gc">{t("h_FF / goal count at the start (the original)", "起点 h_FF / 目标计数（原始）")}</option>
+            <option value="lmcut-ff">{t("LM-cut / h_FF at the start (fixed in advance)", "起点 LM-cut / h_FF（事先固定）")}</option>
+          </select>
+        </label>
+        {feature === "lmcut-ff" && (
+          <p className="text-[11px] text-muted" data-priorrep-plan>
+            {t(
+              "Fixed before running, and not changed after: the bins are terciles of LM-cut(start) / h_FF(start), how much of the relaxed-plan length the admissible LM-cut bound confirms. Everything else (budget, costs, folds, bins, the clear rule) is the same as for the original feature. No result was found with this feature first, so all four runs are tests, including seeds 1–90.",
+              "运行前固定、之后不再更改：区间是 LM-cut(起点) / h_FF(起点) 的三分位数，即可采纳的 LM-cut 下界确认了松弛计划长度的多少。其余一切（预算、代价、折数、区间、明确规则）都与原始特征相同。这个特征事先没有得出任何结果，所以四次运行都是检验，包括种子 1–90。",
+            )}
+          </p>
+        )}
         <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
           <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
-          <span>{t("Of the three replications (fresh seeds and two other domains), how many will show a clear difference?", "三次复现（新种子和两个其他领域）中，有几次会显示明确的差异？")}</span>
+          <span>
+            {feature === "lmcut-ff"
+              ? t("Of the four runs (seeds 1–90, fresh seeds and two other domains), how many will show a clear difference?", "四次运行（种子 1–90、新种子和两个其他领域）中，有几次会显示明确的差异？")
+              : t("Of the three replications (fresh seeds and two other domains), how many will show a clear difference?", "三次复现（新种子和两个其他领域）中，有几次会显示明确的差异？")}
+          </span>
           <select className={selectClass} value={repPrediction} onChange={(e) => setRepPrediction(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("Replication prediction", "复现预测")}>
             <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
-            {[0, 1, 2, 3].map((n) => (
+            {(feature === "lmcut-ff" ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
@@ -249,17 +278,22 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           {jobs.running === "priorrep" ? t("Running…", "运行中…") : t("▶ Replicate (4 × 90 seeds)", "▶ 复现（4 × 90 个种子）")}
         </button>
         {repShown && (() => {
-          const reps = repShown.rows.filter((r) => r.label !== "original");
+          const fresh = repShown.feature === "lmcut-ff";
+          const reps = fresh ? repShown.rows : repShown.rows.filter((r) => r.label !== "original");
           const clearCount = reps.filter((r) => r.clear).length;
+          const identicalCount = repShown.rows.filter((r) => r.identical).length;
           const labelName = (r: ReplicationRow) =>
             r.label === "original" ? t(`original: ${r.cfg.domain}, seeds 1–90`, `原始：${r.cfg.domain}，种子 1–90`) : r.label === "fresh-seeds" ? t(`fresh seeds: ${r.cfg.domain}, 91–180`, `新种子：${r.cfg.domain}，91–180`) : t(`other domain: ${r.cfg.domain}, seeds 1–90`, `其他领域：${r.cfg.domain}，种子 1–90`);
           return (
             <div className="space-y-2" data-priorrep-result>
               <p className={clearCount === repShown.prediction ? "text-solution" : "text-warn"} data-priorrep-verdict={clearCount}>
-                {t(
+                {fresh ? t(
+                  `${clearCount} of 4 runs clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} ${clearCount === 0 ? `With this feature the per-bin prior made the same choices as the global prior on every instance in ${identicalCount} of the 4 runs: on the robot LM-cut equals h_FF at every start, so every instance falls into one bin and the per-bin prior is the global one; on the towers the bins' budgets do differ (goal count is cheapest per unit of h in the low bin, h_FF in the high one), but on seeds 1–90 not by enough to change which search the controller runs. Where the choices differ, the difference is inside the noise. On these domains, neither feature we tried gives a per-bin prior that holds up; a feature that changed which member starts on some instances would be needed before the bins can matter.` : "A clear run with a feature fixed in advance is better evidence than one found by trying features, but check its size and whether it holds in the other cells."}`,
+                  `4 次运行中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${clearCount === 0 ? `使用这个特征时，在 4 次运行中的 ${identicalCount} 次里，分区间先验在每个实例上都与全局先验做出相同选择：在机器人领域，每个起点的 LM-cut 都等于 h_FF，所以所有实例落入同一区间，分区间先验就是全局先验；在积木塔上各区间的预算确实不同（低区间里目标计数每单位 h 最便宜，高区间里是 h_FF），但在种子 1–90 上差得不够多，不足以改变控制器运行哪个搜索。选择有差异的地方，差异也在噪声之内。在这些领域上，我们试过的两个特征都没有给出站得住的分区间先验；需要一个能在某些实例上改变起始成员的特征，区间才可能起作用。` : "使用事先固定的特征得到的明确结果，比通过尝试多个特征找到的结果更有说服力，但仍要看它的大小以及在其他格中是否成立。"}`,
+                ) : t(
                   `${clearCount} of 3 replications clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} ${clearCount === 0 ? "The original result does not replicate here: on fresh seeds the difference shrinks into noise, and where the two priors make identical choices on every instance the per-bin prior has nothing to add. Report the original as an observation on seeds 1–90, not as a property of per-bin priors." : "Where a replication holds, look at its size as well as its sign: a clear difference of a few units of budget may not matter."}`,
                   `3 次复现中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${clearCount === 0 ? "原始结果在这里没有复现：在新种子上差异缩小到噪声之内；而在两个先验对每个实例都做出相同选择的地方，分区间先验没有任何增益。应把原始结果报告为种子 1–90 上的观察，而不是分区间先验的性质。" : "复现成立时，除了方向还要看大小：只差几个预算单位的明确差异可能并不重要。"}`,
-                )}
+                  )}
               </p>
               <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Replication of the per-bin prior", "分区间先验的复现")}>
                 <thead>
@@ -291,8 +325,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                 className={buttonClass}
                 onClick={() =>
                   lab.save(
-                    `Meta-reasoning · per-bin prior replication · ${cfg.domain}`,
-                    { experiment: "prior-replication", cfg, params },
+                    `Meta-reasoning · per-bin prior replication · ${cfg.domain} · ${repShown.feature}`,
+                    { experiment: "prior-replication", cfg, params, feature: repShown.feature },
                     repShown.rows.map((r) => `${r.label} ${r.cfg.domain} ${r.seeds.join("–")}: ${pm(r.diff)}${r.clear ? " clear" : ""}`).join("; "),
                     repShown.rows.map((r) => ({ run: r.label, domain: r.cfg.domain, from: r.seeds[0], to: r.seeds[1], common: r.common, diff: r.diff ? round(r.diff.mean, 2) : "", half: r.diff ? round(r.diff.half, 2) : "", bootLo: r.boot ? round(r.boot.lo, 2) : "", bootHi: r.boot ? round(r.boot.hi, 2) : "", better: r.better, worse: r.worse, clear: r.clear })),
                   )

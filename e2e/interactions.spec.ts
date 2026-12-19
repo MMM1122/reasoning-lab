@@ -870,4 +870,13 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(rep.locator("[data-priorrep-verdict]")).toContainText("does not replicate");
   await expect(rep.locator('[data-priorrep-row="original-blocks"]')).toHaveAttribute("data-clear", "1");
   await expect(rep.locator('[data-priorrep-row="other-domain-gripper"]')).toHaveAttribute("data-identical", "1");
+  await rep.getByLabel("Prior feature").selectOption("lmcut-ff");
+  await expect(rep.locator("[data-priorrep-plan]")).toBeVisible();
+  await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
+  await rep.getByLabel("Replication prediction").selectOption("0");
+  await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();
+  await expect(rep.locator("[data-priorrep-verdict]")).toHaveAttribute("data-priorrep-verdict", "0", { timeout: 180000 });
+  await expect(rep.locator("[data-priorrep-verdict]")).toContainText("0 of 4 runs clear — as you predicted.");
+  await expect(rep.locator('[data-priorrep-row="original-blocks"]')).toHaveAttribute("data-identical", "1");
+  await expect(rep.locator('[data-priorrep-row="fresh-seeds-blocks"]')).toHaveAttribute("data-identical", "0");
 });
