@@ -3,13 +3,14 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 
 type SelOutcome = "more" | "cheaper" | "neither";
+type SelRepOutcome = "holds" | "weaker" | "gone";
 
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
@@ -71,11 +72,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [rgPrediction, setRgPrediction] = useState<"pays" | "never" | "">("");
   const [sel, setSel] = useState<{ cells: SelectionCell[]; key: string; prediction: SelOutcome } | null>(null);
   const [selPrediction, setSelPrediction] = useState<SelOutcome | "">("");
+  const [selRep, setSelRep] = useState<{ cells: SelectionReplicationCell[]; key: string; prediction: SelRepOutcome } | null>(null);
+  const [selRepPrediction, setSelRepPrediction] = useState<SelRepOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -217,6 +220,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = selPrediction;
     jobs.run({ kind: "select", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "select" && setSel({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const selRepShown = selRep && selRep.key === msKey ? selRep : null;
+  const runSelRep = () => {
+    if (selRepPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = selRepPrediction;
+    jobs.run({ kind: "selectrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "selectrep" && setSelRep({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1302,8 +1316,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             <div className="space-y-2" data-select-result>
               <p className={outcome === selShown.prediction ? "text-solution" : "text-warn"} data-select-verdict={outcome} data-chosen={selShown.cells.map((c) => `${c.budget}:${chosenOf(c).selOnly}/${chosenOf(c).priorOnly}`).join(",")} data-features={selShown.cells.map((c) => `${c.budget}:${(chosenOf(c).features ?? []).join("|")}`).join(",")}>
                 {t(
-                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `At ${c.budget.toLocaleString()} the chosen rule solves ${r.selOnly} instance${r.selOnly === 1 ? "" : "s"} the prior's first choice misses and misses ${r.priorOnly} it solves${more(r) ? " (clearly more, sign test)" : ""}, and removes ${pc(r.recovered)} of the gap to the oracle's spend (${pm(r.diff)} per instance${cheaper(r) ? ", clearly cheaper" : ""}).`; }).join(" ")}${outcome === selShown.prediction ? " — as you predicted." : " — not what you predicted."} ${lo && hi ? `On the instances we tried this is the first meta-level-free choice that clearly solves more: at 250 it rescues 10 of the 17 instances anything could rescue and loses none, where switching rescued 1 and lost 11 on the same instances. At 1,000 it cuts mean spend by a quarter of the gap but not reliably, and it fails on 7 instances where the prior's choice fails on 2: with a larger budget the slow-but-sure member is worth more than the fast guess. A fixed split on goal count alone did better at 250 (15 rescued, 1 lost), but choosing that feature after seeing these numbers would be fitting to the test. What made the difference is when the choice is made, not how clever it is: the start state already says which member will finish, and a controller that waits for evidence spends the budget it needed to finish.` : ""}`,
-                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `在 ${c.budget.toLocaleString()} 下，chosen 规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的${more(r) ? "（明确更多，符号检验）" : ""}，并消除了与神谕花费之差的 ${pc(r.recovered)}（每实例 ${pm(r.diff)}${cheaper(r) ? "，明确更便宜" : ""}）。`; }).join("")}${outcome === selShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${lo && hi ? `在我们试过的实例上，这是第一个不需要元层、却明确解出更多的选择：在 250 下，它挽救了任何方法能挽救的 17 个实例中的 10 个，一个也没丢，而在同样的实例上切换只挽救了 1 个、丢了 11 个。在 1,000 下，它把平均花费降低了差距的四分之一，但并不可靠，而且在 7 个实例上失败，先验的选择只失败 2 个：预算更大时，慢而稳的成员比快速的猜测更值钱。只在目标计数上的固定切分在 250 下更好（挽救 15 个，丢 1 个），但看过这些数字再选这个特征就是在拟合测试集。起作用的是做选择的时机，而不是选择有多聪明：起始状态已经说明了哪个成员会完成，而等待证据的控制器花掉的恰恰是它完成所需的预算。` : ""}`,
+                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `At ${c.budget.toLocaleString()} the chosen rule solves ${r.selOnly} instance${r.selOnly === 1 ? "" : "s"} the prior's first choice misses and misses ${r.priorOnly} it solves${more(r) ? " (clearly more, sign test)" : ""}, and removes ${pc(r.recovered)} of the gap to the oracle's spend (${pm(r.diff)} per instance${cheaper(r) ? ", clearly cheaper" : ""}).`; }).join(" ")}${outcome === selShown.prediction ? " — as you predicted." : " — not what you predicted."} ${lo && hi ? `On the instances we tried this is the first meta-level-free choice that clearly solves more: at 250 it rescues 10 of the 17 instances anything could rescue and loses none, where switching rescued 1 and lost 11 on the same instances. At 1,000 it cuts mean spend by a quarter of the gap but not reliably, and it fails on 7 instances where the prior's choice fails on 2: with a larger budget the slow-but-sure member is worth more than the fast guess. A fixed split on goal count alone did better at 250 (15 rescued, 1 lost), but choosing that feature after seeing these numbers would be fitting to the test. What made the difference is when the choice is made, not how clever it is: the start state already says which member will finish, and a controller that waits for evidence spends the budget it needed to finish. But see the replication below: on fresh seeds most of this gain disappears.` : ""}`,
+                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `在 ${c.budget.toLocaleString()} 下，chosen 规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的${more(r) ? "（明确更多，符号检验）" : ""}，并消除了与神谕花费之差的 ${pc(r.recovered)}（每实例 ${pm(r.diff)}${cheaper(r) ? "，明确更便宜" : ""}）。`; }).join("")}${outcome === selShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${lo && hi ? `在我们试过的实例上，这是第一个不需要元层、却明确解出更多的选择：在 250 下，它挽救了任何方法能挽救的 17 个实例中的 10 个，一个也没丢，而在同样的实例上切换只挽救了 1 个、丢了 11 个。在 1,000 下，它把平均花费降低了差距的四分之一，但并不可靠，而且在 7 个实例上失败，先验的选择只失败 2 个：预算更大时，慢而稳的成员比快速的猜测更值钱。只在目标计数上的固定切分在 250 下更好（挽救 15 个，丢 1 个），但看过这些数字再选这个特征就是在拟合测试集。起作用的是做选择的时机，而不是选择有多聪明：起始状态已经说明了哪个成员会完成，而等待证据的控制器花掉的恰恰是它完成所需的预算。但请看下面的重复：在新种子上，这个收益大部分消失了。` : ""}`,
                 )}
               </p>
               <div className="overflow-x-auto">
@@ -1350,6 +1364,73 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </div>
           );
         })()}
+        <div className="space-y-2 border-t border-line pt-2" data-select-rep>
+          <p className="text-xs text-muted">
+            {t(
+              "One result on 90 seeds is not a finding until it replicates. Here the same selection runs one size up at budget 250 on fresh seeds 91–180, on both sets pooled (180 seeds, five folds), and on the other two domains, each on 1–90 and 91–180.",
+              "90 个种子上的一个结果在被重复之前还不算发现。这里同样的选择在大一级、预算 250 下，用新种子 91–180、两组合并（180 个种子，五折）以及另外两个领域（各用 1–90 和 91–180）重新运行。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("On fresh seeds the gain at 250 will…", "在新种子上，250 下的收益会……")}</span>
+            <select className={`${selectClass} max-w-full`} value={selRepPrediction} onChange={(e) => setSelRepPrediction(e.target.value as SelRepOutcome | "")} aria-label={t("Replication prediction", "重复预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="holds">{t("hold: clearly more instances solved on the fresh seeds alone", "保持：仅在新种子上就明确解出更多")}</option>
+              <option value="weaker">{t("shrink: clear only when the seeds are pooled", "缩小：只有合并种子时才明确")}</option>
+              <option value="gone">{t("vanish: not clear even pooled", "消失：合并后也不明确")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runSelRep} disabled={running || selRepPrediction === ""}>
+            {jobs.running === "selectrep" ? t("Running…", "运行中…") : t("▶ Replicate on fresh seeds and other domains", "▶ 在新种子和其他领域上重复")}
+          </button>
+          {selRepShown && (() => {
+            const chosen = (c: SelectionReplicationCell) => c.report.rows.find((r) => r.selector === "chosen")!;
+            const single = (c: SelectionReplicationCell) => c.report.rows.find((r) => r.selector === "single")!;
+            const oracle = (c: SelectionReplicationCell) => c.report.rows.find((r) => r.selector === "oracle")!;
+            const more = (r: SelectionRow) => r.selOnly > r.priorOnly && signTestP(r.selOnly, r.priorOnly) < 0.05;
+            const home = selRepShown.cells.filter((c) => c.cfg.domain === cfg.domain);
+            const fresh = home.find((c) => c.seeds[0] === 91);
+            const pooled = home.find((c) => c.seeds[1] - c.seeds[0] > 100);
+            const outcome: SelRepOutcome = fresh && more(chosen(fresh)) ? "holds" : pooled && more(chosen(pooled)) ? "weaker" : "gone";
+            const dName = (c: SelectionReplicationCell) => `${c.cfg.domain}, ${c.seeds[0]}–${c.seeds[1]}`;
+            const key = (c: SelectionReplicationCell) => `${c.cfg.domain}-${c.seeds[0]}-${c.seeds[1]}`;
+            return (
+              <div className="space-y-2" data-select-rep-result>
+                <p className={outcome === selRepShown.prediction ? "text-solution" : "text-warn"} data-select-rep-verdict={outcome} data-chosen={selRepShown.cells.map((c) => `${key(c)}:${chosen(c).selOnly}/${chosen(c).priorOnly}`).join(",")}>
+                  {t(
+                    `${fresh ? `On fresh seeds 91–180 the chosen rule solves ${chosen(fresh).selOnly} the prior's first choice misses and misses ${chosen(fresh).priorOnly} it solves (sign test p = ${round(signTestP(chosen(fresh).selOnly, chosen(fresh).priorOnly), 3)}). ` : ""}${pooled ? `Pooled over 180 seeds: ${chosen(pooled).selOnly}/${chosen(pooled).priorOnly} (p = ${round(signTestP(chosen(pooled).selOnly, chosen(pooled).priorOnly), 3)}), out of ${oracle(pooled).selOnly} the oracle rescues.` : ""}${outcome === selRepShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried the gain shrank: on the fresh seeds alone it was 4 rescued against 2 lost, no longer clear, and the features the folds chose changed (LM-cut / h_FF instead of goal count); pooled it was 7 against 0 (p ≈ 0.016), about a fifth of what the oracle rescues, against 10 of 17 on the first 90 seeds. On road the prior's first choice fails every instance and any rule that picks another member rescues 5–6, which the best single member does as well: no per-instance choice is needed. On the robot nothing fails and there is nothing to gain. So the first positive result was partly luck of the seeds: choosing at the start helps a little on larger towers, much less than it first appeared. That is why a replication comes before a claim.`,
+                    `${fresh ? `在新种子 91–180 上，chosen 规则解出 ${chosen(fresh).selOnly} 个先验第一选择解不出的实例，丢掉 ${chosen(fresh).priorOnly} 个它能解出的（符号检验 p = ${round(signTestP(chosen(fresh).selOnly, chosen(fresh).priorOnly), 3)}）。` : ""}${pooled ? `合并 180 个种子：${chosen(pooled).selOnly}/${chosen(pooled).priorOnly}（p = ${round(signTestP(chosen(pooled).selOnly, chosen(pooled).priorOnly), 3)}），神谕能挽救 ${oracle(pooled).selOnly} 个。` : ""}${outcome === selRepShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，收益缩小了：仅在新种子上是挽救 4 个、丢 2 个，不再明确，而且各折选出的特征变了（LM-cut / h_FF 而不是目标计数）；合并后是 7 对 0（p ≈ 0.016），约为神谕挽救数的五分之一，而在前 90 个种子上是 17 个中的 10 个。在道路上，先验的第一选择在每个实例上都失败，任何选别的成员的规则都能挽救 5–6 个，最好的单个成员也一样：不需要逐实例的选择。在机器人上没有失败，也没什么可得。所以第一个正面结果部分是种子的运气：在起点做选择对更大的积木塔有一点帮助，远小于最初看起来的样子。这就是为什么重复要先于结论。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Replication of algorithm selection", "算法选择的重复")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("domain, seeds", "领域、种子")}</th>
+                        <th className="px-2 py-1 font-normal">{t("prior fails", "先验失败")}</th>
+                        <th className="px-2 py-1 font-normal">{t("chosen: only it / only prior", "chosen：仅它 / 仅先验")}</th>
+                        <th className="px-2 py-1 font-normal">{t("best single: only it / only prior", "最好的单个：仅它 / 仅先验")}</th>
+                        <th className="px-2 py-1 font-normal">{t("oracle rescues", "神谕挽救")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selRepShown.cells.map((c) => (
+                        <tr key={key(c)} className={`border-b border-line/40 ${more(chosen(c)) ? "text-solution" : ""}`} data-select-rep-row={key(c)} data-only={`${chosen(c).selOnly}/${chosen(c).priorOnly}`}>
+                          <td className="px-2 py-0.5">{dName(c)}</td>
+                          <td className="px-2 py-0.5">{c.report.rows.find((r) => r.selector === "prior")!.failed}</td>
+                          <td className="px-2 py-0.5">{chosen(c).selOnly}/{chosen(c).priorOnly}</td>
+                          <td className="px-2 py-0.5">{single(c).selOnly}/{single(c).priorOnly}</td>
+                          <td className="px-2 py-0.5">{oracle(c).selOnly}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
       </div>
     </div>
   );

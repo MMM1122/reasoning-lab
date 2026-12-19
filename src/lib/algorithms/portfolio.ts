@@ -1604,3 +1604,35 @@ export function selectionCells(cfg: LeagueInstanceConfig, p: PortfolioParams, on
   const seeds = Array.from({ length: 90 }, (_, i) => i + 1);
   return REGIME_BUDGETS.map((budget, i) => ({ cfg: big, budget, report: memberSelection(big, seeds, { ...p, budget }, 5, (d, t) => onProgress?.(i * t + d, REGIME_BUDGETS.length * t)) }));
 }
+
+export interface SelectionReplicationCell {
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  report: SelectionReport;
+}
+/**
+ * Does algorithm selection one size up at budget 250 replicate? The panel's domain on seeds 1–90 (the original
+ * result), on fresh seeds 91–180 and on both pooled, and the other two domains on 1–90 and 91–180; five folds each.
+ */
+export function selectionReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): SelectionReplicationCell[] {
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain);
+  const plan: { domain: LeagueInstanceConfig["domain"]; seeds: [number, number] }[] = [
+    { domain: cfg.domain, seeds: [1, 90] },
+    { domain: cfg.domain, seeds: [91, 180] },
+    { domain: cfg.domain, seeds: [1, 180] },
+    ...others.flatMap((domain) => [
+      { domain, seeds: [1, 90] as [number, number] },
+      { domain, seeds: [91, 180] as [number, number] },
+    ]),
+  ];
+  const totalSeeds = plan.reduce((a, x) => a + x.seeds[1] - x.seeds[0] + 1, 0);
+  let before = 0;
+  return plan.map((x) => {
+    const big = regimeLarger({ ...cfg, domain: x.domain });
+    const seeds = range(x.seeds[0], x.seeds[1]);
+    const report = memberSelection(big, seeds, { ...p, budget: 250 }, 5, (d, t) => onProgress?.(Math.round(before + (d / t) * seeds.length), totalSeeds));
+    before += seeds.length;
+    return { cfg: big, seeds: x.seeds, report };
+  });
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -645,5 +645,33 @@ describe("algorithm selection instead of switching", () => {
     expect(c1000.features).toHaveLength(5);
     // the oracle is a lower bound on every selector's spend
     for (const b of [250, 1000]) for (const r of at(b).rows) expect(r.mean).toBeGreaterThanOrEqual(row(b, "oracle").mean - 1e-9);
+  });
+});
+
+describe("replicating algorithm selection", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("on fresh towers seeds the gain at 250 is no longer clear; pooled over 180 seeds it is small but clear; road needs only the best single member", { timeout: 600000 }, () => {
+    const cells = selectionReplication(blocks6, p);
+    const cell = (d: string, a: number, b: number) => cells.find((c) => c.cfg.domain === d && c.seeds[0] === a && c.seeds[1] === b)!.report;
+    const row = (r: ReturnType<typeof cell>, s: string) => r.rows.find((x) => x.selector === s)!;
+    const only = (r: ReturnType<typeof cell>, s: string) => `${row(r, s).selOnly}/${row(r, s).priorOnly}`;
+    expect(cells).toHaveLength(7);
+    // the original result, then fresh seeds, then pooled
+    expect(only(cell("blocks", 1, 90), "chosen")).toBe("10/0");
+    expect(only(cell("blocks", 91, 180), "chosen")).toBe("4/2");
+    expect(signTestP(4, 2)).toBeGreaterThan(0.05);
+    expect(only(cell("blocks", 1, 180), "chosen")).toBe("7/0");
+    expect(signTestP(7, 0)).toBeLessThan(0.05);
+    expect(row(cell("blocks", 1, 180), "oracle").selOnly).toBe(31);
+    // road: the prior's first choice fails everywhere and the best single member does what selection does
+    for (const [a, b, n] of [[1, 90, 6], [91, 180, 5]] as const) {
+      const r = cell("road", a, b);
+      expect(row(r, "prior").failed).toBe(90);
+      expect(only(r, "chosen")).toBe(`${n}/0`);
+      expect(only(r, "single")).toBe(`${n}/0`);
+    }
+    // robot: nothing fails, nothing to gain
+    for (const [a, b] of [[1, 90], [91, 180]] as const) expect(row(cell("gripper", a, b), "oracle").selOnly).toBe(0);
   });
 });

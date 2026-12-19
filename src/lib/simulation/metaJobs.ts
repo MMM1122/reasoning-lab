@@ -3,7 +3,7 @@
  * (so long sweeps do not freeze the page) and on the main thread as a fallback; splitting a job into
  * pieces does not change its result, because every piece runs on the same seeds.
  */
-import { combinedReplication, type CombinedCell, estimateReplication, type EstimateCell, splitReplication, type SplitCell, regimeSweep, type RegimeCell, selectionCells, type SelectionCell, marginSweepReplication, stagnationSweepReplication, type MarginCell, type StagnationCell, metaSweepReplication, type MetaSweepCell, portfolioBatch, priorCrossValidation, priorReplication, priorScreenAll, priorScreenFeatures, switchPointReplication, type SwitchPointCell, type PortfolioParams, type PortfolioReport, type PriorCvReport, type PriorFeature, type PriorScreen, type ReplicationRow } from "@/lib/algorithms/portfolio";
+import { combinedReplication, type CombinedCell, estimateReplication, type EstimateCell, splitReplication, type SplitCell, regimeSweep, type RegimeCell, selectionCells, type SelectionCell, selectionReplication, type SelectionReplicationCell, marginSweepReplication, stagnationSweepReplication, type MarginCell, type StagnationCell, metaSweepReplication, type MetaSweepCell, portfolioBatch, priorCrossValidation, priorReplication, priorScreenAll, priorScreenFeatures, switchPointReplication, type SwitchPointCell, type PortfolioParams, type PortfolioReport, type PriorCvReport, type PriorFeature, type PriorScreen, type ReplicationRow } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { runBatch, runSweep, runSweep2, type BatchRow, type MetaAgentParams, type MetaEnvParams, type Sweep2Cell, type SweepParam, type SweepPoint } from "@/lib/algorithms/metareasoning";
 
@@ -23,14 +23,15 @@ export type MetaJob =
   | { kind: "estimate"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "split"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "regime"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; third?: "add" | "wff" }
-  | { kind: "select"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams };
+  | { kind: "select"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
+  | { kind: "selectrep"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams };
 
-export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport } | { kind: "priorrep"; rows: ReplicationRow[] } | { kind: "priorscreen"; rows: PriorScreen[] } | { kind: "switchpoint"; cells: SwitchPointCell[] } | { kind: "metasweep"; cells: MetaSweepCell[] } | { kind: "margin"; cells: MarginCell[] } | { kind: "stagnation"; cells: StagnationCell[] } | { kind: "combined"; cells: CombinedCell[] } | { kind: "estimate"; cells: EstimateCell[] } | { kind: "split"; cells: SplitCell[] } | { kind: "regime"; cells: RegimeCell[] } | { kind: "select"; cells: SelectionCell[] };
+export type MetaJobResult = { kind: "batch"; rows: BatchRow[] } | { kind: "sweep"; points: SweepPoint[] } | { kind: "sweep2"; cells: Sweep2Cell[] } | { kind: "portfolio"; report: PortfolioReport } | { kind: "priorcv"; report: PriorCvReport } | { kind: "priorrep"; rows: ReplicationRow[] } | { kind: "priorscreen"; rows: PriorScreen[] } | { kind: "switchpoint"; cells: SwitchPointCell[] } | { kind: "metasweep"; cells: MetaSweepCell[] } | { kind: "margin"; cells: MarginCell[] } | { kind: "stagnation"; cells: StagnationCell[] } | { kind: "combined"; cells: CombinedCell[] } | { kind: "estimate"; cells: EstimateCell[] } | { kind: "split"; cells: SplitCell[] } | { kind: "regime"; cells: RegimeCell[] } | { kind: "select"; cells: SelectionCell[] } | { kind: "selectrep"; cells: SelectionReplicationCell[] };
 
 /** Number of agent runs a job performs (3 agents per seed per setting). */
 export function jobRuns(job: MetaJob): number {
   const n = job.seeds.length * 3;
-  if (job.kind === "batch" || job.kind === "portfolio" || job.kind === "priorcv" || job.kind === "priorrep" || job.kind === "priorscreen" || job.kind === "switchpoint" || job.kind === "metasweep" || job.kind === "margin" || job.kind === "stagnation" || job.kind === "combined" || job.kind === "estimate" || job.kind === "split" || job.kind === "regime" || job.kind === "select") return n;
+  if (job.kind === "batch" || job.kind === "portfolio" || job.kind === "priorcv" || job.kind === "priorrep" || job.kind === "priorscreen" || job.kind === "switchpoint" || job.kind === "metasweep" || job.kind === "margin" || job.kind === "stagnation" || job.kind === "combined" || job.kind === "estimate" || job.kind === "split" || job.kind === "regime" || job.kind === "select" || job.kind === "selectrep") return n;
   if (job.kind === "sweep") return n * job.values.length;
   return n * job.valuesA.length * job.valuesB.length;
 }
@@ -42,6 +43,7 @@ export function runJob(job: MetaJob, onProgress?: (done: number, total: number) 
     done += runs;
     onProgress?.(done, total);
   };
+  if (job.kind === "selectrep") return { kind: "selectrep", cells: selectionReplication(job.cfg, job.params, onProgress) };
   if (job.kind === "select") return { kind: "select", cells: selectionCells(job.cfg, job.params, onProgress) };
   if (job.kind === "regime") return { kind: "regime", cells: regimeSweep(job.cfg, job.params, onProgress, job.third ? { lmcut: job.third } : undefined) };
   if (job.kind === "split") return { kind: "split", cells: splitReplication(job.cfg, job.params, onProgress) };

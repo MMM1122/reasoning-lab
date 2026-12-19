@@ -963,7 +963,7 @@ test("meta-level regimes: two budgets, two sizes and three domains, and nowhere 
   await expect(rg.locator("[data-regime-verdict]")).toContainText("A better member did what no meta-level controller did");
 });
 
-test("algorithm selection: choosing one member at the start solves clearly more one size up at 250", async ({ page }) => {
+test("algorithm selection: choosing one member at the start solves more one size up at 250, and the gain shrinks on fresh seeds", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
@@ -976,6 +976,12 @@ test("algorithm selection: choosing one member at the start solves clearly more 
   await expect(sl.locator("[data-select-verdict]")).toHaveAttribute("data-chosen", "250:10/0,1000:2/7");
   await expect(sl.locator('[data-select-row="250-oracle"]')).toHaveAttribute("data-only", "17/0");
   await expect(sl.locator("[data-select-verdict]")).toContainText("not what you predicted");
+  const rp = sl.locator("[data-select-rep]");
+  await rp.getByLabel("Replication prediction").selectOption("holds");
+  await rp.getByRole("button", { name: "▶ Replicate on fresh seeds and other domains" }).click();
+  await expect(rp.locator("[data-select-rep-verdict]")).toHaveAttribute("data-select-rep-verdict", "weaker", { timeout: 240000 });
+  await expect(rp.locator('[data-select-rep-row="blocks-91-180"]')).toHaveAttribute("data-only", "4/2");
+  await expect(rp.locator('[data-select-rep-row="blocks-1-180"]')).toHaveAttribute("data-only", "7/0");
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
