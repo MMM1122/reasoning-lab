@@ -937,12 +937,17 @@ test("meta-level regimes: two budgets, two sizes and three domains, and nowhere 
   await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-solves-less", "13");
   await expect(rg.locator("[data-regime-verdict]")).toContainText("rescues 5 of them");
   await expect(rg.locator('[data-regime-row="blocks-larger-250"] [data-variant="split"]')).toHaveAttribute("data-only", "5/33");
+  await expect(rg.locator("[data-regime-oracle]")).toHaveAttribute("data-rescuable", "26");
+  await expect(rg.locator("[data-regime-oracle]")).toHaveAttribute("data-roomiest", "blocks-larger-1000:37%");
+  await expect(rg.locator('[data-regime-row="blocks-larger-1000"] [data-oracle]')).toHaveAttribute("data-oracle", "2|279.2|176.5");
   await rg.getByLabel("Third member").selectOption("add");
   await expect(rg.locator("[data-regime-result]")).toHaveCount(0);
   await rg.getByRole("button", { name: "▶ 2 budgets × 2 sizes × 3 domains" }).click();
   await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-third", "add", { timeout: 240000 });
   await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-regime-verdict", "never");
   await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-total-failed", "0");
+  await expect(rg.locator("[data-regime-oracle]")).toHaveAttribute("data-rescuable", "0");
+  await expect(rg.locator("[data-regime-oracle]")).toContainText("saves nothing in any cell");
   await expect(rg.locator("[data-regime-verdict]")).toContainText("A better member did what no meta-level controller did");
 });
 

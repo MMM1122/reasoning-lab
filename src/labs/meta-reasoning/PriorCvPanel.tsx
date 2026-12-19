@@ -1178,6 +1178,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           const lessCount = rgShown.cells.reduce((a, c) => a + c.points.filter(solvesLess).length, 0);
           const rescued = Math.max(...worst.points.map((pt) => pt.learnedOnly));
           const vName: Record<RegimeVariant, string> = { switch: t("switch", "切换"), "switch-tuned": t("switch, both fixes", "切换，两个修正"), split: t("split", "分配") };
+          // the virtual best solver: each member alone, the cheapest one per instance chosen in hindsight and for free
+          const withOracle = rgShown.cells.filter((c) => c.oracle);
+          const rescuableTotal = withOracle.reduce((a, c) => a + c.oracle.rescuable, 0);
+          const hopeless = withOracle.reduce((a, c) => a + c.oracle.vbsFailed, 0);
+          const allInstances = withOracle.reduce((a, c) => a + c.oracle.instances, 0);
+          const headroom = (c: RegimeCell) => (c.oracle && c.oracle.common && c.oracle.meanNever > 0 ? (c.oracle.meanNever - c.oracle.meanVbs) / c.oracle.meanNever : 0);
+          const roomiest = withOracle.length ? withOracle.reduce((b, c) => (headroom(c) > headroom(b) ? c : b), withOracle[0]) : null;
+          const captured = roomiest ? Math.max(0, ...roomiest.points.map((pt) => (pt.diff ? -pt.diff.mean : 0))) : 0;
+          const otherRoom = roomiest ? Math.max(0, ...withOracle.filter((c) => c !== roomiest).map(headroom)) : 0;
+          const pc = (x: number) => `${Math.round(100 * x)}%`;
+          const zeroAll = rescuableTotal === 0 && !!roomiest && headroom(roomiest) < 0.005;
           return (
             <div className="space-y-2" data-regime-result>
               <p className={outcome === rgShown.prediction ? "text-solution" : "text-warn"} data-regime-verdict={outcome} data-third={rgShown.third} data-total-failed={rgShown.cells.reduce((a, c) => a + c.neverFailed, 0)} data-worst={`${cellKey(worst)}:${worst.neverFailed}`} data-pays={pays.map(({ c, pt }) => `${cellKey(c)}-${pt.variant}`).join(",")} data-solves-less={lessCount}>
@@ -1186,12 +1197,21 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                   `${outcome === "pays" ? `元层在${pays.map(({ c, pt }) => `${cellName(c)}（${vName[pt.variant]}）`).join("；")}划算。` : "元层处处不划算：没有任何格中有控制器明确比永不切换便宜，或明确解出更多实例。"}${outcome === rgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${worst.neverFailed === 0 ? `在这个组合下，排名第一的搜索在任何格中都没有失败${rgShown.third === "add" ? "：h_add 贪心最佳优先搜索在预算内解出了每个实例，包括标准组合中没有成员能在 250 下解出的大型道路实例" : ""}。元层没有什么可挽救的，所以它能增加的只有开销。一个更好的成员做到了任何元层控制器都没做到的事。` : `排名第一的搜索在${cellName(worst)}失败得最多：${worst.instances} 个实例中 ${worst.neverFailed} 个，那里最好的控制器挽救了其中 ${rescued} 个。`}${worst.neverFailed === 0 ? "" : `${solvable.length ? `它对部分而非全部实例失败的格（${solvable.map(cellName).join("；")}）正是元层应该有帮助的地方，然而` : ""}有 ${lessCount} 个控制器与格的组合中，永不切换明确解出更多。一个可能的原因：排名第一的搜索用完预算时，其他成员只分到同一预算的一部分，也会用完，所以没什么可挽救的；而没有可挽救的东西时，每次评估和切换都是纯代价。`}在这些生成的领域上，先验的第一选择已经包含了元层可能知道的东西。这是关于这些领域、成员和预算的陈述，而不是关于一般元推理的。`,
                 )}
               </p>
+              {roomiest && (
+                <p className="text-xs text-muted" data-regime-oracle data-rescuable={rescuableTotal} data-hopeless={hopeless} data-roomiest={`${cellKey(roomiest)}:${pc(headroom(roomiest))}`} data-other-room={pc(otherRoom)}>
+                  {t(
+                    `How much was there to win? The virtual best solver runs each member alone at the same budget and, in hindsight and for free, takes the cheapest one on each instance: no real meta level can do better. Across all ${allInstances.toLocaleString()} instances it rescues ${rescuableTotal} that never switching fails (${hopeless} more fail for every member, so nothing can save them). ${zeroAll ? "It saves nothing in any cell either: the first-ranked member is already the best one on every instance, so the null results above are the only possible results." : `On the instances both solve, the largest saving it could make is in ${cellName(roomiest)}: ${roomiest.oracle.meanNever.toFixed(1)} → ${roomiest.oracle.meanVbs.toFixed(1)} (${pc(headroom(roomiest))}; the best single member, ${roomiest.oracle.best}, spends ${roomiest.oracle.meanBest.toFixed(1)}), of which the best controller captured ${captured.toFixed(1)}; in every other cell the ceiling is at most ${pc(otherRoom)}. So in most cells a perfect meta level could win only a few percent before paying for a single evaluation, and the controllers' overheads are larger than that: the null results above are mostly a ceiling effect, with one cell where a better controller had real room.`} This bound depends on these members and budgets; a portfolio with more diverse members would raise it.`,
+                    `本来能赢多少？虚拟最佳求解器（virtual best solver）在同一预算下单独运行每个成员，并事后、免费地在每个实例上取最便宜的那个：任何真实的元层都不可能做得更好。在全部 ${allInstances.toLocaleString()} 个实例中，它挽救了永不切换失败的 ${rescuableTotal} 个（另有 ${hopeless} 个所有成员都失败，什么都救不了）。${zeroAll ? "它在任何格中也省不下任何花费：排名第一的成员已经是每个实例上最好的成员，所以上面的零结果是唯一可能的结果。" : `在两者都解出的实例上，它能节省最多的是${cellName(roomiest)}：${roomiest.oracle.meanNever.toFixed(1)} → ${roomiest.oracle.meanVbs.toFixed(1)}（${pc(headroom(roomiest))}；最好的单个成员 ${roomiest.oracle.best} 花费 ${roomiest.oracle.meanBest.toFixed(1)}），最好的控制器从中拿到了 ${captured.toFixed(1)}；其他每个格的上限至多 ${pc(otherRoom)}。所以在大多数格中，完美的元层在付出一次评估之前只能赢几个百分点，而控制器的开销比这更大：上面的零结果主要是天花板效应，只有一个格里更好的控制器真有空间。`}这个界取决于这些成员和预算；成员更多样的组合会抬高它。`,
+                  )}
+                </p>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Meta level against never switching by regime", "按情形的元层与永不切换对比")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
                       <th className="px-2 py-1 font-normal">{t("domain, size, budget", "领域、规模、预算")}</th>
                       <th className="px-2 py-1 font-normal">{t("first-ranked fails", "第一名失败")}</th>
+                      <th className="px-2 py-1 font-normal">{t("oracle: rescuable · spend never → best", "神谕：可挽救 · 花费 永不 → 最佳")}</th>
                       {REGIME_VARIANTS.map((v) => (
                         <th key={v} className="px-2 py-1 font-normal">
                           {t(`${vName[v]}: extra cost · solved only by it / only by never`, `${vName[v]}：额外代价 · 仅它解出 / 仅永不解出`)}
@@ -1204,6 +1224,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                       <tr key={cellKey(c)} className="border-b border-line/40" data-regime-row={cellKey(c)} data-failed={c.neverFailed}>
                         <td className="px-2 py-0.5">{cellName(c)}</td>
                         <td className="px-2 py-0.5">{c.neverFailed}</td>
+                        <td className="px-2 py-0.5" data-oracle={c.oracle ? `${c.oracle.rescuable}|${c.oracle.meanNever.toFixed(1)}|${c.oracle.meanVbs.toFixed(1)}` : ""}>
+                          {c.oracle ? `${c.oracle.rescuable} · ${c.oracle.common ? `${c.oracle.meanNever.toFixed(1)} → ${c.oracle.meanVbs.toFixed(1)}` : "—"}` : "—"}
+                        </td>
                         {c.points.map((pt) => (
                           <td key={pt.variant} className={`px-2 py-0.5 ${cheaper(pt) || solvesMore(pt) ? "text-solution" : solvesLess(pt) ? "text-warn" : ""}`} data-variant={pt.variant} data-only={`${pt.learnedOnly}/${pt.neverOnly}`}>
                             {pm(pt.diff)} · {pt.learnedOnly}/{pt.neverOnly}
@@ -1221,7 +1244,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     `Meta-reasoning · regimes · ${cfg.domain}`,
                     { experiment: "meta-regimes", cfg, params },
                     `${outcome}; first-ranked fails most in ${cellKey(worst)} (${worst.neverFailed})`,
-                    rgShown.cells.flatMap((c) => c.points.map((pt) => ({ domain: c.cfg.domain, size: c.size, budget: c.budget, firstRankedFails: c.neverFailed, controller: pt.variant, common: pt.common, diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
+                    rgShown.cells.flatMap((c) => c.points.map((pt) => ({ domain: c.cfg.domain, size: c.size, budget: c.budget, firstRankedFails: c.neverFailed, oracleRescuable: c.oracle?.rescuable ?? "", oracleSpend: c.oracle?.common ? round(c.oracle.meanVbs, 2) : "", controller: pt.variant, common: pt.common, diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
                   )
                 }
               >

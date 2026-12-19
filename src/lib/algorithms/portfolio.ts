@@ -539,12 +539,15 @@ export interface MemberMeasure {
   h0?: Record<MemberId, number>;
   ratio: Record<MemberId, number>;
   solved: Record<MemberId, boolean>;
+  /** budget each member spent alone (its whole budget when it failed) */
+  total?: Record<MemberId, number>;
 }
 export function measureMembers(cfg: LeagueInstanceConfig, seed: number, p: PortfolioParams, feature: PriorFeature = "ff-gc"): MemberMeasure | null {
   const d = leagueInstance(cfg, seed);
   const problem = toProblem(d, groundReachable(d));
   const ratio = { gc: 0, ff: 0, lmcut: 0 },
     solved = { gc: false, ff: false, lmcut: false },
+    total = { gc: 0, ff: 0, lmcut: 0 },
     h0s = { gc: 0, ff: 0, lmcut: 0 };
   for (const m of MEMBERS) {
     const h0 = new ResumableSearch(problem, m, p.memberKinds?.[m] ?? m).h0;
@@ -553,8 +556,9 @@ export function measureMembers(cfg: LeagueInstanceConfig, seed: number, p: Portf
     const r = runPortfolio(problem, "fixed", { ...p, fixedMember: m, prior: undefined, priorTable: undefined });
     ratio[m] = (r.solved ? r.total : p.budget) / Math.max(1, h0);
     solved[m] = r.solved;
+    total[m] = r.solved ? r.total : p.budget;
   }
-  return { seed, feature: featureFrom(feature, h0s), h0: h0s, ratio, solved };
+  return { seed, feature: featureFrom(feature, h0s), h0: h0s, ratio, solved, total };
 }
 const aggregatePrior = (ms: MemberMeasure[]): Record<MemberId, number> => {
   const out = { gc: 0, ff: 0, lmcut: 0 };
@@ -1143,6 +1147,48 @@ export interface MarginPoint {
   neverFailed?: number;
 }
 
+/**
+ * The most any meta level could gain on these instances: the virtual best solver picks, in hindsight and for free,
+ * the cheapest member on each instance (each member run alone at the same budget, no evaluation or switching cost).
+ */
+export interface OracleGap {
+  instances: number;
+  /** instances no member solves alone within the budget: nothing can rescue them */
+  vbsFailed: number;
+  /** the best single member: fewest failures, then lowest mean spend with failures counted at the budget */
+  best: MemberId;
+  bestFailed: number;
+  /** instances never switching fails but some member solves: the most a meta level could rescue */
+  rescuable: number;
+  /** instances never switching and the best single member both solve, and the mean spend of each and of the oracle there */
+  common: number;
+  meanNever: number;
+  meanBest: number;
+  meanVbs: number;
+}
+
+/** Virtual best solver against never switching and the best single member, from the members' solo runs. */
+export function oracleGap(ms: MemberMeasure[], never: Map<number, PortfolioRun>): OracleGap {
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  const solo = ms.filter((m) => m.total && never.has(m.seed));
+  const vbsSolved = (m: MemberMeasure) => MEMBERS.some((x) => m.solved[x]);
+  const vbs = (m: MemberMeasure) => Math.min(...MEMBERS.filter((x) => m.solved[x]).map((x) => m.total![x]));
+  const fails = (x: MemberId) => solo.filter((m) => !m.solved[x]).length;
+  const best = [...MEMBERS].sort((a, b) => fails(a) - fails(b) || mean(solo.map((m) => m.total![a])) - mean(solo.map((m) => m.total![b])) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
+  const common = solo.filter((m) => never.get(m.seed)!.solved && m.solved[best]);
+  return {
+    instances: solo.length,
+    vbsFailed: solo.filter((m) => !vbsSolved(m)).length,
+    best,
+    bestFailed: fails(best),
+    rescuable: solo.filter((m) => !never.get(m.seed)!.solved && vbsSolved(m)).length,
+    common: common.length,
+    meanNever: mean(common.map((m) => never.get(m.seed)!.total)),
+    meanBest: mean(common.map((m) => m.total![best])),
+    meanVbs: mean(common.map(vbs)),
+  };
+}
+
 export interface MarginCell {
   label: ReplicationRow["label"];
   cfg: LeagueInstanceConfig;
@@ -1151,7 +1197,7 @@ export interface MarginCell {
 }
 
 /** One learned-controller variant against never switching: the fields of MarginPoint without the variant's own value. */
-type LearnedVsNever = Omit<MarginPoint, "margin">;
+type LearnedVsNever = Omit<MarginPoint, "margin"> & { oracle?: OracleGap };
 
 /**
  * Run the learned controller with each parameter change in `variants`, and never switching, on the same instances,
@@ -1169,18 +1215,19 @@ function learnedVariantsVsNever(cfg: LeagueInstanceConfig, seeds: number[], p: P
     }
     onProgress?.(i + 1, 2 * seeds.length);
   });
-  const obs: { never: PortfolioRun; runs: PortfolioRun[] }[] = [];
+  const obs: { seed: number; never: PortfolioRun; runs: PortfolioRun[] }[] = [];
   let done = seeds.length;
   for (let f = 0; f < folds; f++) {
     const prior = aggregatePrior(ms.filter((m) => seeds.indexOf(m.seed) % folds !== f));
     for (const m of ms.filter((x) => seeds.indexOf(x.seed) % folds === f)) {
       const problem = problems.get(m.seed)!;
       const base = { ...p, prior, priorTable: undefined };
-      obs.push({ never: runPortfolio(problem, "learned", { ...base, switchAfter: Infinity }), runs: variants.map((v) => runPortfolio(problem, "learned", { ...base, ...v })) });
+      obs.push({ seed: m.seed, never: runPortfolio(problem, "learned", { ...base, switchAfter: Infinity }), runs: variants.map((v) => runPortfolio(problem, "learned", { ...base, ...v })) });
       onProgress?.(++done, 2 * seeds.length);
     }
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  const oracle = oracleGap(ms, new Map(obs.map((o) => [o.seed, o.never])));
   return variants.map((_, k) => {
     const both = obs.filter((o) => o.never.solved && o.runs[k].solved);
     const d = both.map((o) => o.runs[k].total - o.never.total);
@@ -1197,6 +1244,7 @@ function learnedVariantsVsNever(cfg: LeagueInstanceConfig, seeds: number[], p: P
       learnedOnly: obs.filter((o) => o.runs[k].solved && !o.never.solved).length,
       neverOnly: obs.filter((o) => !o.runs[k].solved && o.never.solved).length,
       neverFailed: obs.filter((o) => !o.never.solved).length,
+      oracle,
     };
   });
 }
@@ -1383,6 +1431,8 @@ export interface RegimeCell {
   instances: number;
   /** instances the first-ranked member alone does not solve within the budget */
   neverFailed: number;
+  /** the virtual best solver: what a perfect, free meta level could reach on the same instances */
+  oracle: OracleGap;
   points: RegimePoint[];
 }
 
@@ -1397,7 +1447,7 @@ export function regimeSweep(cfg: LeagueInstanceConfig, p: PortfolioParams, onPro
   const grid = (["as-set", "larger"] as const).flatMap((size) => domains.flatMap((domain) => REGIME_BUDGETS.map((budget) => ({ cfg: size === "larger" ? regimeLarger({ ...cfg, domain }) : { ...cfg, domain }, size, budget }))));
   return grid.map((g, i) => {
     const points = learnedVariantsVsNever(g.cfg, seeds, { ...p, budget: g.budget, ...(memberKinds ? { memberKinds } : {}) }, REGIME_VARIANTS.map((v) => REGIME_PARAMS[v]), 5, (d, t) => onProgress?.(i * t + d, grid.length * t)).map((x, k) => ({ variant: REGIME_VARIANTS[k], ...x }));
-    return { cfg: g.cfg, size: g.size, budget: g.budget, instances: points[0].instances, neverFailed: points[0].neverFailed ?? 0, points };
+    return { cfg: g.cfg, size: g.size, budget: g.budget, instances: points[0].instances, neverFailed: points[0].neverFailed ?? 0, oracle: points[0].oracle!, points: points.map(({ oracle: _o, ...x }) => x) };
   });
 }
 

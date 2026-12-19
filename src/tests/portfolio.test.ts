@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -560,6 +560,15 @@ describe("is there a regime where the meta level pays", () => {
     expect(at("road", "larger", 250).neverFailed).toBe(90);
     // at the panel's own size the first-ranked search almost never fails
     expect(cells.filter((c) => c.size === "as-set").map((c) => c.neverFailed)).toEqual([0, 0, 0, 0, 1, 0]);
+    // the virtual best solver: 26 rescuable instances in all, 105 that no member solves, and real room only on larger towers at 1,000
+    expect(cells.reduce((a, c) => a + c.oracle.rescuable, 0)).toBe(26);
+    expect(cells.reduce((a, c) => a + c.oracle.vbsFailed, 0)).toBe(105);
+    const roomy = at("blocks", "larger", 1000).oracle;
+    expect([roomy.best, round(roomy.meanNever, 1), round(roomy.meanVbs, 1)]).toEqual(["ff", 279.2, 176.5]);
+    for (const c of cells) {
+      expect(c.oracle.meanVbs).toBeLessThanOrEqual(Math.min(c.oracle.meanNever, c.oracle.meanBest) + 1e-9);
+      if (c !== at("blocks", "larger", 1000) && c.oracle.common) expect((c.oracle.meanNever - c.oracle.meanVbs) / c.oracle.meanNever).toBeLessThan(0.11);
+    }
   });
 });
 
@@ -592,5 +601,15 @@ describe("a different third member for the portfolio", () => {
       }
     // both fixes leave the controller exactly at never switching
     for (const c of cells) expect(c.points.find((x) => x.variant === "switch-tuned")!.diff!.mean).toBe(0);
+    // and the oracle has nothing to add: the first-ranked member is already the cheapest on every instance
+    for (const c of cells) expect([c.oracle.rescuable, c.oracle.meanVbs]).toEqual([0, c.oracle.meanNever]);
+  });
+
+  it("the virtual best solver takes the cheapest solving member per instance and counts what nothing solves", () => {
+    const m = (seed: number, total: Record<string, number>, solved: Record<string, boolean>) => ({ seed, feature: 0, ratio: { gc: 0, ff: 0, lmcut: 0 }, solved: solved as Record<"gc" | "ff" | "lmcut", boolean>, total: total as Record<"gc" | "ff" | "lmcut", number> });
+    const run = (solved: boolean, total: number) => ({ solved, total }) as unknown as ReturnType<typeof runPortfolio>;
+    const ms = [m(1, { gc: 10, ff: 30, lmcut: 50 }, { gc: true, ff: true, lmcut: true }), m(2, { gc: 50, ff: 20, lmcut: 50 }, { gc: false, ff: true, lmcut: false }), m(3, { gc: 50, ff: 50, lmcut: 50 }, { gc: false, ff: false, lmcut: false })];
+    const g = oracleGap(ms, new Map([[1, run(true, 12)], [2, run(false, 50)], [3, run(false, 50)]]));
+    expect(g).toEqual({ instances: 3, vbsFailed: 1, best: "ff", bestFailed: 1, rescuable: 1, common: 1, meanNever: 12, meanBest: 30, meanVbs: 10 });
   });
 });
