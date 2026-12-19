@@ -1,9 +1,10 @@
+import { mulberry32 } from "@/lib/random/rng";
 import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, planCost, type PlanningProblem, type AchieverRule, type PlanStrategy, type StripsAction } from "@/lib/algorithms/planning";
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type PhaseScope, type SatPlanResult } from "@/lib/algorithms/satplan";
-import { cdclBatch, cdclChoiceBatch, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
-import { masCompare, masLeague, masSweep, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
+import { cdclBatch, cdclChoiceBatch, cdclRestartReliability, ratioInterval, type RestartReliabilityRow, cdclRephaseBatch, cdclDecayBatch, cdclRestartBatch, DECAYS, RESTART_SCHEDULES, type RestartSchedule, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
+import { masCompare, masLeague, masSweep, masVoteTest, masVoteSizes, masStumpAcrossBounds, type MasBoundRow, type MasVoteSizeRow, type MasVoteResult, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
@@ -44,8 +45,14 @@ export type PlanJob =
   | { kind: "mascompare"; source: SatSource; bound: number; seed: number }
   | { kind: "cdcl"; instance: CdclInstance; watched?: boolean }
   | { kind: "masleague"; cfg: LeagueInstanceConfig; seeds: number[]; bound: number; axis?: MasLeagueAxis }
+  | { kind: "masvote"; cfg: LeagueInstanceConfig; bound: number }
+  | { kind: "masvotesize"; cfg: LeagueInstanceConfig; bound: number }
+  | { kind: "masbounds"; cfg: LeagueInstanceConfig }
   | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "cdclchoice"; instance: { random: { n: number; ratio: number; seeds: number[] } } | { source: SatSource; maxHorizon: number }; restarts: boolean }
+  | { kind: "restartci"; n: number; ratio: number; seeds: number[] }
+  | { kind: "planrestart"; seeds: number[] }
+  | { kind: "planselect"; train: number[]; test: number[] }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -81,8 +88,14 @@ export type PlanJobResult =
   | { kind: "mascompare"; hStar: number | null; rows: MasCompareRow[]; ms: number }
   | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
   | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
-  | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; ms: number }
+  | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; schedules?: RestartTotals[]; ms: number }
+  | { kind: "restartci"; rows: RestartReliabilityRow[]; ms: number }
+  | { kind: "planrestart"; rows: PlanRestartRow[]; ms: number }
+  | { kind: "planselect"; global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
+  | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
+  | { kind: "masvotesize"; rows: MasVoteSizeRow[]; ms: number }
+  | { kind: "masbounds"; rows: MasBoundRow[]; ms: number }
   | { kind: "sweep"; points: SweepPoint[]; dimension: "blocks" | "balls" | "packages"; sizes: number[]; ms: number };
 
 /** The strategies that take a weight: A* with any heuristic (f = g + w·h). */
@@ -119,13 +132,45 @@ export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause
  */
 /** planning only: the heap with phase saving off, or on for all / fact / action variables */
 export interface ScopeTotals {
-  scope: "none" | PhaseScope | "skip-learned";
+  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all" | "recent-8" | "recent-64" | "actions-recent-8" | "actions-recent-64";
   reads: number;
   conflicts: number;
 }
 
-export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[] } {
-  if ("random" in instance) return cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
+/** the VSIDS decay sweep: literals read at each decay with phase saving off, on, or (planning only) for action variables only */
+export interface DecayTotals {
+  /** the decay, "probe" (chosen per formula by DECAY_PROBE conflicts at each decay) or "race" (all decays side by side until one finishes); their extra reads are included */
+  decay: number | "probe" | "race";
+  phase: "none" | "all" | "actions";
+  reads: number;
+  conflicts: number;
+}
+
+/** conflicts per decay in the decay probe */
+export const DECAY_PROBE = 100;
+
+/** the restart-schedule sweep: literals read under each schedule with phase saving off, on, or (planning only) for action variables only */
+export interface RestartTotals {
+  schedule: RestartSchedule;
+  phase: "none" | "all" | "actions";
+  restarts: number;
+  /** random batch only: reads on held-out seeds (the next as many seeds after the batch), to check a winner picked on the batch */
+  heldOutReads?: number;
+  reads: number;
+  conflicts: number;
+}
+
+export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["instance"], restarts: boolean, onProgress?: JobProgress): { totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays: DecayTotals[]; schedules: RestartTotals[] } {
+  if ("random" in instance) {
+    const batch = cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
+    const decays = cdclDecayBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, DECAY_PROBE, true).map(({ decay, phase, reads, conflicts }): DecayTotals => ({ decay, phase, reads, conflicts }));
+    const { n, ratio, seeds } = instance.random;
+    const last = Math.max(...seeds);
+    const heldOut = cdclRestartBatch(n, ratio, seeds.map((_, i) => last + 1 + i));
+    const schedules = cdclRestartBatch(n, ratio, seeds).map(({ schedule, phase, reads, conflicts, restarts }, i): RestartTotals => ({ schedule, phase, reads, conflicts, restarts, heldOutReads: heldOut[i].reads }));
+    // with restarts, the random batch also compares the rephasing targets (rows none / all / rephase-*)
+    return restarts ? { ...batch, scopes: cdclRephaseBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ scope, reads, conflicts }) => ({ scope, reads, conflicts })), decays, schedules } : { ...batch, decays, schedules };
+  }
   const p = satProblem(instance.source);
   const runs = CHOICE_VARIANTS.map((v, i) => {
     const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { ...choiceOptions(v), restarts } });
@@ -154,8 +199,54 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
       const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, phaseSkipLearned: true, restarts } });
       return { scope: "skip-learned" as const, reads: r.reads, conflicts: conflictsOf(r) };
     })(),
+    // rephasing needs restarts: every 4 restarts, reset the saved phases to all-true, to the best assignment seen, or to a WalkSAT result from it
+    ...(restarts
+      ? (["true", "best", "walk"] as const).map((mode) => {
+          const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts, rephase: mode, rephaseEvery: 4 } });
+          return { scope: `rephase-${mode}` as const, reads: r.reads, conflicts: conflictsOf(r) };
+        })
+      : []),
+    // partial restarts keep the decision levels the solver would rebuild, without and with phase saving
+    ...(restarts
+      ? ([false, true] as const).map((phaseSaving) => {
+          const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving, restarts, restartReuse: true } });
+          return { scope: phaseSaving ? ("reuse-all" as const) : ("reuse-none" as const), reads: r.reads, conflicts: conflictsOf(r) };
+        })
+      : []),
+    // phase saving only for variables bumped in the last 8 or 64 conflicts
+    ...([8, 64] as const).map((k) => {
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts, phaseRecent: k } });
+      return { scope: `recent-${k}` as const, reads: r.reads, conflicts: conflictsOf(r) };
+    }),
+    // both: phase saving for action variables only, and only if bumped in the last 8 or 64 conflicts
+    ...([8, 64] as const).map((k) => {
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts, phaseRecent: k }, phaseScope: "actions" });
+      return { scope: `actions-recent-${k}` as const, reads: r.reads, conflicts: conflictsOf(r) };
+    }),
   ];
-  return { totals, rows, scopes };
+  const decays: DecayTotals[] = [...DECAYS, "probe" as const, "race" as const].flatMap((decay) =>
+    (["none", "all", "actions"] as const).map((phase) => {
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: phase !== "none", restarts, ...(decay === "probe" ? { decayProbe: DECAY_PROBE } : decay === "race" ? { decayRace: true } : { decay }) }, ...(phase === "actions" ? { phaseScope: "actions" as const } : {}) });
+      return { decay, phase, reads: r.reads, conflicts: conflictsOf(r) };
+    }),
+  );
+  const schedules: RestartTotals[] = RESTART_SCHEDULES.flatMap(({ id, ...sched }) =>
+    (["none", "all", "actions"] as const).map((phase) => {
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: phase !== "none", restarts: true, ...sched }, ...(phase === "actions" ? { phaseScope: "actions" as const } : {}) });
+      return { schedule: id, phase, reads: r.reads, conflicts: conflictsOf(r), restarts: r.attempts.reduce((a, x) => a + (x.restarts ?? 0), 0) };
+    }),
+  );
+  return { totals, rows, scopes, decays, schedules };
+}
+
+/** The bound a plan is transferred from in the vote-size test: N = 9 for N = 4, otherwise N = 4. */
+export function voteTransferFrom(bound: number): number {
+  return bound === 4 ? 9 : 4;
+}
+
+/** One size up for the shared-plan transfer test: one more block, ball or place. */
+export function masVoteLarger(cfg: LeagueInstanceConfig): LeagueInstanceConfig {
+  return { ...cfg, blocks: cfg.blocks + 1, balls: cfg.balls + 1, locations: cfg.locations + 1 };
 }
 
 export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResult {
@@ -163,6 +254,33 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   if (job.kind === "cdcl") {
     const f = cdclFormula(job.instance);
     return { kind: "cdcl", rows: cdclVariants(f.vars, f.clauses, 100000, 10, !!job.watched), vars: f.vars, clauses: f.clauses.length, ms: now() - t0 };
+  }
+  if (job.kind === "masbounds") {
+    // rules chosen on seeds 1–3 at two of the bounds 4, 9 and 64, tested on held-out seeds 6–10 at the third, with the
+    // step features alone and with two features that know the bound
+    const at = (seed: number) => {
+      const d = leagueInstance(job.cfg, seed);
+      return { seed, problem: toProblem(d, groundReachable(d)) };
+    };
+    return { kind: "masbounds", rows: masStumpAcrossBounds([1, 2, 3].map(at), [6, 7, 8, 9, 10].map(at), [4, 9, 64], 20000, onProgress, ["step", "bound"]), ms: now() - t0 };
+  }
+  if (job.kind === "masvotesize") {
+    // the first 1, 3 or 5 of seeds 1–5 vote; every vote is tested on held-out seeds 6–10
+    const at = (seed: number) => {
+      const d = leagueInstance(job.cfg, seed);
+      return { seed, problem: toProblem(d, groundReachable(d)) };
+    };
+    return { kind: "masvotesize", rows: masVoteSizes([1, 2, 3, 4, 5].map(at), [6, 7, 8, 9, 10].map(at), job.bound, [1, 3, 5], 4, 20000, onProgress, voteTransferFrom(job.bound)), ms: now() - t0 };
+  }
+  if (job.kind === "masvote") {
+    // train on seeds 1–3, test on held-out seeds 4–10 and on seeds 1–10 of a one-size-larger instance
+    const larger = masVoteLarger(job.cfg);
+    const at = (cfg: LeagueInstanceConfig, seed: number) => {
+      const d = leagueInstance(cfg, seed);
+      return { seed, problem: toProblem(d, groundReachable(d)) };
+    };
+    const r = masVoteTest([1, 2, 3].map((s) => at(job.cfg, s)), [4, 5, 6, 7, 8, 9, 10].map((s) => at(job.cfg, s)), Array.from({ length: 10 }, (_, i) => at(larger, i + 1)), job.bound, 4, 20000, onProgress);
+    return { kind: "masvote", ...r, largerCfg: larger, ms: now() - t0 };
   }
   if (job.kind === "masleague") {
     const problems = job.seeds.map((seed) => {
@@ -172,6 +290,9 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress, job.axis ?? "merge"), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
+  if (job.kind === "planselect") return { kind: "planselect", ...planRestartSelection(job.train, job.test, onProgress), ms: now() - t0 };
+  if (job.kind === "planrestart") return { kind: "planrestart", rows: planRestartCheck(job.seeds, onProgress), ms: now() - t0 };
+  if (job.kind === "restartci") return { kind: "restartci", rows: cdclRestartReliability(job.n, job.ratio, job.seeds, 100000, onProgress), ms: now() - t0 };
   if (job.kind === "cdclchoice") return { kind: "cdclchoice", ...cdclChoice(job.instance, job.restarts, onProgress), ms: now() - t0 };
   if (job.kind === "satbudget") {
     const p = satProblem(job.source);
@@ -239,4 +360,120 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   // Timed separately: ms above is the weighted search alone.
   if (weight !== 1) run.baseline = base();
   return { kind: "plan", run };
+}
+
+/** The planning cells for the restart carry-over check: robot with 3 and 4 balls, towers of 5, road with 5 places and 2 packages. */
+export const PLAN_RESTART_CELLS: { id: string; cfg: LeagueInstanceConfig }[] = [
+  { id: "robot-3", cfg: { domain: "gripper", blocks: 5, balls: 3, locations: 5, trucks: 1, packages: 2 } },
+  { id: "robot-4", cfg: { domain: "gripper", blocks: 5, balls: 4, locations: 5, trucks: 1, packages: 2 } },
+  { id: "towers-5", cfg: { domain: "blocks", blocks: 5, balls: 3, locations: 5, trucks: 1, packages: 2 } },
+  { id: "road-5", cfg: { domain: "road", blocks: 5, balls: 3, locations: 5, trucks: 1, packages: 2 } },
+];
+/** Settings compared with the default (Luby × 32, phase saving off) on planning formulas. */
+export const PLAN_RESTART_SETTINGS = [
+  { id: "luby-16-all", restartUnit: 16, phaseSaving: true },
+  { id: "luby-32-all", restartUnit: 32, phaseSaving: true },
+  { id: "luby-16-none", restartUnit: 16, phaseSaving: false },
+] as const;
+export interface PlanRestartRow {
+  cell: string;
+  setting: (typeof PLAN_RESTART_SETTINGS)[number]["id"];
+  instances: number;
+  ratio: number;
+  lo: number;
+  hi: number;
+  verdict: "cheaper" | "dearer" | "unclear";
+}
+
+/**
+ * Does the random-formula result carry over to planning? Each planning cell's seeded instances are solved as SAT
+ * (CDCL with watched literals and the heap, restarts on, horizons up to 16), and each setting's literals read are
+ * compared with the default instance by instance (geometric mean ratio, bootstrap interval).
+ */
+export function planRestartCheck(seeds: number[], onProgress?: JobProgress): PlanRestartRow[] {
+  const rows: PlanRestartRow[] = [];
+  const total = PLAN_RESTART_CELLS.length * seeds.length;
+  let done = 0;
+  for (const cell of PLAN_RESTART_CELLS) {
+    const base: number[] = [];
+    const by = PLAN_RESTART_SETTINGS.map(() => [] as number[]);
+    for (const seed of seeds) {
+      const d = leagueInstance(cell.cfg, seed);
+      const p = toProblem(d, groundReachable(d));
+      const run = (o: { restartUnit: number; phaseSaving: boolean }) => satPlan(p, 16, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, restarts: true, ...o } }).reads;
+      base.push(run({ restartUnit: 32, phaseSaving: false }));
+      PLAN_RESTART_SETTINGS.forEach((s, i) => by[i].push(run(s)));
+      onProgress?.(++done, total);
+    }
+    PLAN_RESTART_SETTINGS.forEach((s, i) => {
+      const { ratio, lo, hi } = ratioInterval(by[i], base);
+      rows.push({ cell: cell.id, setting: s.id, instances: seeds.length, ratio, lo, hi, verdict: hi < 1 ? "cheaper" : lo > 1 ? "dearer" : "unclear" });
+    });
+  }
+  return rows;
+}
+
+export interface PlanSelectRow {
+  cell: string;
+  /** the setting picked on the training instances (lowest geometric mean ratio to the default; "default" if none is below 1) */
+  picked: "default" | (typeof PLAN_RESTART_SETTINGS)[number]["id"];
+  /** its geometric mean ratio to the default on the training instances */
+  trainRatio: number;
+  /** on the held-out instances: the picked setting against the default, and the one global pick against the default */
+  test: { ratio: number; lo: number; hi: number };
+  globalTest: { ratio: number; lo: number; hi: number };
+  /** how often each setting is picked when the training instances are resampled with replacement (1,000 resamples) */
+  pickShare: Record<string, number>;
+}
+
+/**
+ * Per-family choice of CDCL settings: on each planning cell, pick the cheapest setting (relative to the default) on
+ * training instances, and test the pick on held-out instances of the same family; also test one global pick (the
+ * setting with the lowest geometric mean over all training instances) on the same held-out instances.
+ */
+export function planRestartSelection(train: number[], test: number[], onProgress?: JobProgress): { global: PlanSelectRow["picked"]; rows: PlanSelectRow[] } {
+  const all = [...train, ...test];
+  const total = PLAN_RESTART_CELLS.length * all.length;
+  let done = 0;
+  const settings = [{ id: "default" as const, restartUnit: 32, phaseSaving: false }, ...PLAN_RESTART_SETTINGS];
+  // reads[cell][setting][instance]
+  const reads = PLAN_RESTART_CELLS.map((cell) => {
+    const out = settings.map(() => [] as number[]);
+    for (const seed of all) {
+      const d = leagueInstance(cell.cfg, seed);
+      const p = toProblem(d, groundReachable(d));
+      settings.forEach((s, i) => out[i].push(satPlan(p, 16, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, restarts: true, restartUnit: s.restartUnit, phaseSaving: s.phaseSaving } }).reads));
+      onProgress?.(++done, total);
+    }
+    return out;
+  });
+  const nTrain = train.length;
+  const slice = (xs: number[], from: number, to: number) => xs.slice(from, to);
+  const gm = (xs: number[], base: number[]) => Math.exp(xs.reduce((a, x, j) => a + Math.log(x / base[j]), 0) / xs.length);
+  // the global pick: lowest geometric mean ratio over every cell's training instances
+  const pooled = settings.map((_, i) => gm(reads.flatMap((r) => slice(r[i], 0, nTrain)), reads.flatMap((r) => slice(r[0], 0, nTrain))));
+  const g = pooled.reduce((b, x, i) => (x < pooled[b] ? i : b), 0);
+  const rows = PLAN_RESTART_CELLS.map((cell, c) => {
+    const r = reads[c];
+    const trainRatios = settings.map((_, i) => gm(slice(r[i], 0, nTrain), slice(r[0], 0, nTrain)));
+    const k = trainRatios.reduce((b, x, i) => (x < trainRatios[b] ? i : b), 0);
+    const testBase = slice(r[0], nTrain, all.length);
+    // stability: re-pick on 1,000 bootstrap resamples of the training instances
+    const rng = mulberry32(11 + c);
+    const counts = settings.map(() => 0);
+    for (let b = 0; b < 1000; b++) {
+      const idx = Array.from({ length: nTrain }, () => Math.floor(rng() * nTrain));
+      const ratios = settings.map((_, i) => gm(idx.map((j) => r[i][j]), idx.map((j) => r[0][j])));
+      counts[ratios.reduce((bb, x, i) => (x < ratios[bb] ? i : bb), 0)]++;
+    }
+    return {
+      cell: cell.id,
+      picked: settings[k].id,
+      trainRatio: trainRatios[k],
+      test: ratioInterval(slice(r[k], nTrain, all.length), testBase),
+      globalTest: ratioInterval(slice(r[g], nTrain, all.length), testBase),
+      pickShare: Object.fromEntries(settings.map((st, i) => [st.id, counts[i] / 1000])),
+    };
+  });
+  return { global: settings[g].id, rows };
 }

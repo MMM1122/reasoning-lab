@@ -3,15 +3,28 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorKind, type PriorTable, type ReplicationRow } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 
+type SelOutcome = "more" | "cheaper" | "neither";
+type SelRepOutcome = "holds" | "weaker" | "gone";
+type FallbackOutcome = "helps" | "never";
+
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
 type Clear = "conditional" | "pooled" | "both" | "neither";
+/** meta sweep: does the learned controller clearly beat never switching anywhere when evaluations are free, and does it at the panel's cost */
+type MsOutcome = "pays" | "free-only" | "never";
+/** stagnation sweep: some threshold clearly beats never switching, some cell's loss shrinks outside its interval at 20, or nothing changes */
+type SgOutcome = "beats" | "partly" | "nothing";
+/** both fixes together against never switching: clearly cheaper somewhere, clearly dearer somewhere, or no clear difference */
+type CbOutcome = "beats" | "ties" | "loses";
+/** a paired interval (normal and bootstrap) entirely below 0 */
+const clearlyBelow = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean + pt.freeDiff.half < 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.hi < 0;
+const clearlyAbove = (pt: MetaSweepPoint) => !!pt.freeDiff && Number.isFinite(pt.freeDiff.half) && pt.freeDiff.mean - pt.freeDiff.half > 0 && !!pt.freeDiffBoot && pt.freeDiffBoot.lo > 0;
 /** which priors differ from the global one at 95%: the paired interval on the difference (normal, or bootstrap) excludes 0 */
 export const clearOf = (r: PriorCvReport, method: "normal" | "bootstrap" = "normal"): Clear => {
   const ex = (k: PriorKind) => {
@@ -33,14 +46,42 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [res, setRes] = useState<{ report: PriorCvReport; key: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pooled, setPooled] = useState(false);
-  const [rep, setRep] = useState<{ rows: ReplicationRow[]; key: string; prediction: number } | null>(null);
+  const [rep, setRep] = useState<{ rows: ReplicationRow[]; key: string; prediction: number; feature: PriorFeature } | null>(null);
   const [repPrediction, setRepPrediction] = useState<number | "">("");
+  const [feature, setFeature] = useState<PriorFeature>("ff-gc");
+  const [screen, setScreen] = useState<{ rows: PriorScreen[]; key: string; prediction: number; all: boolean } | null>(null);
+  const [screenPrediction, setScreenPrediction] = useState<number | "">("");
+  const [screenAll, setScreenAll] = useState(false);
+  type SwOutcome = "learned" | "single" | "both" | "neither";
+  const [sw, setSw] = useState<{ cells: SwitchPointCell[]; key: string; prediction: SwOutcome } | null>(null);
+  const [swPrediction, setSwPrediction] = useState<SwOutcome | "">("");
   const [nSeeds, setNSeeds] = useState(30);
+  const [ms, setMs] = useState<{ cells: MetaSweepCell[]; key: string; prediction: MsOutcome } | null>(null);
+  const [msPrediction, setMsPrediction] = useState<MsOutcome | "">("");
+  const [mg, setMg] = useState<{ cells: MarginCell[]; key: string; prediction: "yes" | "no" } | null>(null);
+  const [mgPrediction, setMgPrediction] = useState<"yes" | "no" | "">("");
+  const [sg, setSg] = useState<{ cells: StagnationCell[]; key: string; prediction: SgOutcome } | null>(null);
+  const [sgPrediction, setSgPrediction] = useState<SgOutcome | "">("");
+  const [cb, setCb] = useState<{ cells: CombinedCell[]; key: string; prediction: CbOutcome } | null>(null);
+  const [cbPrediction, setCbPrediction] = useState<CbOutcome | "">("");
+  const [es, setEs] = useState<{ cells: EstimateCell[]; key: string; prediction: CbOutcome } | null>(null);
+  const [esPrediction, setEsPrediction] = useState<CbOutcome | "">("");
+  const [sp, setSp] = useState<{ cells: SplitCell[]; key: string; prediction: CbOutcome } | null>(null);
+  const [spPrediction, setSpPrediction] = useState<CbOutcome | "">("");
+  const [rg, setRg] = useState<{ cells: RegimeCell[]; key: string; prediction: "pays" | "never"; third: "lmcut" | "add" | "wff" } | null>(null);
+  const [third, setThird] = useState<"lmcut" | "add" | "wff">("lmcut");
+  const [rgPrediction, setRgPrediction] = useState<"pays" | "never" | "">("");
+  const [sel, setSel] = useState<{ cells: SelectionCell[]; key: string; prediction: SelOutcome } | null>(null);
+  const [selPrediction, setSelPrediction] = useState<SelOutcome | "">("");
+  const [selRep, setSelRep] = useState<{ cells: SelectionReplicationCell[]; key: string; prediction: SelRepOutcome } | null>(null);
+  const [selRepPrediction, setSelRepPrediction] = useState<SelRepOutcome | "">("");
+  const [fb, setFb] = useState<{ cells: FallbackCell[]; key: string; prediction: FallbackOutcome } | null>(null);
+  const [fbPrediction, setFbPrediction] = useState<FallbackOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -58,17 +99,161 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     );
   };
   const shown = res && res.key === key ? res.report : null;
-  const repKey = JSON.stringify({ cfg, params });
+  const repKey = JSON.stringify({ cfg, params, feature });
   const repShown = rep && rep.key === repKey ? rep : null;
   const runRep = () => {
     if (repPrediction === "") return;
     setError(null);
     const k = repKey,
       pred = repPrediction;
-    jobs.run({ kind: "priorrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
-      (r) => r.kind === "priorrep" && setRep({ rows: r.rows, key: k, prediction: pred }),
+    const f = feature;
+    jobs.run({ kind: "priorrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature: f }).then(
+      (r) => r.kind === "priorrep" && setRep({ rows: r.rows, key: k, prediction: pred, feature: f }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
+  };
+  const screenKey = screenAll ? JSON.stringify({ cfg, params, all: true }) : repKey;
+  const screenShown = screen && screen.key === screenKey ? screen : null;
+  const runScreen = () => {
+    if (screenPrediction === "") return;
+    setError(null);
+    const k = screenKey,
+      pred = screenPrediction,
+      all = screenAll;
+    jobs.run({ kind: "priorscreen", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature: all ? "all" : feature }).then(
+      (r) => r.kind === "priorscreen" && setScreen({ rows: r.rows, key: k, prediction: pred, all }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const swShown = sw && sw.key === repKey ? sw : null;
+  const runSw = () => {
+    if (swPrediction === "") return;
+    setError(null);
+    const k = repKey,
+      pred = swPrediction;
+    jobs.run({ kind: "switchpoint", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature }).then(
+      (r) => r.kind === "switchpoint" && setSw({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const msKey = JSON.stringify({ cfg, params });
+  const msShown = ms && ms.key === msKey ? ms : null;
+  const runMs = () => {
+    if (msPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = msPrediction;
+    jobs.run({ kind: "metasweep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "metasweep" && setMs({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const mgShown = mg && mg.key === msKey ? mg : null;
+  const runMg = () => {
+    if (mgPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = mgPrediction;
+    jobs.run({ kind: "margin", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "margin" && setMg({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const sgShown = sg && sg.key === msKey ? sg : null;
+  const runSg = () => {
+    if (sgPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = sgPrediction;
+    jobs.run({ kind: "stagnation", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "stagnation" && setSg({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const cbShown = cb && cb.key === msKey ? cb : null;
+  const runCb = () => {
+    if (cbPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = cbPrediction;
+    jobs.run({ kind: "combined", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "combined" && setCb({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const esShown = es && es.key === msKey ? es : null;
+  const runEs = () => {
+    if (esPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = esPrediction;
+    jobs.run({ kind: "estimate", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "estimate" && setEs({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const spShown = sp && sp.key === msKey ? sp : null;
+  const runSp = () => {
+    if (spPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = spPrediction;
+    jobs.run({ kind: "split", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "split" && setSp({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const rgShown = rg && rg.key === msKey && rg.third === third ? rg : null;
+  const runRg = () => {
+    if (rgPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = rgPrediction,
+      th = third;
+    jobs.run({ kind: "regime", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, ...(th !== "lmcut" ? { third: th } : {}) }).then(
+      (r) => r.kind === "regime" && setRg({ cells: r.cells, key: k, prediction: pred, third: th }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const selShown = sel && sel.key === msKey ? sel : null;
+  const runSel = () => {
+    if (selPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = selPrediction;
+    jobs.run({ kind: "select", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "select" && setSel({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const selRepShown = selRep && selRep.key === msKey ? selRep : null;
+  const runSelRep = () => {
+    if (selRepPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = selRepPrediction;
+    jobs.run({ kind: "selectrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "selectrep" && setSelRep({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const fbShown = fb && fb.key === msKey ? fb : null;
+  const runFb = () => {
+    if (fbPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = fbPrediction;
+    jobs.run({ kind: "selectfallback", cfg, seeds: Array.from({ length: 180 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "selectfallback" && setFb({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const featureName: Record<PriorFeature, string> = {
+    "ff-gc": t("h_FF / goal count at the start", "起点 h_FF / 目标计数"),
+    "lmcut-ff": t("LM-cut / h_FF at the start", "起点 LM-cut / h_FF"),
+    ff: t("h_FF at the start", "起点 h_FF"),
+    gc: t("the goal count at the start", "起点目标计数"),
+    gap: t("(h_FF − LM-cut) / goal count at the start", "起点 (h_FF − LM-cut) / 目标计数"),
   };
   const memberName = { gc: t("goal-count", "目标计数"), ff: "h_FF", lmcut: "LM-cut" };
   const name: Record<PriorKind, string> = { global: t("one prior for every instance", "所有实例一个先验"), conditional: t("a prior per feature bin", "每个特征区间一个先验"), pooled: t("per bin, pooled with neighbouring sizes", "每个区间，合并相邻规模") };
@@ -233,12 +418,129 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             "复现：在试过的多次比较中只有一次明确，这是弱证据；它可能只是碰巧。在种子 1–90、同一领域的新种子 91–180，以及另外两个联赛领域的种子 1–90 上运行同样的 5 折比较（全局先验对分区间先验，不合并）。当配对差值的正态区间和自助法区间都不含 0 时，该格计为明确。",
           )}
         </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Feature", "特征")}</span>
+          <select
+            className={`${selectClass} max-w-full`}
+            value={feature}
+            onChange={(e) => {
+              setFeature(e.target.value as PriorFeature);
+              setRepPrediction("");
+            }}
+            aria-label={t("Prior feature", "先验特征")}
+          >
+            <option value="ff-gc">{t("h_FF / goal count at the start (the original)", "起点 h_FF / 目标计数（原始）")}</option>
+            <option value="lmcut-ff">{t("LM-cut / h_FF at the start (fixed in advance)", "起点 LM-cut / h_FF（事先固定）")}</option>
+            <option value="ff">{t("h_FF at the start (passed the screen on the towers)", "起点 h_FF（在积木塔上通过筛查）")}</option>
+            <option value="gc">{t("goal count at the start", "起点目标计数")}</option>
+            <option value="gap">{t("(h_FF − LM-cut) / goal count at the start", "起点 (h_FF − LM-cut) / 目标计数")}</option>
+          </select>
+        </label>
+        {feature !== "ff-gc" && feature !== "lmcut-ff" && (
+          <p className="text-[11px] text-muted" data-priorrep-plan>
+            {t(
+              `Fixed before running, and not changed after: the bins are terciles of ${featureName[feature]}, with everything else as for the original feature. No result was found with this feature first, so all four runs are tests, including seeds 1–90. Screen it first: a feature that changes no first search in a domain will almost certainly make the same choices there.`,
+              `运行前固定、之后不再更改：区间是 ${featureName[feature]} 的三分位数，其余一切与原始特征相同。这个特征事先没有得出任何结果，所以四次运行都是检验，包括种子 1–90。先筛查：在某个领域中不改变任何第一个搜索的特征，几乎肯定会在那里做出相同的选择。`,
+            )}
+          </p>
+        )}
+        {feature === "lmcut-ff" && (
+          <p className="text-[11px] text-muted" data-priorrep-plan>
+            {t(
+              "Fixed before running, and not changed after: the bins are terciles of LM-cut(start) / h_FF(start), how much of the relaxed-plan length the admissible LM-cut bound confirms. Everything else (budget, costs, folds, bins, the clear rule) is the same as for the original feature. No result was found with this feature first, so all four runs are tests, including seeds 1–90.",
+              "运行前固定、之后不再更改：区间是 LM-cut(起点) / h_FF(起点) 的三分位数，即可采纳的 LM-cut 下界确认了松弛计划长度的多少。其余一切（预算、代价、折数、区间、明确规则）都与原始特征相同。这个特征事先没有得出任何结果，所以四次运行都是检验，包括种子 1–90。",
+            )}
+          </p>
+        )}
+        <div className="space-y-2 border-l border-line pl-3" data-priorscreen>
+          <p className="text-[11px] text-muted">
+            {t(
+              "Screen first (cheap): the learned controller starts with the search whose h(start) × prior is smallest, and later compares best h × prior. On seeds 1–90 of each domain, run each search alone once (the measurements the priors are learned from), learn the global and per-bin priors on the same 5 folds as the cross-validation, and count the test instances whose first search would differ. No learned controller is run.",
+              "先筛查（便宜）：学习型控制器从 h(起点) × 先验最小的搜索开始，之后比较最佳 h × 先验。在每个领域的种子 1–90 上，每个搜索单独运行一次（学习先验所用的测量），在与交叉验证相同的 5 折上学习全局先验和分区间先验，并统计第一个搜索会不同的测试实例数。不运行学习型控制器。",
+            )}
+          </p>
+          <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>
+              {screenAll
+                ? t("Of the 15 feature–domain pairs (5 features × 3 domains), in how many will the per-bin prior change the first search on at least one instance?", "15 个特征–领域组合（5 个特征 × 3 个领域）中，有几个组合的分区间先验会在至少一个实例上改变第一个搜索？")
+                : t("In how many of the three domains will the per-bin prior change the first search on at least one instance?", "在三个领域中，有几个领域的分区间先验会在至少一个实例上改变第一个搜索？")}
+            </span>
+            <select className={selectClass} value={screenPrediction} onChange={(e) => setScreenPrediction(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("Screen prediction", "筛查预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              {(screenAll ? Array.from({ length: 16 }, (_, i) => i) : [0, 1, 2, 3]).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-[12.5px]">
+            <input
+              type="checkbox"
+              checked={screenAll}
+              onChange={(e) => {
+                setScreenAll(e.target.checked);
+                setScreenPrediction("");
+              }}
+            />
+            {t("Screen all five features (the searches are measured once per domain and shared)", "筛查全部五个特征（每个领域的搜索只测量一次并共享）")}
+          </label>
+          <button className={buttonClass} onClick={runScreen} disabled={running || screenPrediction === ""}>
+            {jobs.running === "priorscreen" ? t("Running…", "运行中…") : t("▶ Screen (3 × 90 seeds, searches alone)", "▶ 筛查（3 × 90 个种子，单独搜索）")}
+          </button>
+          {screenShown && (() => {
+            const pass = screenShown.rows.filter((r) => r.changedStart > 0).length;
+            // with all features the searches are measured once per domain
+            const runs = screenShown.all ? 3 * screenShown.rows[0].screenRuns : screenShown.rows.reduce((a, r) => a + r.screenRuns, 0);
+            const passing = screenShown.rows.filter((r) => r.changedStart > 0);
+            const off = screenShown.rows.find((r) => r.changedStartNoFolds !== r.changedStart);
+            return (
+              <div className="space-y-2" data-priorscreen-result>
+                <p className={pass === screenShown.prediction ? "text-solution" : "text-warn"} data-priorscreen-verdict={pass}>
+                  {t(
+                    `The per-bin prior changes the first search in ${pass} of ${screenShown.rows.length} ${screenShown.all ? "feature–domain pairs" : "domains"}${pass === screenShown.prediction ? " — as you predicted." : " — not what you predicted."}${screenShown.all ? ` Passing: ${passing.length ? passing.map((r) => `${r.feature} on ${r.cfg.domain} (${r.changedStart})`).join(", ") : "none"}. On the robot and road no feature changes a single first search: there one search is so much cheaper per unit of h that no bin's budgets reverse the order, so a per-bin prior there needs a different kind of prior, not a different feature.` : ""} Where it changes no first search, the two priors can still differ in later switches (the bins' budgets are not multiples of the global ones), but in every replication cell we ran so far, zero changed starts went with identical choices on every instance, and the one cell with changed starts (h_FF / goal count on the towers: 6) was the one with 6 instances that spent less. The screen ran ${runs.toLocaleString()} searches; the replication runs ${screenShown.rows[0].replicationRuns.toLocaleString()}.${off ? ` Folds matter: with one table learned on all 90 seeds, ${off.cfg.domain} would show ${off.changedStartNoFolds} changed starts against ${off.changedStart} with folds.` : ""}`,
+                    `分区间先验在 ${screenShown.rows.length} 个${screenShown.all ? "特征–领域组合" : "领域"}中的 ${pass} 个改变了第一个搜索${pass === screenShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${screenShown.all ? `通过的：${passing.length ? passing.map((r) => `${r.cfg.domain} 上的 ${r.feature}（${r.changedStart}）`).join("，") : "无"}。在机器人和道路上，没有任何特征改变哪怕一个第一个搜索：那里某个搜索每单位 h 便宜得多，任何区间的预算都不会颠倒顺序，所以那里的分区间先验需要另一种先验，而不是另一个特征。` : ""}在不改变第一个搜索的地方，两个先验之后的切换仍可能不同（各区间的预算不是全局预算的倍数），但在我们目前运行过的每个复现格中，起点零改变都对应每个实例上完全相同的选择；唯一有起点改变的格（积木塔上的 h_FF / 目标计数：6 个）正是有 6 个实例花费更少的那一格。筛查运行了 ${runs.toLocaleString()} 次搜索；复现要运行 ${screenShown.rows[0].replicationRuns.toLocaleString()} 次。${off ? `分折很重要：若用全部 90 个种子学一张表，${off.cfg.domain} 会显示 ${off.changedStartNoFolds} 个起点改变，而分折时为 ${off.changedStart} 个。` : ""}`,
+                  )}
+                </p>
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Feature screen", "特征筛查")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("domain", "领域")}</th>
+                      {screenShown.all && <th className="px-2 py-1 font-normal">{t("feature", "特征")}</th>}
+                      <th className="px-2 py-1 font-normal">{t("distinct feature values", "不同特征值")}</th>
+                      <th className="px-2 py-1 font-normal">{t("first search changed (folds)", "第一个搜索改变（分折）")}</th>
+                      <th className="px-2 py-1 font-normal">{t("without folds", "不分折")}</th>
+                      <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {screenShown.rows.map((r) => (
+                      <tr key={`${r.cfg.domain}-${r.feature}`} className="border-b border-line/40" data-priorscreen-row={screenShown.all ? `${r.cfg.domain}-${r.feature}` : r.cfg.domain} data-changed={r.changedStart} data-verdict={r.verdict}>
+                        <td className="px-2 py-0.5">{r.cfg.domain}</td>
+                        {screenShown.all && <td className="px-2 py-0.5">{r.feature}</td>}
+                        <td className="px-2 py-0.5">{r.distinct}</td>
+                        <td className="px-2 py-0.5">{r.changedStart}</td>
+                        <td className="px-2 py-0.5">{r.changedStartNoFolds}</td>
+                        <td className="px-2 py-0.5">{r.verdict === "cannot-change" ? t("cannot change any choice", "不可能改变任何选择") : r.verdict === "switches-only" ? t("same first search; switches only", "第一个搜索相同；仅切换可能不同") : t("changes first searches", "改变第一个搜索")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
+        </div>
         <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
           <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
-          <span>{t("Of the three replications (fresh seeds and two other domains), how many will show a clear difference?", "三次复现（新种子和两个其他领域）中，有几次会显示明确的差异？")}</span>
+          <span>
+            {feature !== "ff-gc"
+              ? t("Of the four runs (seeds 1–90, fresh seeds and two other domains), how many will show a clear difference?", "四次运行（种子 1–90、新种子和两个其他领域）中，有几次会显示明确的差异？")
+              : t("Of the three replications (fresh seeds and two other domains), how many will show a clear difference?", "三次复现（新种子和两个其他领域）中，有几次会显示明确的差异？")}
+          </span>
           <select className={selectClass} value={repPrediction} onChange={(e) => setRepPrediction(e.target.value === "" ? "" : Number(e.target.value))} aria-label={t("Replication prediction", "复现预测")}>
             <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
-            {[0, 1, 2, 3].map((n) => (
+            {(feature !== "ff-gc" ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
@@ -249,17 +551,26 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           {jobs.running === "priorrep" ? t("Running…", "运行中…") : t("▶ Replicate (4 × 90 seeds)", "▶ 复现（4 × 90 个种子）")}
         </button>
         {repShown && (() => {
-          const reps = repShown.rows.filter((r) => r.label !== "original");
+          const fresh = repShown.feature !== "ff-gc";
+          const generic = fresh && repShown.feature !== "lmcut-ff";
+          const reps = fresh ? repShown.rows : repShown.rows.filter((r) => r.label !== "original");
           const clearCount = reps.filter((r) => r.clear).length;
+          const identicalCount = repShown.rows.filter((r) => r.identical).length;
           const labelName = (r: ReplicationRow) =>
             r.label === "original" ? t(`original: ${r.cfg.domain}, seeds 1–90`, `原始：${r.cfg.domain}，种子 1–90`) : r.label === "fresh-seeds" ? t(`fresh seeds: ${r.cfg.domain}, 91–180`, `新种子：${r.cfg.domain}，91–180`) : t(`other domain: ${r.cfg.domain}, seeds 1–90`, `其他领域：${r.cfg.domain}，种子 1–90`);
           return (
             <div className="space-y-2" data-priorrep-result>
               <p className={clearCount === repShown.prediction ? "text-solution" : "text-warn"} data-priorrep-verdict={clearCount}>
-                {t(
+                {generic ? t(
+                  `${clearCount} of 4 runs clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} The per-bin prior made the same choices as the global one on every instance in ${identicalCount} of the 4 runs. ${clearCount === 0 ? "Where the choices differ, the difference does not pass both intervals; a saving on the seeds a feature was screened on that does not hold on fresh seeds is the same pattern as the original feature." : "Check the size of the clear difference and whether it holds in the fresh-seed cell, not only on seeds 1–90."}`,
+                  `4 次运行中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在 4 次运行中的 ${identicalCount} 次里，分区间先验在每个实例上都与全局先验做出相同选择。${clearCount === 0 ? "选择有差异的地方，差异没有同时通过两种区间；在筛查所用种子上的节省到新种子上不成立，这与原始特征的模式相同。" : "要看明确差异的大小，以及它在新种子格中是否成立，而不只在种子 1–90 上。"}`,
+                ) : fresh ? t(
+                  `${clearCount} of 4 runs clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} ${clearCount === 0 ? `With this feature the per-bin prior made the same choices as the global prior on every instance in ${identicalCount} of the 4 runs: on the robot LM-cut equals h_FF at every start, so every instance falls into one bin and the per-bin prior is the global one; on the towers the bins' budgets do differ (goal count is cheapest per unit of h in the low bin, h_FF in the high one), but on seeds 1–90 not by enough to change which search the controller runs. Where the choices differ, the difference is inside the noise. On these domains, neither feature we tried gives a per-bin prior that holds up; a feature that changed which member starts on some instances would be needed before the bins can matter.` : "A clear run with a feature fixed in advance is better evidence than one found by trying features, but check its size and whether it holds in the other cells."}`,
+                  `4 次运行中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${clearCount === 0 ? `使用这个特征时，在 4 次运行中的 ${identicalCount} 次里，分区间先验在每个实例上都与全局先验做出相同选择：在机器人领域，每个起点的 LM-cut 都等于 h_FF，所以所有实例落入同一区间，分区间先验就是全局先验；在积木塔上各区间的预算确实不同（低区间里目标计数每单位 h 最便宜，高区间里是 h_FF），但在种子 1–90 上差得不够多，不足以改变控制器运行哪个搜索。选择有差异的地方，差异也在噪声之内。在这些领域上，我们试过的两个特征都没有给出站得住的分区间先验；需要一个能在某些实例上改变起始成员的特征，区间才可能起作用。` : "使用事先固定的特征得到的明确结果，比通过尝试多个特征找到的结果更有说服力，但仍要看它的大小以及在其他格中是否成立。"}`,
+                ) : t(
                   `${clearCount} of 3 replications clear${clearCount === repShown.prediction ? " — as you predicted." : " — not what you predicted."} ${clearCount === 0 ? "The original result does not replicate here: on fresh seeds the difference shrinks into noise, and where the two priors make identical choices on every instance the per-bin prior has nothing to add. Report the original as an observation on seeds 1–90, not as a property of per-bin priors." : "Where a replication holds, look at its size as well as its sign: a clear difference of a few units of budget may not matter."}`,
                   `3 次复现中有 ${clearCount} 次明确${clearCount === repShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${clearCount === 0 ? "原始结果在这里没有复现：在新种子上差异缩小到噪声之内；而在两个先验对每个实例都做出相同选择的地方，分区间先验没有任何增益。应把原始结果报告为种子 1–90 上的观察，而不是分区间先验的性质。" : "复现成立时，除了方向还要看大小：只差几个预算单位的明确差异可能并不重要。"}`,
-                )}
+                  )}
               </p>
               <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Replication of the per-bin prior", "分区间先验的复现")}>
                 <thead>
@@ -291,8 +602,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                 className={buttonClass}
                 onClick={() =>
                   lab.save(
-                    `Meta-reasoning · per-bin prior replication · ${cfg.domain}`,
-                    { experiment: "prior-replication", cfg, params },
+                    `Meta-reasoning · per-bin prior replication · ${cfg.domain} · ${repShown.feature}`,
+                    { experiment: "prior-replication", cfg, params, feature: repShown.feature },
                     repShown.rows.map((r) => `${r.label} ${r.cfg.domain} ${r.seeds.join("–")}: ${pm(r.diff)}${r.clear ? " clear" : ""}`).join("; "),
                     repShown.rows.map((r) => ({ run: r.label, domain: r.cfg.domain, from: r.seeds[0], to: r.seeds[1], common: r.common, diff: r.diff ? round(r.diff.mean, 2) : "", half: r.diff ? round(r.diff.half, 2) : "", bootLo: r.boot ? round(r.boot.lo, 2) : "", bootHi: r.boot ? round(r.boot.hi, 2) : "", better: r.better, worse: r.worse, clear: r.clear })),
                   )
@@ -303,6 +614,903 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </div>
           );
         })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-switchpoint>
+        <p className="text-xs text-muted">
+          {t(
+            "A different kind of prior: when to give up on the first search. The switch-point controller drops the meta-level evaluations, runs the cheapest expected start, and after a fixed amount of budget switches once to the second cheapest (or never). The point is chosen from never, 25, 50, 100 and 200 on the training folds, once for all instances and once per bin of the selected feature, and compared on the same four cells as the replication with the learned controller (global prior, evaluations every 10 expansions).",
+            "另一种先验：何时放弃第一个搜索。切换点控制器去掉元层评估，运行预期最便宜的起点，在花掉固定预算后切换一次到第二便宜的起点（或永不切换）。切换点在训练折上从“永不”、25、50、100、200 中选择，一次对所有实例，一次对所选特征的每个区间，并在与复现相同的四个格上与学习型控制器（全局先验，每 10 次扩展评估一次）比较。",
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("In most cells, what will the per-bin switch point beat clearly?", "在大多数格中，分区间切换点会明确胜过什么？")}</span>
+          <select className={`${selectClass} max-w-full`} value={swPrediction} onChange={(e) => setSwPrediction(e.target.value as SwOutcome | "")} aria-label={t("Switch point prediction", "切换点预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="learned">{t("the learned controller only", "只胜过学习型控制器")}</option>
+            <option value="single">{t("the single switch point only", "只胜过单一切换点")}</option>
+            <option value="both">{t("both", "两者都胜过")}</option>
+            <option value="neither">{t("neither", "都不胜过")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSw} disabled={running || swPrediction === ""}>
+          {jobs.running === "switchpoint" ? t("Running…", "运行中…") : t("▶ Switch points on 4 × 90 seeds", "▶ 切换点，4 × 90 个种子")}
+        </button>
+        {swShown && (() => {
+          const vsL = swShown.cells.filter((c) => c.clearVsLearned).length,
+            vsB = swShown.cells.filter((c) => c.clearBin).length;
+          const outcome: SwOutcome = vsL >= 3 && vsB >= 3 ? "both" : vsL >= 3 ? "learned" : vsB >= 3 ? "single" : "neither";
+          const meanOf = (c: SwitchPointCell, k: "learned" | "pointGlobal" | "pointBin") => {
+            const xs = c.report.rows.filter((r) => r.learned.solved && r.pointGlobal.solved && r.pointBin.solved);
+            return xs.length ? round(xs.reduce((a, r) => a + r[k].total, 0) / xs.length, 1) : null;
+          };
+          const labelName = (c: SwitchPointCell) => (c.label === "original" ? t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`) : c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-switchpoint-result>
+              <p className={outcome === swShown.prediction ? "text-solution" : "text-warn"} data-switchpoint-verdict={outcome}>
+                {t(
+                  `Clearly better than the learned controller in ${vsL} of 4 cells, and than a single switch point in ${vsB} of 4${outcome === swShown.prediction ? " — as you predicted." : " — not what you predicted."} ${vsL >= 3 && vsB === 0 ? "The gain is real and replicates, but it does not come from the bins: the per-bin point is no better than a single point, and the point chosen is almost always never. What wins is dropping the meta level: no evaluations every 10 expansions and no switches, just the cheapest expected start run to the end. This is the sandbox's own warning made concrete: meta-reasoning pays for its overhead, and here the overhead is not repaid." : "Look at which comparison carries the effect: a gain against the learned controller that the single point also has comes from dropping the meta level, not from the bins."}`,
+                  `在 4 个格中有 ${vsL} 个明确优于学习型控制器，有 ${vsB} 个明确优于单一切换点${outcome === swShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${vsL >= 3 && vsB === 0 ? "收益是真实的并且能复现，但它不是来自区间：分区间切换点并不比单一切换点好，而且选出的切换点几乎总是“永不”。胜出的是去掉元层：不再每 10 次扩展评估一次，也不切换，只把预期最便宜的起点运行到底。这正是本沙盒自己的警告变成了具体结果：元推理要为其开销付费，而这里开销没有得到回报。" : "要看效果来自哪个比较：单一切换点同样具有的、相对学习型控制器的收益，来自去掉元层，而不是来自区间。"}`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Switch points against the learned controller", "切换点与学习型控制器对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("all solved", "都解出")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned", "学习型")}</th>
+                    <th className="px-2 py-1 font-normal">{t("single point", "单一切换点")}</th>
+                    <th className="px-2 py-1 font-normal">{t("per-bin point", "分区间切换点")}</th>
+                    <th className="px-2 py-1 font-normal">{t("per-bin − learned ± 95%", "分区间 − 学习型 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("per-bin − single ± 95%", "分区间 − 单一 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {swShown.cells.map((c) => (
+                    <tr key={`${c.label}-${c.cfg.domain}`} className="border-b border-line/40" data-switchpoint-row={`${c.label}-${c.cfg.domain}`} data-clear-learned={c.clearVsLearned ? "1" : "0"} data-clear-bin={c.clearBin ? "1" : "0"} data-diff={c.report.vsLearned ? `${round(c.report.vsLearned.mean, 1)}±${round(c.report.vsLearned.half, 1)}` : ""}>
+                      <td className="px-2 py-0.5">{labelName(c)}</td>
+                      <td className="px-2 py-0.5">{c.report.common}</td>
+                      <td className="px-2 py-0.5">{meanOf(c, "learned") ?? "—"}</td>
+                      <td className="px-2 py-0.5">{meanOf(c, "pointGlobal") ?? "—"}</td>
+                      <td className="px-2 py-0.5">{meanOf(c, "pointBin") ?? "—"}</td>
+                      <td className="px-2 py-0.5">{pm(c.report.vsLearned)}</td>
+                      <td className="px-2 py-0.5">{pm(c.report.vsGlobalPoint)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · switch points · ${cfg.domain} · ${feature}`,
+                    { experiment: "switch-points", cfg, params, feature },
+                    swShown.cells.map((c) => `${c.label} ${c.cfg.domain}: per-bin − learned ${pm(c.report.vsLearned)}, per-bin − single ${pm(c.report.vsGlobalPoint)}`).join("; "),
+                    swShown.cells.map((c) => ({ run: c.label, domain: c.cfg.domain, common: c.report.common, learned: meanOf(c, "learned") ?? "", single: meanOf(c, "pointGlobal") ?? "", perBin: meanOf(c, "pointBin") ?? "", diffLearned: c.report.vsLearned ? round(c.report.vsLearned.mean, 2) : "", diffSingle: c.report.vsGlobalPoint ? round(c.report.vsGlobalPoint.mean, 2) : "", clearLearned: c.clearVsLearned, clearBin: c.clearBin })),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-metasweep>
+        <p className="text-xs text-muted">
+          {t(
+            `The switch points beat the learned controller. Is that only because its evaluations cost ${params.metaCost} each? The learned controller's choices do not depend on the evaluation cost, only its budget checks do, so its total is its total with free evaluations plus cost × evaluations. Running it with free evaluations, every 10, 25, 50 and 100 expansions, against never switching on the same four cells gives the break-even cost for each interval: (never − learned with free evaluations) ÷ evaluations. Below that cost, meta-level evaluation pays; a negative break-even means it loses even when evaluation is free, so the loss comes from the switches themselves. A run at your cost checks the arithmetic (the budget can cut a run short).`,
+            `切换点胜过了学习型控制器。这只是因为它每次评估要花 ${params.metaCost} 吗？学习型控制器的选择不依赖评估代价，只有预算检查依赖，所以它的总花费等于免费评估时的总花费加上 代价 × 评估次数。让它在免费评估下每 10、25、50、100 次扩展评估一次，在同样的四个格上与“永不切换”比较，就得到每个间隔的盈亏平衡代价：(永不切换 − 免费评估的学习型) ÷ 评估次数。代价低于它时元层评估才划算；盈亏平衡为负表示即使评估免费它也输，所以损失来自切换本身。按你的代价再运行一次用来核对这一算术（预算可能使运行提前截断）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("When does the learned controller clearly beat never switching?", "学习型控制器何时会明确胜过永不切换？")}</span>
+          <select className={`${selectClass} max-w-full`} value={msPrediction} onChange={(e) => setMsPrediction(e.target.value as MsOutcome | "")} aria-label={t("Meta sweep prediction", "元评估扫描预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="pays">{t("somewhere, even at my evaluation cost", "在某处，即使按我的评估代价")}</option>
+            <option value="free-only">{t("only if evaluations were free", "只有评估免费时")}</option>
+            <option value="never">{t("nowhere, not even with free evaluations", "无处，即使评估免费也不")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runMs} disabled={running || msPrediction === ""}>
+          {jobs.running === "metasweep" ? t("Running…", "运行中…") : t("▶ Evaluation sweep on 4 × 90 seeds", "▶ 评估扫描，4 × 90 个种子")}
+        </button>
+        {msShown && (() => {
+          const pts = msShown.cells.flatMap((c) => c.points);
+          const freeWins = pts.filter(clearlyBelow).length,
+            freeLosses = pts.filter(clearlyAbove).length;
+          const paidWins = pts.filter((pt) => clearlyBelow(pt) && pt.breakEven !== null && pt.breakEven > params.metaCost).length;
+          const outcome: MsOutcome = paidWins ? "pays" : freeWins ? "free-only" : "never";
+          const be = (pt: MetaSweepPoint) => (pt.breakEven === null ? t("no evaluations", "无评估") : pt.breakEven < 0 ? t(`none (${round(pt.breakEven, 1)})`, `无（${round(pt.breakEven, 1)}）`) : round(pt.breakEven, 1));
+          const labelName = (c: MetaSweepCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-metasweep-result>
+              <p className={outcome === msShown.prediction ? "text-solution" : "text-warn"} data-metasweep-verdict={outcome} data-free-losses={freeLosses}>
+                {t(
+                  `With free evaluations the learned controller is clearly cheaper than never switching at ${freeWins} of ${pts.length} cell–interval pairs and clearly dearer at ${freeLosses}${outcome === msShown.prediction ? " — as you predicted." : " — not what you predicted."} ${outcome === "never" ? "So the evaluation cost was not the problem: when the meta level is right it is right too rarely, and each wrong switch throws away the work already done on the first search plus the switch cost. Evaluating less often helps only because it switches less; at 100 expansions it is close to never switching, which is what never switching already is." : outcome === "free-only" ? "So meta-level evaluation could pay, but only below the break-even cost shown, which is under your evaluation cost." : "So at your evaluation cost meta-level evaluation pays somewhere: look at which domain and interval."} The break-even cost is the most an evaluation could cost before never switching is cheaper; a domain whose break-even is negative at every interval has no cost low enough.`,
+                  `在免费评估下，学习型控制器在 ${pts.length} 个格–间隔组合中有 ${freeWins} 个明确比永不切换便宜，有 ${freeLosses} 个明确更贵${outcome === msShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${outcome === "never" ? "所以问题不在评估代价：元层判断正确的时候太少，而每次错误的切换都会丢掉在第一个搜索上已做的工作，外加切换代价。评估得越少越好，只是因为切换得越少；每 100 次扩展评估一次时它已接近永不切换，而永不切换本身就是那样。" : outcome === "free-only" ? "所以元层评估可能划算，但只有在下面显示的盈亏平衡代价以下，而那低于你的评估代价。" : "所以按你的评估代价，元层评估在某处是划算的：看是哪个领域和间隔。"}盈亏平衡代价是在永不切换变得更便宜之前一次评估最多能花多少；一个领域如果在每个间隔上盈亏平衡都为负，就没有足够低的代价。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Break-even evaluation cost", "盈亏平衡评估代价")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("every", "每")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("free − never ± 95%", "免费 − 永不 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("break-even cost", "盈亏平衡代价")}</th>
+                    <th className="px-2 py-1 font-normal">{t(`at cost ${params.metaCost} − never`, `代价 ${params.metaCost} − 永不`)}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {msShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.metaEvery}`} className="border-b border-line/40" data-metasweep-row={`${c.label}-${c.cfg.domain}-${pt.metaEvery}`} data-break-even={pt.breakEven === null ? "" : round(pt.breakEven, 2)}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{pt.metaEvery}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 1)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.freeDiff)}</td>
+                        <td className="px-2 py-0.5">{be(pt)}</td>
+                        <td className="px-2 py-0.5">{pt.atCost ? round(pt.atCost.mean, 1) : "—"}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · evaluation sweep · ${cfg.domain}`,
+                    { experiment: "meta-sweep", cfg, params },
+                    `free wins ${freeWins}, free losses ${freeLosses} of ${pts.length}`,
+                    msShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, every: pt.metaEvery, common: pt.common, evaluations: round(pt.meanEvaluations, 2), learnedFree: round(pt.meanLearnedFree, 2), never: round(pt.meanNever, 2), diffFree: pt.freeDiff ? round(pt.freeDiff.mean, 2) : "", breakEven: pt.breakEven === null ? "" : round(pt.breakEven, 2), atCost: pt.atCost ? round(pt.atCost.mean, 2) : "" }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-margin>
+        <p className="text-xs text-muted">
+          {t(
+            `If the switches are what loses, make the learned controller switch less: it switches only when the alternative (with the switch cost) looks at least 1, 1.5, 2 or 4 times cheaper than continuing. Each margin is compared with never switching on the same four cells, at your evaluation cost (${params.metaCost}) and interval (${params.metaEvery}).`,
+            `如果输在切换上，就让学习型控制器少切换：只有当备选（含切换代价）看起来比继续便宜至少 1、1.5、2 或 4 倍时才切换。每个倍数都在同样的四个格上与永不切换比较，使用你的评估代价（${params.metaCost}）和间隔（${params.metaEvery}）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Will some margin make the learned controller clearly cheaper than never switching in some cell?", "是否有某个倍数能让学习型控制器在某个格中明确比永不切换便宜？")}</span>
+          <select className={`${selectClass} max-w-full`} value={mgPrediction} onChange={(e) => setMgPrediction(e.target.value as "yes" | "no" | "")} aria-label={t("Switching margin prediction", "切换倍数预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="yes">{t("yes", "是")}</option>
+            <option value="no">{t("no", "否")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runMg} disabled={running || mgPrediction === ""}>
+          {jobs.running === "margin" ? t("Running…", "运行中…") : t("▶ Switching margins on 4 × 90 seeds", "▶ 切换倍数，4 × 90 个种子")}
+        </button>
+        {mgShown && (() => {
+          const pts = mgShown.cells.flatMap((c) => c.points);
+          const isBelow = (pt: MarginPoint) => !!pt.diff && Number.isFinite(pt.diff.half) && pt.diff.mean + pt.diff.half < 0 && !!pt.diffBoot && pt.diffBoot.hi < 0;
+          const wins = pts.filter(isBelow).length;
+          const outcome = wins ? "yes" : "no";
+          const switches = pts.reduce((a, pt) => a + pt.meanSwitches * pt.instances, 0);
+          const stagnant = pts.reduce((a, pt) => a + pt.stagnantSwitches, 0);
+          const stagnantShare = switches > 0 ? Math.round((100 * stagnant) / switches) : 0;
+          const labelName = (c: MarginCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-margin-result>
+              <p className={outcome === mgShown.prediction ? "text-solution" : "text-warn"} data-margin-verdict={outcome} data-stagnant-share={stagnantShare}>
+                {t(
+                  `Clearly cheaper than never switching at ${wins} of ${pts.length} cell–margin pairs${outcome === mgShown.prediction ? " — as you predicted." : " — not what you predicted."} About ${stagnantShare}% of the switches happen because the current search has stopped improving for ${params.stagnation} expansions, so its estimate is infinite and any finite alternative clears any margin. A margin can only stop the other switches, and they were rare. ${outcome === "no" ? "So the margin barely changes anything: on the towers and the robot the remaining cost against never switching is the evaluations themselves, and on road delivery it is the stagnation switches, which give up on a search that would have finished." : "Look at which cell gains: that is where the switches the margin removed were the costly ones."}`,
+                  `在 ${pts.length} 个格–倍数组合中有 ${wins} 个明确比永不切换便宜${outcome === mgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}约 ${stagnantShare}% 的切换发生在当前搜索已有 ${params.stagnation} 次扩展没有改进时，此时它的估计为无穷大，任何有限的备选都能越过任何倍数。倍数只能阻止其余的切换，而那些很少。${outcome === "no" ? "所以倍数几乎没有改变什么：在积木塔和机器人上，相对永不切换剩下的代价就是评估本身；在道路配送上则是停滞切换，它们放弃了本来会完成的搜索。" : "看是哪个格有收益：那里被倍数去掉的切换正是代价高的那些。"}`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Switching margins against never switching", "切换倍数与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("margin", "倍数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches / instance", "每实例切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved by one only (learned / never)", "仅一方解出（学习型 / 永不）")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mgShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.margin}`} className="border-b border-line/40" data-margin-row={`${c.label}-${c.cfg.domain}-${pt.margin}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{pt.margin}×</td>
+                        <td className="px-2 py-0.5">{round(pt.meanSwitches, 2)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                        <td className="px-2 py-0.5">
+                          {pt.learnedOnly} / {pt.neverOnly}
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · switching margins · ${cfg.domain}`,
+                    { experiment: "switch-margins", cfg, params },
+                    `clear wins ${wins} of ${pts.length}; ${stagnantShare}% of switches after stagnation`,
+                    mgShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, margin: pt.margin, common: pt.common, switches: round(pt.meanSwitches, 3), stagnantSwitches: pt.stagnantSwitches, learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-stagnation>
+        <p className="text-xs text-muted">
+          {t(
+            `Since stagnation triggers almost every switch, write a search off later: its estimate becomes infinite only after 20, 50 or 100 expansions without a fall in its best h, or never. Each threshold is compared with never switching on the same four cells, at your evaluation cost (${params.metaCost}) and interval (${params.metaEvery}).`,
+            `既然几乎每次切换都由停滞触发，就晚一点放弃一个搜索：只有在其最佳 h 连续 20、50 或 100 次扩展没有下降后，它的估计才变为无穷大，或者永不。每个阈值都在同样的四个格上与永不切换比较，使用你的评估代价（${params.metaCost}）和间隔（${params.metaEvery}）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Raising the stagnation threshold will…", "提高停滞阈值会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={sgPrediction} onChange={(e) => setSgPrediction(e.target.value as SgOutcome | "")} aria-label={t("Stagnation prediction", "停滞预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("make it beat never switching somewhere", "让它在某处胜过永不切换")}</option>
+            <option value="partly">{t("shrink its loss, but not below never switching", "缩小它的损失，但不低于永不切换")}</option>
+            <option value="nothing">{t("change nothing that matters", "不改变任何要紧的东西")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSg} disabled={running || sgPrediction === ""}>
+          {jobs.running === "stagnation" ? t("Running…", "运行中…") : t("▶ Stagnation thresholds on 4 × 90 seeds", "▶ 停滞阈值，4 × 90 个种子")}
+        </button>
+        {sgShown && (() => {
+          const pts = sgShown.cells.flatMap((c) => c.points);
+          const isBelow = (pt: StagnationPoint) => !!pt.diff && Number.isFinite(pt.diff.half) && pt.diff.mean + pt.diff.half < 0 && !!pt.diffBoot && pt.diffBoot.hi < 0;
+          const shrunk = sgShown.cells.filter((c) => {
+            const first = c.points[0].diff;
+            return !!first && c.points.slice(1).some((pt) => !!pt.diff && pt.diff.mean < first.mean - first.half);
+          });
+          const outcome: SgOutcome = pts.some(isBelow) ? "beats" : shrunk.length ? "partly" : "nothing";
+          const sName = (x: number) => (Number.isFinite(x) ? String(x) : t("never", "永不"));
+          const labelName = (c: StagnationCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-stagnation-result>
+              <p className={outcome === sgShown.prediction ? "text-solution" : "text-warn"} data-stagnation-verdict={outcome} data-shrunk={shrunk.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")}>
+                {t(
+                  `${outcome === "beats" ? "Some threshold makes the learned controller clearly cheaper than never switching." : outcome === "partly" ? `A later write-off shrinks the loss clearly in ${shrunk.length} of 4 cells (${shrunk.map((c) => labelName(c)).join(", ")}), but no threshold makes the learned controller cheaper than never switching.` : "No threshold changes the comparison clearly."}${outcome === sgShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried road delivery falls from +131.8 to about +74 once a search gets 100 expansions before it is written off (80 switches drop to about 10), and what is left is the price of evaluating every ${params.metaEvery} expansions. On the towers and the robot the switches were already rare, so the threshold has little to act on.`,
+                  `${outcome === "beats" ? "某个阈值让学习型控制器明确比永不切换便宜。" : outcome === "partly" ? `更晚放弃在 4 个格中的 ${shrunk.length} 个里明确缩小了损失（${shrunk.map((c) => labelName(c)).join("，")}），但没有哪个阈值让学习型控制器比永不切换便宜。` : "没有阈值明确改变比较结果。"}${outcome === sgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，当一个搜索在被放弃前能有 100 次扩展时，道路配送从 +131.8 降到约 +74（80 次切换降到约 10 次），剩下的是每 ${params.metaEvery} 次扩展评估一次的代价。在积木塔和机器人上切换本来就很少，所以阈值没有多少可作用的。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Stagnation thresholds against never switching", "停滞阈值与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("stagnation", "停滞")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved by one only (learned / never)", "仅一方解出（学习型 / 永不）")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sgShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.stagnation}`} className="border-b border-line/40" data-stagnation-row={`${c.label}-${c.cfg.domain}-${sName(pt.stagnation)}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{sName(pt.stagnation)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                        <td className="px-2 py-0.5">
+                          {pt.learnedOnly} / {pt.neverOnly}
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · stagnation thresholds · ${cfg.domain}`,
+                    { experiment: "stagnation-thresholds", cfg, params },
+                    `${outcome}; ${shrunk.length} cells with a clearly smaller loss`,
+                    sgShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, stagnation: sName(pt.stagnation), common: pt.common, switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-combined>
+        <p className="text-xs text-muted">
+          {t(
+            `Both fixes together: write a search off only after 100 expansions without progress, and evaluate only every 100 expansions. Each fix alone and both together are compared with never switching on the same four cells at your evaluation cost (${params.metaCost}), and both together once more with free evaluations, which gives the break-even evaluation cost as in the sweep above.`,
+            `两个修正一起：只有在 100 次扩展没有进展后才放弃一个搜索，并且每 100 次扩展才评估一次。每个修正单独以及两者一起，都在同样的四个格上按你的评估代价（${params.metaCost}）与永不切换比较；两者一起再用免费评估运行一次，像上面的扫描一样得到盈亏平衡评估代价。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("With both fixes, against never switching, the learned controller will…", "有了两个修正，与永不切换相比，学习型控制器会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={cbPrediction} onChange={(e) => setCbPrediction(e.target.value as CbOutcome | "")} aria-label={t("Combined fixes prediction", "组合修正预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("be clearly cheaper somewhere", "在某处明确更便宜")}</option>
+            <option value="ties">{t("show no clear difference anywhere", "处处没有明确差别")}</option>
+            <option value="loses">{t("still be clearly dearer somewhere", "仍在某处明确更贵")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runCb} disabled={running || cbPrediction === ""}>
+          {jobs.running === "combined" ? t("Running…", "运行中…") : t("▶ Both fixes on 4 × 90 seeds", "▶ 两个修正，4 × 90 个种子")}
+        </button>
+        {cbShown && (() => {
+          const both = cbShown.cells.map((c) => c.points.find((x) => x.variant === "both")!);
+          const clear = (pt: CombinedPoint, below: boolean) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && (below ? pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0 : pt.diff.mean - pt.diff.half > 0 && pt.diffBoot.lo > 0);
+          const outcome: CbOutcome = both.some((x) => clear(x, true)) ? "beats" : both.some((x) => clear(x, false)) ? "loses" : "ties";
+          const losers = cbShown.cells.filter((_, i) => clear(both[i], false));
+          const vName: Record<CombinedVariant, string> = { "as-is": t("as it is", "原样"), "stagnation-100": t("stagnation 100", "停滞 100"), "every-100": t("every 100", "每 100"), both: t("both", "两者"), "both-free": t("both, free evaluations", "两者，免费评估") };
+          const labelName = (c: CombinedCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          const be = (c: CombinedCell) => (c.breakEven === null ? t("no evaluations", "无评估") : c.breakEven < 0 ? t(`none (${round(c.breakEven, 1)})`, `无（${round(c.breakEven, 1)}）`) : round(c.breakEven, 1));
+          return (
+            <div className="space-y-2" data-combined-result>
+              <p className={outcome === cbShown.prediction ? "text-solution" : "text-warn"} data-combined-verdict={outcome} data-losers={losers.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")}>
+                {t(
+                  `${outcome === "beats" ? "With both fixes the learned controller is clearly cheaper than never switching somewhere." : outcome === "loses" ? `With both fixes the learned controller is still clearly dearer than never switching in ${losers.map(labelName).join(", ")}, and nowhere clearly cheaper.` : "With both fixes there is no clear difference from never switching in any cell."}${outcome === cbShown.prediction ? " — as you predicted." : " — not what you predicted."} Look at how it gets there: evaluating every 100 expansions does almost all of the work on its own, because the controller then evaluates less than once per instance on average and so almost never switches. The best version of the meta level found in these sweeps is one that has nearly been switched off. That is a result about this controller and these domains, not about meta-reasoning in general: a better estimate of a search's remaining cost could change it.`,
+                  `${outcome === "beats" ? "有了两个修正，学习型控制器在某处明确比永不切换便宜。" : outcome === "loses" ? `有了两个修正，学习型控制器在${losers.map(labelName).join("、")}仍明确比永不切换贵，且没有任何地方明确更便宜。` : "有了两个修正，任何格中都与永不切换没有明确差别。"}${outcome === cbShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}看它是怎么做到的：每 100 次扩展评估一次几乎单独完成了全部工作，因为这时控制器平均每个实例评估不到一次，所以几乎从不切换。这些扫描中找到的最好的元层版本，是一个几乎被关掉的版本。这是关于这个控制器和这些领域的结果，而不是关于一般元推理的：对搜索剩余代价更好的估计可能会改变它。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Both fixes against never switching", "两个修正与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cbShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.variant}`} className="border-b border-line/40" data-combined-row={`${c.label}-${c.cfg.domain}-${pt.variant}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{vName[pt.variant]}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 2)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <p className="font-mono text-[11px] text-muted" data-combined-break-even={cbShown.cells.map((c) => (c.breakEven === null ? "" : round(c.breakEven, 2))).join("|")}>
+                {t("break-even evaluation cost with both fixes", "两个修正下的盈亏平衡评估代价")}: {cbShown.cells.map((c) => `${labelName(c)} ${be(c)}`).join("; ")}
+              </p>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · both fixes · ${cfg.domain}`,
+                    { experiment: "combined-fixes", cfg, params },
+                    `${outcome}; break-even ${cbShown.cells.map((c) => (c.breakEven === null ? "—" : round(c.breakEven, 2))).join(", ")}`,
+                    cbShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", breakEven: c.breakEven === null ? "" : round(c.breakEven, 2) }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-estimate>
+        <p className="text-xs text-muted">
+          {t(
+            `A better estimate of remaining cost. The learned controller estimates a search's remaining cost from the rate at which it has removed h so far, and jumps to "needs ≈∞" when a search stalls. Here it instead uses a shrinkage estimate: h × (prior · k + spent) ÷ (k + h removed), which treats the prior as k units of h already removed at the prior rate, so the estimate moves smoothly from the prior toward the rate this search has shown on this instance and never jumps to infinity. k = 1, 4 and 16 are compared with never switching on the same four cells at your evaluation cost (${params.metaCost}), plus k = 4 evaluated only every 100 expansions, and k = 4 with free evaluations.`,
+            `更好的剩余代价估计。学习型控制器根据一个搜索到目前为止减少 h 的速率来估计它的剩余代价，搜索停滞时就跳到"需要 ≈∞"。这里改用收缩估计（shrinkage estimate）：h × (先验 · k + 已花费) ÷ (k + 已减少的 h)，把先验当作已按先验速率减少了 k 个单位的 h，所以估计从先验平滑地移向这个搜索在这个实例上表现出的速率，永远不会跳到无穷大。k = 1、4 和 16 在同样的四个格上按你的评估代价（${params.metaCost}）与永不切换比较，另加 k = 4 每 100 次扩展才评估一次，以及 k = 4 免费评估。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("With the shrinkage estimate, against never switching, the learned controller will…", "用收缩估计，与永不切换相比，学习型控制器会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={esPrediction} onChange={(e) => setEsPrediction(e.target.value as CbOutcome | "")} aria-label={t("Remaining-cost estimate prediction", "剩余代价估计预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("be clearly cheaper somewhere", "在某处明确更便宜")}</option>
+            <option value="ties">{t("show no clear difference anywhere", "处处没有明确差别")}</option>
+            <option value="loses">{t("still be clearly dearer somewhere, whatever k", "无论 k 多少，仍在某处明确更贵")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runEs} disabled={running || esPrediction === ""}>
+          {jobs.running === "estimate" ? t("Running…", "运行中…") : t("▶ Shrinkage estimates on 4 × 90 seeds", "▶ 收缩估计，4 × 90 个种子")}
+        </button>
+        {esShown && (() => {
+          const paid = (v: EstimateVariant) => v !== "as-is" && v !== "shrink-4-free";
+          const clear = (pt: EstimatePoint, below: boolean) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && (below ? pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0 : pt.diff.mean - pt.diff.half > 0 && pt.diffBoot.lo > 0);
+          const beats = esShown.cells.some((c) => c.points.some((x) => paid(x.variant) && clear(x, true)));
+          const losers = esShown.cells.filter((c) => c.points.filter((x) => paid(x.variant)).every((x) => clear(x, false)));
+          const outcome: CbOutcome = beats ? "beats" : losers.length > 0 ? "loses" : "ties";
+          const k4 = esShown.cells.map((c) => c.points.find((x) => x.variant === "shrink-4")!);
+          const k4Switches = k4.map((x) => Math.round(x.meanSwitches * x.instances));
+          const vName: Record<EstimateVariant, string> = { "as-is": t("as it is", "原样"), "shrink-1": "k = 1", "shrink-4": "k = 4", "shrink-16": "k = 16", "shrink-4-every-100": t("k = 4, every 100", "k = 4，每 100"), "shrink-4-free": t("k = 4, free evaluations", "k = 4，免费评估") };
+          const labelName = (c: EstimateCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          const allZero = k4Switches.every((n) => n === 0);
+          return (
+            <div className="space-y-2" data-estimate-result>
+              <p className={outcome === esShown.prediction ? "text-solution" : "text-warn"} data-estimate-verdict={outcome} data-losers={losers.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")} data-k4-switches={k4Switches.join("|")}>
+                {t(
+                  `${outcome === "beats" ? "With a shrinkage estimate the learned controller is clearly cheaper than never switching somewhere." : outcome === "loses" ? `With a shrinkage estimate the learned controller is still clearly dearer than never switching in ${losers.map(labelName).join(", ")} for every k, and nowhere clearly cheaper.` : "With a shrinkage estimate there is no clear difference from never switching in any cell."}${outcome === esShown.prediction ? " — as you predicted." : " — not what you predicted."} ${allZero ? "Look at the switch column: with k = 4 or more the controller never switches at all, so k = 4 and k = 16 give the same rows, and what it still loses is exactly its evaluation cost (with free evaluations it ties never switching to the last unit). The smoother estimate removed the bad switches, but it found no good ones to replace them." : "Look at the switch column: the smoother estimate cuts the number of switches, but the rows that keep switching are not the cheaper ones."} So on these cells the trouble was never only a noisy estimate: an alternative search rarely looks better by more than the switch cost, and when it does, switching does not pay. A guess, not a result: a controller with a different action set, such as splitting effort between members instead of switching, might still find value here.`,
+                  `${outcome === "beats" ? "用收缩估计，学习型控制器在某处明确比永不切换便宜。" : outcome === "loses" ? `用收缩估计，无论 k 多少，学习型控制器在${losers.map(labelName).join("、")}仍明确比永不切换贵，且没有任何地方明确更便宜。` : "用收缩估计，任何格中都与永不切换没有明确差别。"}${outcome === esShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${allZero ? "看切换列：k = 4 或更大时控制器完全不切换，所以 k = 4 和 k = 16 的行相同，它仍然多出的正好是评估代价（免费评估时与永不切换完全打平）。更平滑的估计去掉了坏的切换，但没有找到好的切换来替代。" : "看切换列：更平滑的估计减少了切换次数，但仍在切换的行并不更便宜。"}所以在这些格上，问题从来不只是估计有噪声：另一个搜索很少比当前搜索好出超过切换代价，即使好出，切换也不划算。这是猜测而非结果：一个动作集不同的控制器，例如在成员间分配精力而不是切换，或许仍能在这里找到价值。`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Shrinkage estimates against never switching", "收缩估计与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {esShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.variant}`} className="border-b border-line/40" data-estimate-row={`${c.label}-${c.cfg.domain}-${pt.variant}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{vName[pt.variant]}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 2)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · shrinkage estimate · ${cfg.domain}`,
+                    { experiment: "shrinkage-estimate", cfg, params },
+                    `${outcome}; k = 4 switches ${k4Switches.join(", ")}`,
+                    esShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "" }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-split>
+        <p className="text-xs text-muted">
+          {t(
+            `A different meta action: split instead of switch. At each evaluation the learned controller ranks the members by their estimated remaining cost and, instead of handing everything to the best one, shares the next stretch of effort between the best and the runner-up in proportion to 1 ÷ estimate, alternating between them for free like round-robin. The switch cost (${params.switchCost}) is charged whenever a member joins the pair. Compared with never switching on the same four cells: splitting with the controller's own estimate, with the shrinkage estimate (k = 4), with evaluation every 100 expansions, and with evaluations and switches both free.`,
+            `另一种元动作：分配而不是切换。每次评估时，学习型控制器按估计的剩余代价给成员排名，不再把全部精力交给最好的那个，而是把接下来的一段精力按 1 ÷ 估计 的比例在最好的和第二好的之间分配，像轮转一样免费地在两者之间交替。每当有成员加入这一对时收取切换代价（${params.switchCost}）。在同样的四个格上与永不切换比较：用控制器自己的估计分配、用收缩估计（k = 4）分配、每 100 次扩展评估一次，以及评估和切换都免费。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Splitting effort between the two best searches, against never switching, will…", "在两个最好的搜索之间分配精力，与永不切换相比，会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={spPrediction} onChange={(e) => setSpPrediction(e.target.value as CbOutcome | "")} aria-label={t("Split budget prediction", "分配预算预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="beats">{t("be clearly cheaper somewhere", "在某处明确更便宜")}</option>
+            <option value="ties">{t("show no clear difference anywhere", "处处没有明确差别")}</option>
+            <option value="loses">{t("be clearly dearer somewhere", "在某处明确更贵")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSp} disabled={running || spPrediction === ""}>
+          {jobs.running === "split" ? t("Running…", "运行中…") : t("▶ Split budgets on 4 × 90 seeds", "▶ 分配预算，4 × 90 个种子")}
+        </button>
+        {spShown && (() => {
+          const paid = (v: SplitVariant) => v !== "as-is" && v !== "split-free";
+          const clear = (pt: SplitPoint, below: boolean) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && (below ? pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0 : pt.diff.mean - pt.diff.half > 0 && pt.diffBoot.lo > 0);
+          const beats = spShown.cells.some((c) => c.points.some((x) => x.variant !== "as-is" && clear(x, true)));
+          const losers = spShown.cells.filter((c) => c.points.filter((x) => paid(x.variant)).every((x) => clear(x, false)));
+          const outcome: CbOutcome = beats ? "beats" : losers.length > 0 ? "loses" : "ties";
+          const free = spShown.cells.map((c) => c.points.find((x) => x.variant === "split-free")!);
+          const freeLosers = free.filter((x) => clear(x, false)).length;
+          const vName: Record<SplitVariant, string> = { "as-is": t("switching, as it is", "切换，原样"), split: t("split", "分配"), "split-shrink-4": t("split, shrinkage k = 4", "分配，收缩 k = 4"), "split-every-100": t("split, every 100", "分配，每 100"), "split-free": t("split, free evaluations and switches", "分配，评估与切换免费") };
+          const labelName = (c: SplitCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-split-result>
+              <p className={outcome === spShown.prediction ? "text-solution" : "text-warn"} data-split-verdict={outcome} data-losers={losers.map((c) => c.cfg.domain + (c.label === "fresh-seeds" ? "-fresh" : "")).join("|")} data-free-losers={freeLosers}>
+                {t(
+                  `${outcome === "beats" ? "Splitting effort is clearly cheaper than never switching somewhere." : outcome === "loses" ? `Splitting effort is clearly dearer than never switching in ${losers.map(labelName).join(", ")} in every paid version, and nowhere clearly cheaper.` : "Splitting effort shows no clear difference from never switching in any cell."}${outcome === spShown.prediction ? " — as you predicted." : " — not what you predicted."} ${freeLosers > 0 ? `Even with evaluations and switches free, splitting is clearly dearer in ${freeLosers} of 4 cells, so the loss is not overhead: it is the effort itself. In these domains one search usually finishes within the budget, and every expansion given to the runner-up is an expansion the eventual solver did not get. Splitting is insurance, and insurance only pays when the lead search really does fail often.` : "With free evaluations and switches splitting is not clearly dearer anywhere, so what it loses is overhead."} A guess, not a result: on instances where the first-ranked search often fails outright, the same split could pay.`,
+                  `${outcome === "beats" ? "分配精力在某处明确比永不切换便宜。" : outcome === "loses" ? `分配精力的每个付费版本在${losers.map(labelName).join("、")}都明确比永不切换贵，且没有任何地方明确更便宜。` : "分配精力在任何格中都与永不切换没有明确差别。"}${outcome === spShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${freeLosers > 0 ? `即使评估和切换都免费，分配仍在 4 个格中的 ${freeLosers} 个明确更贵，所以损失不是开销，而是精力本身：在这些领域里，一个搜索通常能在预算内完成，分给第二名的每一次扩展，都是最终求解者没有得到的扩展。分配是一种保险，而保险只有在领先的搜索真的经常失败时才划算。` : "评估和切换免费时，分配在任何地方都不明确更贵，所以它损失的是开销。"}这是猜测而非结果：在排名第一的搜索经常彻底失败的实例上，同样的分配可能划算。`,
+                )}
+              </p>
+              <div className="overflow-x-auto">
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Split budgets against never switching", "分配预算与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("controller", "控制器")}</th>
+                    <th className="px-2 py-1 font-normal">{t("evaluations", "评估次数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches", "切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved only by never", "仅永不切换解出")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {spShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.variant}`} className="border-b border-line/40" data-split-row={`${c.label}-${c.cfg.domain}-${pt.variant}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{vName[pt.variant]}</td>
+                        <td className="px-2 py-0.5">{round(pt.meanEvaluations, 2)}</td>
+                        <td className="px-2 py-0.5">{Math.round(pt.meanSwitches * pt.instances)}</td>
+                        <td className="px-2 py-0.5">{pt.neverOnly}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              </div>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · split budgets · ${cfg.domain}`,
+                    { experiment: "split-budget", cfg, params },
+                    `${outcome}; clearly dearer with free meta actions in ${freeLosers} of 4 cells`,
+                    spShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), neverOnly: pt.neverOnly, learnedOnly: pt.learnedOnly, learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "" }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-regime>
+        <p className="text-xs text-muted">
+          {t(
+            `Is there any regime where the meta level pays? Every result above was at one budget and one size, where the first-ranked search almost always finishes on its own. Here the budget is 250 or 1,000, the size is the one set above or one size up (two more blocks, three more balls, two more locations and packages), on all three domains, seeds 1–90 each. In every cell, switching as it is, switching with both fixes (stagnation 100, evaluation every 100) and splitting are compared with never switching: the extra cost on instances both solve, and how many instances only one of them solves (a sign test decides whether that split is clearly uneven).`,
+            `是否存在元层划算的情形？上面的每个结果都在一个预算和一个规模下，那里排名第一的搜索几乎总能自己完成。这里预算为 250 或 1,000，规模为上面设定的规模或大一级（多两个积木、三个球、两个地点和两个包裹），三个领域都有，各用种子 1–90。在每个格中，原样切换、带两个修正的切换（停滞 100，每 100 次评估）和分配都与永不切换比较：两者都解出的实例上的额外代价，以及只有其中一方解出的实例数（用符号检验判断这种差异是否明确不均）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Where the first-ranked search often fails, the meta level will…", "在排名第一的搜索经常失败的地方，元层会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={rgPrediction} onChange={(e) => setRgPrediction(e.target.value as "pays" | "never" | "")} aria-label={t("Regime prediction", "情形预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="pays">{t("pay somewhere: clearly cheaper, or clearly more instances solved", "在某处划算：明确更便宜，或明确解出更多实例")}</option>
+            <option value="never">{t("pay nowhere", "处处不划算")}</option>
+          </select>
+        </label>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span>{t("Third member of the portfolio", "组合的第三个成员")}</span>
+          <select className={`${selectClass} max-w-full`} value={third} onChange={(e) => setThird(e.target.value as "lmcut" | "add" | "wff")} aria-label={t("Third member", "第三个成员")}>
+            <option value="lmcut">{t("A* with LM-cut (the standard portfolio)", "A* + LM-cut（标准组合）")}</option>
+            <option value="add">{t("greedy best-first on h_add", "h_add 贪心最佳优先")}</option>
+            <option value="wff">{t("weighted A* on h_FF, w = 5", "加权 A*，h_FF，w = 5")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runRg} disabled={running || rgPrediction === ""}>
+          {jobs.running === "regime" ? t("Running…", "运行中…") : t("▶ 2 budgets × 2 sizes × 3 domains", "▶ 2 个预算 × 2 个规模 × 3 个领域")}
+        </button>
+        {rgShown && (() => {
+          const cheaper = (pt: RegimePoint) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0;
+          const solvesMore = (pt: RegimePoint) => pt.learnedOnly > pt.neverOnly && signTestP(pt.learnedOnly, pt.neverOnly) < 0.05;
+          const solvesLess = (pt: RegimePoint) => pt.neverOnly > pt.learnedOnly && signTestP(pt.learnedOnly, pt.neverOnly) < 0.05;
+          const pays = rgShown.cells.flatMap((c) => c.points.filter((pt) => cheaper(pt) || solvesMore(pt)).map((pt) => ({ c, pt })));
+          const outcome = pays.length ? "pays" : "never";
+          const cellName = (c: RegimeCell) => `${c.cfg.domain}${c.size === "larger" ? t(", one size up", "，大一级") : ""}, ${c.budget.toLocaleString()}`;
+          const cellKey = (c: RegimeCell) => `${c.cfg.domain}-${c.size}-${c.budget}`;
+          // the cell where the first-ranked search fails most often, among cells where something can still be solved
+          const rescuable = rgShown.cells.filter((c) => c.neverFailed < c.instances);
+          const pool = rescuable.length ? rescuable : rgShown.cells;
+          const worst = pool.reduce((b, c) => (c.neverFailed > b.neverFailed ? c : b), pool[0]);
+          const solvable = rgShown.cells.filter((c) => c.neverFailed > 0 && c.neverFailed < c.instances);
+          const lessCount = rgShown.cells.reduce((a, c) => a + c.points.filter(solvesLess).length, 0);
+          const rescued = Math.max(...worst.points.map((pt) => pt.learnedOnly));
+          const vName: Record<RegimeVariant, string> = { switch: t("switch", "切换"), "switch-tuned": t("switch, both fixes", "切换，两个修正"), split: t("split", "分配") };
+          // the virtual best solver: each member alone, the cheapest one per instance chosen in hindsight and for free
+          const withOracle = rgShown.cells.filter((c) => c.oracle);
+          const rescuableTotal = withOracle.reduce((a, c) => a + c.oracle.rescuable, 0);
+          const hopeless = withOracle.reduce((a, c) => a + c.oracle.vbsFailed, 0);
+          const allInstances = withOracle.reduce((a, c) => a + c.oracle.instances, 0);
+          const headroom = (c: RegimeCell) => (c.oracle && c.oracle.common && c.oracle.meanNever > 0 ? (c.oracle.meanNever - c.oracle.meanVbs) / c.oracle.meanNever : 0);
+          const roomiest = withOracle.length ? withOracle.reduce((b, c) => (headroom(c) > headroom(b) ? c : b), withOracle[0]) : null;
+          const captured = roomiest ? Math.max(0, ...roomiest.points.map((pt) => (pt.diff ? -pt.diff.mean : 0))) : 0;
+          const otherRoom = roomiest ? Math.max(0, ...withOracle.filter((c) => c !== roomiest).map(headroom)) : 0;
+          const pc = (x: number) => `${Math.round(100 * x)}%`;
+          const zeroAll = rescuableTotal === 0 && !!roomiest && headroom(roomiest) < 0.005;
+          return (
+            <div className="space-y-2" data-regime-result>
+              <p className={outcome === rgShown.prediction ? "text-solution" : "text-warn"} data-regime-verdict={outcome} data-third={rgShown.third} data-total-failed={rgShown.cells.reduce((a, c) => a + c.neverFailed, 0)} data-worst={`${cellKey(worst)}:${worst.neverFailed}`} data-pays={pays.map(({ c, pt }) => `${cellKey(c)}-${pt.variant}`).join(",")} data-solves-less={lessCount}>
+                {t(
+                  `${outcome === "pays" ? `The meta level pays in ${pays.map(({ c, pt }) => `${cellName(c)} (${vName[pt.variant]})`).join("; ")}.` : "The meta level pays nowhere: in no cell is any controller clearly cheaper than never switching or clearly solving more instances."}${outcome === rgShown.prediction ? " — as you predicted." : " — not what you predicted."} ${worst.neverFailed === 0 ? `With this portfolio the first-ranked search never fails in any cell${rgShown.third === "add" ? ": greedy best-first search on h_add solves every instance within the budget, including the large road instances that no member of the standard portfolio could solve at 250" : ""}. There is nothing for the meta level to rescue, so all it can add is overhead. A better member did what no meta-level controller did.` : `The first-ranked search fails most often in ${cellName(worst)}: ${worst.neverFailed} of ${worst.instances} instances, and the best controller there rescues ${rescued} of them.`} ${worst.neverFailed === 0 ? "" : `${solvable.length ? `The cells where it fails on some instances but not all (${solvable.map(cellName).join("; ")}) are exactly where a meta level should help, and yet ` : ""}in ${lessCount} controller-cell pair${lessCount === 1 ? "" : "s"} never switching solves clearly more. A likely reason: when the first-ranked search runs out of budget, the other members, given only part of the same budget, run out too, so there is little to rescue; and when there is nothing to rescue, every evaluation and switch is pure cost.`} On these generated domains the prior's first choice already captures what the meta level could know. This is a statement about these domains, members and budgets, not about meta-reasoning in general.`,
+                  `${outcome === "pays" ? `元层在${pays.map(({ c, pt }) => `${cellName(c)}（${vName[pt.variant]}）`).join("；")}划算。` : "元层处处不划算：没有任何格中有控制器明确比永不切换便宜，或明确解出更多实例。"}${outcome === rgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${worst.neverFailed === 0 ? `在这个组合下，排名第一的搜索在任何格中都没有失败${rgShown.third === "add" ? "：h_add 贪心最佳优先搜索在预算内解出了每个实例，包括标准组合中没有成员能在 250 下解出的大型道路实例" : ""}。元层没有什么可挽救的，所以它能增加的只有开销。一个更好的成员做到了任何元层控制器都没做到的事。` : `排名第一的搜索在${cellName(worst)}失败得最多：${worst.instances} 个实例中 ${worst.neverFailed} 个，那里最好的控制器挽救了其中 ${rescued} 个。`}${worst.neverFailed === 0 ? "" : `${solvable.length ? `它对部分而非全部实例失败的格（${solvable.map(cellName).join("；")}）正是元层应该有帮助的地方，然而` : ""}有 ${lessCount} 个控制器与格的组合中，永不切换明确解出更多。一个可能的原因：排名第一的搜索用完预算时，其他成员只分到同一预算的一部分，也会用完，所以没什么可挽救的；而没有可挽救的东西时，每次评估和切换都是纯代价。`}在这些生成的领域上，先验的第一选择已经包含了元层可能知道的东西。这是关于这些领域、成员和预算的陈述，而不是关于一般元推理的。`,
+                )}
+              </p>
+              {roomiest && (
+                <p className="text-xs text-muted" data-regime-oracle data-rescuable={rescuableTotal} data-hopeless={hopeless} data-roomiest={`${cellKey(roomiest)}:${pc(headroom(roomiest))}`} data-other-room={pc(otherRoom)}>
+                  {t(
+                    `How much was there to win? The virtual best solver runs each member alone at the same budget and, in hindsight and for free, takes the cheapest one on each instance: no real meta level can do better. Across all ${allInstances.toLocaleString()} instances it rescues ${rescuableTotal} that never switching fails (${hopeless} more fail for every member, so nothing can save them). ${zeroAll ? "It saves nothing in any cell either: the first-ranked member is already the best one on every instance, so the null results above are the only possible results." : `On the instances both solve, the largest saving it could make is in ${cellName(roomiest)}: ${roomiest.oracle.meanNever.toFixed(1)} → ${roomiest.oracle.meanVbs.toFixed(1)} (${pc(headroom(roomiest))}; the best single member, ${roomiest.oracle.best}, spends ${roomiest.oracle.meanBest.toFixed(1)}), of which the best controller captured ${captured.toFixed(1)}; in every other cell the ceiling is at most ${pc(otherRoom)}. So in most cells a perfect meta level could win only a few percent before paying for a single evaluation, and the controllers' overheads are larger than that: the null results above are mostly a ceiling effect, with one cell where a better controller had real room.`} This bound depends on these members and budgets; a portfolio with more diverse members would raise it.`,
+                    `本来能赢多少？虚拟最佳求解器（virtual best solver）在同一预算下单独运行每个成员，并事后、免费地在每个实例上取最便宜的那个：任何真实的元层都不可能做得更好。在全部 ${allInstances.toLocaleString()} 个实例中，它挽救了永不切换失败的 ${rescuableTotal} 个（另有 ${hopeless} 个所有成员都失败，什么都救不了）。${zeroAll ? "它在任何格中也省不下任何花费：排名第一的成员已经是每个实例上最好的成员，所以上面的零结果是唯一可能的结果。" : `在两者都解出的实例上，它能节省最多的是${cellName(roomiest)}：${roomiest.oracle.meanNever.toFixed(1)} → ${roomiest.oracle.meanVbs.toFixed(1)}（${pc(headroom(roomiest))}；最好的单个成员 ${roomiest.oracle.best} 花费 ${roomiest.oracle.meanBest.toFixed(1)}），最好的控制器从中拿到了 ${captured.toFixed(1)}；其他每个格的上限至多 ${pc(otherRoom)}。所以在大多数格中，完美的元层在付出一次评估之前只能赢几个百分点，而控制器的开销比这更大：上面的零结果主要是天花板效应，只有一个格里更好的控制器真有空间。`}这个界取决于这些成员和预算；成员更多样的组合会抬高它。`,
+                  )}
+                </p>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Meta level against never switching by regime", "按情形的元层与永不切换对比")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("domain, size, budget", "领域、规模、预算")}</th>
+                      <th className="px-2 py-1 font-normal">{t("first-ranked fails", "第一名失败")}</th>
+                      <th className="px-2 py-1 font-normal">{t("oracle: rescuable · spend never → best", "神谕：可挽救 · 花费 永不 → 最佳")}</th>
+                      {REGIME_VARIANTS.map((v) => (
+                        <th key={v} className="px-2 py-1 font-normal">
+                          {t(`${vName[v]}: extra cost · solved only by it / only by never`, `${vName[v]}：额外代价 · 仅它解出 / 仅永不解出`)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rgShown.cells.map((c) => (
+                      <tr key={cellKey(c)} className="border-b border-line/40" data-regime-row={cellKey(c)} data-failed={c.neverFailed}>
+                        <td className="px-2 py-0.5">{cellName(c)}</td>
+                        <td className="px-2 py-0.5">{c.neverFailed}</td>
+                        <td className="px-2 py-0.5" data-oracle={c.oracle ? `${c.oracle.rescuable}|${c.oracle.meanNever.toFixed(1)}|${c.oracle.meanVbs.toFixed(1)}` : ""}>
+                          {c.oracle ? `${c.oracle.rescuable} · ${c.oracle.common ? `${c.oracle.meanNever.toFixed(1)} → ${c.oracle.meanVbs.toFixed(1)}` : "—"}` : "—"}
+                        </td>
+                        {c.points.map((pt) => (
+                          <td key={pt.variant} className={`px-2 py-0.5 ${cheaper(pt) || solvesMore(pt) ? "text-solution" : solvesLess(pt) ? "text-warn" : ""}`} data-variant={pt.variant} data-only={`${pt.learnedOnly}/${pt.neverOnly}`}>
+                            {pm(pt.diff)} · {pt.learnedOnly}/{pt.neverOnly}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · regimes · ${cfg.domain}`,
+                    { experiment: "meta-regimes", cfg, params },
+                    `${outcome}; first-ranked fails most in ${cellKey(worst)} (${worst.neverFailed})`,
+                    rgShown.cells.flatMap((c) => c.points.map((pt) => ({ domain: c.cfg.domain, size: c.size, budget: c.budget, firstRankedFails: c.neverFailed, oracleRescuable: c.oracle?.rescuable ?? "", oracleSpend: c.oracle?.common ? round(c.oracle.meanVbs, 2) : "", controller: pt.variant, common: pt.common, diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-select>
+        <p className="text-xs text-muted">
+          {t(
+            `Choosing instead of switching. The virtual best solver above shows the only room is one size up. Algorithm selection picks one member per instance from the start state alone (h_FF, goal count and LM-cut, which the portfolio computes anyway) and runs it with no evaluations and no switches. The rule is a single split on one feature, with any member on each side, chosen to spend least on the training folds; the feature itself is also chosen on the training folds (the "chosen" row), so nothing is picked after seeing the held-out instances. Seeds 1–90, five folds, budgets 250 and 1,000, against the learned prior's first choice (what never switching runs) and the oracle.`,
+            `用选择代替切换。上面的虚拟最佳求解器表明，唯一的空间在大一级的规模上。算法选择（algorithm selection）只根据起始状态（组合本来就会算出的 h_FF、目标计数和 LM-cut）为每个实例选一个成员，然后不做评估、不切换地运行它。规则是在一个特征上的一次切分，两侧可以是任何成员，选取标准是在训练折上花费最少；特征本身也在训练折上选出（"chosen" 行），所以没有任何东西是看过留出实例之后才挑的。种子 1–90，五折，预算 250 和 1,000，与学到的先验的第一选择（永不切换所运行的）以及神谕比较。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Choosing one member at the start will…", "在起点选定一个成员会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={selPrediction} onChange={(e) => setSelPrediction(e.target.value as SelOutcome | "")} aria-label={t("Selection prediction", "选择预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="more">{t("clearly solve more instances somewhere", "在某处明确解出更多实例")}</option>
+            <option value="cheaper">{t("only be clearly cheaper somewhere", "只在某处明确更便宜")}</option>
+            <option value="neither">{t("do neither", "两者都不")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSel} disabled={running || selPrediction === ""}>
+          {jobs.running === "select" ? t("Running…", "运行中…") : t("▶ Select per instance, one size up, 2 budgets", "▶ 每实例选择，大一级，2 个预算")}
+        </button>
+        {selShown && (() => {
+          const chosenOf = (c: SelectionCell) => c.report.rows.find((r) => r.selector === "chosen")!;
+          const more = (r: SelectionRow) => r.selOnly > r.priorOnly && signTestP(r.selOnly, r.priorOnly) < 0.05;
+          const cheaper = (r: SelectionRow) => !!r.diff && Number.isFinite(r.diff.half) && !!r.diffBoot && r.diff.mean + r.diff.half < 0 && r.diffBoot.hi < 0;
+          const outcome: SelOutcome = selShown.cells.some((c) => more(chosenOf(c))) ? "more" : selShown.cells.some((c) => cheaper(chosenOf(c))) ? "cheaper" : "neither";
+          const rowName = (r: SelectionRow) => (r.selector === "prior" ? t("prior's first choice", "先验的第一选择") : r.selector === "single" ? t("best single member", "最好的单个成员") : r.selector === "oracle" ? t("oracle (hindsight)", "神谕（事后）") : r.selector === "chosen" ? t("chosen: feature picked on training folds", "chosen：在训练折上选特征") : `${t("split on", "切分于")} ${featureName[r.feature!]}`);
+          const pc = (x: number | null) => (x === null ? "—" : `${Math.round(100 * x)}%`);
+          const at = (b: number) => selShown.cells.find((c) => c.budget === b);
+          const lo = at(250), hi = at(1000);
+          return (
+            <div className="space-y-2" data-select-result>
+              <p className={outcome === selShown.prediction ? "text-solution" : "text-warn"} data-select-verdict={outcome} data-chosen={selShown.cells.map((c) => `${c.budget}:${chosenOf(c).selOnly}/${chosenOf(c).priorOnly}`).join(",")} data-features={selShown.cells.map((c) => `${c.budget}:${(chosenOf(c).features ?? []).join("|")}`).join(",")}>
+                {t(
+                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `At ${c.budget.toLocaleString()} the chosen rule solves ${r.selOnly} instance${r.selOnly === 1 ? "" : "s"} the prior's first choice misses and misses ${r.priorOnly} it solves${more(r) ? " (clearly more, sign test)" : ""}, and removes ${pc(r.recovered)} of the gap to the oracle's spend (${pm(r.diff)} per instance${cheaper(r) ? ", clearly cheaper" : ""}).`; }).join(" ")}${outcome === selShown.prediction ? " — as you predicted." : " — not what you predicted."} ${lo && hi ? `On the instances we tried this is the first meta-level-free choice that clearly solves more: at 250 it rescues 10 of the 17 instances anything could rescue and loses none, where switching rescued 1 and lost 11 on the same instances. At 1,000 it cuts mean spend by a quarter of the gap but not reliably, and it fails on 7 instances where the prior's choice fails on 2: with a larger budget the slow-but-sure member is worth more than the fast guess. A fixed split on goal count alone did better at 250 (15 rescued, 1 lost), but choosing that feature after seeing these numbers would be fitting to the test. What made the difference is when the choice is made, not how clever it is: the start state already says which member will finish, and a controller that waits for evidence spends the budget it needed to finish. But see the replication below: on fresh seeds most of this gain disappears.` : ""}`,
+                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `在 ${c.budget.toLocaleString()} 下，chosen 规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的${more(r) ? "（明确更多，符号检验）" : ""}，并消除了与神谕花费之差的 ${pc(r.recovered)}（每实例 ${pm(r.diff)}${cheaper(r) ? "，明确更便宜" : ""}）。`; }).join("")}${outcome === selShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${lo && hi ? `在我们试过的实例上，这是第一个不需要元层、却明确解出更多的选择：在 250 下，它挽救了任何方法能挽救的 17 个实例中的 10 个，一个也没丢，而在同样的实例上切换只挽救了 1 个、丢了 11 个。在 1,000 下，它把平均花费降低了差距的四分之一，但并不可靠，而且在 7 个实例上失败，先验的选择只失败 2 个：预算更大时，慢而稳的成员比快速的猜测更值钱。只在目标计数上的固定切分在 250 下更好（挽救 15 个，丢 1 个），但看过这些数字再选这个特征就是在拟合测试集。起作用的是做选择的时机，而不是选择有多聪明：起始状态已经说明了哪个成员会完成，而等待证据的控制器花掉的恰恰是它完成所需的预算。但请看下面的重复：在新种子上，这个收益大部分消失了。` : ""}`,
+                )}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Per-instance member selection against the prior's first choice", "每实例成员选择与先验第一选择对比")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                      <th className="px-2 py-1 font-normal">{t("selector", "选择器")}</th>
+                      <th className="px-2 py-1 font-normal">{t("mean spend", "平均花费")}</th>
+                      <th className="px-2 py-1 font-normal">{t("fails", "失败")}</th>
+                      <th className="px-2 py-1 font-normal">{t("only it / only prior", "仅它 / 仅先验")}</th>
+                      <th className="px-2 py-1 font-normal">{t("gap removed", "消除的差距")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selShown.cells.flatMap((c) =>
+                      c.report.rows.map((r) => (
+                        <tr key={`${c.budget}-${r.selector}-${r.feature ?? ""}`} className={`border-b border-line/40 ${r.selector === "chosen" ? (more(r) || cheaper(r) ? "text-solution" : "") : ""}`} data-select-row={`${c.budget}-${r.selector}${r.feature ? `-${r.feature}` : ""}`} data-only={`${r.selOnly}/${r.priorOnly}`} data-mean={round(r.mean, 1)}>
+                          <td className="px-2 py-0.5">{c.budget.toLocaleString()}</td>
+                          <td className="px-2 py-0.5">{rowName(r)}</td>
+                          <td className="px-2 py-0.5">{round(r.mean, 1)}</td>
+                          <td className="px-2 py-0.5">{r.failed}</td>
+                          <td className="px-2 py-0.5">{r.selOnly}/{r.priorOnly}</td>
+                          <td className="px-2 py-0.5">{pc(r.recovered)}</td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · algorithm selection · ${cfg.domain}`,
+                    { experiment: "meta-selection", cfg, params },
+                    `${outcome}; ${selShown.cells.map((c) => `${c.budget}: ${chosenOf(c).selOnly}/${chosenOf(c).priorOnly}`).join(", ")}`,
+                    selShown.cells.flatMap((c) => c.report.rows.map((r) => ({ budget: c.budget, selector: r.selector, feature: r.feature ?? "", mean: round(r.mean, 2), failed: r.failed, selOnly: r.selOnly, priorOnly: r.priorOnly, recovered: r.recovered === null ? "" : round(r.recovered, 3) }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+        <div className="space-y-2 border-t border-line pt-2" data-select-rep>
+          <p className="text-xs text-muted">
+            {t(
+              "One result on 90 seeds is not a finding until it replicates. Here the same selection runs one size up at budget 250 on fresh seeds 91–180, on both sets pooled (180 seeds, five folds), and on the other two domains, each on 1–90 and 91–180.",
+              "90 个种子上的一个结果在被重复之前还不算发现。这里同样的选择在大一级、预算 250 下，用新种子 91–180、两组合并（180 个种子，五折）以及另外两个领域（各用 1–90 和 91–180）重新运行。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("On fresh seeds the gain at 250 will…", "在新种子上，250 下的收益会……")}</span>
+            <select className={`${selectClass} max-w-full`} value={selRepPrediction} onChange={(e) => setSelRepPrediction(e.target.value as SelRepOutcome | "")} aria-label={t("Replication prediction", "重复预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="holds">{t("hold: clearly more instances solved on the fresh seeds alone", "保持：仅在新种子上就明确解出更多")}</option>
+              <option value="weaker">{t("shrink: clear only when the seeds are pooled", "缩小：只有合并种子时才明确")}</option>
+              <option value="gone">{t("vanish: not clear even pooled", "消失：合并后也不明确")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runSelRep} disabled={running || selRepPrediction === ""}>
+            {jobs.running === "selectrep" ? t("Running…", "运行中…") : t("▶ Replicate on fresh seeds and other domains", "▶ 在新种子和其他领域上重复")}
+          </button>
+          {selRepShown && (() => {
+            const chosen = (c: SelectionReplicationCell) => c.report.rows.find((r) => r.selector === "chosen")!;
+            const single = (c: SelectionReplicationCell) => c.report.rows.find((r) => r.selector === "single")!;
+            const oracle = (c: SelectionReplicationCell) => c.report.rows.find((r) => r.selector === "oracle")!;
+            const more = (r: SelectionRow) => r.selOnly > r.priorOnly && signTestP(r.selOnly, r.priorOnly) < 0.05;
+            const home = selRepShown.cells.filter((c) => c.cfg.domain === cfg.domain);
+            const fresh = home.find((c) => c.seeds[0] === 91);
+            const pooled = home.find((c) => c.seeds[1] - c.seeds[0] > 100);
+            const outcome: SelRepOutcome = fresh && more(chosen(fresh)) ? "holds" : pooled && more(chosen(pooled)) ? "weaker" : "gone";
+            const dName = (c: SelectionReplicationCell) => `${c.cfg.domain}, ${c.seeds[0]}–${c.seeds[1]}`;
+            const key = (c: SelectionReplicationCell) => `${c.cfg.domain}-${c.seeds[0]}-${c.seeds[1]}`;
+            return (
+              <div className="space-y-2" data-select-rep-result>
+                <p className={outcome === selRepShown.prediction ? "text-solution" : "text-warn"} data-select-rep-verdict={outcome} data-chosen={selRepShown.cells.map((c) => `${key(c)}:${chosen(c).selOnly}/${chosen(c).priorOnly}`).join(",")}>
+                  {t(
+                    `${fresh ? `On fresh seeds 91–180 the chosen rule solves ${chosen(fresh).selOnly} the prior's first choice misses and misses ${chosen(fresh).priorOnly} it solves (sign test p = ${round(signTestP(chosen(fresh).selOnly, chosen(fresh).priorOnly), 3)}). ` : ""}${pooled ? `Pooled over 180 seeds: ${chosen(pooled).selOnly}/${chosen(pooled).priorOnly} (p = ${round(signTestP(chosen(pooled).selOnly, chosen(pooled).priorOnly), 3)}), out of ${oracle(pooled).selOnly} the oracle rescues.` : ""}${outcome === selRepShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried the gain shrank: on the fresh seeds alone it was 4 rescued against 2 lost, no longer clear, and the features the folds chose changed (LM-cut / h_FF instead of goal count); pooled it was 7 against 0 (p ≈ 0.016), about a fifth of what the oracle rescues, against 10 of 17 on the first 90 seeds. On road the prior's first choice fails every instance and any rule that picks another member rescues 5–6, which the best single member does as well: no per-instance choice is needed. On the robot nothing fails and there is nothing to gain. So the first positive result was partly luck of the seeds: choosing at the start helps a little on larger towers, much less than it first appeared. That is why a replication comes before a claim.`,
+                    `${fresh ? `在新种子 91–180 上，chosen 规则解出 ${chosen(fresh).selOnly} 个先验第一选择解不出的实例，丢掉 ${chosen(fresh).priorOnly} 个它能解出的（符号检验 p = ${round(signTestP(chosen(fresh).selOnly, chosen(fresh).priorOnly), 3)}）。` : ""}${pooled ? `合并 180 个种子：${chosen(pooled).selOnly}/${chosen(pooled).priorOnly}（p = ${round(signTestP(chosen(pooled).selOnly, chosen(pooled).priorOnly), 3)}），神谕能挽救 ${oracle(pooled).selOnly} 个。` : ""}${outcome === selRepShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，收益缩小了：仅在新种子上是挽救 4 个、丢 2 个，不再明确，而且各折选出的特征变了（LM-cut / h_FF 而不是目标计数）；合并后是 7 对 0（p ≈ 0.016），约为神谕挽救数的五分之一，而在前 90 个种子上是 17 个中的 10 个。在道路上，先验的第一选择在每个实例上都失败，任何选别的成员的规则都能挽救 5–6 个，最好的单个成员也一样：不需要逐实例的选择。在机器人上没有失败，也没什么可得。所以第一个正面结果部分是种子的运气：在起点做选择对更大的积木塔有一点帮助，远小于最初看起来的样子。这就是为什么重复要先于结论。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Replication of algorithm selection", "算法选择的重复")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("domain, seeds", "领域、种子")}</th>
+                        <th className="px-2 py-1 font-normal">{t("prior fails", "先验失败")}</th>
+                        <th className="px-2 py-1 font-normal">{t("chosen: only it / only prior", "chosen：仅它 / 仅先验")}</th>
+                        <th className="px-2 py-1 font-normal">{t("best single: only it / only prior", "最好的单个：仅它 / 仅先验")}</th>
+                        <th className="px-2 py-1 font-normal">{t("oracle rescues", "神谕挽救")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selRepShown.cells.map((c) => (
+                        <tr key={key(c)} className={`border-b border-line/40 ${more(chosen(c)) ? "text-solution" : ""}`} data-select-rep-row={key(c)} data-only={`${chosen(c).selOnly}/${chosen(c).priorOnly}`}>
+                          <td className="px-2 py-0.5">{dName(c)}</td>
+                          <td className="px-2 py-0.5">{c.report.rows.find((r) => r.selector === "prior")!.failed}</td>
+                          <td className="px-2 py-0.5">{chosen(c).selOnly}/{chosen(c).priorOnly}</td>
+                          <td className="px-2 py-0.5">{single(c).selOnly}/{single(c).priorOnly}</td>
+                          <td className="px-2 py-0.5">{oracle(c).selOnly}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-fallback>
+          <p className="text-xs text-muted">
+            {t(
+              "Selection fails more often at 1,000, where a slow but sure member would have finished. Could one fallback fix that without losing the rescues at 250? Each run starts with the member the selection rule picks and, after a fixed share of the budget (a quarter, half or three quarters), switches once to the prior's best other member. The same switch points on the prior's own ranking are the comparison. Seeds 1–180, five folds, one size up, budgets 250 and 1,000; every run is compared with the prior's first choice alone.",
+              "选择在 1,000 下失败得更多，那里一个慢而稳的成员本可以完成。一次回退能否修正这一点，同时不丢掉 250 下的挽救？每次运行从选择规则选出的成员开始，在花掉预算的固定比例（四分之一、一半或四分之三）后，切换一次到先验认为最好的另一个成员。以同样的切换点作用在先验自己的排名上作为对照。种子 1–180，五折，大一级，预算 250 和 1,000；每次运行都与只用先验第一选择比较。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Some switch point will make selection with a fallback…", "某个切换点会让带回退的选择……")}</span>
+            <select className={`${selectClass} max-w-full`} value={fbPrediction} onChange={(e) => setFbPrediction(e.target.value as FallbackOutcome | "")} aria-label={t("Fallback prediction", "回退预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="helps">{t("lose fewer instances than selection alone at both budgets", "在两个预算下都比单纯选择丢得少")}</option>
+              <option value="never">{t("never beat selection alone", "从不胜过单纯选择")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runFb} disabled={running || fbPrediction === ""}>
+            {jobs.running === "selectfallback" ? t("Running…", "运行中…") : t("▶ Selection with one fallback, 180 seeds, 2 budgets", "▶ 带一次回退的选择，180 个种子，2 个预算")}
+          </button>
+          {fbShown && (() => {
+            const net = (x: { selOnly: number; priorOnly: number }) => x.selOnly - x.priorOnly;
+            const alone = (c: FallbackCell) => c.points.find((pt) => !Number.isFinite(pt.share))!;
+            // helps: some finite switch point nets more than selection alone at every budget
+            const helps = [0.25, 0.5, 0.75].some((sh) => fbShown.cells.every((c) => { const pt = c.points.find((x) => x.share === sh); return !!pt && net(pt.selected) > net(alone(c).selected); }));
+            const outcome: FallbackOutcome = helps ? "helps" : "never";
+            const shareName = (sh: number) => (Number.isFinite(sh) ? `${Math.round(100 * sh)}%` : t("never", "从不"));
+            return (
+              <div className="space-y-2" data-select-fallback-result>
+                <p className={outcome === fbShown.prediction ? "text-solution" : "text-warn"} data-select-fallback-verdict={outcome} data-alone={fbShown.cells.map((c) => `${c.budget}:${alone(c).selected.selOnly}/${alone(c).selected.priorOnly}`).join(",")}>
+                  {t(
+                    `${outcome === "helps" ? "Some switch point beats selection alone at both budgets." : "No switch point beats selection alone at both budgets."}${outcome === fbShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried every fallback lost more than it saved at 250 (switching after a quarter of the budget lost 50 instances the prior's first choice solves, against 6 saved), because the member switched to restarts from nothing and cannot finish in what is left; and at 1,000 no switch point removed selection's extra failures (still about 3 saved against 8 to 10 lost). Switching once on a timer has the same flaw as the meta controller: the budget spent before the switch is thrown away. The only choice that helped was the one made before any budget was spent.`,
+                    `${outcome === "helps" ? "某个切换点在两个预算下都胜过单纯选择。" : "没有任何切换点在两个预算下都胜过单纯选择。"}${outcome === fbShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，在 250 下每种回退丢的都比救的多（在四分之一预算后切换，丢了先验第一选择能解出的 50 个实例，只救回 6 个），因为切换到的成员从零开始，剩下的预算不够它完成；在 1,000 下，没有切换点消除选择多出的失败（仍然约救 3 个、丢 8 到 10 个）。按时间切换一次和元控制器有同样的缺陷：切换前花掉的预算被扔掉了。唯一有帮助的选择，是在花掉任何预算之前做出的那个。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Selection with one fallback", "带一次回退的选择")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                        <th className="px-2 py-1 font-normal">{t("switch after", "切换于")}</th>
+                        <th className="px-2 py-1 font-normal">{t("selected start: only it / only prior · fails", "选择起点：仅它 / 仅先验 · 失败")}</th>
+                        <th className="px-2 py-1 font-normal">{t("prior's start: only it / only prior · fails", "先验起点：仅它 / 仅先验 · 失败")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fbShown.cells.flatMap((c) =>
+                        c.points.map((pt) => (
+                          <tr key={`${c.budget}-${pt.share}`} className="border-b border-line/40" data-select-fallback-row={`${c.budget}-${Number.isFinite(pt.share) ? pt.share : "never"}`} data-selected={`${pt.selected.selOnly}/${pt.selected.priorOnly}`}>
+                            <td className="px-2 py-0.5">{c.budget.toLocaleString()}</td>
+                            <td className="px-2 py-0.5">{shareName(pt.share)}</td>
+                            <td className="px-2 py-0.5">
+                              {pt.selected.selOnly}/{pt.selected.priorOnly} · {pt.selected.failed}
+                            </td>
+                            <td className="px-2 py-0.5">
+                              {pt.prior.selOnly}/{pt.prior.priorOnly} · {pt.prior.failed}
+                            </td>
+                          </tr>
+                        )),
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
       </div>
     </div>
   );

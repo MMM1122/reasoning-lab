@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -281,5 +281,425 @@ describe("portfolio with a work budget", () => {
     expect(rows[1].common).toBe(88);
     expect([rows[2].identical, rows[3].identical]).toEqual([true, true]);
     expect(rows[0].identical).toBe(false);
+  });
+});
+
+describe("prior feature fixed in advance: LM-cut / h_FF at the start", () => {
+  it("the feature is LM-cut(start) / h_FF(start), and a table carrying it bins by it", () => {
+    const p = instance(3);
+    const x = instanceFeature(p, "lmcut-ff");
+    expect(x).toBeCloseTo(hLmCut(p, p.init) / Math.max(1, hFF(p, p.init)), 12);
+    const table = { feature: "lmcut-ff" as const, thresholds: [x - 1e-9], priors: [{ gc: 1000, ff: 1000, lmcut: 1000 }, { gc: 1000, ff: 1, lmcut: 1000 }], counts: [0, 0] };
+    expect(runPortfolio(p, "learned", { ...DEFAULT_PORTFOLIO, priorTable: table }).events[0].member).toBe("ff");
+    // the same thresholds read as h_FF / goal count put the instance in the other bin
+    expect(runPortfolio(p, "learned", { ...DEFAULT_PORTFOLIO, priorTable: { ...table, feature: "ff-gc", thresholds: [instanceFeature(p) + 1] } }).events[0].member).not.toBe("ff");
+  });
+
+  it("replication with the new feature: no run is clear; on seeds 1–90, the robot and road the two priors choose identically, and fresh seeds give −0.2 ± 1.4", { timeout: 300000 }, () => {
+    const rows = priorReplication(blocks6, { ...DEFAULT_PORTFOLIO, unit: "work", budget: 500, metaCost: 5, switchCost: 25 }, undefined, "lmcut-ff");
+    expect(rows.map((r) => r.clear)).toEqual([false, false, false, false]);
+    expect(rows.map((r) => r.identical)).toEqual([true, false, true, true]);
+    expect([round(rows[1].diff!.mean, 1), round(rows[1].diff!.half, 1)]).toEqual([-0.2, 1.4]);
+    expect([rows[1].better, rows[1].worse]).toEqual([1, 2]);
+    expect(rows.map((r) => r.common)).toEqual([89, 88, 90, 82]);
+  });
+
+  it("on the robot LM-cut equals h_FF at every start, so the feature cannot split the instances", () => {
+    for (let seed = 1; seed <= 10; seed++) expect(instanceFeature(instance(seed, { ...blocks6, domain: "gripper" }), "lmcut-ff")).toBe(1);
+  });
+});
+
+describe("screening a prior feature before the replication", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+  it("counts first searches changed in cross-validated folds; on seeds 1–90 the original feature changes 6 on the towers and none elsewhere, matching the replication's 6 instances that spent less", { timeout: 120000 }, () => {
+    const rows = priorScreenAll(blocks6, p, "ff-gc");
+    expect(rows.map((r) => [r.cfg.domain, r.changedStart, r.verdict])).toEqual([
+      ["blocks", 6, "changes-starts"],
+      ["gripper", 0, "switches-only"],
+      ["road", 0, "switches-only"],
+    ]);
+    expect(rows.map((r) => r.instances)).toEqual([90, 90, 90]);
+    expect([rows[0].screenRuns, rows[0].replicationRuns]).toEqual([270, 1800]);
+  });
+
+  it("LM-cut / h_FF: the robot has one feature value and cannot change any choice; on the towers a table without folds shows 7 changed starts that no fold reproduces", { timeout: 120000 }, () => {
+    const rows = priorScreenAll(blocks6, p, "lmcut-ff");
+    expect(rows.map((r) => [r.cfg.domain, r.distinct, r.changedStart, r.changedStartNoFolds, r.verdict])).toEqual([
+      ["blocks", 14, 0, 7, "switches-only"],
+      ["gripper", 1, 0, 0, "cannot-change"],
+      ["road", 12, 0, 0, "switches-only"],
+    ]);
+  });
+});
+
+describe("screening five features, then replicating the one new feature that passes", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+  it("on the robot and road no feature changes a first search; on the towers h_FF / goal count (6) and h_FF (4) pass", { timeout: 180000 }, () => {
+    const rows = priorScreenFeatures(blocks6, p);
+    expect(rows).toHaveLength(15);
+    const passing = rows.filter((r) => r.changedStart > 0).map((r) => `${r.cfg.domain}:${r.feature}:${r.changedStart}`);
+    expect(passing).toEqual(["blocks:ff-gc:6", "blocks:ff:4"]);
+    // the shared measurements give the same screen as measuring for one feature
+    const one = priorScreenAll(blocks6, p, "lmcut-ff");
+    expect(rows.filter((r) => r.feature === "lmcut-ff").map((r) => [r.changedStart, r.changedStartNoFolds, r.distinct])).toEqual(one.map((r) => [r.changedStart, r.changedStartNoFolds, r.distinct]));
+    expect(rows.filter((r) => r.verdict === "cannot-change").map((r) => `${r.cfg.domain}:${r.feature}`)).toEqual(["gripper:lmcut-ff", "gripper:gap", "road:gc"]);
+  });
+
+  it("h_FF at the start, replicated: 4 instances spend less on seeds 1–90 (as the screen's 4 changed starts), but no cell is clear and fresh seeds give −0.2 ± 1.4", { timeout: 300000 }, () => {
+    const rows = priorReplication(blocks6, p, undefined, "ff");
+    expect(rows.map((r) => r.clear)).toEqual([false, false, false, false]);
+    expect([rows[0].better, rows[0].worse]).toEqual([4, 0]);
+    expect([round(rows[0].diff!.mean, 1), round(rows[0].diff!.half, 1)]).toEqual([-1.8, 1.8]);
+    expect([round(rows[0].boot!.lo, 1), round(rows[0].boot!.hi, 1)]).toEqual([-3.9, -0.2]);
+    expect([round(rows[1].diff!.mean, 1), round(rows[1].diff!.half, 1)]).toEqual([-0.2, 1.4]);
+    expect(rows.map((r) => r.identical)).toEqual([false, false, true, true]);
+  });
+});
+
+describe("switch points: a different kind of prior", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+  it("a switch point switches once, at the point, to the second cheapest start, with no evaluations; never means never", () => {
+    const pr = instance(4);
+    const r = runPortfolio(pr, "learned", { ...p, switchAfter: 10 });
+    expect(r.evaluations).toBe(0);
+    expect(r.switches).toBeLessThanOrEqual(1);
+    if (r.switches) expect(r.events.find((e) => e.kind === "switch")!.at).toBeGreaterThanOrEqual(10);
+    const never = runPortfolio(pr, "learned", { ...p, switchAfter: Infinity });
+    expect([never.switches, never.evaluations]).toEqual([0, 0]);
+  });
+
+  it("replicated on four cells: clearly cheaper than the learned controller everywhere (towers −22.8 ± 5.3, road −131.8 ± 14.5), never better than a single point, so the gain is dropping the meta level, not the bins", { timeout: 300000 }, () => {
+    const cells = switchPointReplication(blocks6, p);
+    expect(cells.map((c) => [c.label, c.cfg.domain, c.clearVsLearned, c.clearBin])).toEqual([
+      ["original", "blocks", true, false],
+      ["fresh-seeds", "blocks", true, false],
+      ["other-domain", "gripper", true, false],
+      ["other-domain", "road", true, false],
+    ]);
+    expect([round(cells[0].report.vsLearned!.mean, 1), round(cells[0].report.vsLearned!.half, 1)]).toEqual([-22.8, 5.3]);
+    expect([round(cells[3].report.vsLearned!.mean, 1), round(cells[3].report.vsLearned!.half, 1)]).toEqual([-131.8, 14.5]);
+    for (const c of cells) expect(c.report.vsGlobalPoint).toEqual({ mean: 0, half: 0 });
+    // every instance is scored once, in its own fold
+    for (const c of cells) for (const r of c.report.rows) expect(r.fold).toBe((r.seed - c.seeds[0]) % 5);
+  });
+});
+
+
+describe("meta evaluation sweep: break-even evaluation cost against never switching", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the learned controller's total is its free-evaluation total plus cost × evaluations, while the budget does not cut it short", () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const prob = instance(seed);
+      const free = runPortfolio(prob, "learned", { ...p, metaCost: 0 });
+      const paid = runPortfolio(prob, "learned", p);
+      if (free.solved && paid.solved && free.total + 5 * free.evaluations <= p.budget) {
+        expect(paid.total).toBe(free.total + 5 * free.evaluations);
+        expect(paid.switches).toBe(free.switches);
+        if (free.evaluations > 0) checked++;
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(8);
+  });
+
+  it("on four cells it never clearly beats never switching, even with free evaluations; road loses clearly at 10, 25 and 50 expansions, and break-even is negative there", { timeout: 300000 }, () => {
+    const cells = metaSweepReplication(blocks6, p);
+    expect(cells.map((c) => `${c.label}-${c.cfg.domain}`)).toEqual(["original-blocks", "fresh-seeds-blocks", "other-domain-gripper", "other-domain-road"]);
+    const below = (x: MetaSweepPoint) => !!x.freeDiff && x.freeDiff.mean + x.freeDiff.half < 0 && !!x.freeDiffBoot && x.freeDiffBoot.hi < 0;
+    const above = (x: MetaSweepPoint) => !!x.freeDiff && x.freeDiff.mean - x.freeDiff.half > 0 && !!x.freeDiffBoot && x.freeDiffBoot.lo > 0;
+    expect(cells.flatMap((c) => c.points).filter(below)).toHaveLength(0);
+    const road = cells[3].points;
+    expect(road.map(above)).toEqual([true, true, true, false]);
+    expect(road.map((x) => round(x.breakEven!, 1))).toEqual([-28.2, -43.3, -19.1, -4.3]);
+    expect(cells[0].points.map((x) => round(x.breakEven!, 2))).toEqual([-0.39, -1.53, -1.44, -7.58]);
+    // the robot finishes before the 50th expansion: no evaluations, so it is never switching
+    expect(cells[2].points.slice(2).map((x) => x.breakEven)).toEqual([null, null]);
+    // evaluating less often means fewer evaluations
+    for (const c of cells) for (let i = 1; i < c.points.length; i++) expect(c.points[i].meanEvaluations).toBeLessThanOrEqual(c.points[i - 1].meanEvaluations);
+  });
+});
+
+describe("switching margin: the learned controller switches only when the alternative looks margin times cheaper", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("margin 1 is the learned controller as it is, and a larger margin never adds switches", () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const prob = instance(seed);
+      expect(runPortfolio(prob, "learned", { ...p, switchMargin: 1 })).toEqual(runPortfolio(prob, "learned", p));
+      const s1 = runPortfolio(prob, "learned", { ...p, switchMargin: 1 }).switches;
+      expect(runPortfolio(prob, "learned", { ...p, switchMargin: 4 }).switches).toBeLessThanOrEqual(s1 + 1);
+    }
+  });
+
+  it("on four cells no margin makes it clearly cheaper than never switching: 99% of switches follow stagnation, which no margin stops", { timeout: 300000 }, () => {
+    const cells = marginSweepReplication(blocks6, p);
+    const pts = cells.flatMap((c) => c.points);
+    expect(pts).toHaveLength(16);
+    expect(pts.filter((x) => !!x.diff && x.diff.mean + x.diff.half < 0)).toHaveLength(0);
+    const switches = pts.reduce((a, x) => a + Math.round(x.meanSwitches * x.instances), 0);
+    const stagnant = pts.reduce((a, x) => a + x.stagnantSwitches, 0);
+    expect([switches, stagnant]).toEqual([352, 348]);
+    // road: the same 80 switches at every margin, all after stagnation, and +131.8 ± 14.5 against never switching
+    const road = cells[3].points;
+    expect(road.map((x) => Math.round(x.meanSwitches * x.instances))).toEqual([80, 80, 80, 80]);
+    expect(road.map((x) => x.stagnantSwitches)).toEqual([80, 80, 80, 80]);
+    expect(`${round(road[0].diff!.mean, 1)}±${round(road[0].diff!.half, 1)}`).toBe("131.8±14.5");
+  });
+});
+
+describe("stagnation threshold: write a search off later", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("on four cells a later write-off shrinks road's loss from +131.8 to +73.6 (80 switches to 9) but never beats never switching", { timeout: 300000 }, () => {
+    const cells = stagnationSweepReplication(blocks6, p);
+    const pts = cells.flatMap((c) => c.points);
+    expect(pts.map((x) => x.stagnation).slice(0, 4)).toEqual([20, 50, 100, Infinity]);
+    expect(pts.filter((x) => !!x.diff && x.diff.mean + x.diff.half < 0)).toHaveLength(0);
+    const road = cells[3].points;
+    expect(road.map((x) => Math.round(x.meanSwitches * x.instances))).toEqual([80, 24, 9, 10]);
+    expect(road.map((x) => round(x.diff!.mean, 1))).toEqual([131.8, 90.9, 73.6, 73.9]);
+    // the default threshold is the margin-1 learned controller
+    expect(`${round(road[0].diff!.mean, 1)}±${round(road[0].diff!.half, 1)}`).toBe("131.8±14.5");
+    // with no write-off, no switch follows stagnation
+    for (const c of cells) expect(c.points[3].stagnantSwitches).toBe(0);
+  });
+});
+
+describe("both fixes for the learned controller: stagnation 100 and evaluation every 100 expansions", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("on four cells it comes close to never switching only by almost never evaluating, and road still loses clearly (+8.8 ± 5.8)", { timeout: 300000 }, () => {
+    const cells = combinedReplication(blocks6, p);
+    expect(cells[0].points.map((x) => x.variant)).toEqual(["as-is", "stagnation-100", "every-100", "both", "both-free"]);
+    const both = cells.map((c) => c.points.find((x) => x.variant === "both")!);
+    expect(both.map((x) => `${round(x.diff!.mean, 1)}±${round(x.diff!.half, 1)}`)).toEqual(["2.4±2.9", "-0.3±1.7", "0±0", "8.8±5.8"]);
+    // fewer than one evaluation per instance on average
+    for (const x of both) expect(x.meanEvaluations).toBeLessThan(1);
+    // evaluating every 100 expansions does nearly all the work: with it, stagnation 20 or 100 makes no difference
+    for (const c of cells) expect(c.points.find((x) => x.variant === "every-100")!.diff).toEqual(c.points.find((x) => x.variant === "both")!.diff);
+    expect(cells.map((c) => (c.breakEven === null ? null : round(c.breakEven, 2)))).toEqual([-7.58, 7.24, null, -4.3]);
+    // the as-is row is the learned controller the earlier sweeps measured
+    expect(`${round(cells[3].points[0].diff!.mean, 1)}±${round(cells[3].points[0].diff!.half, 1)}`).toBe("131.8±14.5");
+  });
+});
+
+describe("a shrinkage estimate of remaining cost for the learned controller", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("with k ≥ 4 it never switches, so it loses exactly its evaluation cost and ties never switching when evaluation is free", { timeout: 300000 }, () => {
+    const cells = estimateReplication(blocks6, p);
+    expect(cells[0].points.map((x) => x.variant)).toEqual(["as-is", "shrink-1", "shrink-4", "shrink-16", "shrink-4-every-100", "shrink-4-free"]);
+    const at = (c: (typeof cells)[number], v: string) => c.points.find((x) => x.variant === v)!;
+    for (const c of cells) {
+      expect(at(c, "shrink-4").meanSwitches).toBe(0);
+      expect(at(c, "shrink-16").diff).toEqual(at(c, "shrink-4").diff);
+      // no switches: every instance is solved exactly as never switching would, so free evaluations tie to the unit
+      expect(at(c, "shrink-4-free").diff!.mean).toBe(0);
+      // and the paid version's loss is its evaluation cost: metaCost × evaluations
+      expect(at(c, "shrink-4").diff!.mean).toBeCloseTo(p.metaCost * at(c, "shrink-4").meanEvaluations, 6);
+    }
+    // k = 1 still switches on road (42 times) and still loses clearly there, less than as-is (131.8)
+    const road = cells[3];
+    expect(Math.round(at(road, "shrink-1").meanSwitches * at(road, "shrink-1").instances)).toBe(42);
+    expect(`${round(at(road, "shrink-1").diff!.mean, 1)}±${round(at(road, "shrink-1").diff!.half, 1)}`).toBe("95.9±12.2");
+    expect(cells.map((c) => `${round(at(c, "shrink-4-every-100").diff!.mean, 1)}±${round(at(c, "shrink-4-every-100").diff!.half, 1)}`)).toEqual(["1±0.4", "0.7±0.4", "0±0", "4.8±0.5"]);
+  });
+});
+
+describe("splitting effort between the two best members instead of switching", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("charges every unit to one budget and alternates between the pair in proportion to its share", () => {
+    const d = leagueInstance(blocks6, 3);
+    const r = runPortfolio(toProblem(d, groundReachable(d)), "learned", { ...p, splitBudget: true });
+    expect(r.total).toBe(r.work + r.overhead);
+    expect(r.overhead).toBe(p.metaCost * r.evaluations + p.switchCost * r.switches);
+    expect(r.events.some((e) => e.note?.startsWith("split:"))).toBe(true);
+  });
+
+  it("is clearly dearer than never switching on every cell, even with free evaluations and switches", { timeout: 300000 }, () => {
+    const cells = splitReplication(blocks6, p);
+    expect(cells[0].points.map((x) => x.variant)).toEqual(["as-is", "split", "split-shrink-4", "split-every-100", "split-free"]);
+    const at = (c: (typeof cells)[number], v: string) => c.points.find((x) => x.variant === v)!;
+    for (const c of cells) expect(at(c, "split-free").diff!.mean - at(c, "split-free").diff!.half).toBeGreaterThan(0);
+    expect(cells.map((c) => `${round(at(c, "split-free").diff!.mean, 1)}±${round(at(c, "split-free").diff!.half, 1)}`)).toEqual(["57.1±14.8", "49.7±12.5", "38±6.3", "110.3±48.2"]);
+    // on road splitting runs out of budget: 74 instances are solved only by never switching
+    expect(at(cells[3], "split").neverOnly).toBe(74);
+    expect(at(cells[2], "split-every-100").diff!.mean).toBe(0);
+  });
+});
+
+describe("is there a regime where the meta level pays", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the sign test matches hand values", () => {
+    expect(signTestP(0, 0)).toBe(1);
+    expect(signTestP(5, 5)).toBe(1);
+    // 0 of 5: 2 × (1/2)^5
+    expect(signTestP(0, 5)).toBeCloseTo(0.0625, 10);
+    expect(signTestP(6, 0)).toBeCloseTo(0.03125, 10);
+  });
+
+  it("over two budgets, two sizes and three domains no controller is clearly cheaper or solves clearly more than never switching", { timeout: 600000 }, () => {
+    const cells = regimeSweep(blocks6, p);
+    expect(cells).toHaveLength(12);
+    for (const c of cells)
+      for (const pt of c.points) {
+        const cheaper = !!pt.diff && pt.diff.mean + pt.diff.half < 0;
+        const more = pt.learnedOnly > pt.neverOnly && signTestP(pt.learnedOnly, pt.neverOnly) < 0.05;
+        expect(cheaper || more).toBe(false);
+      }
+    const at = (d: string, size: string, b: number) => cells.find((c) => c.cfg.domain === d && c.size === size && c.budget === b)!;
+    // one size up at 250 the first-ranked towers search fails on 38 of 90, and splitting rescues only 5 while losing 33
+    const big = at("blocks", "larger", 250);
+    expect(big.cfg.blocks).toBe(8);
+    expect(big.neverFailed).toBe(38);
+    expect(big.points.map((x) => `${x.learnedOnly}/${x.neverOnly}`)).toEqual(["1/11", "0/0", "5/33"]);
+    // road one size up at 250: nothing solves anything
+    expect(at("road", "larger", 250).neverFailed).toBe(90);
+    // at the panel's own size the first-ranked search almost never fails
+    expect(cells.filter((c) => c.size === "as-set").map((c) => c.neverFailed)).toEqual([0, 0, 0, 0, 1, 0]);
+    // the virtual best solver: 26 rescuable instances in all, 105 that no member solves, and real room only on larger towers at 1,000
+    expect(cells.reduce((a, c) => a + c.oracle.rescuable, 0)).toBe(26);
+    expect(cells.reduce((a, c) => a + c.oracle.vbsFailed, 0)).toBe(105);
+    const roomy = at("blocks", "larger", 1000).oracle;
+    expect([roomy.best, round(roomy.meanNever, 1), round(roomy.meanVbs, 1)]).toEqual(["ff", 279.2, 176.5]);
+    for (const c of cells) {
+      expect(c.oracle.meanVbs).toBeLessThanOrEqual(Math.min(c.oracle.meanNever, c.oracle.meanBest) + 1e-9);
+      if (c !== at("blocks", "larger", 1000) && c.oracle.common) expect((c.oracle.meanNever - c.oracle.meanVbs) / c.oracle.meanNever).toBeLessThan(0.11);
+    }
+  });
+});
+
+describe("a different third member for the portfolio", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("greedy best-first on h_add in the LM-cut slot solves every larger towers instance at 250 that the standard members miss", () => {
+    const big = { domain: "blocks" as const, blocks: 8, balls: 7, locations: 8, trucks: 2, packages: 5 };
+    let std = 0,
+      add = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const a = measureMembers(big, seed, { ...p, budget: 250 })!;
+      const b = measureMembers(big, seed, { ...p, budget: 250, memberKinds: { lmcut: "add" } })!;
+      if (a.solved.gc || a.solved.ff || a.solved.lmcut) std++;
+      if (b.solved.lmcut) add++;
+      // the other slots are untouched
+      expect([b.solved.gc, b.solved.ff]).toEqual([a.solved.gc, a.solved.ff]);
+    }
+    expect(add).toBe(20);
+    expect(std).toBeLessThan(20);
+  });
+
+  it("with h_add as the third member the first-ranked search never fails, so the meta level has nothing to rescue and still pays nowhere", { timeout: 600000 }, () => {
+    const cells = regimeSweep(blocks6, p, undefined, { lmcut: "add" });
+    expect(cells.map((c) => c.neverFailed)).toEqual(Array(12).fill(0));
+    for (const c of cells)
+      for (const pt of c.points) {
+        expect(pt.learnedOnly).toBe(0);
+        expect(!!pt.diff && pt.diff.mean + pt.diff.half < 0).toBe(false);
+      }
+    // both fixes leave the controller exactly at never switching
+    for (const c of cells) expect(c.points.find((x) => x.variant === "switch-tuned")!.diff!.mean).toBe(0);
+    // and the oracle has nothing to add: the first-ranked member is already the cheapest on every instance
+    for (const c of cells) expect([c.oracle.rescuable, c.oracle.meanVbs]).toEqual([0, c.oracle.meanNever]);
+  });
+
+  it("the virtual best solver takes the cheapest solving member per instance and counts what nothing solves", () => {
+    const m = (seed: number, total: Record<string, number>, solved: Record<string, boolean>) => ({ seed, feature: 0, ratio: { gc: 0, ff: 0, lmcut: 0 }, solved: solved as Record<"gc" | "ff" | "lmcut", boolean>, total: total as Record<"gc" | "ff" | "lmcut", number> });
+    const run = (solved: boolean, total: number) => ({ solved, total }) as unknown as ReturnType<typeof runPortfolio>;
+    const ms = [m(1, { gc: 10, ff: 30, lmcut: 50 }, { gc: true, ff: true, lmcut: true }), m(2, { gc: 50, ff: 20, lmcut: 50 }, { gc: false, ff: true, lmcut: false }), m(3, { gc: 50, ff: 50, lmcut: 50 }, { gc: false, ff: false, lmcut: false })];
+    const g = oracleGap(ms, new Map([[1, run(true, 12)], [2, run(false, 50)], [3, run(false, 50)]]));
+    expect(g).toEqual({ instances: 3, vbsFailed: 1, best: "ff", bestFailed: 1, rescuable: 1, common: 1, meanNever: 12, meanBest: 30, meanVbs: 10 });
+  });
+});
+
+describe("algorithm selection instead of switching", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("a split chosen on training spend picks the cheaper member on each side, and a constant member when no split helps", () => {
+    const m = (seed: number, ff: number, gcT: number, ffT: number) => ({ seed, feature: 0, h0: { gc: 3, ff, lmcut: 2 }, ratio: { gc: 0, ff: 0, lmcut: 0 }, solved: { gc: true, ff: true, lmcut: true }, total: { gc: gcT, ff: ffT, lmcut: 999 } });
+    // small h_FF: the FF search is cheap; large: the goal-count search is
+    const ms = [m(1, 4, 50, 10), m(2, 5, 60, 12), m(3, 12, 20, 90), m(4, 14, 25, 80)];
+    const s = trainSelectStump(ms, "ff", 1000);
+    expect([s.feature, s.threshold, s.below, s.above, s.trainTotal]).toEqual(["ff", 8.5, "ff", "gc", 67]);
+    const flat = trainSelectStump([m(1, 4, 10, 50), m(2, 9, 10, 60)], "ff", 1000);
+    expect([flat.threshold, flat.below, flat.above]).toEqual([Infinity, "gc", "gc"]);
+  });
+
+  it("one size up, choosing a member at the start solves clearly more at 250 and is not reliably better at 1,000", { timeout: 600000 }, () => {
+    const cells = selectionCells(blocks6, p);
+    const at = (b: number) => cells.find((c) => c.budget === b)!.report;
+    const row = (b: number, s: string, f?: string) => at(b).rows.find((r) => r.selector === s && r.feature === f)!;
+    // never switching runs exactly the prior's first choice
+    for (const b of [250, 1000]) expect(at(b).never.mean).toBeCloseTo(row(b, "prior").mean, 9);
+    const c250 = row(250, "chosen");
+    expect([c250.selOnly, c250.priorOnly, c250.failed]).toEqual([10, 0, 28]);
+    expect(signTestP(c250.selOnly, c250.priorOnly)).toBeLessThan(0.05);
+    expect(round(c250.recovered!, 2)).toBe(0.39);
+    expect([row(250, "prior").failed, row(250, "oracle").failed]).toEqual([38, 21]);
+    const c1000 = row(1000, "chosen");
+    expect([c1000.selOnly, c1000.priorOnly]).toEqual([2, 7]);
+    expect(c1000.diffBoot!.hi).toBeGreaterThan(0);
+    expect(round(c1000.recovered!, 2)).toBe(0.25);
+    expect(c1000.features).toHaveLength(5);
+    // the oracle is a lower bound on every selector's spend
+    for (const b of [250, 1000]) for (const r of at(b).rows) expect(r.mean).toBeGreaterThanOrEqual(row(b, "oracle").mean - 1e-9);
+  });
+});
+
+describe("replicating algorithm selection", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("on fresh towers seeds the gain at 250 is no longer clear; pooled over 180 seeds it is small but clear; road needs only the best single member", { timeout: 600000 }, () => {
+    const cells = selectionReplication(blocks6, p);
+    const cell = (d: string, a: number, b: number) => cells.find((c) => c.cfg.domain === d && c.seeds[0] === a && c.seeds[1] === b)!.report;
+    const row = (r: ReturnType<typeof cell>, s: string) => r.rows.find((x) => x.selector === s)!;
+    const only = (r: ReturnType<typeof cell>, s: string) => `${row(r, s).selOnly}/${row(r, s).priorOnly}`;
+    expect(cells).toHaveLength(7);
+    // the original result, then fresh seeds, then pooled
+    expect(only(cell("blocks", 1, 90), "chosen")).toBe("10/0");
+    expect(only(cell("blocks", 91, 180), "chosen")).toBe("4/2");
+    expect(signTestP(4, 2)).toBeGreaterThan(0.05);
+    expect(only(cell("blocks", 1, 180), "chosen")).toBe("7/0");
+    expect(signTestP(7, 0)).toBeLessThan(0.05);
+    expect(row(cell("blocks", 1, 180), "oracle").selOnly).toBe(31);
+    // road: the prior's first choice fails everywhere and the best single member does what selection does
+    for (const [a, b, n] of [[1, 90, 6], [91, 180, 5]] as const) {
+      const r = cell("road", a, b);
+      expect(row(r, "prior").failed).toBe(90);
+      expect(only(r, "chosen")).toBe(`${n}/0`);
+      expect(only(r, "single")).toBe(`${n}/0`);
+    }
+    // robot: nothing fails, nothing to gain
+    for (const [a, b] of [[1, 90], [91, 180]] as const) expect(row(cell("gripper", a, b), "oracle").selOnly).toBe(0);
+  });
+});
+
+describe("selection with one fallback", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("no switch point beats selection alone: at 250 every fallback loses many instances, at 1,000 none removes selection's extra failures", { timeout: 600000 }, () => {
+    const cells = selectionFallbackCells(blocks6, p);
+    const at = (b: number, sh: number) => cells.find((c) => c.budget === b)!.points.find((x) => x.share === sh)!;
+    const o = (x: { selOnly: number; priorOnly: number }) => `${x.selOnly}/${x.priorOnly}`;
+    // selection alone, pooled over 180 seeds
+    expect(o(at(250, Infinity).selected)).toBe("7/0");
+    expect(o(at(250, Infinity).prior)).toBe("0/0");
+    expect([o(at(250, 0.25).selected), o(at(250, 0.5).selected), o(at(250, 0.75).selected)]).toEqual(["6/50", "3/23", "5/7"]);
+    expect([o(at(1000, Infinity).selected), o(at(1000, 0.5).selected)]).toEqual(["3/8", "4/8"]);
+    for (const sh of [0.25, 0.5, 0.75]) {
+      // at 250 every fallback nets less than selection alone; at 1,000 every one still loses more instances than it saves
+      expect(at(250, sh).selected.selOnly - at(250, sh).selected.priorOnly).toBeLessThan(7);
+      expect(at(1000, sh).selected.priorOnly).toBeGreaterThan(at(1000, sh).selected.selOnly);
+    }
+  });
+
+  it("startWith overrides the prior's ranking for the start and the runner-up", () => {
+    const pr = instance(3);
+    const r = runPortfolio(pr, "learned", { ...p, budget: 300, switchAfter: 50, startWith: ["lmcut", "ff"] });
+    const sw = r.events.find((e) => e.kind === "switch");
+    expect(r.events[0].member).toBe("lmcut");
+    if (sw) expect([sw.member, sw.to]).toEqual(["lmcut", "ff"]);
   });
 });
