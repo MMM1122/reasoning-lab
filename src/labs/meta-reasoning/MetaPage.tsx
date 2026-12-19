@@ -5,6 +5,7 @@ import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { MetaLab } from "./MetaLab";
 import { PortfolioPanel } from "./PortfolioPanel";
+import { FindingsPanel } from "./FindingsPanel";
 
 export function MetaPage() {
   const { t } = useT();
@@ -77,6 +78,8 @@ export function MetaPage() {
         />
       </Section>
       <Section id="research">
+        <h3 className="font-mono text-[11px] uppercase tracking-widest text-accent-2">{t("The record so far", "目前的记录")}</h3>
+        <FindingsPanel />
         <Callout kind="established">{t("Established background: bounded rationality (agents with limited computation), anytime algorithms, and rational metareasoning (choosing computations by their expected value) are recognized research areas. Poole & Mackworth discuss agents with limited computational resources; see the Resources page.", "既有背景：有限理性（计算受限的智能体）、随时算法 (anytime algorithms) 以及理性元推理（按期望价值选择计算）是公认的研究领域。Poole 与 Mackworth 讨论了计算资源有限的智能体；参见资源页。")}</Callout>
         <Callout kind="speculative">{t("Hypotheses you can test here: (H1) meta-reasoning helps most when signal reliability is low and global information is available; (H2) there is an optimal evaluation frequency that shrinks as evaluation cost rises; (H3) restarts are only worthwhile early in the budget. Record your hypothesis, independent and dependent variables, and a falsification criterion in the prompts above before running the batch.", "可在此检验的假设：(H1) 当信号可靠性低且全局信息可得时，元推理帮助最大；(H2) 存在最优评估频率，且随评估代价上升而降低；(H3) 只有在预算早期重启才值得。运行批量实验前，在上面的提示中记录你的假设、自变量与因变量以及证伪标准。")}</Callout>
       </Section>

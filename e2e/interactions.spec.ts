@@ -1020,6 +1020,20 @@ test("splitting effort from the start: never fails at 1,000 but training spend n
   await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-chosen", "250:0|0|0|0|0,1000:0|0|0|0|0");
 });
 
+test("the findings record lists every portfolio experiment, filters by verdict and jumps to a block", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const f = page.locator("[data-findings]");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "17|2|4|8|3");
+  await expect(f.locator("[data-finding]")).toHaveCount(17);
+  await f.getByLabel("Findings filter").selectOption("gain");
+  await expect(f.locator("[data-finding]")).toHaveCount(6);
+  await f.getByLabel("Findings filter").selectOption("rest");
+  await expect(f.locator("[data-finding]")).toHaveCount(11);
+  await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
+  await expect(page.locator("[data-regime]").first()).toBeInViewport();
+});
+
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");

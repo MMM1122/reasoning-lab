@@ -1,0 +1,67 @@
+"use client";
+import { useState } from "react";
+import { useT } from "@/hooks/useT";
+import { FINDINGS, type FindingReplication, type FindingVerdict } from "@/data/findings";
+import { selectClass } from "@/components/simulation/Controls";
+
+type Filter = "all" | "gain" | "rest";
+
+/** The whole record of the portfolio experiments in one table, nulls and losses included. */
+export function FindingsPanel() {
+  const { t } = useT();
+  const [filter, setFilter] = useState<Filter>("all");
+  const verdictName: Record<FindingVerdict, string> = { gain: t("clear gain", "明确收益"), weak: t("weak or a trade-off", "微弱或有取舍"), none: t("no gain", "无收益"), loss: t("loses", "更差") };
+  const verdictClass: Record<FindingVerdict, string> = { gain: "text-solution", weak: "text-warn", none: "text-muted", loss: "text-err" };
+  const repName: Record<FindingReplication, string> = { yes: t("yes", "是"), partly: t("partly", "部分"), no: t("no", "否"), untried: t("not tried", "未尝试") };
+  const count = (v: FindingVerdict) => FINDINGS.filter((f) => f.verdict === v).length;
+  const rows = FINDINGS.filter((f) => filter === "all" || (filter === "gain" ? f.verdict === "gain" || f.verdict === "weak" : f.verdict === "none" || f.verdict === "loss"));
+  const go = (block: string) => document.querySelector(`[${block}]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  return (
+    <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-findings>
+      <p className="text-xs text-muted" data-findings-counts={`${FINDINGS.length}|${count("gain")}|${count("weak")}|${count("none")}|${count("loss")}`}>
+        {t(
+          `The record so far: ${FINDINGS.length} questions asked of the portfolio, with ${count("gain")} clear gains, ${count("weak")} weak or trade-off results, ${count("none")} with no gain and ${count("loss")} where the idea made things worse. Both clear gains came from doing less meta-reasoning or using a better member, not from a smarter controller. Every row can be rerun in its block above; these are observations on this lab's generated domains, not general claims about meta-reasoning.`,
+          `目前的记录：对组合提出了 ${FINDINGS.length} 个问题，其中 ${count("gain")} 个明确收益，${count("weak")} 个微弱或有取舍，${count("none")} 个无收益，${count("loss")} 个让情况变差。两个明确收益都来自做更少的元推理或用更好的成员，而不是更聪明的控制器。每一行都可以在上面对应的区块中重新运行；这些是本实验室生成领域上的观察，不是关于元推理的一般结论。`,
+        )}
+      </p>
+      <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+        <span>{t("Show", "显示")}</span>
+        <select className={`${selectClass} max-w-full`} value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label={t("Findings filter", "发现筛选")}>
+          <option value="all">{t("every experiment", "全部实验")}</option>
+          <option value="gain">{t("gains, weak or clear", "收益（微弱或明确）")}</option>
+          <option value="rest">{t("no gain or worse", "无收益或更差")}</option>
+        </select>
+      </label>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12px]" aria-label={t("Findings of the portfolio experiments", "组合实验的发现")}>
+          <thead>
+            <tr className="border-b border-line text-left text-muted">
+              <th className="px-2 py-1 font-normal">{t("question", "问题")}</th>
+              <th className="px-2 py-1 font-normal">{t("what the instances we tried showed", "我们试过的实例显示")}</th>
+              <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
+              <th className="px-2 py-1 font-normal">{t("held up on new seeds or domains", "在新种子或领域上成立")}</th>
+              <th className="px-2 py-1 font-normal">
+                <span className="sr-only">{t("rerun", "重新运行")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((f) => (
+              <tr key={f.id} className="border-b border-line/40 align-top" data-finding={f.id} data-verdict={f.verdict} data-replication={f.replication}>
+                <td className="px-2 py-1">{t(f.question.en, f.question.zh)}</td>
+                <td className="px-2 py-1 text-muted">{t(f.result.en, f.result.zh)}</td>
+                <td className={`px-2 py-1 font-mono text-[11px] ${verdictClass[f.verdict]}`}>{verdictName[f.verdict]}</td>
+                <td className="px-2 py-1 font-mono text-[11px]">{repName[f.replication]}</td>
+                <td className="px-2 py-1">
+                  <button className="font-mono text-[11px] text-accent underline-offset-2 hover:underline" onClick={() => go(f.block)}>
+                    {t("go to block", "前往区块")}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
