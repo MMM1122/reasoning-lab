@@ -1,4 +1,4 @@
-import { actionCost, applicable, apply, astarPlan, planCost, type PlanningProblem, type StripsAction } from "./planning";
+import { actionCost, applicable, apply, astarPlan, plan, planCost, simulatePlan, stateKey, type PlanningProblem, type StripsAction } from "./planning";
 import { mulberry32 } from "@/lib/random/rng";
 import { MinHeap } from "./heap";
 
@@ -111,6 +111,12 @@ export interface MasOptions {
    * states the higher mean h; the losing product counts towards states built)
    */
   perStepTest?: "forced" | "spread" | "check" | "check2";
+  /**
+   * the states the checks (and the sampled look-ahead) score h on: "walks" (seeded random walks from the start,
+   * default) or "plan" (the states along one cheapest plan from the start and their successors, found by a
+   * uniform-cost search whose expansions are counted in sampleSearch; falls back to walks when it finds no plan)
+   */
+  checkSamples?: "walks" | "plan";
 }
 
 /** A node of the merge tree: a fact, or the product of two subtrees with its table (left · nRight + right → index). */
@@ -149,6 +155,8 @@ export interface MasAbstraction {
   built: number;
   /** label reduction: transitions read to compare labels across the other systems (0 without it) */
   labelWork: number;
+  /** checkSamples "plan": states expanded by the uniform-cost search that found the plan (0 otherwise) */
+  sampleSearch: number;
 }
 
 function atomic(problem: PlanningProblem, f: string, initSet: Set<string>, goalSet: Set<string>): TS {
@@ -412,7 +420,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   const alive = new Uint8Array(L).fill(1);
   const steps: MasStep[] = [];
   const base = { bound, strategy, shrink: shrinkStrategy, labelReduction, perStep, irrelevant };
-  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0, built: 0, labelWork: 0 };
+  if (!order.length) return { ...base, order, steps, root: { nRight: 0, table: Int32Array.of(0, 0), fact: "" }, h: Float64Array.of(0), hInit: 0, peak: 1, lossy: false, labels: L, trials: 0, built: 0, labelWork: 0, sampleSearch: 0 };
 
   type Sys = { ts: TS; node: MergeNode; name: string };
   const leaf = (f: string): Sys => ({ ts: atomic(problem, f, initSet, goalSet), node: { fact: f, nRight: 0, table: Int32Array.of(0, 1) }, name: f });
@@ -670,7 +678,26 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   let result: Sys;
   // lookahead-sampled: reachable states from seeded random walks, and each live system's abstract state for them
   const samples: Set<string>[] = [];
-  if (strategy === "lookahead-sampled" || (perStep && (opts.perStepTest === "check" || opts.perStepTest === "check2"))) {
+  let sampleSearch = 0;
+  if ((strategy === "lookahead-sampled" || (perStep && (opts.perStepTest === "check" || opts.perStepTest === "check2"))) && opts.checkSamples === "plan") {
+    const r = plan(problem, "ucs", 50000);
+    sampleSearch = r.expanded;
+    if (r.plan) {
+      const seen = new Set<string>();
+      const push = (st: Set<string>) => {
+        const k = stateKey(st);
+        if (samples.length < LOOKAHEAD_SAMPLES && !seen.has(k)) {
+          seen.add(k);
+          samples.push(st);
+        }
+      };
+      const along = simulatePlan(problem.init, r.plan).map((x) => new Set(x));
+      along.forEach(push);
+      // then their successors: the states A* puts on its frontier next to the plan
+      for (const st of along) for (const a of problem.actions) if (applicable(st, a)) push(apply(st, a));
+    }
+  }
+  if ((strategy === "lookahead-sampled" || (perStep && (opts.perStepTest === "check" || opts.perStepTest === "check2"))) && !samples.length) {
     const rng = mulberry32((opts.seed ?? 1) * 7919 + 17);
     for (let k = 0; k < LOOKAHEAD_SAMPLES; k++) {
       let st = new Set(problem.init);
@@ -739,7 +766,7 @@ export function buildMas(problem: PlanningProblem, bound = 500, opts: MasOptions
   }
   const T = result.ts;
   const h = T.init >= 0 ? distances(T, costs).h : Float64Array.of();
-  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelsUsed ? countAlive() : L, trials, built, labelWork };
+  return { ...base, order, steps, root: result.node, h, hInit: T.init >= 0 ? h[T.init] : Infinity, peak, lossy, labels: labelsUsed ? countAlive() : L, trials, built, labelWork, sampleSearch };
 }
 
 function evalNode(n: MergeNode, s: Set<string>): number {
@@ -850,7 +877,7 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
 }
 
 /** step axis: goal-distance shrinking with labels reduced every step, or the per-step choice (forced share at 10% / 25%, or the goal-distance spread) */
-export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2";
+export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2" | "step-check-plan";
 export type MasLeagueVariant = MergeStrategy | ShrinkStrategy | StepVariant;
 
 export interface MasLeagueRow {
@@ -864,6 +891,10 @@ export interface MasLeagueRow {
   threshold: number | null;
   /** fixed settings, or the per-step test used */
   rule: "fixed" | "forced" | "spread" | "check" | "check2";
+  /** the checks: states scored on (random walks, or along a cheapest plan and its successors) */
+  samples: "walks" | "plan";
+  /** states expanded to find that plan (0 for walks) */
+  sampleSearch: number;
   /** per-step choice: shrinks that picked bisimulation, of all shrinks; label reductions (all variants) */
   bisimShrinks: number;
   shrinks: number;
@@ -898,8 +929,8 @@ export type MasLeagueAxis = "merge" | "shrink" | "step";
  */
 export function masLeague(problems: { seed: number; problem: PlanningProblem }[], bound: number, cap = 20000, onRow?: (done: number, total: number) => void, axis: MasLeagueAxis = "merge"): { rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number } {
   const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-  type Combo = { variant: MasLeagueVariant; strategy: MergeStrategy; shrink: ShrinkStrategy; labelReduction: boolean; threshold: number | null; rule: MasLeagueRow["rule"] };
-  const fixed = (variant: MasLeagueVariant, strategy: MergeStrategy, shrink: ShrinkStrategy, labelReduction = false): Combo => ({ variant, strategy, shrink, labelReduction, threshold: null, rule: "fixed" });
+  type Combo = { variant: MasLeagueVariant; strategy: MergeStrategy; shrink: ShrinkStrategy; labelReduction: boolean; threshold: number | null; rule: MasLeagueRow["rule"]; samples: MasLeagueRow["samples"] };
+  const fixed = (variant: MasLeagueVariant, strategy: MergeStrategy, shrink: ShrinkStrategy, labelReduction = false): Combo => ({ variant, strategy, shrink, labelReduction, threshold: null, rule: "fixed", samples: "walks" });
   const combos: Combo[] =
     axis === "merge"
       ? MERGE_STRATEGIES.map((strategy) => fixed(strategy, strategy, "h"))
@@ -913,19 +944,20 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
             { ...fixed("step-spread", "linear-goal", "h"), rule: "spread" },
             { ...fixed("step-check", "linear-goal", "h"), rule: "check" },
             { ...fixed("step-check2", "linear-goal", "h"), rule: "check2" },
+            { ...fixed("step-check-plan", "linear-goal", "h"), rule: "check", samples: "plan" },
           ];
   const rows: MasLeagueRow[] = [];
   problems.forEach(({ seed, problem }, i) => {
     for (const c of combos) {
       const t0 = now();
       try {
-        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule } : {}) });
+        const m = buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule, checkSamples: c.samples } : {}) });
         const buildMs = now() - t0;
         const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
         const chosen = m.steps.filter((x) => x.choice?.shrink);
-        rows.push({ seed, ...c, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs, bisimShrinks: chosen.filter((x) => x.choice!.shrink === "bisim").length, shrinks: chosen.length, labelWork: m.labelWork });
+        rows.push({ seed, ...c, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs, bisimShrinks: chosen.filter((x) => x.choice!.shrink === "bisim").length, shrinks: chosen.length, labelWork: m.labelWork, sampleSearch: m.sampleSearch });
       } catch (e) {
-        rows.push({ seed, ...c, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0, bisimShrinks: 0, shrinks: 0, labelWork: 0 });
+        rows.push({ seed, ...c, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0, bisimShrinks: 0, shrinks: 0, labelWork: 0, sampleSearch: 0 });
       }
     }
     onRow?.(i + 1, problems.length);

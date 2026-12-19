@@ -348,6 +348,40 @@ describe("merge strategies and label reduction", () => {
     }
   });
 
+  it("checks scored on states along a cheapest plan: admissible, the plan search counted, the same as walks without a check", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      for (const test of ["check", "check2"] as const) {
+        const m = buildMas(p, 4, { perStep: true, perStepTest: test, checkSamples: "plan", seed: 2 });
+        for (const { state, h } of exact.values()) expect(masValue(m, state), `${name} ${test}`).toBeLessThanOrEqual(h);
+        expect(m.sampleSearch, name).toBeGreaterThan(0);
+      }
+      // no check, no samples: the option changes nothing
+      const a = buildMas(p, 4, { perStep: true, checkSamples: "plan", seed: 2 }),
+        b = buildMas(p, 4, { perStep: true, seed: 2 });
+      expect([a.sampleSearch, a.hInit, a.built]).toEqual([0, b.hInit, b.built]);
+    }
+  });
+
+  it("plan-state check on 10 random instances: road delivery at N = 4 makes the same choices as with walks (95.0 against 86.6); the robot at N = 9 does slightly worse (71.7 against 69.3)", { timeout: 60000 }, () => {
+    const league = (domain: "gripper" | "road", N: number) => {
+      const cfg = { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+      const probs = Array.from({ length: 10 }, (_, i) => {
+        const d = leagueInstance(cfg, i + 1);
+        return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+      });
+      return masLeague(probs, N, 20000, undefined, "step");
+    };
+    const r4 = league("road", 4);
+    const by4 = Object.fromEntries(r4.summary.map((x) => [x.variant, round(x.meanExpanded!, 1)]));
+    expect([by4["h-labels"], by4["step-check"], by4["step-check-plan"]]).toEqual([86.6, 95, 95]);
+    const bis = (r: typeof r4, v: string) => r.rows.filter((x) => x.variant === v).map((x) => x.bisimShrinks);
+    expect(bis(r4, "step-check-plan")).toEqual(bis(r4, "step-check"));
+    expect(round(r4.rows.filter((x) => x.variant === "step-check-plan").reduce((a, x) => a + x.sampleSearch, 0) / 10, 1)).toBe(140.7);
+    const g9 = Object.fromEntries(league("gripper", 9).summary.map((x) => [x.variant, round(x.meanExpanded!, 1)]));
+    expect([g9["step-check"], g9["step-check-plan"]]).toEqual([69.3, 71.7]);
+  });
+
   it("one-step check on 10 random instances: repairs the spread rule at N = 9 (towers 27.6 against 43.2) but keeps road delivery's loss at N = 4 (95.0 against 86.6); the two-step check makes the same choices there at about twice the states built", { timeout: 60000 }, () => {
     const league = (domain: "blocks" | "road", N: number) => {
       const cfg = { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
