@@ -457,6 +457,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               const ftr = sizesShown.rows.find((r) => r.kind === "fact-transfer");
               const sr = sizesShown.rows.find((r) => r.kind === "set");
               const str = sizesShown.rows.find((r) => r.kind === "set-transfer");
+              const dr = sizesShown.rows.find((r) => r.kind === "depth");
+              const dtr = sizesShown.rows.find((r) => r.kind === "depth-transfer");
               const pct = (x: number | undefined) => (x === undefined ? "—" : `${Math.round(100 * x)}%`);
               const factText = (m: Record<string, string> | undefined) => {
                 const fs = Object.entries(m ?? {}).filter(([, v]) => v === "bisim").map(([f]) => f);
@@ -489,6 +491,14 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
                         `Keying the choices by the whole set of facts already merged (instances 1–3), so a choice is reused only when exactly the same system is built: ${fmt(sr.meanShared)} at this bound${str ? `, ${fmt(str.meanShared)} with the N = ${str.from} choices` : ""}, against goal distance ${fmt(sr.meanH)}. A set key is much more specific than a fact key: ${pct(sr.matched)} of the held-out shrinking steps build a set that some voter also built (fact keys: ${pct(fr?.matched)}), and the voters' bisimulation choices ${Object.keys(sr.bySet ?? {}).length ? `agree on ${Object.keys(sr.bySet ?? {}).length} set${Object.keys(sr.bySet ?? {}).length === 1 ? "" : "s"}` : "never fall on a set that a majority of them built"}. ${Object.keys(sr.bySet ?? {}).length ? "" : "So the voted plan is goal distance everywhere: it can never transfer badly, but it also keeps none of the gains that fact keys found at the same bound."} Between a key that always applies and is often wrong (the fact) and a key that is right when it applies and almost never applies (the set), these instances offer no middle that pays.`,
                         `把选择按已合并的全部事实集合记录（实例 1–3），这样只有在构建出完全相同的系统时才沿用一个选择：本界限下 ${fmt(sr.meanShared)}${str ? `，用 N = ${str.from} 的选择时为 ${fmt(str.meanShared)}` : ""}，目标距离为 ${fmt(sr.meanH)}。集合键比事实键具体得多：留出实例中 ${pct(sr.matched)} 的收缩步骤构建出某个投票者也构建过的集合（事实键：${pct(fr?.matched)}），而投票者的双模拟选择${Object.keys(sr.bySet ?? {}).length ? `在 ${Object.keys(sr.bySet ?? {}).length} 个集合上一致` : "从未落在多数投票者都构建过的集合上"}。${Object.keys(sr.bySet ?? {}).length ? "" : "所以投票得出的计划处处是目标距离：它永远不会迁移得很差，但也保留不了事实键在同一界限下找到的任何收益。"}在一个总能用上却常常错的键（事实）和一个用上时对、却几乎用不上的键（集合）之间，这些实例没有提供一个划算的中间方案。`,
                       )}
+                  {dr && (
+                    <p className="text-xs text-muted" data-mas-vote-depth data-depth={fmt(dr.meanShared)} data-depth-transfer={dtr ? fmt(dtr.meanShared) : ""} data-depth-matched={pct(dr.matched)}>
+                      {t(
+                        `A key in between: the fact merged in together with how many facts are already merged ("fact@n"). It reaches ${pct(dr.matched)} of the held-out shrinking steps here and gives ${fmt(dr.meanShared)} at this bound${dtr ? ` and ${fmt(dtr.meanShared)} with the N = ${dtr.from} choices` : ""}, against goal distance ${fmt(dr.meanH)}. On the instances we tried it was the best key on the robot at N = 9 (48.4 against 49.6 for facts and 52.4 for goal distance), kept part of the fact keys' gain at N = 4 (89.8 against 83.0 and 107.8), and stopped the bad transfers of fact keys from N = 4 to 9 on the towers and from 4 to 64 on the robot (both back to goal distance). It did not fix the robot from N = 4 to 9 (70.8 against 52.4): there the same fact at the same depth still wants a different shrink at the larger bound. Better, but not safe.`,
+                        `一个介于两者之间的键：合并进来的事实，加上已经合并了多少个事实（"fact@n"）。它在这里覆盖留出实例 ${pct(dr.matched)} 的收缩步骤，本界限下得到 ${fmt(dr.meanShared)}${dtr ? `，用 N = ${dtr.from} 的选择时为 ${fmt(dtr.meanShared)}` : ""}，目标距离为 ${fmt(dr.meanH)}。在我们试过的实例上，它是 N = 9 机器人上最好的键（48.4，事实键 49.6，目标距离 52.4），在 N = 4 保留了事实键的一部分收益（89.8，对 83.0 和 107.8），并且阻止了事实键在积木塔 N = 4 到 9、机器人 N = 4 到 64 的糟糕迁移（两者都回到目标距离）。它没有修好机器人从 N = 4 到 9 的迁移（70.8 对 52.4）：在那里，同一深度的同一事实在更大的界限下仍然需要不同的收缩。更好，但不安全。`,
+                      )}
+                    </p>
+                  )}
                     </p>
                   )}
                 </div>

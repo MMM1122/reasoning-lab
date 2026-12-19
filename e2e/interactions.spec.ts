@@ -898,6 +898,8 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(vt.locator("[data-mas-vote-set]")).toHaveAttribute("data-fact-matched", "97%");
   await expect(vt.locator("[data-mas-vote-set]")).toHaveAttribute("data-set-voted", "0");
   await expect(vt.locator("[data-mas-vote-set]")).toContainText("the voted plan is goal distance everywhere");
+  await expect(vt.locator("[data-mas-vote-depth]")).toHaveAttribute("data-depth-transfer", "29.6");
+  await expect(vt.locator("[data-mas-vote-depth]")).toHaveAttribute("data-depth-matched", "86%");
   await expect(vt.locator("[data-mas-vote-variants]")).toContainText("does not carry over");
 });
 

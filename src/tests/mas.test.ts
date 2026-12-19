@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blocksDomain, gripperDomain, groundReachable, roadDeliveryDomain, toProblem } from "@/lib/algorithms/schemas";
 import { actionCost, applicable, apply, astarPlan, keyAndDoor, packageDelivery, plan, planCost, satisfiesGoal, stateKey, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
-import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, shrinksBySet, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
+import { buildMas, masCompare, masLeague, masSearch, masSearchOracle, masSweep, masValue, mergeOrder, shrinksByFact, shrinksBySet, shrinksByDepth, MERGE_STRATEGIES, SHRINK_STRATEGIES } from "@/lib/algorithms/mas";
 import { leagueInstance } from "@/lib/algorithms/league";
 import { round } from "@/lib/statistics/stats";
 import { satProblem } from "@/lib/simulation/planJobs";
@@ -525,6 +525,37 @@ describe("merge strategies and label reduction", () => {
       expect(`${Math.round(100 * by("set").matched!)}%`).toBe(share);
       expect(by("set").matched!).toBeLessThan(by("fact").matched!);
     }
+  });
+
+  it("shrink choices keyed by fact and depth sit between fact and set keys: best on the robot at N = 9, safe on the towers' transfer, not on the robot's", { timeout: 300000 }, () => {
+    const job = (domain: "blocks" | "gripper", bound: number) => {
+      const r = runPlanJob({ kind: "masvotesize", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, bound });
+      if (r.kind !== "masvotesize") throw new Error("wrong job");
+      return (k: string) => r.rows.find((x) => x.kind === k)!;
+    };
+    const v = (row: { meanShared: number | null }) => round(row.meanShared!, 1);
+    const r9 = job("gripper", 9);
+    expect([v(r9("depth")), v(r9("fact")), round(r9("depth").meanH!, 1), v(r9("depth-transfer"))]).toEqual([48.4, 49.6, 52.4, 70.8]);
+    const r4 = job("gripper", 4);
+    expect([v(r4("depth")), v(r4("fact")), v(r4("set"))]).toEqual([89.8, 83, 107.8]);
+    const t9 = job("blocks", 9);
+    expect([v(t9("depth-transfer")), v(t9("fact-transfer"))]).toEqual([7.8, 27.4]);
+    // reach: between the set key and the fact key
+    for (const by of [r9, r4, t9]) {
+      expect(by("depth").matched!).toBeGreaterThan(by("set").matched!);
+      expect(by("depth").matched!).toBeLessThanOrEqual(by("fact").matched!);
+    }
+    // every depth key is the step's fact and the size of its merged set
+    expect(Object.keys(r4("depth").byDepth!).every((k) => /@\d+$/.test(k))).toBe(true);
+  });
+
+  it("depth keys name the fact and the number of facts merged", () => {
+    const d = leagueInstance({ domain: "gripper", blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 }, 1);
+    const m = buildMas(toProblem(d, groundReachable(d)), 4, { perStep: true, shrinkPlan: [], seed: 1 });
+    for (const st of m.steps) expect(st.depth).toBe(`${st.fact}@${st.set!.split("+").length}`);
+    const key = Object.keys(shrinksByDepth(m))[0];
+    const again = buildMas(toProblem(d, groundReachable(d)), 4, { perStep: true, seed: 1, shrinkByDepth: { [key]: "bisim" } });
+    expect(again.steps.find((st) => st.depth === key)!.choice!.shrink).toBe("bisim");
   });
 
   it("a set-keyed plan applies its shrink only when exactly that set is merged", () => {
