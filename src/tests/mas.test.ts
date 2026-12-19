@@ -420,6 +420,25 @@ describe("merge strategies and label reduction", () => {
     expect([towers.by["step-search-4"], towers.by["step-search-4-astar"]]).toEqual([110.8, 85.8]);
   });
 
+  it("cheaper A* scoring: 2 sub-problems capped at 500 keep the towers at 86.9 for 3,649 scoring expansions, and the plan chosen on the first instance, reused, breaks even after 12 searches", { timeout: 120000 }, () => {
+    const cfg = { domain: "blocks" as const, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+    const probs = Array.from({ length: 10 }, (_, i) => {
+      const d = leagueInstance(cfg, i + 1);
+      return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+    });
+    const r = masLeague(probs, 4, 20000, undefined, "step");
+    const by = Object.fromEntries(r.summary.map((x) => [x.variant, round(x.meanExpanded!, 1)]));
+    const work = (v: string) => Math.round(r.rows.filter((x) => x.variant === v).reduce((a, x) => a + x.sampleSearch, 0) / 10);
+    expect([by.h, by["step-search-4-astar"], by["step-search-4-astar-2"], by["step-search-4-shared"]]).toEqual([123.9, 85.8, 86.9, 89.1]);
+    expect([work("step-search-4-astar"), work("step-search-4-astar-2"), work("step-search-4-shared")]).toEqual([8295, 3649, 393]);
+    // the shared rule pays its scoring on the first instance only, and that instance gets the full A*-scored choice
+    const shared = r.rows.filter((x) => x.variant === "step-search-4-shared");
+    expect(shared.slice(1).every((x) => x.sampleSearch === 0)).toBe(true);
+    expect(shared[0].expanded).toBe(r.rows.find((x) => x.variant === "step-search-4-astar" && x.seed === 1)!.expanded);
+    const breakEven = (v: string) => Math.ceil(work(v) / (r.summary.find((x) => x.variant === "h")!.meanExpanded! - r.summary.find((x) => x.variant === v)!.meanExpanded!));
+    expect([breakEven("step-search-4-astar"), breakEven("step-search-4-astar-2"), breakEven("step-search-4-shared")]).toEqual([218, 99, 12]);
+  });
+
   it("A*-scored search stays admissible, and mean-h scoring spends no scoring expansions", () => {
     for (const [name, p] of problems) {
       const exact = exactDistances(p);

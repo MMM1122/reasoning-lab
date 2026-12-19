@@ -37,6 +37,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     "step-check-plan": t("one-step check, states along a cheapest plan", "一步检查，最便宜计划沿途的状态"),
     "step-search-4": t("first 4 shrinks searched (16 abstractions), best sampled h", "前 4 次收缩全搜索（16 个抽象），取采样 h 最高者"),
     "step-search-4-astar": t("first 4 shrinks searched, fewest A* expansions on 5 sampled sub-problems", "前 4 次收缩全搜索，取 5 个采样子问题上 A* 扩展最少者"),
+    "step-search-4-astar-2": t("the same, 2 sub-problems capped at 500", "同上，2 个子问题、上限 500"),
+    "step-search-4-shared": t("the A*-scored choice from the first instance, reused", "第一个实例上按 A* 打分的选择，重复使用"),
   };
   const variantName = (v: MasLeagueVariant) => (v in stepName ? stepName[v as StepVariant] : v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
   const [stepPrediction, setStepPrediction] = useState<"" | "same" | "fewer" | "more">("");
@@ -116,7 +118,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例")
               : axis === "shrink"
                 ? t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")
-                : t("▶ 10 step rules on 10 random instances", "▶ 10 种逐步规则、10 个随机实例")}
+                : t("▶ 12 step rules on 10 random instances", "▶ 12 种逐步规则、10 个随机实例")}
         </button>
         {running && (
           <button className={buttonClass} onClick={jobs.cancel}>
@@ -250,8 +252,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             return (
               <p className="max-w-3xl text-[11px] text-muted" data-mas-search={`${round(sr.meanExpanded, 1)}|${round(sr.meanBuilt, 1)}`}>
                 {t(
-                  `The ninth rule drops step-by-step choice for the first four shrinks: it builds all 16 combinations of goal distance and bisimulation for them (later shrinks use goal distance), finishes every abstraction, and keeps the one with the highest mean h on the walk samples. Here: ${round(sr.meanExpanded, 1)} expansions against ${round(c1.meanExpanded, 1)} for the one-step check, at ${round(sr.meanBuilt, 1)} states built on average against ${round(c1.meanBuilt, 1)}. On the instances we tried it helps the robot at N = 9 (58.6 against 69.3) and hurts the towers at N = 9 (29.3 against 27.6). On road delivery at N = 4 it still lands on 95.0, although one of the same 16 abstractions needs only 84.5 expansions on average (found by running A* with each of them, which uses the answer, so it is a measure of head-room, not a method). So the road loss is neither greediness nor where the samples lie: mean h on reachable states does not rank these abstractions the way A* expansions do. The last rule tests that directly.`,
-                  `第九条规则对前四次收缩放弃逐步选择：为它们构建目标距离与双模拟的全部 16 种组合（之后的收缩用目标距离），完成每个抽象，保留在游走样本上平均 h 最高的那个。这里：扩展 ${round(sr.meanExpanded, 1)}，一步检查为 ${round(c1.meanExpanded, 1)}；平均构建 ${round(sr.meanBuilt, 1)} 个状态，对比 ${round(c1.meanBuilt, 1)}。在我们试过的实例上，它帮助了 N = 9 的机器人（58.6 对 69.3），却使 N = 9 的积木塔变差（29.3 对 27.6）。在 N = 4 的道路配送上它仍落在 95.0，尽管同样 16 个抽象中有一个平均只需扩展 84.5 次（这是用每个抽象运行 A* 找到的，用到了答案，所以它衡量的是上升空间，而不是一种方法）。所以道路的损失既不是贪心造成的，也与采样位置无关：可达状态上的平均 h 对这些抽象的排序与 A* 扩展数不一致。最后一条规则直接检验这一点。`,
+                  `The ninth rule drops step-by-step choice for the first four shrinks: it builds all 16 combinations of goal distance and bisimulation for them (later shrinks use goal distance), finishes every abstraction, and keeps the one with the highest mean h on the walk samples. Here: ${round(sr.meanExpanded, 1)} expansions against ${round(c1.meanExpanded, 1)} for the one-step check, at ${round(sr.meanBuilt, 1)} states built on average against ${round(c1.meanBuilt, 1)}. On the instances we tried it helps the robot at N = 9 (58.6 against 69.3) and hurts the towers at N = 9 (29.3 against 27.6). On road delivery at N = 4 it still lands on 95.0, although one of the same 16 abstractions needs only 84.5 expansions on average (found by running A* with each of them, which uses the answer, so it is a measure of head-room, not a method). So the road loss is neither greediness nor where the samples lie: mean h on reachable states does not rank these abstractions the way A* expansions do. The tenth rule tests that directly.`,
+                  `第九条规则对前四次收缩放弃逐步选择：为它们构建目标距离与双模拟的全部 16 种组合（之后的收缩用目标距离），完成每个抽象，保留在游走样本上平均 h 最高的那个。这里：扩展 ${round(sr.meanExpanded, 1)}，一步检查为 ${round(c1.meanExpanded, 1)}；平均构建 ${round(sr.meanBuilt, 1)} 个状态，对比 ${round(c1.meanBuilt, 1)}。在我们试过的实例上，它帮助了 N = 9 的机器人（58.6 对 69.3），却使 N = 9 的积木塔变差（29.3 对 27.6）。在 N = 4 的道路配送上它仍落在 95.0，尽管同样 16 个抽象中有一个平均只需扩展 84.5 次（这是用每个抽象运行 A* 找到的，用到了答案，所以它衡量的是上升空间，而不是一种方法）。所以道路的损失既不是贪心造成的，也与采样位置无关：可达状态上的平均 h 对这些抽象的排序与 A* 扩展数不一致。第十条规则直接检验这一点。`,
                 )}
               </p>
             );
@@ -265,10 +267,54 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             return (
               <p className="max-w-3xl text-[11px] text-muted" data-mas-search-astar={`${round(sa.meanExpanded, 1)}|${Math.round(work)}`}>
                 {t(
-                  `The last rule searches the same 16 abstractions but scores each by what A* actually does with it: the expansions it needs on 5 small problems that start from sampled states other than the start (capped at 2,000 each), so the real problem's answer is never used. Here: ${round(sa.meanExpanded, 1)} expansions against ${round(sh.meanExpanded, 1)} with mean-h scoring, at ${Math.round(work).toLocaleString()} scoring expansions per instance. On the instances we tried it recovers road delivery at N = 4 (84.7, against 95.0 with mean h and 84.5 for the best of the 16) and the towers at N = 4 (85.8 against 110.8), so mean h was the wrong score. But the scoring costs about 6,500 expansions per instance, far more than the search it improves: worth it only if the abstraction is reused for many searches.`,
-                  `最后一条规则搜索同样的 16 个抽象，但按 A* 实际使用它的表现打分：在 5 个从起点以外的采样状态出发的小问题上所需的扩展数（每个上限 2,000），所以从不使用真实问题的答案。这里：扩展 ${round(sa.meanExpanded, 1)}，平均 h 打分为 ${round(sh.meanExpanded, 1)}；每个实例打分扩展 ${Math.round(work).toLocaleString()} 次。在我们试过的实例上，它找回了 N = 4 的道路配送（84.7，平均 h 打分为 95.0，16 个中最好的为 84.5）和 N = 4 的积木塔（85.8 对 110.8），所以平均 h 是错误的分数。但打分每个实例约需 6,500 次扩展，远多于它所改进的搜索：只有当抽象被许多次搜索重复使用时才值得。`,
+                  `The tenth rule searches the same 16 abstractions but scores each by what A* actually does with it: the expansions it needs on 5 small problems that start from sampled states other than the start (capped at 2,000 each), so the real problem's answer is never used. Here: ${round(sa.meanExpanded, 1)} expansions against ${round(sh.meanExpanded, 1)} with mean-h scoring, at ${Math.round(work).toLocaleString()} scoring expansions per instance. On the instances we tried it recovers road delivery at N = 4 (84.7, against 95.0 with mean h and 84.5 for the best of the 16) and the towers at N = 4 (85.8 against 110.8), so mean h was the wrong score. But the scoring costs about 6,500 expansions per instance, far more than the search it improves: worth it only if the abstraction is reused for many searches.`,
+                  `第十条规则搜索同样的 16 个抽象，但按 A* 实际使用它的表现打分：在 5 个从起点以外的采样状态出发的小问题上所需的扩展数（每个上限 2,000），所以从不使用真实问题的答案。这里：扩展 ${round(sa.meanExpanded, 1)}，平均 h 打分为 ${round(sh.meanExpanded, 1)}；每个实例打分扩展 ${Math.round(work).toLocaleString()} 次。在我们试过的实例上，它找回了 N = 4 的道路配送（84.7，平均 h 打分为 95.0，16 个中最好的为 84.5）和 N = 4 的积木塔（85.8 对 110.8），所以平均 h 是错误的分数。但打分每个实例约需 6,500 次扩展，远多于它所改进的搜索：只有当抽象被许多次搜索重复使用时才值得。`,
                 )}
               </p>
+            );
+          })()}
+          {shown.axis === "step" && (() => {
+            const base = shown.summary.find((x) => x.variant === "h");
+            const vs = (["step-search-4-astar", "step-search-4-astar-2", "step-search-4-shared"] as const).map((v) => shown.summary.find((x) => x.variant === v));
+            if (!base || base.meanExpanded === null || vs.some((x) => !x || x.meanExpanded === null)) return null;
+            const lines = vs.map((x) => {
+              const rs = shown.rows.filter((r) => r.variant === x!.variant);
+              const work = rs.reduce((a, r) => a + r.sampleSearch, 0) / Math.max(1, rs.length);
+              const saved = base.meanExpanded! - x!.meanExpanded!;
+              return { variant: x!.variant, expanded: x!.meanExpanded!, work, saved, breakEven: saved > 0 ? Math.ceil(work / saved) : null };
+            });
+            const fmt = (b: number | null) => (b === null ? t("never", "永不") : b.toLocaleString());
+            return (
+              <div className="max-w-3xl space-y-1" data-mas-breakeven={lines.map((l) => fmt(l.breakEven)).join("|")}>
+                <p className="text-[11px] text-muted">
+                  {t(
+                    `Is A* scoring worth its cost? The scoring expansions are paid once per abstraction; the expansions it saves (against plain goal-distance shrinking) are saved on every search that uses it. Break-even is the number of searches after which the saving has paid back the scoring: scoring per instance ÷ expansions saved per search. Two cheaper versions: two sub-problems capped at 500 expansions instead of five capped at 2,000, and a shared choice that scores only on the first instance and reuses its goal-distance/bisimulation plan on the other nine (the scoring is spread over all ten). It counts expansions only, not the states built for the 16 abstractions. On the instances we tried the two-problem version keeps most of the gain (towers N = 4: 86.9 against 85.8) at about 40% of the scoring, and the shared plan brings break-even down to tens of searches on the towers and the robot at N = 4 (12 and 45), because one choice transfers across instances of a domain. Where nothing is saved (road at N = 9 and 64, towers at N = 9) no amount of reuse pays.`,
+                    `A* 打分值得它的代价吗？打分扩展对每个抽象只付一次；它省下的扩展（相对普通的目标距离收缩）在每次使用该抽象的搜索中都会省下。盈亏平衡点是节省收回打分成本所需的搜索次数：每实例打分扩展 ÷ 每次搜索省下的扩展。两个更便宜的版本：2 个上限 500 的子问题代替 5 个上限 2,000 的子问题；以及共享选择，只在第一个实例上打分，在其余九个实例上重复使用它的目标距离/双模拟计划（打分成本分摊到十个实例）。这里只计扩展，不计为 16 个抽象构建的状态。在我们试过的实例上，两个子问题的版本以约 40% 的打分成本保留了大部分收益（N = 4 的积木塔：86.9 对 85.8），而共享计划把积木塔和机器人在 N = 4 的盈亏平衡点降到几十次搜索（12 和 45），因为一个选择能在同一领域的实例间迁移。在没有任何节省的地方（N = 9 和 64 的道路、N = 9 的积木塔），再多的重复使用也不划算。`,
+                  )}
+                </p>
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Break-even of A* scoring", "A* 打分的盈亏平衡")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("rule", "规则")}</th>
+                      <th className="px-2 py-1 font-normal">{t("expanded", "扩展")}</th>
+                      <th className="px-2 py-1 font-normal">{t("saved / search", "每次搜索节省")}</th>
+                      <th className="px-2 py-1 font-normal">{t("scoring / instance", "每实例打分")}</th>
+                      <th className="px-2 py-1 font-normal">{t("break-even searches", "盈亏平衡搜索次数")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((l) => (
+                      <tr key={l.variant} className="border-b border-line/40" data-mas-breakeven-row={l.variant}>
+                        <td className="px-2 py-0.5">{variantName(l.variant)}</td>
+                        <td className="px-2 py-0.5">{round(l.expanded, 1)}</td>
+                        <td className="px-2 py-0.5">{round(l.saved, 1)}</td>
+                        <td className="px-2 py-0.5">{Math.round(l.work).toLocaleString()}</td>
+                        <td className="px-2 py-0.5">{fmt(l.breakEven)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             );
           })()}
           {shown.axis === "shrink" && (

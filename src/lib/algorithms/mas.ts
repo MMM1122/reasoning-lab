@@ -902,7 +902,7 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
 }
 
 /** step axis: goal-distance shrinking with labels reduced every step, or the per-step choice (forced share at 10% / 25%, or the goal-distance spread) */
-export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2" | "step-check-plan" | "step-search-4" | "step-search-4-astar";
+export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2" | "step-check-plan" | "step-search-4" | "step-search-4-astar" | "step-search-4-astar-2" | "step-search-4-shared";
 export type MasLeagueVariant = MergeStrategy | ShrinkStrategy | StepVariant;
 
 export interface MasLeagueRow {
@@ -915,10 +915,10 @@ export interface MasLeagueRow {
   /** per-step choice: the threshold on the forced share (null when the choice is fixed or uses the spread test) */
   threshold: number | null;
   /** fixed settings, or the per-step test used */
-  rule: "fixed" | "forced" | "spread" | "check" | "check2" | "search" | "search-astar";
+  rule: "fixed" | "forced" | "spread" | "check" | "check2" | "search" | "search-astar" | "search-astar-2" | "search-shared";
   /** the checks: states scored on (random walks, or along a cheapest plan and its successors) */
   samples: "walks" | "plan";
-  /** states expanded to choose: the plan search for plan samples, or the sub-problem A* runs for search-astar (else 0) */
+  /** states expanded to choose: the plan search for plan samples, or the sub-problem A* runs for search-astar (else 0; search-shared pays them on the first instance only) */
   sampleSearch: number;
   /** per-step choice: shrinks that picked bisimulation, of all shrinks; label reductions (all variants) */
   bisimShrinks: number;
@@ -972,13 +972,23 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
             { ...fixed("step-check-plan", "linear-goal", "h"), rule: "check", samples: "plan" },
             { ...fixed("step-search-4", "linear-goal", "h"), rule: "search" },
             { ...fixed("step-search-4-astar", "linear-goal", "h"), rule: "search-astar" },
+            { ...fixed("step-search-4-astar-2", "linear-goal", "h"), rule: "search-astar-2" },
+            { ...fixed("step-search-4-shared", "linear-goal", "h"), rule: "search-shared" },
           ];
+  // search-shared: the shrink plan chosen by A* scoring on the first instance, reused on the others
+  let sharedPlan: ShrinkStrategy[] | null = null;
   const rows: MasLeagueRow[] = [];
   problems.forEach(({ seed, problem }, i) => {
     for (const c of combos) {
       const t0 = now();
       try {
-        const m = c.rule === "search" || c.rule === "search-astar" ? masSearch(problem, bound, 4, seed, c.rule === "search" ? "h" : "astar") : buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule, checkSamples: c.samples } : {}) });
+        const shared = c.rule === "search-shared" && sharedPlan ? buildMas(problem, bound, { perStep: true, shrinkPlan: sharedPlan, seed }) : null;
+        const m = shared
+          ? shared
+          : c.rule === "search" || c.rule === "search-astar" || c.rule === "search-astar-2" || c.rule === "search-shared"
+            ? masSearch(problem, bound, 4, seed, c.rule === "search" ? "h" : "astar", c.rule === "search-astar-2" ? { problems: 2, cap: 500 } : {})
+            : buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule, checkSamples: c.samples } : {}) });
+        if (c.rule === "search-shared" && !shared) sharedPlan = (m as MasAbstraction & { plan: ShrinkStrategy[] }).plan;
         const buildMs = now() - t0;
         const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
         const chosen = m.steps.filter((x) => x.choice?.shrink);
@@ -1017,7 +1027,9 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
  * problems that start from sampled states other than the start (fewer is better; those expansions are counted in
  * scoreExpanded), so the real problem's answer is never used.
  */
-export function masSearch(problem: PlanningProblem, bound: number, k: number, seed = 1, scoreBy: "h" | "astar" = "h"): MasAbstraction & { combos: number; plan: ShrinkStrategy[]; scoreExpanded: number } {
+export function masSearch(problem: PlanningProblem, bound: number, k: number, seed = 1, scoreBy: "h" | "astar" = "h", sub: { problems?: number; cap?: number } = {}): MasAbstraction & { combos: number; plan: ShrinkStrategy[]; scoreExpanded: number } {
+  const subProblems = sub.problems ?? SUB_PROBLEMS,
+    subCap = sub.cap ?? SUB_CAP;
   const base = buildMas(problem, bound, { perStep: true, shrinkPlan: [], seed });
   const shrinking = base.steps.filter((x) => x.choice?.limit !== undefined).length;
   const kk = Math.min(k, shrinking);
@@ -1032,7 +1044,7 @@ export function masSearch(problem: PlanningProblem, bound: number, k: number, se
       if (seen.has(key) || problem.goal.every((g) => st.has(g))) continue;
       seen.add(key);
       subStarts.push(st);
-      if (subStarts.length >= SUB_PROBLEMS) break;
+      if (subStarts.length >= subProblems) break;
     }
   }
   let scoreExpanded = 0;
@@ -1041,7 +1053,7 @@ export function masSearch(problem: PlanningProblem, bound: number, k: number, se
     if (scoreBy === "astar") {
       let total = 0;
       for (const st of subStarts) {
-        const r = astarPlan({ ...problem, init: [...st] }, SUB_CAP, (_, x) => masValue(m, x), 1, 1);
+        const r = astarPlan({ ...problem, init: [...st] }, subCap, (_, x) => masValue(m, x), 1, 1);
         total += r.expanded;
       }
       scoreExpanded += total;
