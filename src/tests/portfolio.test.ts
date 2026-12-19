@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -725,12 +725,28 @@ describe("splitting effort from the start", () => {
   it("a 10% split never fails at 1,000 but spends more; at 250 every split loses; training spend always picks no split", { timeout: 600000 }, () => {
     const cells = selectionSplitStartCells(blocks6, p);
     const at = (b: number) => cells.find((c) => c.budget === b)!;
-    const pt = (b: number, sh: number | "chosen") => at(b).points.find((x) => x.share === sh)!;
+    const pt = (b: number, sh: number | "chosen" | "prior") => at(b).points.find((x) => x.share === sh)!;
     expect([at(250).priorFailed, at(1000).priorFailed]).toEqual([76, 4]);
     expect([pt(1000, 0.1).failed, pt(1000, 0).failed]).toEqual([0, 9]);
     expect(pt(1000, 0.1).mean).toBeGreaterThan(pt(1000, 0).mean);
     for (const sh of [0.1, 0.25, 0.5]) expect(pt(250, sh).priorOnly).toBeGreaterThan(pt(250, sh).selOnly);
     for (const b of [250, 1000]) expect(pt(b, "chosen").shares).toEqual([0, 0, 0, 0, 0]);
+    // the prior's own row agrees with the failure count derived from selection alone
+    for (const b of [250, 1000]) expect(pt(b, "prior").failed).toBe(at(b).priorFailed);
+    // priced: the 10% split at 1,000 breaks even with the prior's choice at about 2.5 budgets per failure; at 250 never
+    expect(round(breakEvenPrice(pt(1000, 0.1), pt(1000, "prior"), 180, 1000)!, 1)).toBe(2.5);
+    expect(breakEvenPrice(pt(250, 0.1), pt(250, "prior"), 180, 250)).toBeNull();
+  });
+
+  it("failure pricing: k = 1 leaves the mean alone, each extra budget adds the failure share, and break-even matches", () => {
+    const a = { mean: 300, failed: 0 },
+      b = { mean: 280, failed: 4 };
+    expect(pricedMean(b, 100, 1000, 1)).toBe(280);
+    expect(pricedMean(b, 100, 1000, 3)).toBe(280 + 80);
+    const k = breakEvenPrice(a, b, 100, 1000)!;
+    expect(k).toBeCloseTo(1.5, 12);
+    expect(pricedMean(a, 100, 1000, k)).toBeCloseTo(pricedMean(b, 100, 1000, k), 9);
+    expect(breakEvenPrice(b, a, 100, 1000)).toBeNull();
   });
 
   it("a fixed split charges one switch and gives the runner-up about its share of the expansions", () => {

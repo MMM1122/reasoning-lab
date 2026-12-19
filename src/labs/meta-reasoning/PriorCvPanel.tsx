@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -14,6 +14,7 @@ type SelRepOutcome = "holds" | "weaker" | "gone";
 type FallbackOutcome = "helps" | "never";
 type PreregOutcome = "clear" | "direction" | "reversed";
 type SplitStartOutcome = "safer" | "worse";
+type PriceOutcome = "low" | "high" | "never";
 
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
@@ -83,6 +84,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prePrediction, setPrePrediction] = useState<PreregOutcome | "">("");
   const [ss, setSs] = useState<{ cells: SplitStartCell[]; key: string; prediction: SplitStartOutcome } | null>(null);
   const [ssPrediction, setSsPrediction] = useState<SplitStartOutcome | "">("");
+  const [pricePrediction, setPricePrediction] = useState<PriceOutcome | "">("");
+  const [priced, setPriced] = useState<{ key: string; prediction: PriceOutcome } | null>(null);
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
@@ -1603,7 +1606,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             const small = big.points.find((x) => x.share === 0.1);
             const outcome: SplitStartOutcome = small && small.failed < big.priorFailed ? "safer" : "worse";
             const chosen = (c: SplitStartCell) => c.points.find((x) => x.share === "chosen")!;
-            const shareName = (sh: number | "chosen") => (sh === "chosen" ? t("chosen on training folds", "在训练折上选") : sh === 0 ? t("0 (selection alone)", "0（单纯选择）") : `${Math.round(100 * sh)}%`);
+            const shareName = (sh: number | "chosen" | "prior") => (sh === "prior" ? t("prior's first choice alone", "仅先验第一选择") : sh === "chosen" ? t("chosen on training folds", "在训练折上选") : sh === 0 ? t("0 (selection alone)", "0（单纯选择）") : `${Math.round(100 * sh)}%`);
+            const priceShown = priced && priced.key === msKey ? priced : null;
+            const prices = [1, 2, 5, 10];
+            const n = 180;
+            const priorPt = big.points.find((x) => x.share === "prior");
+            const be = small && priorPt ? breakEvenPrice(small, priorPt, n, big.budget) : null;
+            const priceOutcome: PriceOutcome = be === null ? "never" : be <= 5 ? "low" : "high";
             return (
               <div className="space-y-2" data-select-split-result>
                 <p className={outcome === ssShown.prediction ? "text-solution" : "text-warn"} data-select-split-verdict={outcome} data-big={`${big.priorFailed}|${small ? small.failed : ""}`} data-chosen={ssShown.cells.map((c) => `${c.budget}:${(chosen(c).shares ?? []).join("|")}`).join(",")}>
@@ -1639,6 +1648,71 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                       )}
                     </tbody>
                   </table>
+                </div>
+                <div className="space-y-1 border-t border-line/60 pt-2" data-price>
+                  <p className="text-xs text-muted">
+                    {t(
+                      "Spend counts a failure as one budget. If a failure costs more (a missed deadline, a person waiting), count it as k budgets. At what price does the 10% split at the larger budget become cheaper than the prior's first choice alone?",
+                      "花费把一次失败算作一个预算。如果失败的代价更高（错过期限、有人在等），就把它算作 k 个预算。在多高的代价下，较大预算下的 10% 分配会比只用先验第一选择更便宜？",
+                    )}
+                  </p>
+                  <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                    <span>{t("The split pays once a failure costs…", "当一次失败的代价达到……时分配就划算")}</span>
+                    <select className={`${selectClass} max-w-full`} value={pricePrediction} onChange={(e) => setPricePrediction(e.target.value as PriceOutcome | "")} aria-label={t("Failure price prediction", "失败代价预测")}>
+                      <option value="">{t("— choose before revealing —", "— 揭示前先选择 —")}</option>
+                      <option value="low">{t("at most 5 budgets", "至多 5 个预算")}</option>
+                      <option value="high">{t("more than 5 budgets", "超过 5 个预算")}</option>
+                      <option value="never">{t("no price makes it pay", "任何代价都不划算")}</option>
+                    </select>
+                  </label>
+                  <button className={buttonClass} onClick={() => pricePrediction && setPriced({ key: msKey, prediction: pricePrediction })} disabled={pricePrediction === ""}>
+                    {t("▶ Price failures at 1, 2, 5 and 10 budgets", "▶ 按 1、2、5、10 个预算为失败定价")}
+                  </button>
+                  {priceShown && (
+                    <div className="space-y-1" data-price-result>
+                      <p className={priceOutcome === priceShown.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-price-verdict={priceOutcome} data-break-even={be === null ? "" : round(be, 2)}>
+                        {t(
+                          `${be === null ? "No price makes the 10% split pay: it fails no less often than the prior's choice." : `The 10% split breaks even with the prior's first choice when a failure costs ${round(be, 2)} budgets, and is cheaper above that.`}${priceOutcome === priceShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried it broke even at about 2.5 budgets at 1,000: a modest price for never failing. At 250 no split pays at any price, because splitting there fails more often, not less. Whether to split is not a question the search can answer; it depends on what a failure costs the person waiting for the plan.`,
+                          `${be === null ? "任何代价都不能让 10% 分配划算：它失败得并不比先验的选择少。" : `当一次失败的代价为 ${round(be, 2)} 个预算时，10% 分配与先验第一选择持平，高于此则更便宜。`}${priceOutcome === priceShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，在 1,000 下它约在 2.5 个预算处持平：为永不失败付出的代价不大。在 250 下任何代价都不能让分配划算，因为在那里分配失败得更多而不是更少。是否分配不是搜索能回答的问题；它取决于失败对等待计划的人有多大代价。`,
+                        )}
+                      </p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Mean spend with failures priced at k budgets", "失败按 k 个预算定价的平均花费")}>
+                          <thead>
+                            <tr className="border-b border-line text-left text-muted">
+                              <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                              <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                              {prices.map((k) => (
+                                <th key={k} className="px-2 py-1 font-normal">
+                                  k = {k}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {ssShown.cells.flatMap((c) => {
+                              const best = prices.map((k) => Math.min(...c.points.map((pt) => pricedMean(pt, n, c.budget, k))));
+                              return c.points.map((pt) => (
+                                <tr key={`${c.budget}-${pt.share}`} className="border-b border-line/40" data-price-row={`${c.budget}-${pt.share}`}>
+                                  <td className="px-2 py-0.5">{c.budget.toLocaleString()}</td>
+                                  <td className="px-2 py-0.5">{shareName(pt.share)}</td>
+                                  {prices.map((k, i) => {
+                                    const v = pricedMean(pt, n, c.budget, k);
+                                    return (
+                                      <td key={k} className={`px-2 py-0.5 ${Math.abs(v - best[i]) < 1e-9 ? "text-solution" : ""}`}>
+                                        {round(v, 1)}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ));
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );

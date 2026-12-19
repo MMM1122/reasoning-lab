@@ -1018,6 +1018,11 @@ test("splitting effort from the start: never fails at 1,000 but training spend n
   await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-select-split-verdict", "safer", { timeout: 270000 });
   await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-big", "4|0");
   await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-chosen", "250:0|0|0|0|0,1000:0|0|0|0|0");
+  const pr = ss.locator("[data-price]");
+  await pr.getByLabel("Failure price prediction").selectOption("high");
+  await pr.getByRole("button", { name: "▶ Price failures at 1, 2, 5 and 10 budgets" }).click();
+  await expect(pr.locator("[data-price-verdict]")).toHaveAttribute("data-price-verdict", "low");
+  await expect(pr.locator("[data-price-verdict]")).toHaveAttribute("data-break-even", "2.51");
 });
 
 test("the findings record lists every portfolio experiment, filters by verdict and jumps to a block", async ({ page }) => {

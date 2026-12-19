@@ -1794,8 +1794,8 @@ export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: Portfol
 }
 
 export interface SplitStartPoint {
-  /** the runner-up's share of effort from the first expansion (0: selection alone); "chosen": picked on the training folds */
-  share: number | "chosen";
+  /** the runner-up's share of effort from the first expansion (0: selection alone); "chosen": picked on the training folds; "prior": the prior's first choice alone */
+  share: number | "chosen" | "prior";
   mean: number;
   failed: number;
   /** against the prior's first choice alone */
@@ -1862,7 +1862,7 @@ export function selectionSplitStart(cfg: LeagueInstanceConfig, seeds: number[], 
     selOnly: xs.filter((r, i) => r.solved && !rows[i].base.solved).length,
     priorOnly: xs.filter((r, i) => !r.solved && rows[i].base.solved).length,
   });
-  return [...shares.map((share, k) => ({ share, ...summary(rows.map((r) => r.byShare[k])) })), { share: "chosen" as const, ...summary(rows.map((r) => r.chosen)), shares: chosenShares }];
+  return [{ share: "prior" as const, ...summary(rows.map((r) => r.base)) }, ...shares.map((share, k) => ({ share, ...summary(rows.map((r) => r.byShare[k])) })), { share: "chosen" as const, ...summary(rows.map((r) => r.chosen)), shares: chosenShares }];
 }
 
 export interface SplitStartCell {
@@ -1883,4 +1883,17 @@ export function selectionSplitStartCells(cfg: LeagueInstanceConfig, p: Portfolio
     const alone = points.find((x) => x.share === 0)!;
     return { cfg: big, budget, priorFailed: alone.failed - alone.priorOnly + alone.selOnly, points };
   });
+}
+
+/**
+ * Price a failure at k × the budget: each row's mean spend with failures re-priced (its mean already counts a
+ * failure at the budget, so k − 1 more budgets are added per failure), and the price at which one row breaks even
+ * with another (null when the cheaper row also fails no less often, so no price makes the other one pay).
+ */
+export function pricedMean(pt: { mean: number; failed: number }, n: number, budget: number, k: number): number {
+  return pt.mean + ((k - 1) * budget * pt.failed) / Math.max(1, n);
+}
+export function breakEvenPrice(safe: { mean: number; failed: number }, cheap: { mean: number; failed: number }, n: number, budget: number): number | null {
+  if (cheap.failed <= safe.failed) return null;
+  return 1 + ((safe.mean - cheap.mean) * n) / (budget * (cheap.failed - safe.failed));
 }
