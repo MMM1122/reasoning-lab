@@ -272,6 +272,14 @@ export interface CdclOptions {
   restartUnit?: number;
   /** geometric restarts instead of Luby: the k-th restart comes after restartUnit · restartGeometric^(k−1) conflicts */
   restartGeometric?: number;
+  /**
+   * adaptive (glucose-style) restarts instead of a schedule: restart when at least `restartWindow` conflicts have passed
+   * since the last restart and the mean LBD (number of distinct decision levels) of the last `restartWindow` learned
+   * clauses, times this factor, exceeds the mean LBD over the whole run, i.e. when recent clauses are worse than usual
+   */
+  restartGlucose?: number;
+  /** window for restartGlucose (default 50) */
+  restartWindow?: number;
   /** when the learned clauses exceed a limit, delete the less active half (never binary clauses or reasons) */
   deletion?: boolean;
   /** the first limit; it grows by 10% after each reduction */
@@ -382,6 +390,14 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     limit = opts.firstLimit ?? Math.max(50, Math.floor(nInput / 3)),
     restartAt = (opts.restartUnit ?? 32) * (opts.restartGeometric ? 1 : luby(1)),
     sinceRestart = 0;
+  // glucose-style restarts: a ring of the last `win` LBDs and the run's LBD sum
+  const win = opts.restartWindow ?? 50;
+  const lbdRing = new Float64Array(win);
+  let lbdRingSum = 0,
+    lbdSum = 0,
+    lbdCount = 0;
+  const lbdLevels = new Int32Array(nVars + 2);
+  let lbdStamp = 0;
   const every = opts.sampleEvery ?? 1;
   const history: CdclResult["history"] = [];
   const watchedMode = !!opts.watched;
@@ -750,6 +766,24 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         otherReads += trail.length;
       }
       const { clause, back } = analyze(confl);
+      if (opts.restartGlucose !== undefined) {
+        // LBD: distinct decision levels in the learned clause, read before the backjump undoes them
+        lbdStamp++;
+        let lbd = 0;
+        for (const l of clause) {
+          const lv = level[Math.abs(l)];
+          if (lbdLevels[lv] !== lbdStamp) {
+            lbdLevels[lv] = lbdStamp;
+            lbd++;
+          }
+        }
+        otherReads += clause.length;
+        const slot = lbdCount % win;
+        lbdRingSum += lbd - lbdRing[slot];
+        lbdRing[slot] = lbd;
+        lbdSum += lbd;
+        lbdCount++;
+      }
       const jump = dl() - back;
       if (jump > 1) longJumps++;
       maxJump = Math.max(maxJump, jump);
@@ -791,7 +825,8 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         limit = Math.floor(limit * 1.1);
         reduced = true;
       }
-      if (opts.restarts && sinceRestart >= restartAt) {
+      const glucoseDue = opts.restartGlucose !== undefined && sinceRestart >= win && lbdCount >= win && (lbdRingSum / win) * opts.restartGlucose > lbdSum / lbdCount;
+      if (opts.restarts && (opts.restartGlucose !== undefined ? glucoseDue : sinceRestart >= restartAt)) {
         restarts++;
         sinceRestart = 0;
         restartAt = opts.restartGeometric ? Math.round((opts.restartUnit ?? 32) * opts.restartGeometric ** restarts) : (opts.restartUnit ?? 32) * luby(restarts + 1);
@@ -992,12 +1027,14 @@ export const RESTART_SCHEDULES = [
   { id: "luby-100", restartUnit: 100 },
   { id: "luby-400", restartUnit: 400 },
   { id: "geometric-32x1.2", restartUnit: 32, restartGeometric: 1.2 },
+  { id: "glucose-0.8", restartGlucose: 0.8 },
+  { id: "glucose-1-w20", restartGlucose: 1, restartWindow: 20 },
 ] as const;
 export type RestartSchedule = (typeof RESTART_SCHEDULES)[number]["id"];
 
 /** The restart-schedule sweep on a random batch: heap choice with phase saving off and on, under each schedule. */
-export function cdclRestartBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000): { schedule: RestartSchedule; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
-  const out = RESTART_SCHEDULES.flatMap((sc) => (["none", "all"] as const).map((phase) => ({ schedule: sc.id as RestartSchedule, sc, phase, reads: 0, conflicts: 0, solved: 0 })));
+export function cdclRestartBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000): { schedule: RestartSchedule; phase: "none" | "all"; reads: number; conflicts: number; restarts: number; solved: number }[] {
+  const out = RESTART_SCHEDULES.flatMap((sc) => (["none", "all"] as const).map((phase) => ({ schedule: sc.id as RestartSchedule, sc, phase, reads: 0, conflicts: 0, restarts: 0, solved: 0 })));
   for (const seed of seeds) {
     const clauses = random3Sat(n, Math.round(ratio * n), seed);
     for (const t of out) {
@@ -1007,8 +1044,9 @@ export function cdclRestartBatch(n: number, ratio: number, seeds: number[], maxC
       if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
       t.reads += r.reads + r.otherReads;
       t.conflicts += r.conflicts;
+      t.restarts += r.restarts;
       if (!r.capped) t.solved++;
     }
   }
-  return out.map(({ schedule, phase, reads, conflicts, solved }) => ({ schedule, phase, reads, conflicts, solved }));
+  return out.map(({ schedule, phase, reads, conflicts, restarts, solved }) => ({ schedule, phase, reads, conflicts, restarts, solved }));
 }

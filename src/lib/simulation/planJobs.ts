@@ -144,6 +144,9 @@ export const DECAY_PROBE = 100;
 export interface RestartTotals {
   schedule: RestartSchedule;
   phase: "none" | "all" | "actions";
+  restarts: number;
+  /** random batch only: reads on held-out seeds (the next as many seeds after the batch), to check a winner picked on the batch */
+  heldOutReads?: number;
   reads: number;
   conflicts: number;
 }
@@ -152,7 +155,10 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
   if ("random" in instance) {
     const batch = cdclChoiceBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, onProgress);
     const decays = cdclDecayBatch(instance.random.n, instance.random.ratio, instance.random.seeds, restarts, 100000, DECAY_PROBE, true).map(({ decay, phase, reads, conflicts }): DecayTotals => ({ decay, phase, reads, conflicts }));
-    const schedules = cdclRestartBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ schedule, phase, reads, conflicts }): RestartTotals => ({ schedule, phase, reads, conflicts }));
+    const { n, ratio, seeds } = instance.random;
+    const last = Math.max(...seeds);
+    const heldOut = cdclRestartBatch(n, ratio, seeds.map((_, i) => last + 1 + i));
+    const schedules = cdclRestartBatch(n, ratio, seeds).map(({ schedule, phase, reads, conflicts, restarts }, i): RestartTotals => ({ schedule, phase, reads, conflicts, restarts, heldOutReads: heldOut[i].reads }));
     // with restarts, the random batch also compares the rephasing targets (rows none / all / rephase-*)
     return restarts ? { ...batch, scopes: cdclRephaseBatch(instance.random.n, instance.random.ratio, instance.random.seeds).map(({ scope, reads, conflicts }) => ({ scope, reads, conflicts })), decays, schedules } : { ...batch, decays, schedules };
   }
@@ -218,7 +224,7 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
   const schedules: RestartTotals[] = RESTART_SCHEDULES.flatMap(({ id, ...sched }) =>
     (["none", "all", "actions"] as const).map((phase) => {
       const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: phase !== "none", restarts: true, ...sched }, ...(phase === "actions" ? { phaseScope: "actions" as const } : {}) });
-      return { schedule: id, phase, reads: r.reads, conflicts: conflictsOf(r) };
+      return { schedule: id, phase, reads: r.reads, conflicts: conflictsOf(r), restarts: r.attempts.reduce((a, x) => a + (x.restarts ?? 0), 0) };
     }),
   );
   return { totals, rows, scopes, decays, schedules };

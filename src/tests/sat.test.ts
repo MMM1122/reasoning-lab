@@ -713,3 +713,30 @@ describe("phase saving for recent conflict variables only", () => {
   });
 });
 
+describe("adaptive (glucose-style) restarts", () => {
+  it("are sound, barely fire at factor 0.8 on short runs, and the eager version's batch win does not hold on held-out seeds", { timeout: 300000 }, () => {
+    for (let k = 0; k < 30; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9800 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartGlucose: 1, restartWindow: 4 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const sc = cdclChoice({ source: src, maxHorizon: 14 }, true).schedules;
+    const row = (id: string, ph: string) => sc.find((x) => x.schedule === id && x.phase === ph)!;
+    // the usual factor never restarts on the robot's horizons
+    for (const ph of ["none", "all", "actions"]) expect(row("glucose-0.8", ph).restarts).toBe(0);
+    expect([row("glucose-1-w20", "none").reads, row("glucose-1-w20", "all").reads, row("glucose-1-w20", "actions").reads]).toEqual([351252, 413319, 310589]);
+    // no adaptive row beats Luby × 16 with phase saving on all variables on the robot
+    expect(Math.min(...sc.filter((x) => x.schedule.startsWith("glucose")).map((x) => x.reads))).toBeGreaterThan(row("luby-16", "all").reads);
+    const rs = cdclChoice({ random: { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) } }, true).schedules;
+    const best = rs.reduce((b, x) => (x.reads < b.reads ? x : b));
+    expect([best.schedule, best.phase, best.reads]).toEqual(["glucose-1-w20", "all", 2183173]);
+    // on seeds 21–40 the batch winner falls behind and geometric restarts with phase saving lead
+    const held = [...rs].sort((a, b) => a.heldOutReads! - b.heldOutReads!);
+    expect([held[0].schedule, held[0].phase, held[0].heldOutReads]).toEqual(["geometric-32x1.2", "all", 2845064]);
+    expect(held.indexOf(best) + 1).toBeGreaterThan(5);
+    expect(rs.filter((x) => x.schedule === "glucose-0.8").reduce((a, x) => a + x.restarts, 0)).toBe(1);
+  });
+});

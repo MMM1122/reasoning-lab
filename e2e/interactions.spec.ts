@@ -721,8 +721,11 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator("[data-cdclchoice-decay]")).toContainText("is not a property of phase saving alone");
   await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-probe", "+191%|+127%|+109%");
   await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-race", "+297%|+286%|+251%");
-  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-cdclchoice-restarts", "all|actions|none|none|actions");
+  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-cdclchoice-restarts", "all|actions|none|none|actions|none|actions");
   await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-best", "luby-16|all");
+  await expect(c.locator("[data-cdclchoice-adaptive]")).toHaveAttribute("data-cdclchoice-adaptive", "loses");
+  await expect(c.locator("[data-cdclchoice-adaptive]")).toHaveAttribute("data-standard-restarts", "0");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toHaveCount(0);
   // random batch with restarts: the three rephasing targets, WalkSAT included
   await c.getByLabel("Choice formulas").selectOption("random");
   await c.getByLabel("Luby restarts (choice)").check();
@@ -739,7 +742,12 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay", "all|none|all|all");
   await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-probe", "+84%|+94%");
   await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-race", "+218%|+234%");
-  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-cdclchoice-restarts", "all|all|all|all|all");
+  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-cdclchoice-restarts", "all|all|all|all|all|all|all");
+  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-best", "glucose-1-w20|all");
+  await expect(c.locator("[data-cdclchoice-adaptive]")).toHaveAttribute("data-cdclchoice-adaptive", "wins");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toHaveAttribute("data-cdclchoice-heldout", "geometric-32x1.2|all");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toHaveAttribute("data-batch-best-rank", "8");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toContainText("The winner does not hold up");
   await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
 });
 

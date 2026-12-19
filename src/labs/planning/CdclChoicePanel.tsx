@@ -414,9 +414,18 @@ export function CdclChoicePanel() {
               const at = (sc: string, ph: RestartTotals["phase"]) => rs.find((x) => x.schedule === sc && x.phase === ph)!.reads;
               const winners = scheds.map((sc) => phases.reduce((w, ph) => (at(sc, ph) < at(sc, w) ? ph : w), phases[0]));
               const phaseName: Record<RestartTotals["phase"], string> = { none: t("off", "关"), all: t("all variables", "全部变量"), actions: t("action variables", "动作变量") };
-              const schedName = (sc: string) => (sc.startsWith("luby-") ? t(`Luby × ${sc.slice(5)}`, `Luby × ${sc.slice(5)}`) : t("geometric 32 × 1.2ᵏ", "几何 32 × 1.2ᵏ"));
+              const schedName = (sc: string) =>
+                sc.startsWith("luby-") ? t(`Luby × ${sc.slice(5)}`, `Luby × ${sc.slice(5)}`) : sc === "glucose-0.8" ? t("adaptive, LBD × 0.8, window 50", "自适应，LBD × 0.8，窗口 50") : sc === "glucose-1-w20" ? t("adaptive, LBD × 1, window 20", "自适应，LBD × 1，窗口 20") : t("geometric 32 × 1.2ᵏ", "几何 32 × 1.2ᵏ");
               const best = rs.reduce((b, x) => (x.reads < b.reads ? x : b), rs[0]);
               const flips = new Set(winners).size > 1;
+              const fixed = rs.filter((x) => !x.schedule.startsWith("glucose"));
+              const adaptive = rs.filter((x) => x.schedule.startsWith("glucose"));
+              const bestFixed = fixed.reduce((b, x) => (x.reads < b.reads ? x : b), fixed[0]);
+              const bestAdaptive = adaptive.length ? adaptive.reduce((b, x) => (x.reads < b.reads ? x : b), adaptive[0]) : null;
+              const standardRestarts = adaptive.filter((x) => x.schedule === "glucose-0.8").reduce((a, x) => a + x.restarts, 0);
+              const hasHeldOut = rs.every((x) => x.heldOutReads !== undefined);
+              const heldOrder = hasHeldOut ? [...rs].sort((a, b) => a.heldOutReads! - b.heldOutReads!) : [];
+              const batchBestRank = hasHeldOut ? heldOrder.indexOf(best) + 1 : 0;
               return (
                 <div className="space-y-1" data-cdclchoice-restarts={winners.join("|")} data-best={`${best.schedule}|${best.phase}`}>
                   <p className="text-xs text-muted">
@@ -445,16 +454,37 @@ export function CdclChoicePanel() {
                         {scheds.map((sc, i) => (
                           <tr key={sc} className="border-b border-line/40" data-cdclchoice-restart-row={sc}>
                             <td className="px-2 py-0.5">{schedName(sc)}</td>
-                            {phases.map((ph) => (
-                              <td key={ph} className={`px-2 py-0.5 ${winners[i] === ph ? "text-solution" : ""}`} data-reads={at(sc, ph)}>
-                                {at(sc, ph).toLocaleString()}
-                              </td>
-                            ))}
+                            {phases.map((ph) => {
+                              const row = rs.find((x) => x.schedule === sc && x.phase === ph)!;
+                              return (
+                                <td key={ph} className={`px-2 py-0.5 ${winners[i] === ph ? "text-solution" : ""}`} data-reads={row.reads} data-restarts={row.restarts}>
+                                  {row.reads.toLocaleString()}
+                                  <span className="text-muted"> · {t(`${row.restarts} restarts`, `${row.restarts} 次重启`)}</span>
+                                  {row.heldOutReads !== undefined && <span className="text-muted"> · {t(`held-out ${row.heldOutReads.toLocaleString()}`, `留出 ${row.heldOutReads.toLocaleString()}`)}</span>}
+                                </td>
+                              );
+                            })}
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
+                  {bestAdaptive && (
+                    <p className="text-xs text-muted" data-cdclchoice-adaptive={bestAdaptive.reads < bestFixed.reads ? "wins" : "loses"} data-standard-restarts={standardRestarts}>
+                      {t(
+                        `Adaptive restarts (the rule glucose made popular): restart when the learned clauses of the last window have a higher mean LBD, the number of distinct decision levels in a clause, than the whole run so far, scaled by a factor. LBD is a guess at clause quality: a clause spanning few levels ties few decisions together and is more likely to be useful again. With the usual factor 0.8 and window 50 the rule restarted ${standardRestarts} time${standardRestarts === 1 ? "" : "s"} here in total: the formulas are solved in a few hundred conflicts each, too few for recent clauses to look 25% worse than the run's average, so it behaves like no restarts. An eager version (factor 1, window 20) restarts whenever recent clauses are worse than average; its best row, ${bestAdaptive.reads.toLocaleString()} literals, is ${bestAdaptive.reads < bestFixed.reads ? `cheaper than the best fixed schedule (${bestFixed.reads.toLocaleString()})` : `dearer than the best fixed schedule (${bestFixed.reads.toLocaleString()})`}. The eager settings were chosen after looking at these seeds, so a win here needs the held-out check before it counts.`,
+                        `自适应重启（glucose 推广的规则）：当最近一个窗口内学到的子句的平均 LBD（子句中不同决策层的个数）乘以一个系数后高于整个运行到目前为止的平均值时重启。LBD 是对子句质量的猜测：跨越层数少的子句把较少的决策联系在一起，更可能再次有用。用常见的系数 0.8 和窗口 50，这条规则在这里总共重启了 ${standardRestarts} 次：这些公式每个只需几百次冲突就解出，最近的子句来不及比运行平均差 25%，所以它表现得像不重启。一个急切的版本（系数 1，窗口 20）只要最近的子句比平均差就重启；它最好的一行是 ${bestAdaptive.reads.toLocaleString()} 个文字，${bestAdaptive.reads < bestFixed.reads ? `比最好的固定计划（${bestFixed.reads.toLocaleString()}）便宜` : `比最好的固定计划（${bestFixed.reads.toLocaleString()}）贵`}。急切版本的设置是在看过这些种子之后选的，所以这里的胜出要经过留出检验才算数。`,
+                      )}
+                    </p>
+                  )}
+                  {hasHeldOut && (
+                    <p className={`text-xs ${batchBestRank === 1 ? "text-solution" : "text-warn"}`} data-cdclchoice-heldout={`${heldOrder[0].schedule}|${heldOrder[0].phase}`} data-batch-best-rank={batchBestRank}>
+                      {t(
+                        `Held-out check: the same ${rs.length} settings on the next ${shown.rows.length} seeds. The cheapest on the batch, ${schedName(best.schedule)} with phase saving ${phaseName[best.phase]}, ranks ${batchBestRank} of ${rs.length} there; the cheapest on the held-out seeds is ${schedName(heldOrder[0].schedule)} with phase saving ${phaseName[heldOrder[0].phase]} (${heldOrder[0].heldOutReads!.toLocaleString()} literals). ${batchBestRank === 1 ? "The winner holds up." : "The winner does not hold up: a ranking picked on one batch did not carry over to the next, so differences of this size between restart settings should not be trusted without many more formulas."}`,
+                        `留出检验：同样的 ${rs.length} 种设置在接下来的 ${shown.rows.length} 个种子上运行。批次上最便宜的 ${schedName(best.schedule)}、相位保存${phaseName[best.phase]}，在那里排第 ${batchBestRank}（共 ${rs.length}）；留出种子上最便宜的是 ${schedName(heldOrder[0].schedule)}、相位保存${phaseName[heldOrder[0].phase]}（${heldOrder[0].heldOutReads!.toLocaleString()} 个文字）。${batchBestRank === 1 ? "胜者站得住。" : "胜者站不住：在一个批次上选出的排名没有延续到下一个批次，所以重启设置之间这么大的差别，在没有多得多的公式之前不应相信。"}`,
+                      )}
+                    </p>
+                  )}
                 </div>
               );
             })()}
