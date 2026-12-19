@@ -933,6 +933,12 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(msw.locator("[data-metasweep-verdict]")).toHaveAttribute("data-free-losses", "3");
   await expect(msw.locator("[data-metasweep-row]")).toHaveCount(16);
   await expect(msw.locator('[data-metasweep-row="other-domain-road-10"]')).toHaveAttribute("data-break-even", "-28.19");
+  const mgn = cv.locator("[data-margin]");
+  await mgn.getByLabel("Switching margin prediction").selectOption("yes");
+  await mgn.getByRole("button", { name: "▶ Switching margins on 4 × 90 seeds" }).click();
+  await expect(mgn.locator("[data-margin-verdict]")).toHaveAttribute("data-margin-verdict", "no", { timeout: 180000 });
+  await expect(mgn.locator("[data-margin-verdict]")).toHaveAttribute("data-stagnant-share", "99");
+  await expect(mgn.locator('[data-margin-row="other-domain-road-4"]')).toHaveAttribute("data-diff", "131.8±14.5");
   await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
   await rep.getByLabel("Replication prediction").selectOption("0");
   await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();

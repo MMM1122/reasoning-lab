@@ -168,6 +168,8 @@ export interface PortfolioParams {
    * budget is spent, then switch once to the second cheapest expected start (Infinity: never switch)
    */
   switchAfter?: number;
+  /** learned controller: switch only when the alternative's estimate (with the switch cost) times this margin is below the current one's (default 1) */
+  switchMargin?: number;
 }
 
 /** Priors that depend on the instance: bin i holds features ≤ thresholds[i] (the last bin holds the rest). */
@@ -383,7 +385,7 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
         .map((m) => ({ m, est: estimate(m) + p.switchCost }))
         .sort((a, b) => a.est - b.est || MEMBERS.indexOf(a.m) - MEMBERS.indexOf(b.m))[0];
       const note = `needs ≈${fmt(estCur)}` + (alt ? `; ${alt.m} ≈${fmt(alt.est)} with the switch` : "");
-      if (alt && alt.est < estCur && spent() + p.switchCost <= p.budget) {
+      if (alt && alt.est * (p.switchMargin ?? 1) < estCur && spent() + p.switchCost <= p.budget) {
         switches++;
         events.push({ at: spent(), kind: "switch", member: cur, to: alt.m, note });
         cur = alt.m;
@@ -1048,4 +1050,93 @@ export function metaSweepReplication(cfg: LeagueInstanceConfig, p: PortfolioPara
     ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
   ];
   return cells.map((c, i) => ({ label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], points: metaSweep(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t)) }));
+}
+
+/** Switching margins swept by marginSweep (1: the learned controller as it is). */
+export const SWITCH_MARGINS = [1, 1.5, 2, 4];
+
+export interface MarginPoint {
+  margin: number;
+  /** instances run (all with finite starting estimates) */
+  instances: number;
+  /** instances both the learned controller (at this margin) and never-switch solve */
+  common: number;
+  meanSwitches: number;
+  /** switches made because the current search had stagnated (its estimate was infinite), which no margin can stop */
+  stagnantSwitches: number;
+  meanLearned: number;
+  meanNever: number;
+  /** paired learned minus never-switch, at the panel's evaluation cost */
+  diff: { mean: number; half: number } | null;
+  diffBoot: { lo: number; hi: number } | null;
+  /** instances only one of the two solves: learned only, never-switch only */
+  learnedOnly: number;
+  neverOnly: number;
+}
+
+export interface MarginCell {
+  label: ReplicationRow["label"];
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  points: MarginPoint[];
+}
+
+/**
+ * Make the learned controller switch less: it switches only when the alternative looks at least `margin` times
+ * cheaper. Each margin is compared with never switching on the same instances, with the prior learned on the other
+ * folds; the panel's evaluation cost and interval apply.
+ */
+export function marginSweep(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): MarginPoint[] {
+  const problems = new Map<number, PlanningProblem>();
+  const ms: MemberMeasure[] = [];
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p);
+    if (m) {
+      ms.push(m);
+      const d = leagueInstance(cfg, seed);
+      problems.set(seed, toProblem(d, groundReachable(d)));
+    }
+    onProgress?.(i + 1, 2 * seeds.length);
+  });
+  const obs: { never: PortfolioRun; runs: PortfolioRun[] }[] = [];
+  let done = seeds.length;
+  for (let f = 0; f < folds; f++) {
+    const prior = aggregatePrior(ms.filter((m) => seeds.indexOf(m.seed) % folds !== f));
+    for (const m of ms.filter((x) => seeds.indexOf(x.seed) % folds === f)) {
+      const problem = problems.get(m.seed)!;
+      const base = { ...p, prior, priorTable: undefined };
+      obs.push({ never: runPortfolio(problem, "learned", { ...base, switchAfter: Infinity }), runs: SWITCH_MARGINS.map((switchMargin) => runPortfolio(problem, "learned", { ...base, switchMargin })) });
+      onProgress?.(++done, 2 * seeds.length);
+    }
+  }
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  return SWITCH_MARGINS.map((margin, k) => {
+    const both = obs.filter((o) => o.never.solved && o.runs[k].solved);
+    const d = both.map((o) => o.runs[k].total - o.never.total);
+    return {
+      margin,
+      instances: obs.length,
+      common: both.length,
+      meanSwitches: mean(obs.map((o) => o.runs[k].switches)),
+      stagnantSwitches: obs.reduce((a, o) => a + o.runs[k].events.filter((e) => e.kind === "switch" && e.note?.startsWith("needs ≈∞")).length, 0),
+      meanLearned: mean(both.map((o) => o.runs[k].total)),
+      meanNever: mean(both.map((o) => o.never.total)),
+      diff: meanCI(d),
+      diffBoot: bootstrapCI(d),
+      learnedOnly: obs.filter((o) => o.runs[k].solved && !o.never.solved).length,
+      neverOnly: obs.filter((o) => !o.runs[k].solved && o.never.solved).length,
+    };
+  });
+}
+
+/** marginSweep on the four replication cells (seeds 1–90, fresh seeds 91–180, the two other domains). */
+export function marginSweepReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): MarginCell[] {
+  const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
+  const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
+    { label: "original", cfg, from: 1 },
+    { label: "fresh-seeds", cfg, from: 91 },
+    ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
+  ];
+  return cells.map((c, i) => ({ label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], points: marginSweep(c.cfg, range(c.from), p, 5, (d, t) => onProgress?.(i * t + d, cells.length * t)) }));
 }

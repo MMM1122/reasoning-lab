@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -50,11 +50,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [nSeeds, setNSeeds] = useState(30);
   const [ms, setMs] = useState<{ cells: MetaSweepCell[]; key: string; prediction: MsOutcome } | null>(null);
   const [msPrediction, setMsPrediction] = useState<MsOutcome | "">("");
+  const [mg, setMg] = useState<{ cells: MarginCell[]; key: string; prediction: "yes" | "no" } | null>(null);
+  const [mgPrediction, setMgPrediction] = useState<"yes" | "no" | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -118,6 +120,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = msPrediction;
     jobs.run({ kind: "metasweep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "metasweep" && setMs({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const mgShown = mg && mg.key === msKey ? mg : null;
+  const runMg = () => {
+    if (mgPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = mgPrediction;
+    jobs.run({ kind: "margin", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "margin" && setMg({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -639,6 +652,85 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "meta-sweep", cfg, params },
                     `free wins ${freeWins}, free losses ${freeLosses} of ${pts.length}`,
                     msShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, every: pt.metaEvery, common: pt.common, evaluations: round(pt.meanEvaluations, 2), learnedFree: round(pt.meanLearnedFree, 2), never: round(pt.meanNever, 2), diffFree: pt.freeDiff ? round(pt.freeDiff.mean, 2) : "", breakEven: pt.breakEven === null ? "" : round(pt.breakEven, 2), atCost: pt.atCost ? round(pt.atCost.mean, 2) : "" }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-margin>
+        <p className="text-xs text-muted">
+          {t(
+            `If the switches are what loses, make the learned controller switch less: it switches only when the alternative (with the switch cost) looks at least 1, 1.5, 2 or 4 times cheaper than continuing. Each margin is compared with never switching on the same four cells, at your evaluation cost (${params.metaCost}) and interval (${params.metaEvery}).`,
+            `如果输在切换上，就让学习型控制器少切换：只有当备选（含切换代价）看起来比继续便宜至少 1、1.5、2 或 4 倍时才切换。每个倍数都在同样的四个格上与永不切换比较，使用你的评估代价（${params.metaCost}）和间隔（${params.metaEvery}）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Will some margin make the learned controller clearly cheaper than never switching in some cell?", "是否有某个倍数能让学习型控制器在某个格中明确比永不切换便宜？")}</span>
+          <select className={`${selectClass} max-w-full`} value={mgPrediction} onChange={(e) => setMgPrediction(e.target.value as "yes" | "no" | "")} aria-label={t("Switching margin prediction", "切换倍数预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="yes">{t("yes", "是")}</option>
+            <option value="no">{t("no", "否")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runMg} disabled={running || mgPrediction === ""}>
+          {jobs.running === "margin" ? t("Running…", "运行中…") : t("▶ Switching margins on 4 × 90 seeds", "▶ 切换倍数，4 × 90 个种子")}
+        </button>
+        {mgShown && (() => {
+          const pts = mgShown.cells.flatMap((c) => c.points);
+          const isBelow = (pt: MarginPoint) => !!pt.diff && Number.isFinite(pt.diff.half) && pt.diff.mean + pt.diff.half < 0 && !!pt.diffBoot && pt.diffBoot.hi < 0;
+          const wins = pts.filter(isBelow).length;
+          const outcome = wins ? "yes" : "no";
+          const switches = pts.reduce((a, pt) => a + pt.meanSwitches * pt.instances, 0);
+          const stagnant = pts.reduce((a, pt) => a + pt.stagnantSwitches, 0);
+          const stagnantShare = switches > 0 ? Math.round((100 * stagnant) / switches) : 0;
+          const labelName = (c: MarginCell) => (c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-margin-result>
+              <p className={outcome === mgShown.prediction ? "text-solution" : "text-warn"} data-margin-verdict={outcome} data-stagnant-share={stagnantShare}>
+                {t(
+                  `Clearly cheaper than never switching at ${wins} of ${pts.length} cell–margin pairs${outcome === mgShown.prediction ? " — as you predicted." : " — not what you predicted."} About ${stagnantShare}% of the switches happen because the current search has stopped improving for ${params.stagnation} expansions, so its estimate is infinite and any finite alternative clears any margin. A margin can only stop the other switches, and they were rare. ${outcome === "no" ? "So the margin barely changes anything: on the towers and the robot the remaining cost against never switching is the evaluations themselves, and on road delivery it is the stagnation switches, which give up on a search that would have finished." : "Look at which cell gains: that is where the switches the margin removed were the costly ones."}`,
+                  `在 ${pts.length} 个格–倍数组合中有 ${wins} 个明确比永不切换便宜${outcome === mgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}约 ${stagnantShare}% 的切换发生在当前搜索已有 ${params.stagnation} 次扩展没有改进时，此时它的估计为无穷大，任何有限的备选都能越过任何倍数。倍数只能阻止其余的切换，而那些很少。${outcome === "no" ? "所以倍数几乎没有改变什么：在积木塔和机器人上，相对永不切换剩下的代价就是评估本身；在道路配送上则是停滞切换，它们放弃了本来会完成的搜索。" : "看是哪个格有收益：那里被倍数去掉的切换正是代价高的那些。"}`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Switching margins against never switching", "切换倍数与永不切换对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("margin", "倍数")}</th>
+                    <th className="px-2 py-1 font-normal">{t("switches / instance", "每实例切换")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned − never ± 95%", "学习型 − 永不 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("solved by one only (learned / never)", "仅一方解出（学习型 / 永不）")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mgShown.cells.flatMap((c) =>
+                    c.points.map((pt) => (
+                      <tr key={`${c.label}-${c.cfg.domain}-${pt.margin}`} className="border-b border-line/40" data-margin-row={`${c.label}-${c.cfg.domain}-${pt.margin}`} data-diff={pt.diff ? `${round(pt.diff.mean, 1)}±${round(pt.diff.half, 1)}` : ""}>
+                        <td className="px-2 py-0.5">{labelName(c)}</td>
+                        <td className="px-2 py-0.5">{pt.margin}×</td>
+                        <td className="px-2 py-0.5">{round(pt.meanSwitches, 2)}</td>
+                        <td className="px-2 py-0.5">{pm(pt.diff)}</td>
+                        <td className="px-2 py-0.5">
+                          {pt.learnedOnly} / {pt.neverOnly}
+                        </td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · switching margins · ${cfg.domain}`,
+                    { experiment: "switch-margins", cfg, params },
+                    `clear wins ${wins} of ${pts.length}; ${stagnantShare}% of switches after stagnation`,
+                    mgShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, margin: pt.margin, common: pt.common, switches: round(pt.meanSwitches, 3), stagnantSwitches: pt.stagnantSwitches, learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
                   )
                 }
               >

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, marginSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -417,5 +417,33 @@ describe("meta evaluation sweep: break-even evaluation cost against never switch
     expect(cells[2].points.slice(2).map((x) => x.breakEven)).toEqual([null, null]);
     // evaluating less often means fewer evaluations
     for (const c of cells) for (let i = 1; i < c.points.length; i++) expect(c.points[i].meanEvaluations).toBeLessThanOrEqual(c.points[i - 1].meanEvaluations);
+  });
+});
+
+describe("switching margin: the learned controller switches only when the alternative looks margin times cheaper", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("margin 1 is the learned controller as it is, and a larger margin never adds switches", () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const prob = instance(seed);
+      expect(runPortfolio(prob, "learned", { ...p, switchMargin: 1 })).toEqual(runPortfolio(prob, "learned", p));
+      const s1 = runPortfolio(prob, "learned", { ...p, switchMargin: 1 }).switches;
+      expect(runPortfolio(prob, "learned", { ...p, switchMargin: 4 }).switches).toBeLessThanOrEqual(s1 + 1);
+    }
+  });
+
+  it("on four cells no margin makes it clearly cheaper than never switching: 99% of switches follow stagnation, which no margin stops", { timeout: 300000 }, () => {
+    const cells = marginSweepReplication(blocks6, p);
+    const pts = cells.flatMap((c) => c.points);
+    expect(pts).toHaveLength(16);
+    expect(pts.filter((x) => !!x.diff && x.diff.mean + x.diff.half < 0)).toHaveLength(0);
+    const switches = pts.reduce((a, x) => a + Math.round(x.meanSwitches * x.instances), 0);
+    const stagnant = pts.reduce((a, x) => a + x.stagnantSwitches, 0);
+    expect([switches, stagnant]).toEqual([352, 348]);
+    // road: the same 80 switches at every margin, all after stagnation, and +131.8 ± 14.5 against never switching
+    const road = cells[3].points;
+    expect(road.map((x) => Math.round(x.meanSwitches * x.instances))).toEqual([80, 80, 80, 80]);
+    expect(road.map((x) => x.stagnantSwitches)).toEqual([80, 80, 80, 80]);
+    expect(`${round(road[0].diff!.mean, 1)}±${round(road[0].diff!.half, 1)}`).toBe("131.8±14.5");
   });
 });
