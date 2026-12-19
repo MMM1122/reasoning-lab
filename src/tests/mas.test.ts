@@ -598,6 +598,27 @@ describe("merge strategies and label reduction", () => {
     for (const by of [r4, r64, t9, job("road", 4)]) expect(by("stump-exp").meanShared!).toBeLessThanOrEqual(by("stump-exp").meanH!);
   });
 
+  it("a rule chosen at two bounds is harmless at a larger third bound, hurts at one between them, and misses the gain at a smaller one", { timeout: 300000 }, () => {
+    const job = (domain: "blocks" | "gripper" | "road") => {
+      const r = runPlanJob({ kind: "masbounds", cfg: { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 } });
+      if (r.kind !== "masbounds") throw new Error("wrong job");
+      return (test: number, train: string) => r.rows.find((x) => x.testBound === test && x.trainBounds.join("+") === train)!;
+    };
+    const v = (row: { meanShared: number | null; meanH: number | null }) => [round(row.meanShared!, 1), round(row.meanH!, 1)];
+    for (const [d, n64, n9, single64] of [["gripper", 29.6, [85.4, 52.4], 76.2], ["blocks", 5.4, [41, 7.8], 41]] as const) {
+      const by = job(d);
+      expect(v(by(64, "4+9"))).toEqual([n64, n64]);
+      expect(round(by(64, "4").meanShared!, 1)).toBe(single64);
+      expect(v(by(9, "4+64"))).toEqual(n9);
+      expect(by(9, "4+64").stump.feature).toBe("logProduct");
+      expect(by(4, "9+64").stump.threshold).toBe(Infinity);
+      expect(by(4, "9+64").meanShared).toBe(by(4, "9+64").meanH);
+    }
+    // road: goal distance everywhere
+    const road = job("road");
+    for (const t of [4, 9, 64]) for (const tr of [[4, 9, 64].filter((b) => b !== t).join("+")]) expect(road(t, tr).meanShared).toBe(road(t, tr).meanH);
+  });
+
   it("stump candidates start with the two constant rules and take at most four thresholds per feature", () => {
     const ex = Array.from({ length: 10 }, (_, i) => ({ features: { forced: i / 10, logProduct: 5, ratio: 1 + i } }));
     const c = stumpCandidates(ex);

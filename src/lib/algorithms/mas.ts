@@ -1444,3 +1444,77 @@ export function voteByFact(maps: Record<string, ShrinkStrategy>[]): Record<strin
   for (const f of facts) if (2 * maps.filter((m) => m[f] === "bisim").length > maps.length) out[f] = "bisim";
   return out;
 }
+
+export interface MasBoundRow {
+  /** the bound the rule is tested at, on the held-out instances */
+  testBound: number;
+  /** the bounds it was chosen at, on the training instances */
+  trainBounds: number[];
+  stump: ShrinkStump;
+  tried: number;
+  /** mean held-out A* expansions with goal distance and with the rule, over instances both solve */
+  meanH: number | null;
+  meanShared: number | null;
+}
+
+/**
+ * Shrink rules chosen across bounds: for each bound in turn, the one-split rule (candidates from the training
+ * instances' steps at the other bounds) that minimises the training instances' A* expansions summed over the other
+ * bounds, each bound's total divided by goal distance's so no bound dominates; then tested at the left-out bound on
+ * the held-out instances. Rules chosen at each single other bound are tested there too, for comparison.
+ */
+export function masStumpAcrossBounds(train: { seed: number; problem: PlanningProblem }[], heldOut: { seed: number; problem: PlanningProblem }[], bounds = [4, 9, 64], cap = 20000, onRow?: (done: number, total: number) => void): MasBoundRow[] {
+  const ex = (problem: PlanningProblem, m: MasAbstraction) => {
+    const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
+    return r.plan && !r.truncated ? r.expanded : null;
+  };
+  const examples = new Map<number, { features: StepFeatures }[]>();
+  for (const b of bounds)
+    examples.set(
+      b,
+      train.flatMap(({ seed, problem }) =>
+        buildMas(problem, b, { perStep: true, shrinkPlan: [], seed })
+          .steps.filter((st) => st.choice?.limit !== undefined && st.choice.features)
+          .map((st) => ({ features: st.choice!.features! })),
+      ),
+    );
+  // training spend of a rule at one bound (unsolved counts cap + 1), cached
+  const trainCache = new Map<string, number>();
+  const trainTotal = (stump: ShrinkStump, b: number) => {
+    const key = `${b}:${JSON.stringify(stump)}`;
+    if (!trainCache.has(key)) trainCache.set(key, train.reduce((a, { seed, problem }) => a + (ex(problem, buildMas(problem, b, { perStep: true, seed, shrinkStump: stump })) ?? cap + 1), 0));
+    return trainCache.get(key)!;
+  };
+  const testCache = new Map<string, (number | null)[]>();
+  const tested = (stump: ShrinkStump, b: number) => {
+    const key = `${b}:${JSON.stringify(stump)}`;
+    if (!testCache.has(key)) testCache.set(key, heldOut.map(({ seed, problem }) => ex(problem, buildMas(problem, b, { perStep: true, seed, shrinkStump: stump }))));
+    return testCache.get(key)!;
+  };
+  const constant: ShrinkStump = { feature: "forced", threshold: Infinity, below: "h", above: "h" };
+  const choose = (bs: number[]) => {
+    const cands = stumpCandidates(bs.flatMap((b) => examples.get(b)!));
+    let best = { stump: cands[0], score: Infinity };
+    for (const stump of cands) {
+      const score = bs.reduce((a, b) => a + trainTotal(stump, b) / Math.max(1, trainTotal(constant, b)), 0);
+      if (score < best.score - 1e-12) best = { stump, score };
+    }
+    return { stump: best.stump, tried: cands.length };
+  };
+  const rows: MasBoundRow[] = [];
+  const total = bounds.length * bounds.length;
+  let done = 0;
+  for (const tb of bounds) {
+    const others = bounds.filter((b) => b !== tb);
+    for (const bs of [others, ...others.map((b) => [b])]) {
+      const { stump, tried } = choose(bs);
+      const base = tested(constant, tb);
+      const mine = tested(stump, tb);
+      const ok = heldOut.map((_, j) => j).filter((j) => base[j] !== null && mine[j] !== null);
+      const mean = (xs: (number | null)[]) => (ok.length ? ok.reduce((a, j) => a + (xs[j] as number), 0) / ok.length : null);
+      rows.push({ testBound: tb, trainBounds: bs, stump, tried, meanH: mean(base), meanShared: mean(mine) });
+      onRow?.(++done, total);
+    }
+  }
+  return rows;
+}
