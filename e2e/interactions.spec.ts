@@ -713,6 +713,9 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator('[data-cdclchoice-scope="facts"]')).toHaveAttribute("data-reads", "847878");
   await expect(c.locator("[data-cdclchoice-skip]")).toHaveAttribute("data-cdclchoice-skip", "same");
   await expect(c.locator("[data-cdclchoice-skip]")).toContainText("without restarts it cannot");
+  // both phase rules together on the robot, no restarts: inert against action-only phase saving
+  await expect(c.locator("[data-cdclchoice-actions-recent]")).toHaveAttribute("data-cdclchoice-actions-recent", "0%|0%");
+  await expect(c.locator("[data-cdclchoice-actions-recent]")).toHaveAttribute("data-verdict", "inert");
   // random batch with restarts: the three rephasing targets, WalkSAT included
   await c.getByLabel("Choice formulas").selectOption("random");
   await c.getByLabel("Luby restarts (choice)").check();

@@ -5,7 +5,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, runPlanJob } from "@/lib/simulation/planJobs";
+import { cdclChoice, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -461,7 +461,7 @@ describe("phase saving by variable kind", () => {
 
   it("two-handed robot, 3 balls, no restarts: fact phases read 847,878 literals, action phases 707,046, all 711,992, none 571,737", { timeout: 60000 }, () => {
     const r = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, false);
-    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046], ["skip-learned", 711992], ["recent-8", 763809], ["recent-64", 711992]]);
+    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046], ["skip-learned", 711992], ["recent-8", 763809], ["recent-64", 711992], ["actions-recent-8", 707046], ["actions-recent-64", 707046]]);
     // with restarts, action phases alone read fewer than none
     const rr = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, true);
     const by = Object.fromEntries(rr.scopes!.map((x) => [x.scope, x.reads]));
@@ -607,6 +607,21 @@ describe("phase saving for recent conflict variables only", () => {
     // without restarts the short window hurts the robot
     const nr = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, false).scopes!.map((x) => [x.scope, x.reads]));
     expect([nr["recent-8"], nr.all, nr.none]).toEqual([763809, 711992, 571737]);
+  });
+
+  it("action-only phase saving limited to recent conflicts never beats action-only phase saving on the planning encodings", { timeout: 120000 }, () => {
+    const cases: [SatSource, boolean, number, number, number][] = [
+      // source, restarts, actions, actions-recent-8, actions-recent-64
+      [{ cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, true, 269214, 293436, 269214],
+      [{ cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, false, 707046, 707046, 707046],
+      [{ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } }, true, 48967, 48967, 48967],
+      [{ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } }, false, 47536, 47536, 47536],
+    ];
+    for (const [source, restarts, actions, a8, a64] of cases) {
+      const by = Object.fromEntries(cdclChoice({ source, maxHorizon: 14 }, restarts).scopes!.map((x) => [x.scope, x.reads]));
+      expect([by.actions, by["actions-recent-8"], by["actions-recent-64"]]).toEqual([actions, a8, a64]);
+      expect(Math.min(by["actions-recent-8"], by["actions-recent-64"])).toBeGreaterThanOrEqual(by.actions);
+    }
   });
 });
 

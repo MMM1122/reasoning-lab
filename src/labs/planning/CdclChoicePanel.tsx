@@ -71,6 +71,8 @@ export function CdclChoicePanel() {
     "reuse-all": t("all, partial restarts", "全部，部分重启"),
     "recent-8": t("variables in the last 8 conflicts", "最近 8 次冲突中的变量"),
     "recent-64": t("variables in the last 64 conflicts", "最近 64 次冲突中的变量"),
+    "actions-recent-8": t("action variables in the last 8 conflicts", "最近 8 次冲突中的动作变量"),
+    "actions-recent-64": t("action variables in the last 64 conflicts", "最近 64 次冲突中的动作变量"),
   };
   const recentNote = (scopes: ScopeTotals[]) => {
     const sc = Object.fromEntries(scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
@@ -83,6 +85,35 @@ export function CdclChoicePanel() {
         {t(
           `Recent-only phase saving uses a variable's saved value only if it took part in one of the last 8 (or 64) conflicts; other variables try true first. Over 64 conflicts almost every decided variable qualifies, so that row matches plain phase saving (${sc["recent-64"].reads.toLocaleString()} against ${sc.all.reads.toLocaleString()}). With 8 it reads ${r8.toLocaleString()}, ${pct(r8)} against the better of phase saving on and off here. On the instances we tried, with restarts, it is the one phase rule that stays close to the better choice on both kinds of formula: it keeps phase saving's gain on the random batch and loses most of its cost on the robot encoding, where saving the action variables alone is still best.`,
           `只对最近冲突保存相位：只有当变量参与了最近 8（或 64）次冲突之一时才使用其保存的值，其他变量先试真。超过 64 次冲突时几乎每个已决策变量都满足条件，所以那一行与普通相位保存一致（${sc["recent-64"].reads.toLocaleString()} 对 ${sc.all.reads.toLocaleString()}）。取 8 时读取 ${r8.toLocaleString()}，相对这里相位保存开与关中更好的一个为 ${pct(r8)}。在我们试过的实例上（有重启时），它是唯一在两类公式上都接近更好选择的相位规则：在随机批次上保留了相位保存的收益，在机器人编码上去掉了大部分代价，而那里只为动作变量保存相位仍是最好的。`,
+        )}
+      </p>
+    );
+  };
+  const actionsRecentNote = (scopes: ScopeTotals[]) => {
+    const sc = Object.fromEntries(scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
+    if (!sc["actions-recent-8"] || !sc["actions-recent-64"] || !sc.actions) return null;
+    const base = sc.actions.reads;
+    const pct = (a: number) => `${a > base ? "+" : ""}${round((100 * (a - base)) / base, 1)}%`;
+    const a8 = sc["actions-recent-8"].reads,
+      a64 = sc["actions-recent-64"].reads;
+    const verdict = Math.min(a8, a64) < base ? "gain" : a8 === base && a64 === base ? "inert" : "no-gain";
+    return (
+      <p className="text-xs text-muted" data-cdclchoice-actions-recent={`${pct(a8)}|${pct(a64)}`} data-verdict={verdict}>
+        {t(
+          `Both rules together: a saved value is used only for an action variable that took part in one of the last 8 (or 64) conflicts. Against saving the action variables alone (${base.toLocaleString()} literals): ${pct(a8)} with 8, ${pct(a64)} with 64. ${
+            verdict === "gain"
+              ? "Here the recency limit removes some damage that the action-only rule still lets through."
+              : verdict === "inert"
+                ? "Here the limit changes nothing: every action variable that gets decided was in a recent conflict anyway."
+                : "Here the limit only takes away useful saved values: the action-only rule had already removed the harmful ones, so what remains for the recency filter to drop are the phases that were helping."
+          } On the encodings we tried (robot, road, 2-ball robot, 4-block tower, delivery), the pair never beat action-only phase saving; the 64-conflict window always matched it and the 8-conflict window matched it or lost.`,
+          `两条规则一起：只有当动作变量参与了最近 8（或 64）次冲突之一时才使用其保存的值。相对只为动作变量保存相位（${base.toLocaleString()} 个文字）：取 8 时 ${pct(a8)}，取 64 时 ${pct(a64)}。${
+            verdict === "gain"
+              ? "这里近期限制去掉了只保存动作变量时仍漏过的一些危害。"
+              : verdict === "inert"
+                ? "这里该限制没有改变任何东西：被决策的动作变量反正都参与过最近的冲突。"
+                : "这里该限制只拿走了有用的保存值：只保存动作变量已经去掉了有害的那些，留给近期过滤去掉的只剩在帮忙的相位。"
+          }在我们试过的编码上（机器人、道路、2 球机器人、4 块塔、配送），两者组合从未胜过只为动作变量保存相位；64 次冲突的窗口总与之相同，8 次冲突的窗口相同或更差。`,
         )}
       </p>
     );
@@ -232,6 +263,7 @@ export function CdclChoicePanel() {
                 {shown.restarts && rephaseNote(shown.scopes)}
                 {shown.restarts && reuseNote(shown.scopes)}
                 {shown.restarts && recentNote(shown.scopes)}
+                {actionsRecentNote(shown.scopes)}
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Phase saving by variable kind", "按变量种类的相位保存")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
