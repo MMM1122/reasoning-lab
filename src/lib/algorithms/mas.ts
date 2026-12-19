@@ -74,6 +74,9 @@ export const MERGE_STRATEGIES: MergeStrategy[] = ["linear-goal", "linear-random"
 /** lookahead-sampled: states sampled by random walks (lengths 0..SAMPLE_WALK) */
 export const LOOKAHEAD_SAMPLES = 40;
 export const SAMPLE_WALK = 20;
+/** masSearch with A* scoring: sub-problems per candidate, and the expansion cap of each */
+export const SUB_PROBLEMS = 5;
+export const SUB_CAP = 2000;
 /** lookahead: how many candidate pairs (those sharing the most actions) are tried at each merge */
 export const LOOKAHEAD_CANDIDATES = 8;
 
@@ -899,7 +902,7 @@ export function masCompare(problem: PlanningProblem, bound: number, cap = 20000,
 }
 
 /** step axis: goal-distance shrinking with labels reduced every step, or the per-step choice (forced share at 10% / 25%, or the goal-distance spread) */
-export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2" | "step-check-plan" | "step-search-4";
+export type StepVariant = "h-labels" | "step-10" | "step-25" | "step-spread" | "step-check" | "step-check2" | "step-check-plan" | "step-search-4" | "step-search-4-astar";
 export type MasLeagueVariant = MergeStrategy | ShrinkStrategy | StepVariant;
 
 export interface MasLeagueRow {
@@ -912,10 +915,10 @@ export interface MasLeagueRow {
   /** per-step choice: the threshold on the forced share (null when the choice is fixed or uses the spread test) */
   threshold: number | null;
   /** fixed settings, or the per-step test used */
-  rule: "fixed" | "forced" | "spread" | "check" | "check2" | "search";
+  rule: "fixed" | "forced" | "spread" | "check" | "check2" | "search" | "search-astar";
   /** the checks: states scored on (random walks, or along a cheapest plan and its successors) */
   samples: "walks" | "plan";
-  /** states expanded to find that plan (0 for walks) */
+  /** states expanded to choose: the plan search for plan samples, or the sub-problem A* runs for search-astar (else 0) */
   sampleSearch: number;
   /** per-step choice: shrinks that picked bisimulation, of all shrinks; label reductions (all variants) */
   bisimShrinks: number;
@@ -968,17 +971,18 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
             { ...fixed("step-check2", "linear-goal", "h"), rule: "check2" },
             { ...fixed("step-check-plan", "linear-goal", "h"), rule: "check", samples: "plan" },
             { ...fixed("step-search-4", "linear-goal", "h"), rule: "search" },
+            { ...fixed("step-search-4-astar", "linear-goal", "h"), rule: "search-astar" },
           ];
   const rows: MasLeagueRow[] = [];
   problems.forEach(({ seed, problem }, i) => {
     for (const c of combos) {
       const t0 = now();
       try {
-        const m = c.rule === "search" ? masSearch(problem, bound, 4, seed) : buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule, checkSamples: c.samples } : {}) });
+        const m = c.rule === "search" || c.rule === "search-astar" ? masSearch(problem, bound, 4, seed, c.rule === "search" ? "h" : "astar") : buildMas(problem, bound, { strategy: c.strategy, shrink: c.shrink, seed, labelReduction: c.labelReduction, ...(c.rule === "forced" ? { perStep: true, forcedThreshold: c.threshold! } : c.rule === "spread" || c.rule === "check" || c.rule === "check2" ? { perStep: true, perStepTest: c.rule, checkSamples: c.samples } : {}) });
         const buildMs = now() - t0;
         const r = astarPlan(problem, cap, (_, st) => masValue(m, st), 1, 1);
         const chosen = m.steps.filter((x) => x.choice?.shrink);
-        rows.push({ seed, ...c, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs, bisimShrinks: chosen.filter((x) => x.choice!.shrink === "bisim").length, shrinks: chosen.length, labelWork: m.labelWork, sampleSearch: m.sampleSearch });
+        rows.push({ seed, ...c, hInit: m.hInit, cost: r.plan && !r.truncated ? planCost(r.plan) : null, expanded: r.expanded, built: m.built, trials: m.trials, buildMs, bisimShrinks: chosen.filter((x) => x.choice!.shrink === "bisim").length, shrinks: chosen.length, labelWork: m.labelWork, sampleSearch: "scoreExpanded" in m ? (m as { scoreExpanded: number }).scoreExpanded : m.sampleSearch });
       } catch (e) {
         rows.push({ seed, ...c, error: (e as Error).message, hInit: 0, cost: null, expanded: 0, built: 0, trials: 0, buildMs: now() - t0, bisimShrinks: 0, shrinks: 0, labelWork: 0, sampleSearch: 0 });
       }
@@ -1008,14 +1012,41 @@ export function masLeague(problems: { seed: number; problem: PlanningProblem }[]
  * Non-greedy shrink choice: enumerate goal distance or bisimulation for the larger system at each of the first k
  * shrinking steps (2^k complete abstractions; fewer when there are fewer shrinking steps), score each finished
  * abstraction by its mean h on the walk samples (a dead sample counts as max h + 1), and keep the best (ties keep
- * the earlier one, so all goal distances wins a tie). Every state built by every abstraction is counted.
+ * the earlier one, so all goal distances wins a tie). Every state built by every abstraction is counted. With
+ * scoreBy "astar", each abstraction is instead scored by the A* expansions it needs on up to SUB_PROBLEMS small
+ * problems that start from sampled states other than the start (fewer is better; those expansions are counted in
+ * scoreExpanded), so the real problem's answer is never used.
  */
-export function masSearch(problem: PlanningProblem, bound: number, k: number, seed = 1): MasAbstraction & { combos: number; plan: ShrinkStrategy[] } {
+export function masSearch(problem: PlanningProblem, bound: number, k: number, seed = 1, scoreBy: "h" | "astar" = "h"): MasAbstraction & { combos: number; plan: ShrinkStrategy[]; scoreExpanded: number } {
   const base = buildMas(problem, bound, { perStep: true, shrinkPlan: [], seed });
   const shrinking = base.steps.filter((x) => x.choice?.limit !== undefined).length;
   const kk = Math.min(k, shrinking);
   const samples = walkSamples(problem, seed);
+  // astar scoring: up to SUB_PROBLEMS sampled states (not the start, not goal states) become starts of small searches
+  const startKey = stateKey(new Set(problem.init));
+  const subStarts: Set<string>[] = [];
+  if (scoreBy === "astar") {
+    const seen = new Set<string>([startKey]);
+    for (const st of samples) {
+      const key = stateKey(st);
+      if (seen.has(key) || problem.goal.every((g) => st.has(g))) continue;
+      seen.add(key);
+      subStarts.push(st);
+      if (subStarts.length >= SUB_PROBLEMS) break;
+    }
+  }
+  let scoreExpanded = 0;
+  // higher is better for both: mean sampled h, or minus the A* expansions summed over the sub-problems
   const score = (m: MasAbstraction) => {
+    if (scoreBy === "astar") {
+      let total = 0;
+      for (const st of subStarts) {
+        const r = astarPlan({ ...problem, init: [...st] }, SUB_CAP, (_, x) => masValue(m, x), 1, 1);
+        total += r.expanded;
+      }
+      scoreExpanded += total;
+      return -total;
+    }
     const vals = samples.map((st) => masValue(m, st));
     const fin = vals.filter(Number.isFinite);
     const top = fin.length ? Math.max(...fin) + 1 : 1;
@@ -1030,7 +1061,7 @@ export function masSearch(problem: PlanningProblem, bound: number, k: number, se
     const sc = score(m);
     if (sc > best.s) best = { m, s: sc, plan };
   }
-  return { ...best.m, built, trials: 1 << kk, combos: 1 << kk, plan: best.plan };
+  return { ...best.m, built, trials: 1 << kk, combos: 1 << kk, plan: best.plan, scoreExpanded };
 }
 
 /**

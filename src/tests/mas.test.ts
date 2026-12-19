@@ -399,6 +399,37 @@ describe("merge strategies and label reduction", () => {
     expect([b9["step-check"], b9["step-search-4"]]).toEqual([27.6, 29.3]);
   });
 
+  it("searching the first 4 shrinks scored by A* on sampled sub-problems: road delivery at N = 4 gets 84.7 (mean h: 95.0, best of 16: 84.5) and the towers at N = 4 85.8 (mean h: 110.8), at thousands of scoring expansions", { timeout: 180000 }, () => {
+    const probs = (domain: "blocks" | "road") => {
+      const cfg = { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };
+      return Array.from({ length: 10 }, (_, i) => {
+        const d = leagueInstance(cfg, i + 1);
+        return { seed: i + 1, problem: toProblem(d, groundReachable(d)) };
+      });
+    };
+    const run = (domain: "blocks" | "road") => {
+      const r = masLeague(probs(domain), 4, 20000, undefined, "step");
+      const by = Object.fromEntries(r.summary.map((x) => [x.variant, round(x.meanExpanded!, 1)]));
+      const work = r.rows.filter((x) => x.variant === "step-search-4-astar").reduce((a, x) => a + x.sampleSearch, 0) / 10;
+      return { by, work };
+    };
+    const road = run("road");
+    expect([road.by["step-search-4"], road.by["step-search-4-astar"]]).toEqual([95, 84.7]);
+    expect(road.work).toBeGreaterThan(50 * road.by["step-search-4-astar"]);
+    const towers = run("blocks");
+    expect([towers.by["step-search-4"], towers.by["step-search-4-astar"]]).toEqual([110.8, 85.8]);
+  });
+
+  it("A*-scored search stays admissible, and mean-h scoring spends no scoring expansions", () => {
+    for (const [name, p] of problems) {
+      const exact = exactDistances(p);
+      const m = masSearch(p, 4, 2, 3, "astar");
+      for (const { state, h } of exact.values()) expect(masValue(m, state), name).toBeLessThanOrEqual(h);
+      if (m.combos > 1) expect(m.scoreExpanded, name).toBeGreaterThanOrEqual(0);
+      expect(masSearch(p, 4, 2, 3).scoreExpanded).toBe(0);
+    }
+  });
+
   it("plan-state check on 10 random instances: road delivery at N = 4 makes the same choices as with walks (95.0 against 86.6); the robot at N = 9 does slightly worse (71.7 against 69.3)", { timeout: 60000 }, () => {
     const league = (domain: "gripper" | "road", N: number) => {
       const cfg = { domain, blocks: 5, balls: 4, locations: 6, trucks: 1, packages: 2 };

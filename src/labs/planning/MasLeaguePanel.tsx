@@ -36,6 +36,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
     "step-check2": t("per-step choice, build both products and keep the higher sampled h", "逐步选择，两个乘积都构建，保留采样 h 更高者"),
     "step-check-plan": t("one-step check, states along a cheapest plan", "一步检查，最便宜计划沿途的状态"),
     "step-search-4": t("first 4 shrinks searched (16 abstractions), best sampled h", "前 4 次收缩全搜索（16 个抽象），取采样 h 最高者"),
+    "step-search-4-astar": t("first 4 shrinks searched, fewest A* expansions on 5 sampled sub-problems", "前 4 次收缩全搜索，取 5 个采样子问题上 A* 扩展最少者"),
   };
   const variantName = (v: MasLeagueVariant) => (v in stepName ? stepName[v as StepVariant] : v in shrinkName ? shrinkName[v as ShrinkStrategy] : names[v as MergeStrategy]);
   const [stepPrediction, setStepPrediction] = useState<"" | "same" | "fewer" | "more">("");
@@ -115,7 +116,7 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
               ? t("▶ 5 strategies on 10 random instances", "▶ 5 种策略、10 个随机实例")
               : axis === "shrink"
                 ? t("▶ 3 shrink strategies on 10 random instances", "▶ 3 种收缩策略、10 个随机实例")
-                : t("▶ 9 step rules on 10 random instances", "▶ 9 种逐步规则、10 个随机实例")}
+                : t("▶ 10 step rules on 10 random instances", "▶ 10 种逐步规则、10 个随机实例")}
         </button>
         {running && (
           <button className={buttonClass} onClick={jobs.cancel}>
@@ -236,8 +237,8 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             return (
               <p className="max-w-3xl text-[11px] text-muted" data-mas-check-plan={`${round(cp.meanExpanded, 1)}|${round(search, 1)}`}>
                 {t(
-                  `The eighth rule is the one-step check scored on different states: the states along one cheapest plan from the start and their successors (the states A* actually meets near the plan) instead of random walks. Finding that plan takes a uniform-cost search, ${round(search, 1)} expansions per instance here${search > cp.meanExpanded ? ", more than A* then needs with the finished abstraction" : ""}. It picked bisimulation on ${bp} shrinks (random walks: ${b1}), with ${round(cp.meanExpanded, 1)} expansions against ${round(c1.meanExpanded, 1)}. On the instances we tried, road delivery at N = 4 makes the same 12 bisimulation choices out of 190 with either kind of state and stays at 95.0 against 86.6, and on the robot at N = 9 the plan states do slightly worse (71.7 against 69.3). So the road loss is not about where the samples lie: every local score we tried prefers bisimulation at those steps, and the cost shows up only after later merges. The last rule tests whether step-by-step choice is to blame.`,
-                  `第八条规则是在不同状态上打分的一步检查：从起点出发的一条最便宜计划沿途的状态及其后继（A* 在计划附近真正遇到的状态），而不是随机游走。找到这条计划需要一次一致代价搜索，这里每个实例扩展 ${round(search, 1)} 个状态${search > cp.meanExpanded ? "，比 A* 之后用完成的抽象所需的扩展还多" : ""}。它在 ${bp} 次收缩中选择了双模拟（随机游走：${b1} 次），扩展 ${round(cp.meanExpanded, 1)}，对比 ${round(c1.meanExpanded, 1)}。在我们试过的实例上，道路配送在 N = 4 时无论用哪种状态，都在 190 次中做出同样的 12 次双模拟选择，仍是 95.0 对 86.6；在 N = 9 的机器人上，计划状态略差（71.7 对 69.3）。所以道路的损失与采样位置无关：我们试过的每种局部打分在那些步骤上都偏好双模拟，代价要在之后的合并中才显现。最后一条规则检验是不是逐步选择的问题。`,
+                  `The eighth rule is the one-step check scored on different states: the states along one cheapest plan from the start and their successors (the states A* actually meets near the plan) instead of random walks. Finding that plan takes a uniform-cost search, ${round(search, 1)} expansions per instance here${search > cp.meanExpanded ? ", more than A* then needs with the finished abstraction" : ""}. It picked bisimulation on ${bp} shrinks (random walks: ${b1}), with ${round(cp.meanExpanded, 1)} expansions against ${round(c1.meanExpanded, 1)}. On the instances we tried, road delivery at N = 4 makes the same 12 bisimulation choices out of 190 with either kind of state and stays at 95.0 against 86.6, and on the robot at N = 9 the plan states do slightly worse (71.7 against 69.3). So the road loss is not about where the samples lie: every local score we tried prefers bisimulation at those steps, and the cost shows up only after later merges. The ninth rule tests whether step-by-step choice is to blame.`,
+                  `第八条规则是在不同状态上打分的一步检查：从起点出发的一条最便宜计划沿途的状态及其后继（A* 在计划附近真正遇到的状态），而不是随机游走。找到这条计划需要一次一致代价搜索，这里每个实例扩展 ${round(search, 1)} 个状态${search > cp.meanExpanded ? "，比 A* 之后用完成的抽象所需的扩展还多" : ""}。它在 ${bp} 次收缩中选择了双模拟（随机游走：${b1} 次），扩展 ${round(cp.meanExpanded, 1)}，对比 ${round(c1.meanExpanded, 1)}。在我们试过的实例上，道路配送在 N = 4 时无论用哪种状态，都在 190 次中做出同样的 12 次双模拟选择，仍是 95.0 对 86.6；在 N = 9 的机器人上，计划状态略差（71.7 对 69.3）。所以道路的损失与采样位置无关：我们试过的每种局部打分在那些步骤上都偏好双模拟，代价要在之后的合并中才显现。第九条规则检验是不是逐步选择的问题。`,
                 )}
               </p>
             );
@@ -249,8 +250,23 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
             return (
               <p className="max-w-3xl text-[11px] text-muted" data-mas-search={`${round(sr.meanExpanded, 1)}|${round(sr.meanBuilt, 1)}`}>
                 {t(
-                  `The last rule drops step-by-step choice for the first four shrinks: it builds all 16 combinations of goal distance and bisimulation for them (later shrinks use goal distance), finishes every abstraction, and keeps the one with the highest mean h on the walk samples. Here: ${round(sr.meanExpanded, 1)} expansions against ${round(c1.meanExpanded, 1)} for the one-step check, at ${round(sr.meanBuilt, 1)} states built on average against ${round(c1.meanBuilt, 1)}. On the instances we tried it helps the robot at N = 9 (58.6 against 69.3) and hurts the towers at N = 9 (29.3 against 27.6). On road delivery at N = 4 it still lands on 95.0, although one of the same 16 abstractions needs only 84.5 expansions on average (found by running A* with each of them, which uses the answer, so it is a measure of head-room, not a method). So the road loss is neither greediness nor where the samples lie: mean h on reachable states does not rank these abstractions the way A* expansions do.`,
-                  `最后一条规则对前四次收缩放弃逐步选择：为它们构建目标距离与双模拟的全部 16 种组合（之后的收缩用目标距离），完成每个抽象，保留在游走样本上平均 h 最高的那个。这里：扩展 ${round(sr.meanExpanded, 1)}，一步检查为 ${round(c1.meanExpanded, 1)}；平均构建 ${round(sr.meanBuilt, 1)} 个状态，对比 ${round(c1.meanBuilt, 1)}。在我们试过的实例上，它帮助了 N = 9 的机器人（58.6 对 69.3），却使 N = 9 的积木塔变差（29.3 对 27.6）。在 N = 4 的道路配送上它仍落在 95.0，尽管同样 16 个抽象中有一个平均只需扩展 84.5 次（这是用每个抽象运行 A* 找到的，用到了答案，所以它衡量的是上升空间，而不是一种方法）。所以道路的损失既不是贪心造成的，也与采样位置无关：可达状态上的平均 h 对这些抽象的排序与 A* 扩展数不一致。`,
+                  `The ninth rule drops step-by-step choice for the first four shrinks: it builds all 16 combinations of goal distance and bisimulation for them (later shrinks use goal distance), finishes every abstraction, and keeps the one with the highest mean h on the walk samples. Here: ${round(sr.meanExpanded, 1)} expansions against ${round(c1.meanExpanded, 1)} for the one-step check, at ${round(sr.meanBuilt, 1)} states built on average against ${round(c1.meanBuilt, 1)}. On the instances we tried it helps the robot at N = 9 (58.6 against 69.3) and hurts the towers at N = 9 (29.3 against 27.6). On road delivery at N = 4 it still lands on 95.0, although one of the same 16 abstractions needs only 84.5 expansions on average (found by running A* with each of them, which uses the answer, so it is a measure of head-room, not a method). So the road loss is neither greediness nor where the samples lie: mean h on reachable states does not rank these abstractions the way A* expansions do. The last rule tests that directly.`,
+                  `第九条规则对前四次收缩放弃逐步选择：为它们构建目标距离与双模拟的全部 16 种组合（之后的收缩用目标距离），完成每个抽象，保留在游走样本上平均 h 最高的那个。这里：扩展 ${round(sr.meanExpanded, 1)}，一步检查为 ${round(c1.meanExpanded, 1)}；平均构建 ${round(sr.meanBuilt, 1)} 个状态，对比 ${round(c1.meanBuilt, 1)}。在我们试过的实例上，它帮助了 N = 9 的机器人（58.6 对 69.3），却使 N = 9 的积木塔变差（29.3 对 27.6）。在 N = 4 的道路配送上它仍落在 95.0，尽管同样 16 个抽象中有一个平均只需扩展 84.5 次（这是用每个抽象运行 A* 找到的，用到了答案，所以它衡量的是上升空间，而不是一种方法）。所以道路的损失既不是贪心造成的，也与采样位置无关：可达状态上的平均 h 对这些抽象的排序与 A* 扩展数不一致。最后一条规则直接检验这一点。`,
+                )}
+              </p>
+            );
+          })()}
+          {shown.axis === "step" && (() => {
+            const sh = shown.summary.find((x) => x.variant === "step-search-4"),
+              sa = shown.summary.find((x) => x.variant === "step-search-4-astar");
+            if (!sh || !sa || sh.meanExpanded === null || sa.meanExpanded === null) return null;
+            const ra = shown.rows.filter((r) => r.variant === "step-search-4-astar");
+            const work = ra.reduce((a, r) => a + r.sampleSearch, 0) / Math.max(1, ra.length);
+            return (
+              <p className="max-w-3xl text-[11px] text-muted" data-mas-search-astar={`${round(sa.meanExpanded, 1)}|${Math.round(work)}`}>
+                {t(
+                  `The last rule searches the same 16 abstractions but scores each by what A* actually does with it: the expansions it needs on 5 small problems that start from sampled states other than the start (capped at 2,000 each), so the real problem's answer is never used. Here: ${round(sa.meanExpanded, 1)} expansions against ${round(sh.meanExpanded, 1)} with mean-h scoring, at ${Math.round(work).toLocaleString()} scoring expansions per instance. On the instances we tried it recovers road delivery at N = 4 (84.7, against 95.0 with mean h and 84.5 for the best of the 16) and the towers at N = 4 (85.8 against 110.8), so mean h was the wrong score. But the scoring costs about 6,500 expansions per instance, far more than the search it improves: worth it only if the abstraction is reused for many searches.`,
+                  `最后一条规则搜索同样的 16 个抽象，但按 A* 实际使用它的表现打分：在 5 个从起点以外的采样状态出发的小问题上所需的扩展数（每个上限 2,000），所以从不使用真实问题的答案。这里：扩展 ${round(sa.meanExpanded, 1)}，平均 h 打分为 ${round(sh.meanExpanded, 1)}；每个实例打分扩展 ${Math.round(work).toLocaleString()} 次。在我们试过的实例上，它找回了 N = 4 的道路配送（84.7，平均 h 打分为 95.0，16 个中最好的为 84.5）和 N = 4 的积木塔（85.8 对 110.8），所以平均 h 是错误的分数。但打分每个实例约需 6,500 次扩展，远多于它所改进的搜索：只有当抽象被许多次搜索重复使用时才值得。`,
                 )}
               </p>
             );
