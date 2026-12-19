@@ -163,6 +163,11 @@ export interface PortfolioParams {
   prior?: Record<MemberId, number>;
   /** learned controller: a prior per bin of the table's instance feature (default h_FF(start) / goal count(start)); overrides prior */
   priorTable?: PriorTable;
+  /**
+   * learned controller, switch-point form: no meta-level evaluation; run the cheapest expected start until this much
+   * budget is spent, then switch once to the second cheapest expected start (Infinity: never switch)
+   */
+  switchAfter?: number;
 }
 
 /** Priors that depend on the instance: bin i holds features ≤ thresholds[i] (the last bin holds the rest). */
@@ -253,11 +258,14 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
   const spent = () => (byWork ? workDone : expansions) + p.metaCost * evaluations + p.switchCost * switches;
   const order: MemberId[] = controller === "fixed" ? [p.fixedMember] : MEMBERS;
   let cur: MemberId = controller === "fixed" ? p.fixedMember : MEMBERS[0];
+  let secondStart: MemberId | null = null;
   const prior = p.priorTable ? p.priorTable.priors[binOf(p.priorTable, featureFrom(p.priorTable.feature ?? "ff-gc", { gc: searches.gc.h0, ff: searches.ff.h0, lmcut: searches.lmcut.h0 }))] : (p.prior ?? { gc: 1, ff: 1, lmcut: 1 });
   if (controller === "learned") {
     // the cheapest expected start: h(start) × learned budget per unit of h
     const startEst = (m: MemberId) => searches[m].h0 * prior[m];
-    cur = [...MEMBERS].filter((m) => Number.isFinite(searches[m].h0)).sort((a, b) => startEst(a) - startEst(b) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0] ?? MEMBERS[0];
+    const ranked = [...MEMBERS].filter((m) => Number.isFinite(searches[m].h0)).sort((a, b) => startEst(a) - startEst(b) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b));
+    cur = ranked[0] ?? MEMBERS[0];
+    secondStart = ranked[1] ?? null;
     events.push({ at: 0, kind: "evaluate", member: cur, note: `start: ${MEMBERS.map((m) => `${m} ≈${Math.round(startEst(m))}`).join(", ")}` });
   }
   let sliceUsed = 0;
@@ -348,6 +356,13 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
         continue;
       }
       events.push({ at: spent(), kind: "evaluate", member: cur, note });
+    } else if (controller === "learned" && p.switchAfter !== undefined) {
+      if (!switches && secondStart && !searches[secondStart].done && spent() >= p.switchAfter && spent() + p.switchCost <= p.budget) {
+        switches++;
+        events.push({ at: spent(), kind: "switch", member: cur, to: secondStart, note: `switch point ${p.switchAfter} reached` });
+        cur = secondStart;
+        continue;
+      }
     } else if (controller === "learned" && expansions % p.metaEvery === 0) {
       if (spent() + p.metaCost > p.budget) return finish(null);
       evaluations++;
@@ -806,3 +821,125 @@ export function priorScreenAll(cfg: LeagueInstanceConfig, p: PortfolioParams, fe
   const domains = (["blocks", "gripper", "road"] as const).map((domain) => ({ ...cfg, domain }));
   return domains.map((c, i) => priorScreen(c, seeds, p, feature, (d, t) => onProgress?.(i * t + d, domains.length * t)));
 }
+
+/** Candidate switch points (budget units); Infinity means never switch. */
+export const SWITCH_POINTS = [Infinity, 25, 50, 100, 200];
+
+export interface SwitchPointRow {
+  seed: number;
+  fold: number;
+  bin: number;
+  /** the learned controller with the global prior and its usual meta-level switching */
+  learned: { solved: boolean; total: number };
+  /** switch point chosen on the training folds: one for all instances, and one per feature bin */
+  pointGlobal: { solved: boolean; total: number; at: number };
+  pointBin: { solved: boolean; total: number; at: number };
+}
+
+export interface SwitchPointReport {
+  rows: SwitchPointRow[];
+  common: number;
+  /** paired differences on instances all three solve: per-bin point minus the learned controller, and minus the single point */
+  vsLearned: { mean: number; half: number } | null;
+  vsLearnedBoot: { lo: number; hi: number } | null;
+  vsGlobalPoint: { mean: number; half: number } | null;
+  vsGlobalPointBoot: { lo: number; hi: number } | null;
+  /** instances where the per-bin and the single switch point differ */
+  pointsDiffer: number;
+}
+
+/**
+ * A different kind of prior: when to give up on the first search. For each fold, the global prior is learned on the
+ * other folds (it orders the searches), and the switch point that minimises mean spend (an unsolved instance costs
+ * the budget) is chosen from SWITCH_POINTS on those folds, once for all instances and once per bin of the feature.
+ * Test instances run with the point of their bin. No instance is scored by a point chosen on it.
+ */
+export function switchPointCV(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, feature: PriorFeature = "ff-gc", folds = 5, onProgress?: (done: number, total: number) => void): SwitchPointReport {
+  const problems = new Map<number, PlanningProblem>();
+  const ms: MemberMeasure[] = [];
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p, feature);
+    if (m) {
+      ms.push(m);
+      const d = leagueInstance(cfg, seed);
+      problems.set(seed, toProblem(d, groundReachable(d)));
+    }
+    onProgress?.(i + 1, 2 * seeds.length);
+  });
+  const rows: SwitchPointRow[] = [];
+  let done = seeds.length;
+  for (let f = 0; f < folds; f++) {
+    const test = ms.filter((m) => seeds.indexOf(m.seed) % folds === f);
+    const train = ms.filter((m) => seeds.indexOf(m.seed) % folds !== f);
+    const prior = aggregatePrior(train);
+    const table = learnPriorTable(train, 3, feature);
+    const spend = new Map<number, number[]>();
+    for (const m of train) spend.set(m.seed, SWITCH_POINTS.map((sw) => {
+      const r = runPortfolio(problems.get(m.seed)!, "learned", { ...p, prior, priorTable: undefined, switchAfter: sw });
+      return r.solved ? r.total : p.budget;
+    }));
+    const bestPoint = (xs: MemberMeasure[]) => {
+      if (!xs.length) return Infinity;
+      const means = SWITCH_POINTS.map((_, k) => xs.reduce((a, m) => a + spend.get(m.seed)![k], 0) / xs.length);
+      let k = 0;
+      for (let j = 1; j < means.length; j++) if (means[j] < means[k]) k = j;
+      return SWITCH_POINTS[k];
+    };
+    const globalPoint = bestPoint(train);
+    // bins with fewer than 3 training instances use the single point
+    const binPoints = table.counts.map((_, b) => {
+      const mine = train.filter((m) => binOf(table, m.feature) === b);
+      return mine.length >= 3 ? bestPoint(mine) : globalPoint;
+    });
+    for (const m of test) {
+      const problem = problems.get(m.seed)!;
+      const bin = binOf(table, m.feature);
+      const l = runPortfolio(problem, "learned", { ...p, prior, priorTable: undefined });
+      const g = runPortfolio(problem, "learned", { ...p, prior, priorTable: undefined, switchAfter: globalPoint });
+      const b = binPoints[bin] === globalPoint ? g : runPortfolio(problem, "learned", { ...p, prior, priorTable: undefined, switchAfter: binPoints[bin] });
+      rows.push({ seed: m.seed, fold: f, bin, learned: { solved: l.solved, total: l.total }, pointGlobal: { solved: g.solved, total: g.total, at: globalPoint }, pointBin: { solved: b.solved, total: b.total, at: binPoints[bin] } });
+      onProgress?.(++done, 2 * seeds.length);
+    }
+  }
+  rows.sort((a, b) => a.seed - b.seed);
+  const all = rows.filter((r) => r.learned.solved && r.pointGlobal.solved && r.pointBin.solved);
+  const d1 = all.map((r) => r.pointBin.total - r.learned.total),
+    d2 = all.map((r) => r.pointBin.total - r.pointGlobal.total);
+  return {
+    rows,
+    common: all.length,
+    vsLearned: meanCI(d1),
+    vsLearnedBoot: bootstrapCI(d1),
+    vsGlobalPoint: meanCI(d2),
+    vsGlobalPointBoot: bootstrapCI(d2),
+    pointsDiffer: rows.filter((r) => r.pointBin.at !== r.pointGlobal.at).length,
+  };
+}
+
+export interface SwitchPointCell {
+  label: ReplicationRow["label"];
+  cfg: LeagueInstanceConfig;
+  seeds: [number, number];
+  report: SwitchPointReport;
+  /** both intervals on per-bin point minus the learned controller exclude 0 */
+  clearVsLearned: boolean;
+  /** both intervals on per-bin point minus the single point exclude 0 (the effect of the bins themselves) */
+  clearBin: boolean;
+}
+
+/** The switch-point comparison on the four replication cells (seeds 1–90, fresh seeds 91–180, the two other domains). */
+export function switchPointReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, feature: PriorFeature = "ff-gc", onProgress?: (done: number, total: number) => void): SwitchPointCell[] {
+  const range = (a: number) => Array.from({ length: 90 }, (_, i) => a + i);
+  const others = (["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain).map((domain) => ({ ...cfg, domain }));
+  const cells: { label: ReplicationRow["label"]; cfg: LeagueInstanceConfig; from: number }[] = [
+    { label: "original", cfg, from: 1 },
+    { label: "fresh-seeds", cfg, from: 91 },
+    ...others.map((c) => ({ label: "other-domain" as const, cfg: c, from: 1 })),
+  ];
+  return cells.map((c, i) => {
+    const report = switchPointCV(c.cfg, range(c.from), p, feature, 5, (d, t) => onProgress?.(i * t + d, cells.length * t));
+    const isClear = (n: { mean: number; half: number } | null, b: { lo: number; hi: number } | null) => !!n && Number.isFinite(n.half) && Math.abs(n.mean) > n.half && !!b && (b.lo > 0 || b.hi < 0);
+    return { label: c.label, cfg: c.cfg, seeds: [c.from, c.from + 89], report, clearVsLearned: isClear(report.vsLearned, report.vsLearnedBoot), clearBin: isClear(report.vsGlobalPoint, report.vsGlobalPointBoot) };
+  });
+}
+

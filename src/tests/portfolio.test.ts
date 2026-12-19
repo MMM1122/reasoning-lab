@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, priorScreenAll, priorScreenFeatures, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -353,6 +353,34 @@ describe("screening five features, then replicating the one new feature that pas
     expect([round(rows[0].boot!.lo, 1), round(rows[0].boot!.hi, 1)]).toEqual([-3.9, -0.2]);
     expect([round(rows[1].diff!.mean, 1), round(rows[1].diff!.half, 1)]).toEqual([-0.2, 1.4]);
     expect(rows.map((r) => r.identical)).toEqual([false, false, true, true]);
+  });
+});
+
+describe("switch points: a different kind of prior", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+  it("a switch point switches once, at the point, to the second cheapest start, with no evaluations; never means never", () => {
+    const pr = instance(4);
+    const r = runPortfolio(pr, "learned", { ...p, switchAfter: 10 });
+    expect(r.evaluations).toBe(0);
+    expect(r.switches).toBeLessThanOrEqual(1);
+    if (r.switches) expect(r.events.find((e) => e.kind === "switch")!.at).toBeGreaterThanOrEqual(10);
+    const never = runPortfolio(pr, "learned", { ...p, switchAfter: Infinity });
+    expect([never.switches, never.evaluations]).toEqual([0, 0]);
+  });
+
+  it("replicated on four cells: clearly cheaper than the learned controller everywhere (towers −22.8 ± 5.3, road −131.8 ± 14.5), never better than a single point, so the gain is dropping the meta level, not the bins", { timeout: 300000 }, () => {
+    const cells = switchPointReplication(blocks6, p);
+    expect(cells.map((c) => [c.label, c.cfg.domain, c.clearVsLearned, c.clearBin])).toEqual([
+      ["original", "blocks", true, false],
+      ["fresh-seeds", "blocks", true, false],
+      ["other-domain", "gripper", true, false],
+      ["other-domain", "road", true, false],
+    ]);
+    expect([round(cells[0].report.vsLearned!.mean, 1), round(cells[0].report.vsLearned!.half, 1)]).toEqual([-22.8, 5.3]);
+    expect([round(cells[3].report.vsLearned!.mean, 1), round(cells[3].report.vsLearned!.half, 1)]).toEqual([-131.8, 14.5]);
+    for (const c of cells) expect(c.report.vsGlobalPoint).toEqual({ mean: 0, half: 0 });
+    // every instance is scored once, in its own fold
+    for (const c of cells) for (const r of c.report.rows) expect(r.fold).toBe((r.seed - c.seeds[0]) % 5);
   });
 });
 

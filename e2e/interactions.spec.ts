@@ -902,6 +902,12 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(scr.locator("[data-priorscreen-verdict]")).toHaveAttribute("data-priorscreen-verdict", "2", { timeout: 120000 });
   await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("Passing: ff-gc on blocks (6), ff on blocks (4)");
   await expect(scr.locator("[data-priorscreen-row]")).toHaveCount(15);
+  const swp = cv.locator("[data-switchpoint]");
+  await swp.getByLabel("Switch point prediction").selectOption("both");
+  await swp.getByRole("button", { name: "▶ Switch points on 4 × 90 seeds" }).click();
+  await expect(swp.locator("[data-switchpoint-verdict]")).toHaveAttribute("data-switchpoint-verdict", "learned", { timeout: 180000 });
+  await expect(swp.locator("[data-switchpoint-verdict]")).toContainText("not what you predicted");
+  await expect(swp.locator("[data-switchpoint-row]")).toHaveCount(4);
   await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
   await rep.getByLabel("Replication prediction").selectOption("0");
   await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();

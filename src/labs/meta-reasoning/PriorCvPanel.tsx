@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -39,12 +39,15 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [screen, setScreen] = useState<{ rows: PriorScreen[]; key: string; prediction: number; all: boolean } | null>(null);
   const [screenPrediction, setScreenPrediction] = useState<number | "">("");
   const [screenAll, setScreenAll] = useState(false);
+  type SwOutcome = "learned" | "single" | "both" | "neither";
+  const [sw, setSw] = useState<{ cells: SwitchPointCell[]; key: string; prediction: SwOutcome } | null>(null);
+  const [swPrediction, setSwPrediction] = useState<SwOutcome | "">("");
   const [nSeeds, setNSeeds] = useState(30);
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -85,6 +88,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       all = screenAll;
     jobs.run({ kind: "priorscreen", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature: all ? "all" : feature }).then(
       (r) => r.kind === "priorscreen" && setScreen({ rows: r.rows, key: k, prediction: pred, all }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const swShown = sw && sw.key === repKey ? sw : null;
+  const runSw = () => {
+    if (swPrediction === "") return;
+    setError(null);
+    const k = repKey,
+      pred = swPrediction;
+    jobs.run({ kind: "switchpoint", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, feature }).then(
+      (r) => r.kind === "switchpoint" && setSw({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -446,6 +460,87 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "prior-replication", cfg, params, feature: repShown.feature },
                     repShown.rows.map((r) => `${r.label} ${r.cfg.domain} ${r.seeds.join("–")}: ${pm(r.diff)}${r.clear ? " clear" : ""}`).join("; "),
                     repShown.rows.map((r) => ({ run: r.label, domain: r.cfg.domain, from: r.seeds[0], to: r.seeds[1], common: r.common, diff: r.diff ? round(r.diff.mean, 2) : "", half: r.diff ? round(r.diff.half, 2) : "", bootLo: r.boot ? round(r.boot.lo, 2) : "", bootHi: r.boot ? round(r.boot.hi, 2) : "", better: r.better, worse: r.worse, clear: r.clear })),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-switchpoint>
+        <p className="text-xs text-muted">
+          {t(
+            "A different kind of prior: when to give up on the first search. The switch-point controller drops the meta-level evaluations, runs the cheapest expected start, and after a fixed amount of budget switches once to the second cheapest (or never). The point is chosen from never, 25, 50, 100 and 200 on the training folds, once for all instances and once per bin of the selected feature, and compared on the same four cells as the replication with the learned controller (global prior, evaluations every 10 expansions).",
+            "另一种先验：何时放弃第一个搜索。切换点控制器去掉元层评估，运行预期最便宜的起点，在花掉固定预算后切换一次到第二便宜的起点（或永不切换）。切换点在训练折上从“永不”、25、50、100、200 中选择，一次对所有实例，一次对所选特征的每个区间，并在与复现相同的四个格上与学习型控制器（全局先验，每 10 次扩展评估一次）比较。",
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("In most cells, what will the per-bin switch point beat clearly?", "在大多数格中，分区间切换点会明确胜过什么？")}</span>
+          <select className={`${selectClass} max-w-full`} value={swPrediction} onChange={(e) => setSwPrediction(e.target.value as SwOutcome | "")} aria-label={t("Switch point prediction", "切换点预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="learned">{t("the learned controller only", "只胜过学习型控制器")}</option>
+            <option value="single">{t("the single switch point only", "只胜过单一切换点")}</option>
+            <option value="both">{t("both", "两者都胜过")}</option>
+            <option value="neither">{t("neither", "都不胜过")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSw} disabled={running || swPrediction === ""}>
+          {jobs.running === "switchpoint" ? t("Running…", "运行中…") : t("▶ Switch points on 4 × 90 seeds", "▶ 切换点，4 × 90 个种子")}
+        </button>
+        {swShown && (() => {
+          const vsL = swShown.cells.filter((c) => c.clearVsLearned).length,
+            vsB = swShown.cells.filter((c) => c.clearBin).length;
+          const outcome: SwOutcome = vsL >= 3 && vsB >= 3 ? "both" : vsL >= 3 ? "learned" : vsB >= 3 ? "single" : "neither";
+          const meanOf = (c: SwitchPointCell, k: "learned" | "pointGlobal" | "pointBin") => {
+            const xs = c.report.rows.filter((r) => r.learned.solved && r.pointGlobal.solved && r.pointBin.solved);
+            return xs.length ? round(xs.reduce((a, r) => a + r[k].total, 0) / xs.length, 1) : null;
+          };
+          const labelName = (c: SwitchPointCell) => (c.label === "original" ? t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`) : c.label === "fresh-seeds" ? t(`${c.cfg.domain}, seeds 91–180`, `${c.cfg.domain}，种子 91–180`) : t(`${c.cfg.domain}, seeds 1–90`, `${c.cfg.domain}，种子 1–90`));
+          return (
+            <div className="space-y-2" data-switchpoint-result>
+              <p className={outcome === swShown.prediction ? "text-solution" : "text-warn"} data-switchpoint-verdict={outcome}>
+                {t(
+                  `Clearly better than the learned controller in ${vsL} of 4 cells, and than a single switch point in ${vsB} of 4${outcome === swShown.prediction ? " — as you predicted." : " — not what you predicted."} ${vsL >= 3 && vsB === 0 ? "The gain is real and replicates, but it does not come from the bins: the per-bin point is no better than a single point, and the point chosen is almost always never. What wins is dropping the meta level: no evaluations every 10 expansions and no switches, just the cheapest expected start run to the end. This is the sandbox's own warning made concrete: meta-reasoning pays for its overhead, and here the overhead is not repaid." : "Look at which comparison carries the effect: a gain against the learned controller that the single point also has comes from dropping the meta level, not from the bins."}`,
+                  `在 4 个格中有 ${vsL} 个明确优于学习型控制器，有 ${vsB} 个明确优于单一切换点${outcome === swShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${vsL >= 3 && vsB === 0 ? "收益是真实的并且能复现，但它不是来自区间：分区间切换点并不比单一切换点好，而且选出的切换点几乎总是“永不”。胜出的是去掉元层：不再每 10 次扩展评估一次，也不切换，只把预期最便宜的起点运行到底。这正是本沙盒自己的警告变成了具体结果：元推理要为其开销付费，而这里开销没有得到回报。" : "要看效果来自哪个比较：单一切换点同样具有的、相对学习型控制器的收益，来自去掉元层，而不是来自区间。"}`,
+                )}
+              </p>
+              <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Switch points against the learned controller", "切换点与学习型控制器对比")}>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th className="px-2 py-1 font-normal">{t("run", "运行")}</th>
+                    <th className="px-2 py-1 font-normal">{t("all solved", "都解出")}</th>
+                    <th className="px-2 py-1 font-normal">{t("learned", "学习型")}</th>
+                    <th className="px-2 py-1 font-normal">{t("single point", "单一切换点")}</th>
+                    <th className="px-2 py-1 font-normal">{t("per-bin point", "分区间切换点")}</th>
+                    <th className="px-2 py-1 font-normal">{t("per-bin − learned ± 95%", "分区间 − 学习型 ± 95%")}</th>
+                    <th className="px-2 py-1 font-normal">{t("per-bin − single ± 95%", "分区间 − 单一 ± 95%")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {swShown.cells.map((c) => (
+                    <tr key={`${c.label}-${c.cfg.domain}`} className="border-b border-line/40" data-switchpoint-row={`${c.label}-${c.cfg.domain}`} data-clear-learned={c.clearVsLearned ? "1" : "0"} data-clear-bin={c.clearBin ? "1" : "0"} data-diff={c.report.vsLearned ? `${round(c.report.vsLearned.mean, 1)}±${round(c.report.vsLearned.half, 1)}` : ""}>
+                      <td className="px-2 py-0.5">{labelName(c)}</td>
+                      <td className="px-2 py-0.5">{c.report.common}</td>
+                      <td className="px-2 py-0.5">{meanOf(c, "learned") ?? "—"}</td>
+                      <td className="px-2 py-0.5">{meanOf(c, "pointGlobal") ?? "—"}</td>
+                      <td className="px-2 py-0.5">{meanOf(c, "pointBin") ?? "—"}</td>
+                      <td className="px-2 py-0.5">{pm(c.report.vsLearned)}</td>
+                      <td className="px-2 py-0.5">{pm(c.report.vsGlobalPoint)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · switch points · ${cfg.domain} · ${feature}`,
+                    { experiment: "switch-points", cfg, params, feature },
+                    swShown.cells.map((c) => `${c.label} ${c.cfg.domain}: per-bin − learned ${pm(c.report.vsLearned)}, per-bin − single ${pm(c.report.vsGlobalPoint)}`).join("; "),
+                    swShown.cells.map((c) => ({ run: c.label, domain: c.cfg.domain, common: c.report.common, learned: meanOf(c, "learned") ?? "", single: meanOf(c, "pointGlobal") ?? "", perBin: meanOf(c, "pointBin") ?? "", diffLearned: c.report.vsLearned ? round(c.report.vsLearned.mean, 2) : "", diffSingle: c.report.vsGlobalPoint ? round(c.report.vsGlobalPoint.mean, 2) : "", clearLearned: c.clearVsLearned, clearBin: c.clearBin })),
                   )
                 }
               >
