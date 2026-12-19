@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
@@ -28,6 +28,15 @@ export function MasLeaguePanel({ names }: { names: Record<MergeStrategy, string>
   const [domain, setDomain] = useState<Domain>("road");
   const [bound, setBound] = useState(64);
   const [axis, setAxis] = useState<MasLeagueAxis>("merge");
+  // the findings record links to the shrink-plan blocks, which live on the step axis: open it when one is asked for
+  useEffect(() => {
+    const open = (e: Event) => {
+      const block = (e as CustomEvent<string>).detail;
+      if (block.startsWith("data-mas-vote") || block === "data-mas-bounds") setAxis("step");
+    };
+    window.addEventListener("findings-go", open);
+    return () => window.removeEventListener("findings-go", open);
+  }, []);
   const [vote, setVote] = useState<(MasVoteResult & { domain: Domain; bound: number; prediction: VoteOutcome }) | null>(null);
   const [votePrediction, setVotePrediction] = useState<VoteOutcome | "">("");
   const [sizes, setSizes] = useState<{ rows: MasVoteSizeRow[]; domain: Domain; bound: number; prediction: SizeOutcome } | null>(null);

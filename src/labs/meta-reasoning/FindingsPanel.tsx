@@ -16,7 +16,11 @@ export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" })
   const repName: Record<FindingReplication, string> = { yes: t("yes", "是"), partly: t("partly", "部分"), no: t("no", "否"), untried: t("not tried", "未尝试") };
   const count = (v: FindingVerdict) => FINDINGS_.filter((f) => f.verdict === v).length;
   const rows = FINDINGS_.filter((f) => filter === "all" || (filter === "gain" ? f.verdict === "gain" || f.verdict === "weak" : f.verdict === "none" || f.verdict === "loss"));
-  const go = (block: string) => document.querySelector(`[${block}]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // a block may be hidden behind a choice in its panel: the panel opens it on this event, then we scroll once it renders
+  const go = (block: string) => {
+    window.dispatchEvent(new CustomEvent("findings-go", { detail: block }));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[${block}]`)?.scrollIntoView({ behavior: "smooth", block: "start" })));
+  };
   return (
     <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-findings={kind}>
       <p className="text-xs text-muted" data-findings-counts={`${FINDINGS_.length}|${count("gain")}|${count("weak")}|${count("none")}|${count("loss")}`}>
