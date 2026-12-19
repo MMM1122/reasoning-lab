@@ -193,6 +193,8 @@ export interface PortfolioParams {
    * the switch cost is charged each time a member joins the pair that was not in it
    */
   splitBudget?: boolean;
+  /** learned controller: start with the first member and treat the second as the runner-up, instead of the prior's ranking */
+  startWith?: [MemberId, MemberId];
   /** run a different search in a member's slot (e.g. lmcut: "add"); the slot keeps its name, prior and share */
   memberKinds?: Partial<Record<MemberId, MemberKind>>;
 }
@@ -292,8 +294,8 @@ export function runPortfolio(problem: PlanningProblem, controller: ControllerId,
     // the cheapest expected start: h(start) × learned budget per unit of h
     const startEst = (m: MemberId) => searches[m].h0 * prior[m];
     const ranked = [...MEMBERS].filter((m) => Number.isFinite(searches[m].h0)).sort((a, b) => startEst(a) - startEst(b) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b));
-    cur = ranked[0] ?? MEMBERS[0];
-    secondStart = ranked[1] ?? null;
+    cur = p.startWith?.[0] ?? ranked[0] ?? MEMBERS[0];
+    secondStart = p.startWith ? p.startWith[1] : (ranked[1] ?? null);
     events.push({ at: 0, kind: "evaluate", member: cur, note: `start: ${MEMBERS.map((m) => `${m} ≈${Math.round(startEst(m))}`).join(", ")}` });
   }
   let sliceUsed = 0;
@@ -1634,5 +1636,81 @@ export function selectionReplication(cfg: LeagueInstanceConfig, p: PortfolioPara
     const report = memberSelection(big, seeds, { ...p, budget: 250 }, 5, (d, t) => onProgress?.(Math.round(before + (d / t) * seeds.length), totalSeeds));
     before += seeds.length;
     return { cfg: big, seeds: x.seeds, report };
+  });
+}
+
+export interface FallbackPoint {
+  /** share of the budget after which the run switches once to its runner-up (Infinity: never) */
+  share: number;
+  /** start with the member the selection rule picks, the runner-up being the prior's best other member */
+  selected: { mean: number; failed: number; selOnly: number; priorOnly: number };
+  /** start with the prior's first choice, the runner-up its second (the earlier switch-point form) */
+  prior: { mean: number; failed: number; selOnly: number; priorOnly: number };
+}
+export interface FallbackCell {
+  cfg: LeagueInstanceConfig;
+  budget: number;
+  instances: number;
+  points: FallbackPoint[];
+}
+
+/**
+ * Selection with one fallback: start with the member the one-split rule picks (feature and split chosen on the
+ * training folds, as in memberSelection), then after a fixed share of the budget switch once to the prior's best
+ * other member. The same switch points applied to the prior's own ranking are the comparison; every run is
+ * compared with the prior's first choice alone (instances only one of the two solves, and mean spend with a failure
+ * counted at the budget).
+ */
+export function selectionFallback(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, shares = [Infinity, 0.25, 0.5, 0.75], folds = 5, onProgress?: (done: number, total: number) => void): FallbackPoint[] {
+  const ms: MemberMeasure[] = [];
+  const problems = new Map<number, PlanningProblem>();
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p);
+    if (m) {
+      ms.push(m);
+      const d = leagueInstance(cfg, seed);
+      problems.set(seed, toProblem(d, groundReachable(d)));
+    }
+    onProgress?.(i + 1, 2 * seeds.length);
+  });
+  const runs: { base: PortfolioRun; sel: PortfolioRun[]; pri: PortfolioRun[] }[] = [];
+  let done = seeds.length;
+  for (let f = 0; f < folds; f++) {
+    const train = ms.filter((m) => seeds.indexOf(m.seed) % folds !== f);
+    const test = ms.filter((m) => seeds.indexOf(m.seed) % folds === f);
+    const prior = aggregatePrior(train);
+    const fs = PRIOR_FEATURES.map((feature) => trainSelectStump(train, feature, p.budget));
+    const pick = fs.reduce((b, s) => (s.trainTotal < b.trainTotal ? s : b), fs[0]);
+    for (const m of test) {
+      const problem = problems.get(m.seed)!;
+      const ranked = [...MEMBERS].sort((a, b) => m.h0![a] * prior[a] - m.h0![b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b));
+      const first = featureFrom(pick.feature, m.h0!) <= pick.threshold ? pick.below : pick.above;
+      const second = ranked.find((x) => x !== first)!;
+      const base = { ...p, prior, priorTable: undefined };
+      runs.push({
+        base: runPortfolio(problem, "learned", { ...base, switchAfter: Infinity }),
+        sel: shares.map((sh) => runPortfolio(problem, "learned", { ...base, switchAfter: sh * p.budget, startWith: [first, second] })),
+        pri: shares.map((sh) => runPortfolio(problem, "learned", { ...base, switchAfter: sh * p.budget })),
+      });
+      onProgress?.(++done, 2 * seeds.length);
+    }
+  }
+  const spend = (r: PortfolioRun) => (r.solved ? r.total : p.budget);
+  const summary = (xs: PortfolioRun[]) => ({
+    mean: xs.reduce((a, r) => a + spend(r), 0) / Math.max(1, xs.length),
+    failed: xs.filter((r) => !r.solved).length,
+    selOnly: xs.filter((r, i) => r.solved && !runs[i].base.solved).length,
+    priorOnly: xs.filter((r, i) => !r.solved && runs[i].base.solved).length,
+  });
+  return shares.map((share, k) => ({ share, selected: summary(runs.map((r) => r.sel[k])), prior: summary(runs.map((r) => r.pri[k])) }));
+}
+
+/** Selection with one fallback one size up at both regime budgets, seeds 1–180. */
+export function selectionFallbackCells(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): FallbackCell[] {
+  const big = regimeLarger(cfg);
+  const seeds = Array.from({ length: 180 }, (_, i) => i + 1);
+  return REGIME_BUDGETS.map((budget, i) => {
+    const points = selectionFallback(big, seeds, { ...p, budget }, undefined, 5, (d, t) => onProgress?.(i * t + d, REGIME_BUDGETS.length * t));
+    return { cfg: big, budget, instances: seeds.length, points };
   });
 }

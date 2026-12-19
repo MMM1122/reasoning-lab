@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -673,5 +673,33 @@ describe("replicating algorithm selection", () => {
     }
     // robot: nothing fails, nothing to gain
     for (const [a, b] of [[1, 90], [91, 180]] as const) expect(row(cell("gripper", a, b), "oracle").selOnly).toBe(0);
+  });
+});
+
+describe("selection with one fallback", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("no switch point beats selection alone: at 250 every fallback loses many instances, at 1,000 none removes selection's extra failures", { timeout: 600000 }, () => {
+    const cells = selectionFallbackCells(blocks6, p);
+    const at = (b: number, sh: number) => cells.find((c) => c.budget === b)!.points.find((x) => x.share === sh)!;
+    const o = (x: { selOnly: number; priorOnly: number }) => `${x.selOnly}/${x.priorOnly}`;
+    // selection alone, pooled over 180 seeds
+    expect(o(at(250, Infinity).selected)).toBe("7/0");
+    expect(o(at(250, Infinity).prior)).toBe("0/0");
+    expect([o(at(250, 0.25).selected), o(at(250, 0.5).selected), o(at(250, 0.75).selected)]).toEqual(["6/50", "3/23", "5/7"]);
+    expect([o(at(1000, Infinity).selected), o(at(1000, 0.5).selected)]).toEqual(["3/8", "4/8"]);
+    for (const sh of [0.25, 0.5, 0.75]) {
+      // at 250 every fallback nets less than selection alone; at 1,000 every one still loses more instances than it saves
+      expect(at(250, sh).selected.selOnly - at(250, sh).selected.priorOnly).toBeLessThan(7);
+      expect(at(1000, sh).selected.priorOnly).toBeGreaterThan(at(1000, sh).selected.selOnly);
+    }
+  });
+
+  it("startWith overrides the prior's ranking for the start and the runner-up", () => {
+    const pr = instance(3);
+    const r = runPortfolio(pr, "learned", { ...p, budget: 300, switchAfter: 50, startWith: ["lmcut", "ff"] });
+    const sw = r.events.find((e) => e.kind === "switch");
+    expect(r.events[0].member).toBe("lmcut");
+    if (sw) expect([sw.member, sw.to]).toEqual(["lmcut", "ff"]);
   });
 });

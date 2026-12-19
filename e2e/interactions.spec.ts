@@ -984,6 +984,20 @@ test("algorithm selection: choosing one member at the start solves more one size
   await expect(rp.locator('[data-select-rep-row="blocks-1-180"]')).toHaveAttribute("data-only", "7/0");
 });
 
+test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const fb = p.locator("[data-priorcv] [data-select-fallback]");
+  await fb.getByLabel("Fallback prediction").selectOption("helps");
+  await fb.getByRole("button", { name: "▶ Selection with one fallback, 180 seeds, 2 budgets" }).click();
+  await expect(fb.locator("[data-select-fallback-verdict]")).toHaveAttribute("data-select-fallback-verdict", "never", { timeout: 270000 });
+  await expect(fb.locator("[data-select-fallback-verdict]")).toHaveAttribute("data-alone", "250:7/0,1000:3/8");
+  await expect(fb.locator('[data-select-fallback-row="250-0.25"]')).toHaveAttribute("data-selected", "6/50");
+});
+
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -11,6 +11,7 @@ import { download } from "@/lib/persistence/download";
 
 type SelOutcome = "more" | "cheaper" | "neither";
 type SelRepOutcome = "holds" | "weaker" | "gone";
+type FallbackOutcome = "helps" | "never";
 
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
@@ -74,11 +75,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [selPrediction, setSelPrediction] = useState<SelOutcome | "">("");
   const [selRep, setSelRep] = useState<{ cells: SelectionReplicationCell[]; key: string; prediction: SelRepOutcome } | null>(null);
   const [selRepPrediction, setSelRepPrediction] = useState<SelRepOutcome | "">("");
+  const [fb, setFb] = useState<{ cells: FallbackCell[]; key: string; prediction: FallbackOutcome } | null>(null);
+  const [fbPrediction, setFbPrediction] = useState<FallbackOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -231,6 +234,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = selRepPrediction;
     jobs.run({ kind: "selectrep", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "selectrep" && setSelRep({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const fbShown = fb && fb.key === msKey ? fb : null;
+  const runFb = () => {
+    if (fbPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = fbPrediction;
+    jobs.run({ kind: "selectfallback", cfg, seeds: Array.from({ length: 180 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "selectfallback" && setFb({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1424,6 +1438,72 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                           <td className="px-2 py-0.5">{oracle(c).selOnly}</td>
                         </tr>
                       ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-2" data-select-fallback>
+          <p className="text-xs text-muted">
+            {t(
+              "Selection fails more often at 1,000, where a slow but sure member would have finished. Could one fallback fix that without losing the rescues at 250? Each run starts with the member the selection rule picks and, after a fixed share of the budget (a quarter, half or three quarters), switches once to the prior's best other member. The same switch points on the prior's own ranking are the comparison. Seeds 1–180, five folds, one size up, budgets 250 and 1,000; every run is compared with the prior's first choice alone.",
+              "选择在 1,000 下失败得更多，那里一个慢而稳的成员本可以完成。一次回退能否修正这一点，同时不丢掉 250 下的挽救？每次运行从选择规则选出的成员开始，在花掉预算的固定比例（四分之一、一半或四分之三）后，切换一次到先验认为最好的另一个成员。以同样的切换点作用在先验自己的排名上作为对照。种子 1–180，五折，大一级，预算 250 和 1,000；每次运行都与只用先验第一选择比较。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Some switch point will make selection with a fallback…", "某个切换点会让带回退的选择……")}</span>
+            <select className={`${selectClass} max-w-full`} value={fbPrediction} onChange={(e) => setFbPrediction(e.target.value as FallbackOutcome | "")} aria-label={t("Fallback prediction", "回退预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="helps">{t("lose fewer instances than selection alone at both budgets", "在两个预算下都比单纯选择丢得少")}</option>
+              <option value="never">{t("never beat selection alone", "从不胜过单纯选择")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runFb} disabled={running || fbPrediction === ""}>
+            {jobs.running === "selectfallback" ? t("Running…", "运行中…") : t("▶ Selection with one fallback, 180 seeds, 2 budgets", "▶ 带一次回退的选择，180 个种子，2 个预算")}
+          </button>
+          {fbShown && (() => {
+            const net = (x: { selOnly: number; priorOnly: number }) => x.selOnly - x.priorOnly;
+            const alone = (c: FallbackCell) => c.points.find((pt) => !Number.isFinite(pt.share))!;
+            // helps: some finite switch point nets more than selection alone at every budget
+            const helps = [0.25, 0.5, 0.75].some((sh) => fbShown.cells.every((c) => { const pt = c.points.find((x) => x.share === sh); return !!pt && net(pt.selected) > net(alone(c).selected); }));
+            const outcome: FallbackOutcome = helps ? "helps" : "never";
+            const shareName = (sh: number) => (Number.isFinite(sh) ? `${Math.round(100 * sh)}%` : t("never", "从不"));
+            return (
+              <div className="space-y-2" data-select-fallback-result>
+                <p className={outcome === fbShown.prediction ? "text-solution" : "text-warn"} data-select-fallback-verdict={outcome} data-alone={fbShown.cells.map((c) => `${c.budget}:${alone(c).selected.selOnly}/${alone(c).selected.priorOnly}`).join(",")}>
+                  {t(
+                    `${outcome === "helps" ? "Some switch point beats selection alone at both budgets." : "No switch point beats selection alone at both budgets."}${outcome === fbShown.prediction ? " — as you predicted." : " — not what you predicted."} On the instances we tried every fallback lost more than it saved at 250 (switching after a quarter of the budget lost 50 instances the prior's first choice solves, against 6 saved), because the member switched to restarts from nothing and cannot finish in what is left; and at 1,000 no switch point removed selection's extra failures (still about 3 saved against 8 to 10 lost). Switching once on a timer has the same flaw as the meta controller: the budget spent before the switch is thrown away. The only choice that helped was the one made before any budget was spent.`,
+                    `${outcome === "helps" ? "某个切换点在两个预算下都胜过单纯选择。" : "没有任何切换点在两个预算下都胜过单纯选择。"}${outcome === fbShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，在 250 下每种回退丢的都比救的多（在四分之一预算后切换，丢了先验第一选择能解出的 50 个实例，只救回 6 个），因为切换到的成员从零开始，剩下的预算不够它完成；在 1,000 下，没有切换点消除选择多出的失败（仍然约救 3 个、丢 8 到 10 个）。按时间切换一次和元控制器有同样的缺陷：切换前花掉的预算被扔掉了。唯一有帮助的选择，是在花掉任何预算之前做出的那个。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Selection with one fallback", "带一次回退的选择")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                        <th className="px-2 py-1 font-normal">{t("switch after", "切换于")}</th>
+                        <th className="px-2 py-1 font-normal">{t("selected start: only it / only prior · fails", "选择起点：仅它 / 仅先验 · 失败")}</th>
+                        <th className="px-2 py-1 font-normal">{t("prior's start: only it / only prior · fails", "先验起点：仅它 / 仅先验 · 失败")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fbShown.cells.flatMap((c) =>
+                        c.points.map((pt) => (
+                          <tr key={`${c.budget}-${pt.share}`} className="border-b border-line/40" data-select-fallback-row={`${c.budget}-${Number.isFinite(pt.share) ? pt.share : "never"}`} data-selected={`${pt.selected.selOnly}/${pt.selected.priorOnly}`}>
+                            <td className="px-2 py-0.5">{c.budget.toLocaleString()}</td>
+                            <td className="px-2 py-0.5">{shareName(pt.share)}</td>
+                            <td className="px-2 py-0.5">
+                              {pt.selected.selOnly}/{pt.selected.priorOnly} · {pt.selected.failed}
+                            </td>
+                            <td className="px-2 py-0.5">
+                              {pt.prior.selOnly}/{pt.prior.priorOnly} · {pt.prior.failed}
+                            </td>
+                          </tr>
+                        )),
+                      )}
                     </tbody>
                   </table>
                 </div>
