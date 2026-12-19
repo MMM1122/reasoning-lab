@@ -903,6 +903,22 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(vt.locator("[data-mas-vote-variants]")).toContainText("does not carry over");
 });
 
+test("meta-level regimes: two budgets, two sizes and three domains, and nowhere does the meta level pay", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const rg = p.locator("[data-priorcv] [data-regime]");
+  await rg.getByLabel("Regime prediction").selectOption("pays");
+  await rg.getByRole("button", { name: "▶ 2 budgets × 2 sizes × 3 domains" }).click();
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-regime-verdict", "never", { timeout: 240000 });
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-worst", "blocks-larger-250:38");
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-solves-less", "13");
+  await expect(rg.locator("[data-regime-verdict]")).toContainText("rescues 5 of them");
+  await expect(rg.locator('[data-regime-row="blocks-larger-250"] [data-variant="split"]')).toHaveAttribute("data-only", "5/33");
+});
+
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");

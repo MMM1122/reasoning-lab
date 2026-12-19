@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, splitReplication, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, splitReplication, regimeSweep, signTestP, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -527,5 +527,38 @@ describe("splitting effort between the two best members instead of switching", (
     // on road splitting runs out of budget: 74 instances are solved only by never switching
     expect(at(cells[3], "split").neverOnly).toBe(74);
     expect(at(cells[2], "split-every-100").diff!.mean).toBe(0);
+  });
+});
+
+describe("is there a regime where the meta level pays", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the sign test matches hand values", () => {
+    expect(signTestP(0, 0)).toBe(1);
+    expect(signTestP(5, 5)).toBe(1);
+    // 0 of 5: 2 × (1/2)^5
+    expect(signTestP(0, 5)).toBeCloseTo(0.0625, 10);
+    expect(signTestP(6, 0)).toBeCloseTo(0.03125, 10);
+  });
+
+  it("over two budgets, two sizes and three domains no controller is clearly cheaper or solves clearly more than never switching", { timeout: 600000 }, () => {
+    const cells = regimeSweep(blocks6, p);
+    expect(cells).toHaveLength(12);
+    for (const c of cells)
+      for (const pt of c.points) {
+        const cheaper = !!pt.diff && pt.diff.mean + pt.diff.half < 0;
+        const more = pt.learnedOnly > pt.neverOnly && signTestP(pt.learnedOnly, pt.neverOnly) < 0.05;
+        expect(cheaper || more).toBe(false);
+      }
+    const at = (d: string, size: string, b: number) => cells.find((c) => c.cfg.domain === d && c.size === size && c.budget === b)!;
+    // one size up at 250 the first-ranked towers search fails on 38 of 90, and splitting rescues only 5 while losing 33
+    const big = at("blocks", "larger", 250);
+    expect(big.cfg.blocks).toBe(8);
+    expect(big.neverFailed).toBe(38);
+    expect(big.points.map((x) => `${x.learnedOnly}/${x.neverOnly}`)).toEqual(["1/11", "0/0", "5/33"]);
+    // road one size up at 250: nothing solves anything
+    expect(at("road", "larger", 250).neverFailed).toBe(90);
+    // at the panel's own size the first-ranked search almost never fails
+    expect(cells.filter((c) => c.size === "as-set").map((c) => c.neverFailed)).toEqual([0, 0, 0, 0, 1, 0]);
   });
 });

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
@@ -64,11 +64,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [esPrediction, setEsPrediction] = useState<CbOutcome | "">("");
   const [sp, setSp] = useState<{ cells: SplitCell[]; key: string; prediction: CbOutcome } | null>(null);
   const [spPrediction, setSpPrediction] = useState<CbOutcome | "">("");
+  const [rg, setRg] = useState<{ cells: RegimeCell[]; key: string; prediction: "pays" | "never" } | null>(null);
+  const [rgPrediction, setRgPrediction] = useState<"pays" | "never" | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -187,6 +189,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = spPrediction;
     jobs.run({ kind: "split", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
       (r) => r.kind === "split" && setSp({ cells: r.cells, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const rgShown = rg && rg.key === msKey ? rg : null;
+  const runRg = () => {
+    if (rgPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = rgPrediction;
+    jobs.run({ kind: "regime", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "regime" && setRg({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1111,6 +1124,94 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "split-budget", cfg, params },
                     `${outcome}; clearly dearer with free meta actions in ${freeLosers} of 4 cells`,
                     spShown.cells.flatMap((c) => c.points.map((pt) => ({ run: c.label, domain: c.cfg.domain, controller: pt.variant, common: pt.common, evaluations: round(pt.meanEvaluations, 3), switches: Math.round(pt.meanSwitches * pt.instances), neverOnly: pt.neverOnly, learnedOnly: pt.learnedOnly, learned: round(pt.meanLearned, 2), never: round(pt.meanNever, 2), diff: pt.diff ? round(pt.diff.mean, 2) : "" }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-regime>
+        <p className="text-xs text-muted">
+          {t(
+            `Is there any regime where the meta level pays? Every result above was at one budget and one size, where the first-ranked search almost always finishes on its own. Here the budget is 250 or 1,000, the size is the one set above or one size up (two more blocks, three more balls, two more locations and packages), on all three domains, seeds 1–90 each. In every cell, switching as it is, switching with both fixes (stagnation 100, evaluation every 100) and splitting are compared with never switching: the extra cost on instances both solve, and how many instances only one of them solves (a sign test decides whether that split is clearly uneven).`,
+            `是否存在元层划算的情形？上面的每个结果都在一个预算和一个规模下，那里排名第一的搜索几乎总能自己完成。这里预算为 250 或 1,000，规模为上面设定的规模或大一级（多两个积木、三个球、两个地点和两个包裹），三个领域都有，各用种子 1–90。在每个格中，原样切换、带两个修正的切换（停滞 100，每 100 次评估）和分配都与永不切换比较：两者都解出的实例上的额外代价，以及只有其中一方解出的实例数（用符号检验判断这种差异是否明确不均）。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Where the first-ranked search often fails, the meta level will…", "在排名第一的搜索经常失败的地方，元层会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={rgPrediction} onChange={(e) => setRgPrediction(e.target.value as "pays" | "never" | "")} aria-label={t("Regime prediction", "情形预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="pays">{t("pay somewhere: clearly cheaper, or clearly more instances solved", "在某处划算：明确更便宜，或明确解出更多实例")}</option>
+            <option value="never">{t("pay nowhere", "处处不划算")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runRg} disabled={running || rgPrediction === ""}>
+          {jobs.running === "regime" ? t("Running…", "运行中…") : t("▶ 2 budgets × 2 sizes × 3 domains", "▶ 2 个预算 × 2 个规模 × 3 个领域")}
+        </button>
+        {rgShown && (() => {
+          const cheaper = (pt: RegimePoint) => !!pt.diff && Number.isFinite(pt.diff.half) && !!pt.diffBoot && pt.diff.mean + pt.diff.half < 0 && pt.diffBoot.hi < 0;
+          const solvesMore = (pt: RegimePoint) => pt.learnedOnly > pt.neverOnly && signTestP(pt.learnedOnly, pt.neverOnly) < 0.05;
+          const solvesLess = (pt: RegimePoint) => pt.neverOnly > pt.learnedOnly && signTestP(pt.learnedOnly, pt.neverOnly) < 0.05;
+          const pays = rgShown.cells.flatMap((c) => c.points.filter((pt) => cheaper(pt) || solvesMore(pt)).map((pt) => ({ c, pt })));
+          const outcome = pays.length ? "pays" : "never";
+          const cellName = (c: RegimeCell) => `${c.cfg.domain}${c.size === "larger" ? t(", one size up", "，大一级") : ""}, ${c.budget.toLocaleString()}`;
+          const cellKey = (c: RegimeCell) => `${c.cfg.domain}-${c.size}-${c.budget}`;
+          // the cell where the first-ranked search fails most often, among cells where something can still be solved
+          const rescuable = rgShown.cells.filter((c) => c.neverFailed < c.instances);
+          const pool = rescuable.length ? rescuable : rgShown.cells;
+          const worst = pool.reduce((b, c) => (c.neverFailed > b.neverFailed ? c : b), pool[0]);
+          const solvable = rgShown.cells.filter((c) => c.neverFailed > 0 && c.neverFailed < c.instances);
+          const lessCount = rgShown.cells.reduce((a, c) => a + c.points.filter(solvesLess).length, 0);
+          const rescued = Math.max(...worst.points.map((pt) => pt.learnedOnly));
+          const vName: Record<RegimeVariant, string> = { switch: t("switch", "切换"), "switch-tuned": t("switch, both fixes", "切换，两个修正"), split: t("split", "分配") };
+          return (
+            <div className="space-y-2" data-regime-result>
+              <p className={outcome === rgShown.prediction ? "text-solution" : "text-warn"} data-regime-verdict={outcome} data-worst={`${cellKey(worst)}:${worst.neverFailed}`} data-pays={pays.map(({ c, pt }) => `${cellKey(c)}-${pt.variant}`).join(",")} data-solves-less={lessCount}>
+                {t(
+                  `${outcome === "pays" ? `The meta level pays in ${pays.map(({ c, pt }) => `${cellName(c)} (${vName[pt.variant]})`).join("; ")}.` : "The meta level pays nowhere: in no cell is any controller clearly cheaper than never switching or clearly solving more instances."}${outcome === rgShown.prediction ? " — as you predicted." : " — not what you predicted."} The first-ranked search fails most often in ${cellName(worst)}: ${worst.neverFailed} of ${worst.instances} instances, and the best controller there rescues ${rescued} of them. ${solvable.length ? `The cells where it fails on some instances but not all (${solvable.map(cellName).join("; ")}) are exactly where a meta level should help, and yet ` : ""}in ${lessCount} controller-cell pair${lessCount === 1 ? "" : "s"} never switching solves clearly more. A likely reason: when the first-ranked search runs out of budget, the other members, given only part of the same budget, run out too, so there is little to rescue; and when there is nothing to rescue, every evaluation and switch is pure cost. On these generated domains the prior's first choice already captures what the meta level could know. This is a statement about these domains, members and budgets, not about meta-reasoning in general.`,
+                  `${outcome === "pays" ? `元层在${pays.map(({ c, pt }) => `${cellName(c)}（${vName[pt.variant]}）`).join("；")}划算。` : "元层处处不划算：没有任何格中有控制器明确比永不切换便宜，或明确解出更多实例。"}${outcome === rgShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}排名第一的搜索在${cellName(worst)}失败得最多：${worst.instances} 个实例中 ${worst.neverFailed} 个，那里最好的控制器挽救了其中 ${rescued} 个。${solvable.length ? `它对部分而非全部实例失败的格（${solvable.map(cellName).join("；")}）正是元层应该有帮助的地方，然而` : ""}有 ${lessCount} 个控制器与格的组合中，永不切换明确解出更多。一个可能的原因：排名第一的搜索用完预算时，其他成员只分到同一预算的一部分，也会用完，所以没什么可挽救的；而没有可挽救的东西时，每次评估和切换都是纯代价。在这些生成的领域上，先验的第一选择已经包含了元层可能知道的东西。这是关于这些领域、成员和预算的陈述，而不是关于一般元推理的。`,
+                )}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Meta level against never switching by regime", "按情形的元层与永不切换对比")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("domain, size, budget", "领域、规模、预算")}</th>
+                      <th className="px-2 py-1 font-normal">{t("first-ranked fails", "第一名失败")}</th>
+                      {REGIME_VARIANTS.map((v) => (
+                        <th key={v} className="px-2 py-1 font-normal">
+                          {t(`${vName[v]}: extra cost · solved only by it / only by never`, `${vName[v]}：额外代价 · 仅它解出 / 仅永不解出`)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rgShown.cells.map((c) => (
+                      <tr key={cellKey(c)} className="border-b border-line/40" data-regime-row={cellKey(c)} data-failed={c.neverFailed}>
+                        <td className="px-2 py-0.5">{cellName(c)}</td>
+                        <td className="px-2 py-0.5">{c.neverFailed}</td>
+                        {c.points.map((pt) => (
+                          <td key={pt.variant} className={`px-2 py-0.5 ${cheaper(pt) || solvesMore(pt) ? "text-solution" : solvesLess(pt) ? "text-warn" : ""}`} data-variant={pt.variant} data-only={`${pt.learnedOnly}/${pt.neverOnly}`}>
+                            {pm(pt.diff)} · {pt.learnedOnly}/{pt.neverOnly}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · regimes · ${cfg.domain}`,
+                    { experiment: "meta-regimes", cfg, params },
+                    `${outcome}; first-ranked fails most in ${cellKey(worst)} (${worst.neverFailed})`,
+                    rgShown.cells.flatMap((c) => c.points.map((pt) => ({ domain: c.cfg.domain, size: c.size, budget: c.budget, firstRankedFails: c.neverFailed, controller: pt.variant, common: pt.common, diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
                   )
                 }
               >

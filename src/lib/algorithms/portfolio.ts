@@ -1125,6 +1125,8 @@ export interface MarginPoint {
   /** instances only one of the two solves: learned only, never-switch only */
   learnedOnly: number;
   neverOnly: number;
+  /** instances never switching (staying with the first-ranked member) does not solve within the budget */
+  neverFailed?: number;
 }
 
 export interface MarginCell {
@@ -1180,6 +1182,7 @@ function learnedVariantsVsNever(cfg: LeagueInstanceConfig, seeds: number[], p: P
       diffBoot: bootstrapCI(d),
       learnedOnly: obs.filter((o) => o.runs[k].solved && !o.never.solved).length,
       neverOnly: obs.filter((o) => !o.runs[k].solved && o.never.solved).length,
+      neverFailed: obs.filter((o) => !o.never.solved).length,
     };
   });
 }
@@ -1344,4 +1347,58 @@ function variantReplication<V extends string>(cfg: LeagueInstanceConfig, p: Port
     seeds: [c.from, c.from + 89] as [number, number],
     points: learnedVariantsVsNever(c.cfg, range(c.from), p, variants.map((v) => params[v]), 5, (d, t) => onProgress?.(i * t + d, cells.length * t)).map((x, k) => ({ variant: variants[k], ...x })),
   }));
+}
+
+/** Budgets swept by regimeSweep. */
+export const REGIME_BUDGETS = [250, 1000];
+/** One size up for regimeSweep: two more blocks, three more balls, two more locations and packages. */
+export const regimeLarger = (c: LeagueInstanceConfig): LeagueInstanceConfig => ({ ...c, blocks: c.blocks + 2, balls: c.balls + 3, locations: c.locations + 2, packages: c.packages + 2 });
+/** The meta-level controllers compared with never switching in each regime. */
+export const REGIME_VARIANTS = ["switch", "switch-tuned", "split"] as const;
+export type RegimeVariant = (typeof REGIME_VARIANTS)[number];
+const REGIME_PARAMS: Record<RegimeVariant, Partial<PortfolioParams>> = {
+  switch: {},
+  "switch-tuned": { stagnation: 100, metaEvery: 100 },
+  split: { splitBudget: true },
+};
+export type RegimePoint = LearnedVsNever & { variant: RegimeVariant };
+export interface RegimeCell {
+  cfg: LeagueInstanceConfig;
+  size: "as-set" | "larger";
+  budget: number;
+  instances: number;
+  /** instances the first-ranked member alone does not solve within the budget */
+  neverFailed: number;
+  points: RegimePoint[];
+}
+
+/**
+ * Is there a regime where the meta level pays? Each budget × the panel's size and one size up × each of the three
+ * domains (seeds 1–90, prior learned on the other folds): switching as is, switching with stagnation 100 and
+ * evaluation every 100, and splitting, each against never switching, with how often the first-ranked search fails.
+ */
+export function regimeSweep(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): RegimeCell[] {
+  const seeds = Array.from({ length: 90 }, (_, i) => i + 1);
+  const domains = [cfg.domain, ...(["blocks", "gripper", "road"] as const).filter((d) => d !== cfg.domain)];
+  const grid = (["as-set", "larger"] as const).flatMap((size) => domains.flatMap((domain) => REGIME_BUDGETS.map((budget) => ({ cfg: size === "larger" ? regimeLarger({ ...cfg, domain }) : { ...cfg, domain }, size, budget }))));
+  return grid.map((g, i) => {
+    const points = learnedVariantsVsNever(g.cfg, seeds, { ...p, budget: g.budget }, REGIME_VARIANTS.map((v) => REGIME_PARAMS[v]), 5, (d, t) => onProgress?.(i * t + d, grid.length * t)).map((x, k) => ({ variant: REGIME_VARIANTS[k], ...x }));
+    return { cfg: g.cfg, size: g.size, budget: g.budget, instances: points[0].instances, neverFailed: points[0].neverFailed ?? 0, points };
+  });
+}
+
+/** Two-sided exact sign test: the chance of a split at least this uneven between a and b if each were equally likely. */
+export function signTestP(a: number, b: number): number {
+  const n = a + b;
+  if (n === 0) return 1;
+  const k = Math.max(a, b);
+  let tail = 0;
+  // P(X ≥ k) for X ~ Binomial(n, 1/2), summed in log space for stability
+  const logC = (m: number, r: number) => {
+    let s = 0;
+    for (let i = 1; i <= r; i++) s += Math.log(m - r + i) - Math.log(i);
+    return s;
+  };
+  for (let x = k; x <= n; x++) tail += Math.exp(logC(n, x) - n * Math.LN2);
+  return Math.min(1, 2 * tail);
 }
