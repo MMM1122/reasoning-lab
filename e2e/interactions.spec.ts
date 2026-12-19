@@ -748,6 +748,13 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator("[data-cdclchoice-heldout]")).toHaveAttribute("data-cdclchoice-heldout", "geometric-32x1.2|all");
   await expect(c.locator("[data-cdclchoice-heldout]")).toHaveAttribute("data-batch-best-rank", "8");
   await expect(c.locator("[data-cdclchoice-heldout]")).toContainText("The winner does not hold up");
+  const ci = c.locator("[data-restartci]");
+  await ci.getByLabel("Restart reliability prediction").selectOption("none");
+  await ci.getByRole("button", { name: "▶ 14 restart settings on 100 formulas" }).click();
+  await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-restartci-verdict", "few", { timeout: 120000 });
+  await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-cheaper", "luby-16|all");
+  await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-dearer", "luby-400|none,glucose-0.8|none");
+  await expect(ci.locator('[data-restartci-row="luby-16|all"]')).toHaveAttribute("data-ratio", "0.836");
   await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
 });
 

@@ -5,7 +5,7 @@ import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
-import { CHOICE_VARIANTS, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
+import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
 import type { DecayTotals, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
@@ -31,7 +31,18 @@ export function CdclChoicePanel() {
   const [scopePrediction, setScopePrediction] = useState<"facts" | "actions" | "">("");
   const [res, setRes] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const running = jobs.busy === "cdclchoice";
+  const [ciPrediction, setCiPrediction] = useState<"none" | "few" | "most" | "">("");
+  const [ci, setCi] = useState<{ rows: RestartReliabilityRow[]; prediction: "none" | "few" | "most" } | null>(null);
+  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci";
+  const runCi = () => {
+    if (!ciPrediction) return;
+    setError(null);
+    const pred = ciPrediction;
+    jobs.run({ kind: "restartci", n: 100, ratio: 4.26, seeds: Array.from({ length: 100 }, (_, i) => i + 1) }).then(
+      (r) => r.kind === "restartci" && setCi({ rows: r.rows, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
   const names: Record<ChoiceVariant, string> = {
     scan: t("scan, always true", "扫描，总先试真"),
     heap: t("heap, always true", "堆，总先试真"),
@@ -558,6 +569,69 @@ export function CdclChoicePanel() {
             </div>
           </div>
         )}
+        <div className="space-y-2 border-t border-line pt-3" data-restartci>
+          <p className="text-xs text-muted">
+            {t(
+              "Which restart settings really differ from the default? The schedule table above ranks settings on 20 formulas, and its winner did not survive the next 20. Here all 14 settings run on 100 random formulas (100 variables, ratio 4.26), and each is compared with the default, Luby × 32 without phase saving, formula by formula: the geometric mean of the read ratios, with a 95% bootstrap interval from resampling the formulas. A setting differs reliably only if its whole interval is on one side of 1.",
+              "哪些重启设置真的与默认不同？上面的计划表在 20 个公式上给设置排名，它的胜者没有经受住接下来的 20 个。这里全部 14 种设置在 100 个随机公式上运行（100 个变量，比率 4.26），每种都逐个公式与默认设置（Luby × 32，不保存相位）比较：读取比率的几何平均，加上对公式重采样得到的 95% bootstrap 区间。只有整个区间都在 1 的同一侧，一种设置才算可靠地不同。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("Of the 13 other settings, how many will differ reliably from the default?", "其他 13 种设置中，有几种会与默认可靠地不同？")}</span>
+            <select className={`${selectClass} max-w-full`} value={ciPrediction} onChange={(e) => setCiPrediction(e.target.value as "none" | "few" | "most" | "")} aria-label={t("Restart reliability prediction", "重启可靠性预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="none">{t("none", "没有")}</option>
+              <option value="few">{t("a few (1 to 4)", "少数（1 到 4 种）")}</option>
+              <option value="most">{t("most (5 or more)", "多数（5 种或更多）")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runCi} disabled={running || !ciPrediction}>
+            {jobs.busy === "restartci" ? t("Running…", "运行中…") : t("▶ 14 restart settings on 100 formulas", "▶ 14 种重启设置，100 个公式")}
+          </button>
+          {ci && (() => {
+            const differ = ci.rows.filter((r) => r.verdict === "cheaper" || r.verdict === "dearer");
+            const outcome = differ.length === 0 ? "none" : differ.length <= 4 ? "few" : "most";
+            const phaseName = { none: t("off", "关"), all: t("all variables", "全部变量") };
+            const schedName = (sc: string) =>
+              sc.startsWith("luby-") ? `Luby × ${sc.slice(5)}` : sc === "glucose-0.8" ? t("adaptive, LBD × 0.8", "自适应，LBD × 0.8") : sc === "glucose-1-w20" ? t("adaptive, LBD × 1, window 20", "自适应，LBD × 1，窗口 20") : t("geometric 32 × 1.2ᵏ", "几何 32 × 1.2ᵏ");
+            const label = (r: RestartReliabilityRow) => t(`${schedName(r.schedule)}, phase saving ${phaseName[r.phase]}`, `${schedName(r.schedule)}，相位保存${phaseName[r.phase]}`);
+            const cheaper = differ.filter((r) => r.verdict === "cheaper");
+            const dearer = differ.filter((r) => r.verdict === "dearer");
+            return (
+              <div className="space-y-1" data-restartci-result>
+                <p className={outcome === ci.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-restartci-verdict={outcome} data-cheaper={cheaper.map((r) => `${r.schedule}|${r.phase}`).join(",")} data-dearer={dearer.map((r) => `${r.schedule}|${r.phase}`).join(",")}>
+                  {t(
+                    `${differ.length} of 13 settings differ reliably from the default${outcome === ci.prediction ? " — as you predicted." : " — not what you predicted."} Reliably cheaper: ${cheaper.length ? cheaper.map((r) => `${label(r)} (×${round(r.ratio, 2)}, ${round(r.lo, 2)}–${round(r.hi, 2)})`).join("; ") : "none"}. Reliably dearer: ${dearer.length ? dearer.map((r) => `${label(r)} (×${round(r.ratio, 2)})`).join("; ") : "none"}. The rest are within the noise. With 13 comparisons at 95% about one could land outside its interval by chance alone, so a single borderline setting is weak evidence; the dearer ones are the settings that hardly ever restart, which fits the batch results above. What survives is small: frequent restarts with phase saving save about a sixth of the reads, and almost nothing else can be told apart from the default on formulas of this size.`,
+                    `13 种设置中有 ${differ.length} 种与默认可靠地不同${outcome === ci.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}可靠地更便宜：${cheaper.length ? cheaper.map((r) => `${label(r)}（×${round(r.ratio, 2)}，${round(r.lo, 2)}–${round(r.hi, 2)}）`).join("；") : "没有"}。可靠地更贵：${dearer.length ? dearer.map((r) => `${label(r)}（×${round(r.ratio, 2)}）`).join("；") : "没有"}。其余都在噪声之内。在 95% 下做 13 次比较，仅凭偶然就可能有大约一次落在区间之外，所以单个勉强过线的设置只是弱证据；更贵的那些是几乎从不重启的设置，这与上面的批次结果相符。经受住检验的很少：频繁重启加相位保存省下大约六分之一的读取，而在这种规模的公式上，几乎没有别的设置能与默认区分开来。`,
+                  )}
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Restart settings against the default, formula by formula", "重启设置与默认逐个公式比较")}>
+                    <thead>
+                      <tr className="border-b border-line text-left text-muted">
+                        <th className="px-2 py-1 font-normal">{t("setting", "设置")}</th>
+                        <th className="px-2 py-1 font-normal">{t("literals read", "读取文字")}</th>
+                        <th className="px-2 py-1 font-normal">{t("× default (geometric mean)", "× 默认（几何平均）")}</th>
+                        <th className="px-2 py-1 font-normal">{t("95% interval", "95% 区间")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ci.rows.map((r) => (
+                        <tr key={`${r.schedule}-${r.phase}`} className="border-b border-line/40" data-restartci-row={`${r.schedule}|${r.phase}`} data-ratio={round(r.ratio, 3)}>
+                          <td className="px-2 py-0.5">{label(r)}</td>
+                          <td className="px-2 py-0.5">{r.reads.toLocaleString()}</td>
+                          <td className={`px-2 py-0.5 ${r.verdict === "cheaper" ? "text-solution" : r.verdict === "dearer" ? "text-warn" : ""}`}>{r.verdict === "default" ? t("default", "默认") : `×${round(r.ratio, 3)}`}</td>
+                          <td className="px-2 py-0.5">{r.verdict === "default" ? "—" : `${round(r.lo, 3)}–${round(r.hi, 3)}`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
       </div>
     </Panel>
   );

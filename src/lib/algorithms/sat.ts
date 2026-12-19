@@ -1050,3 +1050,55 @@ export function cdclRestartBatch(n: number, ratio: number, seeds: number[], maxC
   }
   return out.map(({ schedule, phase, reads, conflicts, restarts, solved }) => ({ schedule, phase, reads, conflicts, restarts, solved }));
 }
+
+export interface RestartReliabilityRow {
+  schedule: RestartSchedule;
+  phase: "none" | "all";
+  /** literals read, summed over the formulas */
+  reads: number;
+  /** geometric mean, over formulas, of this setting's reads ÷ the default's (Luby × 32, phase saving off) on the same formula */
+  ratio: number;
+  /** 95% bootstrap interval of that geometric mean (resampling formulas) */
+  lo: number;
+  hi: number;
+  /** cheaper: the whole interval below 1; dearer: above 1; unclear otherwise; default: the reference itself */
+  verdict: "cheaper" | "dearer" | "unclear" | "default";
+}
+
+/**
+ * Which restart settings differ reliably from the default? Every schedule × phase setting on the same formulas, each
+ * compared with Luby × 32 without phase saving formula by formula (log of the read ratio), with a bootstrap interval.
+ */
+export function cdclRestartReliability(n: number, ratio: number, seeds: number[], maxConflicts = 100000, onRow?: (done: number, total: number) => void): RestartReliabilityRow[] {
+  const settings = RESTART_SCHEDULES.flatMap((sc) => (["none", "all"] as const).map((phase) => ({ sc, phase })));
+  const reads = settings.map(() => [] as number[]);
+  seeds.forEach((seed, k) => {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    settings.forEach((s, i) => {
+      const { id: _id, ...sched } = s.sc;
+      void _id;
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: s.phase === "all", ...sched });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      reads[i].push(r.reads + r.otherReads);
+    });
+    onRow?.(k + 1, seeds.length);
+  });
+  const base = settings.findIndex((s) => s.sc.id === "luby-32" && s.phase === "none");
+  return settings.map((s, i) => {
+    const logs = reads[i].map((x, j) => Math.log(x / reads[base][j]));
+    const mean = logs.reduce((a, x) => a + x, 0) / logs.length;
+    // bootstrap over formulas (seeded, so the interval is reproducible)
+    const rng = mulberry32(7);
+    const means: number[] = [];
+    for (let b = 0; b < 2000; b++) {
+      let sum = 0;
+      for (let j = 0; j < logs.length; j++) sum += logs[Math.floor(rng() * logs.length)];
+      means.push(sum / logs.length);
+    }
+    means.sort((a, b) => a - b);
+    const lo = Math.exp(means[50]),
+      hi = Math.exp(means[1949]);
+    const verdict = i === base ? "default" : hi < 1 ? "cheaper" : lo > 1 ? "dearer" : "unclear";
+    return { schedule: s.sc.id as RestartSchedule, phase: s.phase, reads: reads[i].reduce((a, x) => a + x, 0), ratio: Math.exp(mean), lo, hi, verdict };
+  });
+}

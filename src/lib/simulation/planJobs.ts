@@ -2,7 +2,7 @@ import { keyAndDoor, packageDelivery, robotNavigation, sussmanAnomaly, plan, pla
 import { blocksDomain, gripperDomain, groundReachable, liftedMutexLevel, liftedPlan, roadDeliveryDomain, toProblem, type Domain } from "@/lib/algorithms/schemas";
 import { patternExperiment, type PatternExperiment } from "@/lib/algorithms/pdb";
 import { encode, satPlan, SAT_SOLVERS, type PhaseScope, type SatPlanResult } from "@/lib/algorithms/satplan";
-import { cdclBatch, cdclChoiceBatch, cdclRephaseBatch, cdclDecayBatch, cdclRestartBatch, DECAYS, RESTART_SCHEDULES, type RestartSchedule, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
+import { cdclBatch, cdclChoiceBatch, cdclRestartReliability, type RestartReliabilityRow, cdclRephaseBatch, cdclDecayBatch, cdclRestartBatch, DECAYS, RESTART_SCHEDULES, type RestartSchedule, cdclVariants, choiceOptions, CHOICE_VARIANTS, random3Sat, type CdclBatchRow, type CdclVariantRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant, type Clause } from "@/lib/algorithms/sat";
 import { masCompare, masLeague, masSweep, masVoteTest, masVoteSizes, type MasVoteSizeRow, type MasVoteResult, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
@@ -48,6 +48,7 @@ export type PlanJob =
   | { kind: "masvotesize"; cfg: LeagueInstanceConfig; bound: number }
   | { kind: "cdclbatch"; n: number; ratio: number; seeds: number[]; watched?: boolean }
   | { kind: "cdclchoice"; instance: { random: { n: number; ratio: number; seeds: number[] } } | { source: SatSource; maxHorizon: number }; restarts: boolean }
+  | { kind: "restartci"; n: number; ratio: number; seeds: number[] }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -84,6 +85,7 @@ export type PlanJobResult =
   | { kind: "cdcl"; rows: CdclVariantRow[]; vars: number; clauses: number; ms: number }
   | { kind: "cdclbatch"; rows: CdclBatchRow[]; ms: number }
   | { kind: "cdclchoice"; totals: ChoiceTotals[]; rows: ChoiceBatchRow[]; scopes?: ScopeTotals[]; decays?: DecayTotals[]; schedules?: RestartTotals[]; ms: number }
+  | { kind: "restartci"; rows: RestartReliabilityRow[]; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
   | { kind: "masvotesize"; rows: MasVoteSizeRow[]; ms: number }
@@ -272,6 +274,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress, job.axis ?? "merge"), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
+  if (job.kind === "restartci") return { kind: "restartci", rows: cdclRestartReliability(job.n, job.ratio, job.seeds, 100000, onProgress), ms: now() - t0 };
   if (job.kind === "cdclchoice") return { kind: "cdclchoice", ...cdclChoice(job.instance, job.restarts, onProgress), ms: now() - t0 };
   if (job.kind === "satbudget") {
     const p = satProblem(job.source);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRestartBatch, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { round } from "@/lib/statistics/stats";
+import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRestartBatch, cdclRestartReliability, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, phaseMask, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
@@ -738,5 +739,22 @@ describe("adaptive (glucose-style) restarts", () => {
     expect([held[0].schedule, held[0].phase, held[0].heldOutReads]).toEqual(["geometric-32x1.2", "all", 2845064]);
     expect(held.indexOf(best) + 1).toBeGreaterThan(5);
     expect(rs.filter((x) => x.schedule === "glucose-0.8").reduce((a, x) => a + x.restarts, 0)).toBe(1);
+  });
+});
+
+describe("which restart settings differ reliably from the default", () => {
+  it("on 100 formulas only Luby × 16 with phase saving is reliably cheaper, and the two settings that hardly restart are reliably dearer", { timeout: 300000 }, () => {
+    const rows = cdclRestartReliability(100, 4.26, Array.from({ length: 100 }, (_, i) => i + 1));
+    expect(rows).toHaveLength(14);
+    const def = rows.find((r) => r.verdict === "default")!;
+    expect([def.schedule, def.phase, def.ratio, def.lo, def.hi]).toEqual(["luby-32", "none", 1, 1, 1]);
+    for (const r of rows) expect(r.lo).toBeLessThanOrEqual(r.hi);
+    expect(rows.filter((r) => r.verdict === "cheaper").map((r) => `${r.schedule}|${r.phase}`)).toEqual(["luby-16|all"]);
+    expect(rows.filter((r) => r.verdict === "dearer").map((r) => `${r.schedule}|${r.phase}`)).toEqual(["luby-400|none", "glucose-0.8|none"]);
+    expect(round(rows.find((r) => r.schedule === "luby-16" && r.phase === "all")!.ratio, 3)).toBe(0.836);
+    // the first 20 formulas are the restart batch: the same totals
+    const first20 = cdclRestartReliability(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
+    const batch = cdclRestartBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(first20.map((r) => r.reads)).toEqual(batch.map((r) => r.reads));
   });
 });
