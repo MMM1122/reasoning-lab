@@ -285,6 +285,8 @@ export interface CdclOptions {
   phaseSaving?: boolean;
   /** phase saving only for the variables v with phaseMask[v] true (the rest always try true first) */
   phaseMask?: ArrayLike<boolean>;
+  /** phase saving only for variables bumped (seen in conflict analysis) within the last `phaseRecent` conflicts */
+  phaseRecent?: number;
   /** phase saving, except for the variables of the most recent learned clause (they try true first) */
   phaseSkipLearned?: boolean;
   /**
@@ -416,6 +418,8 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
   const activity = new Float64Array(nVars + 1);
+  // phaseRecent: the conflict at which each variable was last bumped (-Infinity: never)
+  const lastBump = new Float64Array(nVars + 1).fill(-Infinity);
   let inc = 1;
   const occ: number[][] = Array.from({ length: 2 * nVars + 2 }, () => []);
   const li = (l: number) => 2 * Math.abs(l) + (l < 0 ? 1 : 0);
@@ -639,6 +643,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         if (seen[v] || level[v] === 0) continue;
         seen[v] = 1;
         activity[v] += inc;
+        lastBump[v] = conflicts;
         if (useHeap) heapUp(v);
         if (level[v] === dl()) pathC++;
         else out.push(q);
@@ -761,7 +766,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     if (!v) return result(true);
     decisions++;
     trailLim.push(trail.length);
-    const usePhase = opts.phaseSaving && (!opts.phaseMask || opts.phaseMask[v]) && !(opts.phaseSkipLearned && inLastLearned[v] === lastLearnedStamp);
+    const usePhase = opts.phaseSaving && (!opts.phaseMask || opts.phaseMask[v]) && !(opts.phaseSkipLearned && inLastLearned[v] === lastLearnedStamp) && (opts.phaseRecent === undefined || conflicts - lastBump[v] <= opts.phaseRecent);
     assign(usePhase && saved[v] === -1 ? -v : v, -1);
   }
 }
@@ -882,15 +887,15 @@ export function cdclChoiceBatch(n: number, ratio: number, seeds: number[], resta
 }
 
 /** Rephasing on a random batch, with restarts: heap without and with phase saving, the three rephasing targets, and partial restarts without and with phase saving. */
-export type RephaseMode = "none" | "all" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all";
-export const REPHASE_MODES: RephaseMode[] = ["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all"];
+export type RephaseMode = "none" | "all" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all" | "recent-8" | "recent-64";
+export const REPHASE_MODES: RephaseMode[] = ["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all", "recent-8", "recent-64"];
 export function cdclRephaseBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000, rephaseEvery = 4): { scope: RephaseMode; reads: number; conflicts: number; solved: number; walkFlips: number }[] {
   const totals = REPHASE_MODES.map((scope) => ({ scope, reads: 0, conflicts: 0, solved: 0, walkFlips: 0 }));
   for (const seed of seeds) {
     const clauses = random3Sat(n, Math.round(ratio * n), seed);
     REPHASE_MODES.forEach((mode, k) => {
       const rephase = mode.startsWith("rephase-") ? (mode.slice(8) as "true" | "best" | "walk") : undefined;
-      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: mode !== "none" && mode !== "reuse-none", restartReuse: mode.startsWith("reuse-"), ...(rephase ? { rephase, rephaseEvery, walkSeed: seed } : {}) });
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: mode !== "none" && mode !== "reuse-none", restartReuse: mode.startsWith("reuse-"), ...(mode.startsWith("recent-") ? { phaseRecent: Number(mode.slice(7)) } : {}), ...(rephase ? { rephase, rephaseEvery, walkSeed: seed } : {}) });
       if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
       const t = totals[k];
       t.reads += r.reads + r.otherReads;

@@ -119,7 +119,7 @@ export function cdclFormula(inst: CdclInstance): { vars: number; clauses: Clause
  */
 /** planning only: the heap with phase saving off, or on for all / fact / action variables */
 export interface ScopeTotals {
-  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all";
+  scope: "none" | PhaseScope | "skip-learned" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all" | "recent-8" | "recent-64";
   reads: number;
   conflicts: number;
 }
@@ -172,6 +172,11 @@ export function cdclChoice(instance: Extract<PlanJob, { kind: "cdclchoice" }>["i
           return { scope: phaseSaving ? ("reuse-all" as const) : ("reuse-none" as const), reads: r.reads, conflicts: conflictsOf(r) };
         })
       : []),
+    // phase saving only for variables bumped in the last 8 or 64 conflicts
+    ...([8, 64] as const).map((k) => {
+      const r = satPlan(p, instance.maxHorizon, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, phaseSaving: true, restarts, phaseRecent: k } });
+      return { scope: `recent-${k}` as const, reads: r.reads, conflicts: conflictsOf(r) };
+    }),
   ];
   return { totals, rows, scopes };
 }

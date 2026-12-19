@@ -69,6 +69,23 @@ export function CdclChoicePanel() {
     "rephase-walk": t("all, reset to a WalkSAT result every 4 restarts", "全部，每 4 次重启重置为 WalkSAT 结果"),
     "reuse-none": t("none, partial restarts", "无，部分重启"),
     "reuse-all": t("all, partial restarts", "全部，部分重启"),
+    "recent-8": t("variables in the last 8 conflicts", "最近 8 次冲突中的变量"),
+    "recent-64": t("variables in the last 64 conflicts", "最近 64 次冲突中的变量"),
+  };
+  const recentNote = (scopes: ScopeTotals[]) => {
+    const sc = Object.fromEntries(scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
+    if (!sc["recent-8"] || !sc["recent-64"]) return null;
+    const r8 = sc["recent-8"].reads,
+      lo = Math.min(sc.none.reads, sc.all.reads);
+    const pct = (a: number) => `${a > lo ? "+" : ""}${round((100 * (a - lo)) / lo, 1)}%`;
+    return (
+      <p className="text-xs text-muted" data-cdclchoice-recent={pct(r8)}>
+        {t(
+          `Recent-only phase saving uses a variable's saved value only if it took part in one of the last 8 (or 64) conflicts; other variables try true first. Over 64 conflicts almost every decided variable qualifies, so that row matches plain phase saving (${sc["recent-64"].reads.toLocaleString()} against ${sc.all.reads.toLocaleString()}). With 8 it reads ${r8.toLocaleString()}, ${pct(r8)} against the better of phase saving on and off here. On the instances we tried, with restarts, it is the one phase rule that stays close to the better choice on both kinds of formula: it keeps phase saving's gain on the random batch and loses most of its cost on the robot encoding, where saving the action variables alone is still best.`,
+          `只对最近冲突保存相位：只有当变量参与了最近 8（或 64）次冲突之一时才使用其保存的值，其他变量先试真。超过 64 次冲突时几乎每个已决策变量都满足条件，所以那一行与普通相位保存一致（${sc["recent-64"].reads.toLocaleString()} 对 ${sc.all.reads.toLocaleString()}）。取 8 时读取 ${r8.toLocaleString()}，相对这里相位保存开与关中更好的一个为 ${pct(r8)}。在我们试过的实例上（有重启时），它是唯一在两类公式上都接近更好选择的相位规则：在随机批次上保留了相位保存的收益，在机器人编码上去掉了大部分代价，而那里只为动作变量保存相位仍是最好的。`,
+        )}
+      </p>
+    );
   };
   const reuseNote = (scopes: ScopeTotals[]) => {
     const sc = Object.fromEntries(scopes.map((x) => [x.scope, x])) as Record<ScopeTotals["scope"], ScopeTotals>;
@@ -214,6 +231,7 @@ export function CdclChoicePanel() {
                 })()}
                 {shown.restarts && rephaseNote(shown.scopes)}
                 {shown.restarts && reuseNote(shown.scopes)}
+                {shown.restarts && recentNote(shown.scopes)}
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Phase saving by variable kind", "按变量种类的相位保存")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">
@@ -238,6 +256,7 @@ export function CdclChoicePanel() {
               <div className="space-y-1" data-cdclchoice-rephase-random>
                 {rephaseNote(shown.scopes)}
                 {reuseNote(shown.scopes)}
+                {recentNote(shown.scopes)}
                 <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Rephasing on the random batch", "随机批次上的重定相位")}>
                   <thead>
                     <tr className="border-b border-line text-left text-muted">

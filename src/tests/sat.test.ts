@@ -461,14 +461,14 @@ describe("phase saving by variable kind", () => {
 
   it("two-handed robot, 3 balls, no restarts: fact phases read 847,878 literals, action phases 707,046, all 711,992, none 571,737", { timeout: 60000 }, () => {
     const r = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, false);
-    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046], ["skip-learned", 711992]]);
+    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046], ["skip-learned", 711992], ["recent-8", 763809], ["recent-64", 711992]]);
     // with restarts, action phases alone read fewer than none
     const rr = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, true);
     const by = Object.fromEntries(rr.scopes!.map((x) => [x.scope, x.reads]));
     expect([by.none, by.actions, by.facts]).toEqual([289599, 269214, 419466]);
     // random formulas have no fact / action kinds: only the rephasing rows, and only with restarts
     expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, false).scopes).toBeUndefined();
-    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes!.map((x) => x.scope)).toEqual(["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all"]);
+    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes!.map((x) => x.scope)).toEqual(["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all", "recent-8", "recent-64"]);
   });
 });
 
@@ -582,6 +582,31 @@ describe("partial restarts", () => {
     expect([by["reuse-none"], by.none, by["reuse-all"], by.all]).toEqual([299442, 289599, 356234, 362967]);
     const rb = Object.fromEntries(cdclRephaseBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1)).map((x) => [x.scope, x.reads]));
     expect([rb["reuse-none"], rb.none, rb["reuse-all"], rb.all]).toEqual([2886641, 2809009, 2610041, 2569175]);
+  });
+});
+
+describe("phase saving for recent conflict variables only", () => {
+  it("stays sound, and does nothing when phase saving is off", () => {
+    for (let k = 0; k < 60; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 5100 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, phaseRecent: 2 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      const off = cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1 });
+      expect(cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1, phaseRecent: 2 })).toEqual(off);
+    }
+  });
+
+  it("with restarts, the last 8 conflicts keep phase saving's gain on the random batch (2,572,435 against 2,569,175) and lose most of its cost on the robot (296,851 against 289,599 off and 362,967 on)", { timeout: 60000 }, () => {
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const by = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, true).scopes!.map((x) => [x.scope, x.reads]));
+    expect([by["recent-8"], by["recent-64"], by.none, by.all]).toEqual([296851, 362967, 289599, 362967]);
+    const rb = Object.fromEntries(cdclRephaseBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1)).map((x) => [x.scope, x.reads]));
+    expect([rb["recent-8"], rb["recent-64"], rb.all, rb.none]).toEqual([2572435, 2569186, 2569175, 2809009]);
+    // without restarts the short window hurts the robot
+    const nr = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, false).scopes!.map((x) => [x.scope, x.reads]));
+    expect([nr["recent-8"], nr.all, nr.none]).toEqual([763809, 711992, 571737]);
   });
 });
 
