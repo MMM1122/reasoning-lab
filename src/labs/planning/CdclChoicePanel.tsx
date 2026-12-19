@@ -310,8 +310,9 @@ export function CdclChoicePanel() {
               </div>
             )}
             {shown.decays && shown.decays.length > 0 && (() => {
-              const ds = shown.decays.filter((x): x is DecayTotals & { decay: number } => x.decay !== "probe");
+              const ds = shown.decays.filter((x): x is DecayTotals & { decay: number } => typeof x.decay === "number");
               const probes = shown.decays.filter((x) => x.decay === "probe");
+              const races = shown.decays.filter((x) => x.decay === "race");
               const decays = [...new Set(ds.map((x) => x.decay))];
               const phases = [...new Set(ds.map((x) => x.phase))];
               const at = (d: number, ph: DecayTotals["phase"]) => ds.find((x) => x.decay === d && x.phase === ph)!.reads;
@@ -325,8 +326,12 @@ export function CdclChoicePanel() {
                 return `${x.reads > base ? "+" : ""}${Math.round((100 * (x.reads - base)) / base)}%`;
               });
               const hindsight = phases.map((ph) => Math.min(...decays.map((d) => at(d, ph))));
+              const racePct = races.map((x) => {
+                const base = at(0.95, x.phase);
+                return `${x.reads > base ? "+" : ""}${Math.round((100 * (x.reads - base)) / base)}%`;
+              });
               return (
-                <div className="space-y-1" data-cdclchoice-decay={winners.join("|")} data-best={`${best.decay}|${best.phase}`} data-cdclchoice-decay-probe={probePct.join("|")}>
+                <div className="space-y-1" data-cdclchoice-decay={winners.join("|")} data-best={`${best.decay}|${best.phase}`} data-cdclchoice-decay-probe={probePct.join("|")} data-cdclchoice-decay-race={racePct.join("|")}>
                   <p className="text-xs text-muted">
                     {t(
                       `Activity decay: after every conflict the bump grows by 1 / decay, so a variable's old conflicts count for less; 0.95 is this solver's default, 0.80 forgets fast, 0.99 remembers long. Every phase result above was measured at 0.95. Fewest literals read, by decay: ${decays.map((d, i) => `${d} → ${phaseName[winners[i]]}`).join(", ")}. ${
@@ -342,8 +347,8 @@ export function CdclChoicePanel() {
                   {probes.length > 0 && (
                     <p className="text-xs text-muted">
                       {t(
-                        `Choosing the decay per formula by a probe: run 100 conflicts at each of the four decays; if a probe finishes, keep it, otherwise start again with the decay whose probe learned the shortest clauses. Every probe's reads count. Against the fixed 0.95: ${phases.map((ph, i) => `${phaseName[ph]} ${probePct[i]}`).join(", ")}. The best decay in hindsight would save at most ${phases.map((ph, i) => `${Math.round((100 * (at(0.95, ph) - hindsight[i])) / at(0.95, ph))}%`).join(" / ")} here, and four probes cost far more than that: on the instances we tried the probe read 1.7 to 4 times as many literals as the fixed default. A cheap signal that picks the decay would have to cost much less than one full run per candidate.`,
-                        `按公式用探测选择衰减：在四个衰减上各运行 100 次冲突；如果某个探测完成就保留它，否则用探测中学到子句平均最短的衰减从头再来。每个探测的读取都计入。相对固定的 0.95：${phases.map((ph, i) => `${phaseName[ph]} ${probePct[i]}`).join("，")}。事后最好的衰减在这里最多能省 ${phases.map((ph, i) => `${Math.round((100 * (at(0.95, ph) - hindsight[i])) / at(0.95, ph))}%`).join(" / ")}，而四次探测的代价远大于此：在我们试过的实例上，探测读取的文字是固定默认值的 1.7 到 4 倍。一个能选出衰减的便宜信号，其代价必须远小于每个候选一次完整运行。`,
+                        `Choosing the decay per formula by a probe: run 100 conflicts at each of the four decays; if a probe finishes, keep it, otherwise start again with the decay whose probe learned the shortest clauses. Every probe's reads count. Against the fixed 0.95: ${phases.map((ph, i) => `${phaseName[ph]} ${probePct[i]}`).join(", ")}. The best decay in hindsight would save at most ${phases.map((ph, i) => `${Math.round((100 * (at(0.95, ph) - hindsight[i])) / at(0.95, ph))}%`).join(" / ")} here, and four probes cost far more than that: on the instances we tried the probe read 1.7 to 4 times as many literals as the fixed default. A cheap signal that picks the decay would have to cost much less than one full run per candidate.${races.length ? ` Racing the four decays side by side, one conflict each in turn until the first finishes, costs ${phases.map((ph, i) => `${phaseName[ph]} ${racePct[i]}`).join(", ")}: a race of k settings pays k times the fastest one, so it only wins when the default is more than k times slower than the best setting, and here the decays are within a factor of about 1.6 of each other.` : ""}`,
+                        `按公式用探测选择衰减：在四个衰减上各运行 100 次冲突；如果某个探测完成就保留它，否则用探测中学到子句平均最短的衰减从头再来。每个探测的读取都计入。相对固定的 0.95：${phases.map((ph, i) => `${phaseName[ph]} ${probePct[i]}`).join("，")}。事后最好的衰减在这里最多能省 ${phases.map((ph, i) => `${Math.round((100 * (at(0.95, ph) - hindsight[i])) / at(0.95, ph))}%`).join(" / ")}，而四次探测的代价远大于此：在我们试过的实例上，探测读取的文字是固定默认值的 1.7 到 4 倍。一个能选出衰减的便宜信号，其代价必须远小于每个候选一次完整运行。${races.length ? `让四个衰减并排赛跑，轮流各走一次冲突直到第一个完成，代价为 ${phases.map((ph, i) => `${phaseName[ph]} ${racePct[i]}`).join("，")}：k 个设置的赛跑要付最快那个的 k 倍，所以只有当默认值比最好的设置慢 k 倍以上时才会赢，而这里各衰减之间相差约 1.6 倍以内。` : ""}`,
                       )}
                     </p>
                   )}
@@ -370,6 +375,19 @@ export function CdclChoicePanel() {
                             ))}
                           </tr>
                         ))}
+                        {races.length > 0 && (
+                          <tr className="border-b border-line/40" data-cdclchoice-decay-row="race">
+                            <td className="px-2 py-0.5">{t("race", "赛跑")}</td>
+                            {phases.map((ph) => {
+                              const x = races.find((y) => y.phase === ph);
+                              return (
+                                <td key={ph} className="px-2 py-0.5" data-reads={x?.reads}>
+                                  {x ? x.reads.toLocaleString() : "—"}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        )}
                         {probes.length > 0 && (
                           <tr className="border-b border-line/40" data-cdclchoice-decay-row="probe">
                             <td className="px-2 py-0.5">{t("probe", "探测")}</td>

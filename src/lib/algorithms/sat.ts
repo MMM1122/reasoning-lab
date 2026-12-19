@@ -296,6 +296,12 @@ export interface CdclOptions {
    * Every probe's reads and conflicts are added to the result.
    */
   decayProbe?: number;
+  /**
+   * race the decays: run all of DECAYS side by side, one conflict each in turn, and stop when the first finishes. The
+   * result is the winner's; every other decay is charged the reads it makes up to the winner's conflict count (at most
+   * one conflict more than an exact interleaving, so the charge errs high).
+   */
+  decayRace?: boolean;
   /** phase saving only for the variables v with phaseMask[v] true (the rest always try true first) */
   phaseMask?: ArrayLike<boolean>;
   /** phase saving only for variables bumped (seen in conflict analysis) within the last `phaseRecent` conflicts */
@@ -331,6 +337,18 @@ export interface CdclOptions {
  * preferred for decisions (a simple activity score, bumped on each learned clause and slowly decayed).
  */
 export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): CdclResult {
+  if (opts.decayRace) {
+    const { decayRace: _race, decayProbe: _probe, ...rest } = opts;
+    void _race;
+    void _probe;
+    const runs = DECAYS.map((decay) => ({ decay, r: cdcl(nVars, input, { ...rest, decay }) }));
+    const done = runs.filter((x) => !x.r.capped);
+    // nobody finished within the caps: every decay ran its whole budget, and the result is the first one's (capped)
+    const win = done.length ? done.reduce((b, x) => (x.r.conflicts < b.r.conflicts ? x : b)) : runs[0];
+    const others = runs.filter((x) => x !== win).map((x) => (done.length ? cdcl(nVars, input, { ...rest, decay: x.decay, maxConflicts: win.r.conflicts }) : x.r));
+    const sum = (f: (r: CdclResult) => number) => others.reduce((a, r) => a + f(r), 0);
+    return { ...win.r, reads: win.r.reads + sum((r) => r.reads), otherReads: win.r.otherReads + sum((r) => r.otherReads), conflicts: win.r.conflicts + sum((r) => r.conflicts), probeDecay: done.length ? win.decay : undefined, probeReads: sum((r) => r.reads + r.otherReads) };
+  }
   if (opts.decayProbe) {
     const { decayProbe, ...rest } = opts;
     const probes = DECAYS.map((decay) => ({ decay, r: cdcl(nVars, input, { ...rest, decay, maxConflicts: Math.min(decayProbe, rest.maxConflicts ?? 200000) }) }));
@@ -948,13 +966,14 @@ export const DECAYS = [0.8, 0.9, 0.95, 0.99];
  * The decay sweep on a random batch: heap choice with phase saving off and on, at each decay, with or without
  * restarts (the same settings as cdclRephaseBatch). Totals are summed over the seeds.
  */
-export function cdclDecayBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000, probe?: number): { decay: number; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
-  // decay NaN marks the probe rows (decayProbe = probe conflicts per decay)
-  const out = [...DECAYS, ...(probe ? [NaN] : [])].flatMap((decay) => (["none", "all"] as const).map((phase) => ({ decay, phase, reads: 0, conflicts: 0, solved: 0 })));
+export function cdclDecayBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000, probe?: number, race = false): { decay: number | "probe" | "race"; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
+  // extra rows: the decay chosen by a probe of `probe` conflicts per decay, and the race of all decays
+  const kinds: (number | "probe" | "race")[] = [...DECAYS, ...(probe ? ["probe" as const] : []), ...(race ? ["race" as const] : [])];
+  const out = kinds.flatMap((decay) => (["none", "all"] as const).map((phase) => ({ decay, phase, reads: 0, conflicts: 0, solved: 0 })));
   for (const seed of seeds) {
     const clauses = random3Sat(n, Math.round(ratio * n), seed);
     for (const t of out) {
-      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, heap: true, phaseSaving: t.phase === "all", ...(Number.isNaN(t.decay) ? { decayProbe: probe } : { decay: t.decay }) });
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, heap: true, phaseSaving: t.phase === "all", ...(t.decay === "probe" ? { decayProbe: probe } : t.decay === "race" ? { decayRace: true } : { decay: t.decay }) });
       if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
       t.reads += r.reads + r.otherReads;
       t.conflicts += r.conflicts;

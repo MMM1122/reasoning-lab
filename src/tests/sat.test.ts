@@ -621,8 +621,8 @@ describe("phase saving for recent conflict variables only", () => {
       }
     }
     const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
-    const winners = (all: { decay: number | "probe"; phase: string; reads: number }[]) => {
-      const ds = all.filter((x) => x.decay !== "probe");
+    const winners = (all: { decay: number | "probe" | "race"; phase: string; reads: number }[]) => {
+      const ds = all.filter((x) => typeof x.decay === "number");
       return [...new Set(ds.map((x) => x.decay))].map((d) => ds.filter((x) => x.decay === d).reduce((w, x) => (x.reads < w.reads ? x : w)).phase);
     };
     const rr = cdclChoice({ source: src, maxHorizon: 14 }, true).decays;
@@ -649,9 +649,26 @@ describe("phase saving for recent conflict variables only", () => {
     const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
     const probe = cdclChoice({ source: src, maxHorizon: 14 }, true).decays.filter((x) => x.decay === "probe");
     expect(probe.map((x) => x.reads)).toEqual([888043, 1209202, 867573]);
-    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true, 100000, 100).filter((x) => Number.isNaN(x.decay));
+    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true, 100000, 100).filter((x) => x.decay === "probe");
     expect(rand.map((x) => x.reads)).toEqual([5166485, 4981083]);
     expect(rand.every((x) => x.solved === 20)).toBe(true);
+  });
+
+  it("racing the four decays side by side stays correct and costs about 3.4–4 times the fixed 0.95", { timeout: 180000 }, () => {
+    for (let k = 0; k < 40; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9500 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decayRace: true });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      // the winner finished with the fewest conflicts of the four
+      const own = [0.8, 0.9, 0.95, 0.99].map((decay) => cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decay }).conflicts);
+      expect(own[[0.8, 0.9, 0.95, 0.99].indexOf(r.probeDecay!)]).toBe(Math.min(...own));
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    expect(cdclChoice({ source: src, maxHorizon: 14 }, true).decays.filter((x) => x.decay === "race").map((x) => x.reads)).toEqual([1063882, 1346509, 1016489]);
+    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true, 100000, undefined, true).filter((x) => x.decay === "race");
+    expect(rand.map((x) => x.reads)).toEqual([8920239, 8593565]);
   });
 
   it("action-only phase saving limited to recent conflicts never beats action-only phase saving on the planning encodings", { timeout: 120000 }, () => {
