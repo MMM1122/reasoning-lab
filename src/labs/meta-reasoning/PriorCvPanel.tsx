@@ -3,11 +3,13 @@ import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
+import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionRow, REGIME_VARIANTS, signTestP } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
+
+type SelOutcome = "more" | "cheaper" | "neither";
 
 const SEED_COUNTS = [30, 90];
 const FOLDS = 5;
@@ -67,11 +69,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [rg, setRg] = useState<{ cells: RegimeCell[]; key: string; prediction: "pays" | "never"; third: "lmcut" | "add" | "wff" } | null>(null);
   const [third, setThird] = useState<"lmcut" | "add" | "wff">("lmcut");
   const [rgPrediction, setRgPrediction] = useState<"pays" | "never" | "">("");
+  const [sel, setSel] = useState<{ cells: SelectionCell[]; key: string; prediction: SelOutcome } | null>(null);
+  const [selPrediction, setSelPrediction] = useState<SelOutcome | "">("");
   const SEEDS = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -202,6 +206,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       th = third;
     jobs.run({ kind: "regime", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params, ...(th !== "lmcut" ? { third: th } : {}) }).then(
       (r) => r.kind === "regime" && setRg({ cells: r.cells, key: k, prediction: pred, third: th }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const selShown = sel && sel.key === msKey ? sel : null;
+  const runSel = () => {
+    if (selPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = selPrediction;
+    jobs.run({ kind: "select", cfg, seeds: Array.from({ length: 90 }, (_, i) => i + 1), params }).then(
+      (r) => r.kind === "select" && setSel({ cells: r.cells, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -1245,6 +1260,88 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     { experiment: "meta-regimes", cfg, params },
                     `${outcome}; first-ranked fails most in ${cellKey(worst)} (${worst.neverFailed})`,
                     rgShown.cells.flatMap((c) => c.points.map((pt) => ({ domain: c.cfg.domain, size: c.size, budget: c.budget, firstRankedFails: c.neverFailed, oracleRescuable: c.oracle?.rescuable ?? "", oracleSpend: c.oracle?.common ? round(c.oracle.meanVbs, 2) : "", controller: pt.variant, common: pt.common, diff: pt.diff ? round(pt.diff.mean, 2) : "", learnedOnly: pt.learnedOnly, neverOnly: pt.neverOnly }))),
+                  )
+                }
+              >
+                {t("Save to notebook", "保存到笔记本")}
+              </button>
+            </div>
+          );
+        })()}
+      </div>
+      <div className="space-y-2 border border-line bg-surface/70 p-3" data-select>
+        <p className="text-xs text-muted">
+          {t(
+            `Choosing instead of switching. The virtual best solver above shows the only room is one size up. Algorithm selection picks one member per instance from the start state alone (h_FF, goal count and LM-cut, which the portfolio computes anyway) and runs it with no evaluations and no switches. The rule is a single split on one feature, with any member on each side, chosen to spend least on the training folds; the feature itself is also chosen on the training folds (the "chosen" row), so nothing is picked after seeing the held-out instances. Seeds 1–90, five folds, budgets 250 and 1,000, against the learned prior's first choice (what never switching runs) and the oracle.`,
+            `用选择代替切换。上面的虚拟最佳求解器表明，唯一的空间在大一级的规模上。算法选择（algorithm selection）只根据起始状态（组合本来就会算出的 h_FF、目标计数和 LM-cut）为每个实例选一个成员，然后不做评估、不切换地运行它。规则是在一个特征上的一次切分，两侧可以是任何成员，选取标准是在训练折上花费最少；特征本身也在训练折上选出（"chosen" 行），所以没有任何东西是看过留出实例之后才挑的。种子 1–90，五折，预算 250 和 1,000，与学到的先验的第一选择（永不切换所运行的）以及神谕比较。`,
+          )}
+        </p>
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+          <span>{t("Choosing one member at the start will…", "在起点选定一个成员会……")}</span>
+          <select className={`${selectClass} max-w-full`} value={selPrediction} onChange={(e) => setSelPrediction(e.target.value as SelOutcome | "")} aria-label={t("Selection prediction", "选择预测")}>
+            <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+            <option value="more">{t("clearly solve more instances somewhere", "在某处明确解出更多实例")}</option>
+            <option value="cheaper">{t("only be clearly cheaper somewhere", "只在某处明确更便宜")}</option>
+            <option value="neither">{t("do neither", "两者都不")}</option>
+          </select>
+        </label>
+        <button className={buttonClass} onClick={runSel} disabled={running || selPrediction === ""}>
+          {jobs.running === "select" ? t("Running…", "运行中…") : t("▶ Select per instance, one size up, 2 budgets", "▶ 每实例选择，大一级，2 个预算")}
+        </button>
+        {selShown && (() => {
+          const chosenOf = (c: SelectionCell) => c.report.rows.find((r) => r.selector === "chosen")!;
+          const more = (r: SelectionRow) => r.selOnly > r.priorOnly && signTestP(r.selOnly, r.priorOnly) < 0.05;
+          const cheaper = (r: SelectionRow) => !!r.diff && Number.isFinite(r.diff.half) && !!r.diffBoot && r.diff.mean + r.diff.half < 0 && r.diffBoot.hi < 0;
+          const outcome: SelOutcome = selShown.cells.some((c) => more(chosenOf(c))) ? "more" : selShown.cells.some((c) => cheaper(chosenOf(c))) ? "cheaper" : "neither";
+          const rowName = (r: SelectionRow) => (r.selector === "prior" ? t("prior's first choice", "先验的第一选择") : r.selector === "single" ? t("best single member", "最好的单个成员") : r.selector === "oracle" ? t("oracle (hindsight)", "神谕（事后）") : r.selector === "chosen" ? t("chosen: feature picked on training folds", "chosen：在训练折上选特征") : `${t("split on", "切分于")} ${featureName[r.feature!]}`);
+          const pc = (x: number | null) => (x === null ? "—" : `${Math.round(100 * x)}%`);
+          const at = (b: number) => selShown.cells.find((c) => c.budget === b);
+          const lo = at(250), hi = at(1000);
+          return (
+            <div className="space-y-2" data-select-result>
+              <p className={outcome === selShown.prediction ? "text-solution" : "text-warn"} data-select-verdict={outcome} data-chosen={selShown.cells.map((c) => `${c.budget}:${chosenOf(c).selOnly}/${chosenOf(c).priorOnly}`).join(",")} data-features={selShown.cells.map((c) => `${c.budget}:${(chosenOf(c).features ?? []).join("|")}`).join(",")}>
+                {t(
+                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `At ${c.budget.toLocaleString()} the chosen rule solves ${r.selOnly} instance${r.selOnly === 1 ? "" : "s"} the prior's first choice misses and misses ${r.priorOnly} it solves${more(r) ? " (clearly more, sign test)" : ""}, and removes ${pc(r.recovered)} of the gap to the oracle's spend (${pm(r.diff)} per instance${cheaper(r) ? ", clearly cheaper" : ""}).`; }).join(" ")}${outcome === selShown.prediction ? " — as you predicted." : " — not what you predicted."} ${lo && hi ? `On the instances we tried this is the first meta-level-free choice that clearly solves more: at 250 it rescues 10 of the 17 instances anything could rescue and loses none, where switching rescued 1 and lost 11 on the same instances. At 1,000 it cuts mean spend by a quarter of the gap but not reliably, and it fails on 7 instances where the prior's choice fails on 2: with a larger budget the slow-but-sure member is worth more than the fast guess. A fixed split on goal count alone did better at 250 (15 rescued, 1 lost), but choosing that feature after seeing these numbers would be fitting to the test. What made the difference is when the choice is made, not how clever it is: the start state already says which member will finish, and a controller that waits for evidence spends the budget it needed to finish.` : ""}`,
+                  `${selShown.cells.map((c) => { const r = chosenOf(c); return `在 ${c.budget.toLocaleString()} 下，chosen 规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的${more(r) ? "（明确更多，符号检验）" : ""}，并消除了与神谕花费之差的 ${pc(r.recovered)}（每实例 ${pm(r.diff)}${cheaper(r) ? "，明确更便宜" : ""}）。`; }).join("")}${outcome === selShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${lo && hi ? `在我们试过的实例上，这是第一个不需要元层、却明确解出更多的选择：在 250 下，它挽救了任何方法能挽救的 17 个实例中的 10 个，一个也没丢，而在同样的实例上切换只挽救了 1 个、丢了 11 个。在 1,000 下，它把平均花费降低了差距的四分之一，但并不可靠，而且在 7 个实例上失败，先验的选择只失败 2 个：预算更大时，慢而稳的成员比快速的猜测更值钱。只在目标计数上的固定切分在 250 下更好（挽救 15 个，丢 1 个），但看过这些数字再选这个特征就是在拟合测试集。起作用的是做选择的时机，而不是选择有多聪明：起始状态已经说明了哪个成员会完成，而等待证据的控制器花掉的恰恰是它完成所需的预算。` : ""}`,
+                )}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Per-instance member selection against the prior's first choice", "每实例成员选择与先验第一选择对比")}>
+                  <thead>
+                    <tr className="border-b border-line text-left text-muted">
+                      <th className="px-2 py-1 font-normal">{t("budget", "预算")}</th>
+                      <th className="px-2 py-1 font-normal">{t("selector", "选择器")}</th>
+                      <th className="px-2 py-1 font-normal">{t("mean spend", "平均花费")}</th>
+                      <th className="px-2 py-1 font-normal">{t("fails", "失败")}</th>
+                      <th className="px-2 py-1 font-normal">{t("only it / only prior", "仅它 / 仅先验")}</th>
+                      <th className="px-2 py-1 font-normal">{t("gap removed", "消除的差距")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selShown.cells.flatMap((c) =>
+                      c.report.rows.map((r) => (
+                        <tr key={`${c.budget}-${r.selector}-${r.feature ?? ""}`} className={`border-b border-line/40 ${r.selector === "chosen" ? (more(r) || cheaper(r) ? "text-solution" : "") : ""}`} data-select-row={`${c.budget}-${r.selector}${r.feature ? `-${r.feature}` : ""}`} data-only={`${r.selOnly}/${r.priorOnly}`} data-mean={round(r.mean, 1)}>
+                          <td className="px-2 py-0.5">{c.budget.toLocaleString()}</td>
+                          <td className="px-2 py-0.5">{rowName(r)}</td>
+                          <td className="px-2 py-0.5">{round(r.mean, 1)}</td>
+                          <td className="px-2 py-0.5">{r.failed}</td>
+                          <td className="px-2 py-0.5">{r.selOnly}/{r.priorOnly}</td>
+                          <td className="px-2 py-0.5">{pc(r.recovered)}</td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                className={buttonClass}
+                onClick={() =>
+                  lab.save(
+                    `Meta-reasoning · algorithm selection · ${cfg.domain}`,
+                    { experiment: "meta-selection", cfg, params },
+                    `${outcome}; ${selShown.cells.map((c) => `${c.budget}: ${chosenOf(c).selOnly}/${chosenOf(c).priorOnly}`).join(", ")}`,
+                    selShown.cells.flatMap((c) => c.report.rows.map((r) => ({ budget: c.budget, selector: r.selector, feature: r.feature ?? "", mean: round(r.mean, 2), failed: r.failed, selOnly: r.selOnly, priorOnly: r.priorOnly, recovered: r.recovered === null ? "" : round(r.recovered, 3) }))),
                   )
                 }
               >

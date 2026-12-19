@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, trainSelectStump, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -611,5 +611,39 @@ describe("a different third member for the portfolio", () => {
     const ms = [m(1, { gc: 10, ff: 30, lmcut: 50 }, { gc: true, ff: true, lmcut: true }), m(2, { gc: 50, ff: 20, lmcut: 50 }, { gc: false, ff: true, lmcut: false }), m(3, { gc: 50, ff: 50, lmcut: 50 }, { gc: false, ff: false, lmcut: false })];
     const g = oracleGap(ms, new Map([[1, run(true, 12)], [2, run(false, 50)], [3, run(false, 50)]]));
     expect(g).toEqual({ instances: 3, vbsFailed: 1, best: "ff", bestFailed: 1, rescuable: 1, common: 1, meanNever: 12, meanBest: 30, meanVbs: 10 });
+  });
+});
+
+describe("algorithm selection instead of switching", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("a split chosen on training spend picks the cheaper member on each side, and a constant member when no split helps", () => {
+    const m = (seed: number, ff: number, gcT: number, ffT: number) => ({ seed, feature: 0, h0: { gc: 3, ff, lmcut: 2 }, ratio: { gc: 0, ff: 0, lmcut: 0 }, solved: { gc: true, ff: true, lmcut: true }, total: { gc: gcT, ff: ffT, lmcut: 999 } });
+    // small h_FF: the FF search is cheap; large: the goal-count search is
+    const ms = [m(1, 4, 50, 10), m(2, 5, 60, 12), m(3, 12, 20, 90), m(4, 14, 25, 80)];
+    const s = trainSelectStump(ms, "ff", 1000);
+    expect([s.feature, s.threshold, s.below, s.above, s.trainTotal]).toEqual(["ff", 8.5, "ff", "gc", 67]);
+    const flat = trainSelectStump([m(1, 4, 10, 50), m(2, 9, 10, 60)], "ff", 1000);
+    expect([flat.threshold, flat.below, flat.above]).toEqual([Infinity, "gc", "gc"]);
+  });
+
+  it("one size up, choosing a member at the start solves clearly more at 250 and is not reliably better at 1,000", { timeout: 600000 }, () => {
+    const cells = selectionCells(blocks6, p);
+    const at = (b: number) => cells.find((c) => c.budget === b)!.report;
+    const row = (b: number, s: string, f?: string) => at(b).rows.find((r) => r.selector === s && r.feature === f)!;
+    // never switching runs exactly the prior's first choice
+    for (const b of [250, 1000]) expect(at(b).never.mean).toBeCloseTo(row(b, "prior").mean, 9);
+    const c250 = row(250, "chosen");
+    expect([c250.selOnly, c250.priorOnly, c250.failed]).toEqual([10, 0, 28]);
+    expect(signTestP(c250.selOnly, c250.priorOnly)).toBeLessThan(0.05);
+    expect(round(c250.recovered!, 2)).toBe(0.39);
+    expect([row(250, "prior").failed, row(250, "oracle").failed]).toEqual([38, 21]);
+    const c1000 = row(1000, "chosen");
+    expect([c1000.selOnly, c1000.priorOnly]).toEqual([2, 7]);
+    expect(c1000.diffBoot!.hi).toBeGreaterThan(0);
+    expect(round(c1000.recovered!, 2)).toBe(0.25);
+    expect(c1000.features).toHaveLength(5);
+    // the oracle is a lower bound on every selector's spend
+    for (const b of [250, 1000]) for (const r of at(b).rows) expect(r.mean).toBeGreaterThanOrEqual(row(b, "oracle").mean - 1e-9);
   });
 });

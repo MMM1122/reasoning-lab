@@ -951,6 +951,21 @@ test("meta-level regimes: two budgets, two sizes and three domains, and nowhere 
   await expect(rg.locator("[data-regime-verdict]")).toContainText("A better member did what no meta-level controller did");
 });
 
+test("algorithm selection: choosing one member at the start solves clearly more one size up at 250", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const sl = p.locator("[data-priorcv] [data-select]");
+  await sl.getByLabel("Selection prediction").selectOption("neither");
+  await sl.getByRole("button", { name: "▶ Select per instance, one size up, 2 budgets" }).click();
+  await expect(sl.locator("[data-select-verdict]")).toHaveAttribute("data-select-verdict", "more", { timeout: 240000 });
+  await expect(sl.locator("[data-select-verdict]")).toHaveAttribute("data-chosen", "250:10/0,1000:2/7");
+  await expect(sl.locator('[data-select-row="250-oracle"]')).toHaveAttribute("data-only", "17/0");
+  await expect(sl.locator("[data-select-verdict]")).toContainText("not what you predicted");
+});
+
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");

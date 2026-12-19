@@ -1466,3 +1466,141 @@ export function signTestP(a: number, b: number): number {
   for (let x = k; x <= n; x++) tail += Math.exp(logC(n, x) - n * Math.LN2);
   return Math.min(1, 2 * tail);
 }
+
+/** A per-instance member choice by one split on a starting feature: `below` when feature ≤ threshold, else `above`. */
+export interface SelectStump {
+  feature: PriorFeature;
+  threshold: number;
+  below: MemberId;
+  above: MemberId;
+}
+export interface SelectionRow {
+  /** prior: the learned prior's first choice; single: the training set's best member; stump: one split on a feature; oracle: hindsight */
+  selector: "prior" | "single" | "stump" | "chosen" | "oracle";
+  feature?: PriorFeature;
+  /** paired held-out spend minus the prior pick's, with a bootstrap interval */
+  diff: { mean: number; half: number } | null;
+  diffBoot: { lo: number; hi: number } | null;
+  /** held-out instances only this selector solves, and only the prior pick solves */
+  selOnly: number;
+  priorOnly: number;
+  /** chosen row: the feature each fold's training instances chose */
+  features?: PriorFeature[];
+  /** held-out instances the chosen member does not solve alone */
+  failed: number;
+  /** mean held-out spend, a failure counted at the whole budget */
+  mean: number;
+  /** share of the prior pick's excess over the oracle that this selector removes (null when there is no excess) */
+  recovered: number | null;
+  /** stump rows: the split chosen on each fold's training instances */
+  stumps?: SelectStump[];
+}
+export interface SelectionReport {
+  instances: number;
+  /** never switching with its periodic evaluations, for reference (mean spend, failures counted at the budget) */
+  never: { mean: number; failed: number };
+  rows: SelectionRow[];
+}
+
+/** Choose one member per instance from features of the start state, by the lowest total training spend. */
+export function trainSelectStump(ms: MemberMeasure[], feature: PriorFeature, budget: number, perFeature = 8): SelectStump & { trainTotal: number } {
+  const f = (m: MemberMeasure) => featureFrom(feature, m.h0!);
+  const spend = (m: MemberMeasure, x: MemberId) => (m.solved[x] ? m.total![x] : budget);
+  const total = (s: SelectStump) => ms.reduce((a, m) => a + spend(m, f(m) <= s.threshold ? s.below : s.above), 0);
+  let best: SelectStump = { feature, threshold: Infinity, below: MEMBERS[0], above: MEMBERS[0] };
+  let bestT = Infinity;
+  for (const x of MEMBERS) {
+    const s = { feature, threshold: Infinity, below: x, above: x };
+    const t = total(s);
+    if (t < bestT) [best, bestT] = [s, t];
+  }
+  const vals = [...new Set(ms.map(f).filter(Number.isFinite))].sort((a, b) => a - b);
+  const mids = vals.slice(1).map((v, i) => (vals[i] + v) / 2);
+  const picks = mids.length <= perFeature ? mids : Array.from({ length: perFeature }, (_, i) => mids[Math.floor(((i + 0.5) * mids.length) / perFeature)]);
+  for (const threshold of picks)
+    for (const below of MEMBERS)
+      for (const above of MEMBERS) {
+        if (below === above) continue;
+        const s = { feature, threshold, below, above };
+        const t = total(s);
+        if (t < bestT) [best, bestT] = [s, t];
+      }
+  return { ...best, trainTotal: bestT };
+}
+
+/**
+ * Algorithm selection instead of switching: on each fold's held-out instances, run one member chosen from the start
+ * state alone (no evaluations, no switches) and compare the learned prior's first choice, the best single member on
+ * the training folds, a one-split rule on each starting feature, and the oracle (the cheapest member in hindsight).
+ */
+export function memberSelection(cfg: LeagueInstanceConfig, seeds: number[], p: PortfolioParams, folds = 5, onProgress?: (done: number, total: number) => void): SelectionReport {
+  const ms: MemberMeasure[] = [];
+  const problems = new Map<number, PlanningProblem>();
+  seeds.forEach((seed, i) => {
+    const m = measureMembers(cfg, seed, p);
+    if (m) {
+      ms.push(m);
+      const d = leagueInstance(cfg, seed);
+      problems.set(seed, toProblem(d, groundReachable(d)));
+    }
+    onProgress?.(i + 1, 2 * seeds.length);
+  });
+  const spend = (m: MemberMeasure, x: MemberId) => (m.solved[x] ? m.total![x] : p.budget);
+  type Pick = (m: MemberMeasure) => MemberId;
+  const chosen: Record<string, { spend: number; failed: boolean }[]> = {};
+  const stumps: Partial<Record<PriorFeature, SelectStump[]>> = {};
+  const never: { spend: number; failed: boolean }[] = [];
+  const chosenFeatures: PriorFeature[] = [];
+  const add = (key: string, m: MemberMeasure, x: MemberId) => (chosen[key] ??= []).push({ spend: spend(m, x), failed: !m.solved[x] });
+  let done = seeds.length;
+  for (let f = 0; f < folds; f++) {
+    const train = ms.filter((m) => seeds.indexOf(m.seed) % folds !== f);
+    const test = ms.filter((m) => seeds.indexOf(m.seed) % folds === f);
+    const prior = aggregatePrior(train);
+    const fails = (x: MemberId) => train.filter((m) => !m.solved[x]).length;
+    const single = [...MEMBERS].sort((a, b) => train.reduce((s, m) => s + spend(m, a) - spend(m, b), 0) || fails(a) - fails(b) || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
+    const priorPick: Pick = (m) => [...MEMBERS].sort((a, b) => m.h0![a] * prior[a] - m.h0![b] * prior[b] || MEMBERS.indexOf(a) - MEMBERS.indexOf(b))[0];
+    const fs = PRIOR_FEATURES.map((feature) => trainSelectStump(train, feature, p.budget));
+    fs.forEach((s) => (stumps[s.feature] ??= []).push(s));
+    // the feature itself chosen on the training folds: the stump with the lowest training spend (ties: the earlier feature)
+    const pick = fs.reduce((b, s) => (s.trainTotal < b.trainTotal ? s : b), fs[0]);
+    chosenFeatures.push(pick.feature);
+    for (const m of test) {
+      add("prior", m, priorPick(m));
+      add("single", m, single);
+      fs.forEach((s) => add(`stump:${s.feature}`, m, featureFrom(s.feature, m.h0!) <= s.threshold ? s.below : s.above));
+      add("chosen", m, featureFrom(pick.feature, m.h0!) <= pick.threshold ? pick.below : pick.above);
+      const solving = MEMBERS.filter((x) => m.solved[x]);
+      add("oracle", m, solving.length ? solving.sort((a, b) => m.total![a] - m.total![b])[0] : MEMBERS[0]);
+      const r = runPortfolio(problems.get(m.seed)!, "learned", { ...p, prior, priorTable: undefined, switchAfter: Infinity });
+      never.push({ spend: r.solved ? r.total : p.budget, failed: !r.solved });
+      onProgress?.(++done, 2 * seeds.length);
+    }
+  }
+  const mean = (xs: { spend: number }[]) => xs.reduce((a, x) => a + x.spend, 0) / Math.max(1, xs.length);
+  const base = mean(chosen.prior ?? []);
+  const best = mean(chosen.oracle ?? []);
+  const row = (selector: SelectionRow["selector"], key: string, feature?: PriorFeature): SelectionRow => {
+    const xs = chosen[key] ?? [];
+    const m = mean(xs);
+    const d = xs.map((x, i) => x.spend - chosen.prior[i].spend);
+    return { selector, ...(feature ? { feature, stumps: stumps[feature] } : {}), ...(key === "chosen" ? { features: chosenFeatures } : {}), failed: xs.filter((x) => x.failed).length, selOnly: xs.filter((x, i) => !x.failed && chosen.prior[i].failed).length, priorOnly: xs.filter((x, i) => x.failed && !chosen.prior[i].failed).length, mean: m, recovered: base - best > 1e-9 ? (base - m) / (base - best) : null, diff: meanCI(d), diffBoot: bootstrapCI(d) };
+  };
+  return {
+    instances: ms.length,
+    never: { mean: mean(never), failed: never.filter((x) => x.failed).length },
+    rows: [row("prior", "prior"), row("single", "single"), ...PRIOR_FEATURES.map((f) => row("stump", `stump:${f}`, f)), row("chosen", "chosen"), row("oracle", "oracle")],
+  };
+}
+
+export interface SelectionCell {
+  cfg: LeagueInstanceConfig;
+  budget: number;
+  report: SelectionReport;
+}
+/** Algorithm selection one size up at each regime budget (seeds 1–90, five folds): where switching had room but missed it. */
+export function selectionCells(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void): SelectionCell[] {
+  const big = regimeLarger(cfg);
+  const seeds = Array.from({ length: 90 }, (_, i) => i + 1);
+  return REGIME_BUDGETS.map((budget, i) => ({ cfg: big, budget, report: memberSelection(big, seeds, { ...p, budget }, 5, (d, t) => onProgress?.(i * t + d, REGIME_BUDGETS.length * t)) }));
+}
