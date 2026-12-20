@@ -20,7 +20,7 @@ import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
 import { ReportTour } from "./ReportTour";
-import { emptyPrereg, familyReport, planPower, preregStatus, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, planPower, planSensitivity, preregStatus, sensitivityShort, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
@@ -48,10 +48,11 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
       if (pl) {
         const pw = planPower(pl);
         const margin = pl.kind === "ratio" && pl.margin !== undefined ? `, ${pl.marginKind} margin ${Math.round(100 * pl.margin)}%` : "";
-        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}`);
+        const sens = planSensitivity(pl);
+        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
       }
       const rr = registeredReport(e.prereg);
-      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}`);
+      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}${rr.sensitivity ? `; detects (80% power) ${sensitivityShort(rr.sensitivity)}` : ""}`);
       out.push("");
     }
     for (const f of FIELDS) if (e[f.key]) out.push(`### ${f.en}`, "", e[f.key], "");
@@ -384,7 +385,8 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
               <th className="px-2 py-1 font-normal">{t("entry", "条目")}</th>
               <th className="px-2 py-1 font-normal">{t("status", "状态")}</th>
               <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
-              <th className="px-2 py-1 font-normal">{t("planned power", "计划功效")}</th>
+              <th className="px-2 py-1 font-normal">{t("planned power", "计划功效 (planned power)")}</th>
+              <th className="px-2 py-1 font-normal">{t("detects", "可检测 (detects)")}</th>
               <th className="px-2 py-1 font-normal">p</th>
               <th className="px-2 py-1 font-normal">{t("Holm p", "Holm p")}</th>
             </tr>
@@ -403,6 +405,7 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
                   {pw(r.plannedPower)}
                   {r.powerUsed !== null && r.plannedPower !== null && Math.abs(r.powerUsed - r.plannedPower) >= 0.005 ? ` → ${pw(r.powerUsed)}` : ""}
                 </td>
+                <td className="px-2 py-0.5" data-report-detects={r.sensitivity ? sensitivityShort(r.sensitivity) : ""}>{r.sensitivity ? sensitivityShort(r.sensitivity) : "—"}</td>
                 <td className="px-2 py-0.5">{r.p === null ? "—" : round(r.p, 4)}</td>
                 <td className={`px-2 py-0.5 ${r.survives ? "text-solution" : ""}`}>{r.holm === null ? "—" : round(r.holm, 4)}</td>
               </tr>
@@ -412,8 +415,8 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
       </div>
       <p className="mt-1 text-xs text-muted">
         {t(
-          `Holm's correction runs over the ${family.length} report${family.length === 1 ? "" : "s"} that were locked before their results and have a sign-test p-value; ${rows.filter((r) => r.survives).length} still support their hypothesis after it. Late, altered and unlocked plans are listed but left out of the family, and interval reports are judged by their interval alone. Planned power is the plan's chance of finding the effect it was sized for (an arrow gives the power at the size actually used); an inconclusive result from a plan with low power says little. Each new test you register raises the bar for all of them.`,
-          `Holm 校正作用于 ${family.length} 份在结果之前锁定且有符号检验 p 值的报告；校正后仍有 ${rows.filter((r) => r.survives).length} 份支持其假设。事后的、被改动的和未锁定的计划会列出，但不计入这一族；区间报告只按其区间判断。计划功效是计划找到其设定效果的概率（箭头给出按实际样本量的功效）；功效低的计划得出“不确定”，说明不了什么。你每注册一个新检验，都会抬高所有检验的门槛。`,
+          `Holm's correction runs over the ${family.length} report${family.length === 1 ? "" : "s"} that were locked before their results and have a sign-test p-value; ${rows.filter((r) => r.survives).length} still support their hypothesis after it. Late, altered and unlocked plans are listed but left out of the family, and interval reports are judged by their interval alone. Planned power is the plan's chance of finding the effect it was sized for (an arrow gives the power at the size actually used); an inconclusive result from a plan with low power says little. "Detects" is the smallest effect the test had 80% power for at the size used: a ratio at or below it for a saving or non-inferiority, a range for equivalence, a win share for sign and sequential tests. Each new test you register raises the bar for all of them.`,
+          `Holm 校正作用于 ${family.length} 份在结果之前锁定且有符号检验 p 值的报告；校正后仍有 ${rows.filter((r) => r.survives).length} 份支持其假设。事后的、被改动的和未锁定的计划会列出，但不计入这一族；区间报告只按其区间判断。计划功效是计划找到其设定效果的概率（箭头给出按实际样本量的功效）；功效低的计划得出“不确定”，说明不了什么。“可检测 (detects)”是检验在实际样本量下有 80% 功效的最小效果：节省或非劣效时是不高于它的比率，等效时是一个范围，符号检验和序贯检验时是胜率。你每注册一个新检验，都会抬高所有检验的门槛。`,
         )}
       </p>
     </section>

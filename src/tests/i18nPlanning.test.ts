@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { leftovers, visible } from "./zhRender";
+import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
+import { InferiorResultText, PoweredResultText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
+import type { PlanInferiorReport, PlanPoweredReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
+
+// render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
+vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
+
+/** solver names, problem identifiers and abbreviations that stay as they are in Chinese text */
+const ALLOWED = new Set(["CDCL", "SAT", "SPRT", "Luby", "Wald", "Sussman", "robot", "towers", "road", "log"]);
+
+// fixtures shaped like the lab's real reports (robot with 4 balls; towers and road non-inferiority runs)
+const iv = (ratio: number, lo: number, hi: number) => ({ ratio, lo, hi });
+const powered: PlanPoweredReport = { cell: "robot-4", picked: "luby-16-all", pilot: iv(0.909, 0.862, 0.963), meanLog: -0.095, sdLog: 0.169, need: 25, needHalf: 99, testSeeds: [61, 85], test: iv(0.928, 0.88, 0.97), cheaper: 15, dearer: 10, signP: 0.42, winRatio: 0.85, lossRatio: 1.04 };
+const failed: PlanPoweredReport = { ...powered, test: iv(0.98, 0.9, 1.06) };
+const seq = (decision: PlanSequentialReport["decision"]): PlanSequentialReport => ({ cell: "robot-4", picked: "luby-16-all", pilotWins: 18, pilotLosses: 12, p1: 0.6, maxN: 200, decision, stoppedAt: 47, wins: 33, losses: 14, peek: 42 });
+const inferior = (verdict: PlanInferiorReport["verdict"]): PlanInferiorReport => ({
+  cell: "towers-5", margin: 0.1, pilot: iv(1.035, 0.977, 1.1), meanLog: 0.034, sdLog: 0.166, need: verdict === "unreachable" ? 200 : 59, power: verdict === "unreachable" ? 0.001 : 0.806,
+  testSeeds: verdict === "unreachable" ? null : [301, 359], test: verdict === "unreachable" ? null : iv(1.053, 0.988, 1.135), verdict,
+});
+const spread: PlanSpreadReport = {
+  cell: "road-5", margin: 0.2,
+  windows: [1.128, 1.197, 1.343, 1.14, 1.133, 1.112].map((ratio, w) => ({ seeds: [31 + 30 * w, 60 + 30 * w] as [number, number], ratio, meanLog: Math.log(ratio), sdLog: 0.28, need: w === 0 ? 197 : 200, reachable: w === 0 })),
+  pooled: iv(1.173, 1.126, 1.223), minRatio: 1.112, maxRatio: 1.343, reachableShare: 1 / 6,
+};
+
+describe("the planning lab's statistical tests in Chinese mode", () => {
+  it("the panel's controls and introductions leave no English outside the kept terms", () => {
+    expect(leftovers(visible(createElement(CdclChoicePanel)), ALLOWED)).toEqual([]);
+  });
+
+  it("the powered, sequential, non-inferiority and pilot-spread results leave no English outside the kept terms", () => {
+    const texts = [
+      visible(createElement(PoweredResultText, { r: powered, predictedSize: "few", predictedOutcome: "holds" })),
+      visible(createElement(PoweredResultText, { r: failed, predictedSize: "many", predictedOutcome: "holds" })),
+      ...(["effect", "none", "undecided", "skipped"] as const).map((d) => visible(createElement(SequentialResultText, { q: seq(d), r: powered, prediction: "effect" }))),
+      ...(["better", "non-inferior", "inferior", "unclear", "unreachable"] as const).map((v) => visible(createElement(InferiorResultText, { r: inferior(v), prediction: "not-shown" }))),
+      ...(["narrow", "wide"] as const).map((p) => visible(createElement(SpreadResultView, { r: spread, prediction: p }))),
+    ];
+    const bad = texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length);
+    expect(bad).toEqual([]);
+  });
+
+  it("keep the English statistical terms beside their translations", () => {
+    const all = [visible(createElement(PoweredResultText, { r: powered, predictedSize: "few", predictedOutcome: "holds" })), visible(createElement(CdclChoicePanel))].join(" ");
+    for (const term of ["pilot", "power calculation", "sign test", "non-inferiority test"]) expect(all, term).toContain(term);
+  });
+});

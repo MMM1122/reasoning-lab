@@ -58,6 +58,7 @@ export type PlanJob =
   | { kind: "planpowered"; cell: string }
   | { kind: "planpilot"; cell: string }
   | { kind: "planinferior"; cell: string; margin: number }
+  | { kind: "planspread"; cell: string; margin: number; windows: number }
   | { kind: "plansequential"; cell: string; maxN: number }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
@@ -101,6 +102,7 @@ export type PlanJobResult =
   | { kind: "planpowered"; report: PlanPoweredReport; ms: number }
   | { kind: "planpilot"; report: PlanPilotReport; ms: number }
   | { kind: "planinferior"; report: PlanInferiorReport; ms: number }
+  | { kind: "planspread"; report: PlanSpreadReport; ms: number }
   | { kind: "plansequential"; report: PlanSequentialReport; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
@@ -301,6 +303,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "plansequential") return { kind: "plansequential", report: planRestartSequential(job.cell, job.maxN, onProgress), ms: now() - t0 };
+  if (job.kind === "planspread") return { kind: "planspread", report: planPilotSpread(job.cell, job.margin, job.windows, onProgress), ms: now() - t0 };
   if (job.kind === "planinferior") return { kind: "planinferior", report: planNonInferiority(job.cell, job.margin, onProgress), ms: now() - t0 };
   if (job.kind === "planpilot") return { kind: "planpilot", report: planPilot(job.cell, onProgress), ms: now() - t0 };
   if (job.kind === "planpowered") return { kind: "planpowered", report: planRestartPowered(job.cell, onProgress), ms: now() - t0 };
@@ -609,6 +612,66 @@ export function planNonInferiority(cellId: string, margin: number, onProgress?: 
   const top = 1 + margin;
   const verdict = test.hi < 1 ? "better" : test.hi < top ? "non-inferior" : test.lo > top ? "inferior" : "unclear";
   return { cell: cell.id, margin, pilot, meanLog, sdLog, need, power, testSeeds: [INFERIOR_FIRST_SEED, INFERIOR_FIRST_SEED + need - 1], test, verdict };
+}
+
+export interface PlanSpreadWindow {
+  /** first and last instance of the window */
+  seeds: [number, number];
+  ratio: number;
+  meanLog: number;
+  sdLog: number;
+  /** the non-inferiority test size this window would have planned (the cap when out of reach) */
+  need: number;
+  reachable: boolean;
+}
+
+export interface PlanSpreadReport {
+  cell: string;
+  margin: number;
+  windows: PlanSpreadWindow[];
+  /** geometric-mean ratio over every instance of every window: the best estimate the windows give together */
+  pooled: { ratio: number; lo: number; hi: number };
+  /** smallest and largest window ratio, and the share of windows whose plan puts the test within reach */
+  minRatio: number;
+  maxRatio: number;
+  reachableShare: number;
+}
+
+/**
+ * How much does a 30-instance pilot vary? The same comparison as the non-inferiority test (Luby × 16 with phase
+ * saving against the default) on disjoint windows of 30 instances from 31 on, with the size each window would
+ * have planned at the margin. The first window is the pilot the test actually used.
+ */
+export function planPilotSpread(cellId: string, margin: number, windows = 6, onProgress?: JobProgress, cap = 200): PlanSpreadReport {
+  const cell = PLAN_RESTART_CELLS.find((c) => c.id === cellId)!;
+  const solve = (seed: number, restartUnit: number, phaseSaving: boolean) => {
+    const d = leagueInstance(cell.cfg, seed);
+    return satPlan(toProblem(d, groundReachable(d)), 16, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, restarts: true, restartUnit, phaseSaving } }).reads;
+  };
+  let done = 0;
+  const all: { base: number; pick: number }[] = [];
+  const out = Array.from({ length: windows }, (_, w): PlanSpreadWindow => {
+    const first = 31 + 30 * w;
+    const rows = Array.from({ length: 30 }, (_, i) => {
+      const r = { base: solve(first + i, 32, false), pick: solve(first + i, 16, true) };
+      onProgress?.(++done, 30 * windows);
+      return r;
+    });
+    all.push(...rows);
+    const { meanLog, sdLog } = pilotStats(rows);
+    const need = marginTestSize(meanLog, sdLog, margin, "noninferiority", cap);
+    return { seeds: [first, first + 29], ratio: Math.exp(meanLog), meanLog, sdLog, need, reachable: ratioPower(meanLog, sdLog, need, margin, "noninferiority") >= 0.8 };
+  });
+  const ratios = out.map((w) => w.ratio);
+  return {
+    cell: cell.id,
+    margin,
+    windows: out,
+    pooled: ratioInterval(all.map((r) => r.pick), all.map((r) => r.base)),
+    minRatio: Math.min(...ratios),
+    maxRatio: Math.max(...ratios),
+    reachableShare: out.filter((w) => w.reachable).length / windows,
+  };
 }
 
 export interface PlanSequentialReport {

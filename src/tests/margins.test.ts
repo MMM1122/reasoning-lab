@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { marginTestSize, normalCdf, ratioPower, ratioTestSize, sequentialSignTest, signTestPower, sprtPower } from "@/lib/statistics/power";
-import { emptyPrereg, familyReport, lockPrereg, marginBounds, planPower, planSensitivity, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, lockPrereg, marginBounds, planPower, planSensitivity, sensitivityShort, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
 import { tourProgress } from "@/labs/notebook/ReportTour";
 import type { NotebookEntry } from "@/store/notebook";
 import { mulberry32 } from "@/lib/random/rng";
@@ -195,5 +195,22 @@ describe("the sensitivity of a plan: the smallest effect it had 80% power to det
     const r = registeredReport(lockedWith(plan, { kind: "ratio", ratio: 0.97, lo: 0.9, hi: 1.04, n: 16 }))!;
     expect(r.verdict).toBe("inconclusive");
     expect(r.sensitivity).toEqual(planSensitivity(plan, 16));
+  });
+});
+
+describe("the registered-reports panel's detects column", () => {
+  it("shows the sensitivity at the size used, or the planned one before an outcome, in a short form", () => {
+    const plan = { kind: "ratio" as const, n: 25, alpha: 0.05, meanLog: -0.095, sdLog: 0.169 };
+    const rows = familyReport([
+      { id: "a", name: "a", prereg: lockedWith(plan, { kind: "ratio", ratio: 0.97, lo: 0.9, hi: 1.04, n: 16 }) },
+      { id: "b", name: "b", prereg: { ...emptyPrereg(), ...filled, plan } },
+      { id: "c", name: "c", prereg: { ...emptyPrereg(), ...filled } },
+    ]);
+    expect(rows[0].sensitivity).toEqual(planSensitivity(plan, 16));
+    expect(rows[1].sensitivity).toEqual(planSensitivity(plan));
+    expect(rows[2].sensitivity).toBeNull();
+    expect(sensitivityShort(planSensitivity(plan)!)).toBe("≤ ×0.910");
+    expect(sensitivityShort({ kind: "equivalent", lo: 0.95, hi: 1 / 0.95 })).toBe("×0.950–×1.053");
+    expect(sensitivityShort({ kind: "share", share: 0.6234 })).toBe("≥ 0.623 wins");
   });
 });

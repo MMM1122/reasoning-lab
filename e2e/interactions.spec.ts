@@ -942,6 +942,7 @@ test("margins and planned power: equivalence out of reach at the robot's pilot, 
   const row = page.locator('[data-report-row="Non-inferiority test"]');
   await expect(row.locator("[data-report-planned-power]")).toHaveAttribute("data-report-planned-power", String(power));
   await expect(row.locator("[data-report-planned-power]")).toContainText("→");
+  await expect(row.locator("[data-report-detects]")).toHaveAttribute("data-report-detects", /^≤ ×0\.\d{3}$/);
 });
 
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {
@@ -968,6 +969,16 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(verdict).toHaveAttribute("data-test", "1.009");
   await expect(verdict).toContainText("not what you predicted");
   await ni.getByRole("button", { name: "✎ Save the outcome to the notebook" }).click();
+  const sp = ni.locator("[data-planspread]");
+  await ni.getByLabel("Non-inferiority problem").selectOption("road-5");
+  await sp.getByLabel("Pilot spread prediction").selectOption("wide");
+  await sp.getByRole("button", { name: "▶ Six disjoint 30-instance pilots" }).click();
+  const spread = sp.locator("[data-planspread-result]");
+  await expect(spread).toHaveAttribute("data-range", "0.231", { timeout: 60000 });
+  await expect(spread).toHaveAttribute("data-reachable", "3");
+  await expect(spread).toHaveAttribute("data-pooled", "1.173");
+  await expect(sp.locator('[data-spread-window="31"]')).toHaveAttribute("data-need", "197");
+  await expect(spread).toContainText("as you predicted");
   await page.goto("/notebook");
   await expect(page.getByRole("button", { name: /^Non-inferiority test · towers-5, margin 20%, instances 301–310/ })).toHaveCount(1);
 });

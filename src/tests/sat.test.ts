@@ -6,7 +6,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, planNonInferiority, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planNonInferiority, planPilotSpread, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -869,6 +869,21 @@ describe("a powered, pre-registered test of the per-family CDCL pick", () => {
     const road20 = planNonInferiority("road-5", 0.2);
     expect([road20.verdict, road20.need, round(road20.test!.ratio, 3)]).toEqual(["unclear", 197, 1.215]);
     expect(road20.test!.lo).toBeGreaterThan(1.1);
+  });
+
+  it("six disjoint 30-instance pilots on the road range from × 1.112 to × 1.343, and only half would plan a test within reach at 20%", { timeout: 300000 }, () => {
+    const r = planPilotSpread("road-5", 0.2);
+    expect(r.windows.map((w) => round(w.ratio, 3))).toEqual([1.128, 1.197, 1.343, 1.14, 1.133, 1.112]);
+    expect(r.windows[0].seeds).toEqual([31, 60]);
+    // the first window is the non-inferiority test's own pilot, with the same plan
+    expect([r.windows[0].need, r.windows[0].reachable]).toEqual([197, true]);
+    expect(r.windows.filter((w) => w.reachable).map((w) => w.need)).toEqual([197, 152, 90]);
+    expect(r.reachableShare).toBe(0.5);
+    expect(round(r.pooled.ratio, 3)).toBe(1.173);
+    // the pilot the test used sits near the low end: every later window but one measured more
+    expect(r.windows.slice(1).filter((w) => w.ratio > r.windows[0].ratio).length).toBe(4);
+    const robot = planPilotSpread("robot-4", 0.1);
+    expect([round(robot.minRatio, 3), round(robot.maxRatio, 3), robot.reachableShare]).toEqual([0.88, 0.94, 1]);
   });
 
   it("the sequential sign test with the pilot's win share stops for a majority after 47 instances (4 balls) and 39 (3 balls)", { timeout: 300000 }, () => {

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { InferiorResultText, PoweredResultText, SequentialResultText, SpreadResultView, type NiPred, type SpPred } from "./PlanTestResults";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
@@ -9,7 +10,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, PlanInferiorReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanInferiorReport, PlanSpreadReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -65,7 +66,6 @@ export function CdclChoicePanel() {
     );
   };
   type NiCell = "robot-4" | "robot-3" | "towers-5" | "road-5";
-  type NiPred = "better" | "non-inferior" | "not-shown" | "unreachable";
   const [niCell, setNiCell] = useState<NiCell>("towers-5");
   const [niMargin, setNiMargin] = useState<0.1 | 0.2>(0.1);
   const [niPred, setNiPred] = useState<NiPred | "">("");
@@ -79,7 +79,18 @@ export function CdclChoicePanel() {
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
-  const running = jobs.busy === "planinferior" || jobs.busy === "planpilot" || jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
+  const [spPred, setSpPred] = useState<SpPred | "">("");
+  const [sp, setSp] = useState<{ report: PlanSpreadReport; prediction: SpPred } | null>(null);
+  const runSp = () => {
+    if (!spPred) return;
+    setError(null);
+    const pred = spPred;
+    jobs.run({ kind: "planspread", cell: niCell, margin: niMargin, windows: 6 }).then(
+      (r) => r.kind === "planspread" && setSp({ report: r.report, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const running = jobs.busy === "planspread" || jobs.busy === "planinferior" || jobs.busy === "planpilot" || jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
   const runPp = () => {
     if (!ppSize || !ppOutcome) return;
     setError(null);
@@ -648,7 +659,7 @@ export function CdclChoicePanel() {
           <p className="text-xs text-muted">
             {t(
               "Which restart settings really differ from the default? The schedule table above ranks settings on 20 formulas, and its winner did not survive the next 20. Here all 14 settings run on 100 random formulas (100 variables, ratio 4.26), and each is compared with the default, Luby × 32 without phase saving, formula by formula: the geometric mean of the read ratios, with a 95% bootstrap interval from resampling the formulas. A setting differs reliably only if its whole interval is on one side of 1.",
-              "哪些重启设置真的与默认不同？上面的计划表在 20 个公式上给设置排名，它的胜者没有经受住接下来的 20 个。这里全部 14 种设置在 100 个随机公式上运行（100 个变量，比率 4.26），每种都逐个公式与默认设置（Luby × 32，不保存相位）比较：读取比率的几何平均，加上对公式重采样得到的 95% bootstrap 区间。只有整个区间都在 1 的同一侧，一种设置才算可靠地不同。",
+              "哪些重启设置真的与默认不同？上面的计划表在 20 个公式上给设置排名，它的胜者没有经受住接下来的 20 个。这里全部 14 种设置在 100 个随机公式上运行（100 个变量，比率 4.26），每种都逐个公式与默认设置（Luby × 32，不保存相位）比较：读取比率的几何平均，加上对公式重采样得到的 95% 自助法 (bootstrap) 区间。只有整个区间都在 1 的同一侧，一种设置才算可靠地不同。",
             )}
           </p>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
@@ -907,24 +918,9 @@ export function CdclChoicePanel() {
           </button>
           {pp && pp.report.cell === ppCell && (() => {
             const r = pp.report;
-            const size = r.need < 50 ? "few" : r.need <= 200 ? "mid" : "many";
-            const outcome = r.test.hi < 1 ? "holds" : "fails";
-            const iv = (x: { ratio: number; lo: number; hi: number }) => `×${round(x.ratio, 3)} (${round(x.lo, 2)}–${round(x.hi, 2)})`;
-            const pct = (x: number) => `${Math.round(100 * (1 - x))}%`;
             return (
               <div className="space-y-1" data-planpowered-result>
-                <p className="text-xs text-muted" data-planpowered-need={r.need} data-need-half={r.needHalf}>
-                  {t(
-                    `Pilot on 31–60: ${iv(r.pilot)}. Mean log ratio ${round(r.meanLog, 3)}, standard deviation ${round(r.sdLog, 3)}. Instances needed: n = ((1.96 + 0.84) × ${round(r.sdLog, 3)} / ${round(Math.abs(r.meanLog), 3)})² ≈ ${r.need}${size === pp.size ? " — as you predicted." : " — not what you predicted."} If the true saving were half the pilot's, the same formula would ask for ${r.needHalf}: halving the effect quadruples the sample.`,
-                    `在 31–60 上的预实验：${iv(r.pilot)}。对数比率均值 ${round(r.meanLog, 3)}，标准差 ${round(r.sdLog, 3)}。所需实例：n = ((1.96 + 0.84) × ${round(r.sdLog, 3)} / ${round(Math.abs(r.meanLog), 3)})² ≈ ${r.need}${size === pp.size ? "——与你的预测一致。" : "——与你的预测不同。"}如果真实的节省只有预实验的一半，同一公式会要求 ${r.needHalf} 个：效果减半，样本要翻两番。`,
-                  )}
-                </p>
-                <p className={outcome === pp.outcome ? "text-solution text-xs" : "text-warn text-xs"} data-planpowered-verdict={outcome} data-test={round(r.test.ratio, 3)} data-signs={`${r.cheaper}/${r.dearer}`} data-sign-p={round(r.signP, 2)}>
-                  {t(
-                    `On fresh instances ${r.testSeeds[0]}–${r.testSeeds[1]} the pick reads ${iv(r.test)} of the default's literals: ${outcome === "holds" ? "still reliably cheaper" : "no longer reliably cheaper"}${outcome === pp.outcome ? " — as you predicted." : " — not what you predicted."} The saving shrank from ${pct(r.pilot.ratio)} in the pilot to ${pct(r.test.ratio)}, inside the pilot's interval. Unlike the meta lab, where fresh seeds wiped out most of a tuned gain, this effect is large next to its noise, so a small pre-registered test is enough to confirm it. But read the counts too: the pick was cheaper on ${r.cheaper} instances and dearer on ${r.dearer} (sign test p = ${round(r.signP, 2)}). The test we fixed in advance asks about the average saving, and where the pick wins it saves a lot (×${round(r.winRatio, 2)} on those instances) while where it loses it costs little (×${round(r.lossRatio, 2)}); it does not say that the pick wins on most instances. Both are true at once, and which one matters depends on whether you pay for the total or for each instance.`,
-                    `在新实例 ${r.testSeeds[0]}–${r.testSeeds[1]} 上，这个选择读取的文字数是默认的 ${iv(r.test)}：${outcome === "holds" ? "仍然可靠地更便宜" : "不再可靠地更便宜"}${outcome === pp.outcome ? "——与你的预测一致。" : "——与你的预测不同。"}节省从预实验的 ${pct(r.pilot.ratio)} 缩小到 ${pct(r.test.ratio)}，仍在预实验的区间之内。与元推理实验室不同（那里新种子抹去了调出来的大部分收益），这个效果相对其噪声较大，所以一次小规模的预注册检验就足以确认它。但也要看计数：这个选择在 ${r.cheaper} 个实例上更便宜，在 ${r.dearer} 个上更贵（符号检验 sign test p = ${round(r.signP, 2)}）。我们事先固定的检验问的是平均节省，而这个选择赢的时候省得多（在那些实例上 ×${round(r.winRatio, 2)}），输的时候亏得少（×${round(r.lossRatio, 2)}）；它并没有说这个选择在多数实例上获胜。两者同时成立，哪一个重要，取决于你为总量付费还是为每个实例付费。`,
-                  )}
-                </p>
+                <PoweredResultText r={r} predictedSize={pp.size} predictedOutcome={pp.outcome} />
                 <div className="space-y-2 border-t border-line/60 pt-2" data-plansequential>
                   <p className="text-xs text-muted">
                     {t(
@@ -945,20 +941,7 @@ export function CdclChoicePanel() {
                   <button className={buttonClass} onClick={runSq} disabled={running || !sqPrediction}>
                     {jobs.busy === "plansequential" ? t("Running…", "运行中…") : t("▶ Run the sequential sign test (at most 200 instances)", "▶ 运行序贯符号检验（至多 200 个实例）")}
                   </button>
-                  {sq && sq.report.cell === r.cell && (() => {
-                    const q = sq.report;
-                    const d = q.decision === "skipped" ? "undecided" : q.decision;
-                    return (
-                      <p className={d === sq.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-plansequential-verdict={q.decision} data-stopped={q.stoppedAt} data-signs={`${q.wins}/${q.losses}`} data-p1={round(q.p1, 3)} data-peek={q.peek ?? ""}>
-                        {q.decision === "skipped"
-                          ? t("The pilot gives the pick no majority, so there is no alternative to test.", "预实验中选择没有多数，所以没有可检验的备择假设。")
-                          : t(
-                              `Pilot win share p₁ = ${q.pilotWins}/${q.pilotWins + q.pilotLosses} = ${round(q.p1, 3)}. The SPRT ${q.decision === "effect" ? "stopped for a majority" : q.decision === "none" ? "stopped for no majority of that size" : "ran out of instances"} after ${q.stoppedAt} instances (61–${60 + q.stoppedAt}), with ${q.wins} wins and ${q.losses} losses${d === sq.prediction ? " — as you predicted." : " — not what you predicted."} So the fixed sign test's p = ${round(r.signP, 2)} on ${r.need} instances was a test too small for its question, not evidence that the pick wins only half the time. The two tests answer different questions: ${r.need} instances settle the average saving, while ${q.stoppedAt} were needed to show that the pick wins on most instances. A fixed sign test recomputed after every instance would first have said p < 0.05 at instance ${q.peek ?? "—"}: close to the SPRT's stop here, but with no control of the error rate, as the meta lab's simulation showed.`,
-                              `预实验胜率 p₁ = ${q.pilotWins}/${q.pilotWins + q.pilotLosses} = ${round(q.p1, 3)}。SPRT ${q.decision === "effect" ? "因有多数而停止" : q.decision === "none" ? "因没有那么大的多数而停止" : "用完了实例"}，用了 ${q.stoppedAt} 个实例（61–${60 + q.stoppedAt}），胜 ${q.wins} 负 ${q.losses}${d === sq.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}所以 ${r.need} 个实例上固定符号检验的 p = ${round(r.signP, 2)} 是一个对其问题来说太小的检验，而不是选择只赢一半的证据。两个检验回答不同的问题：${r.need} 个实例足以确定平均节省，而要表明选择在多数实例上获胜需要 ${q.stoppedAt} 个。每个实例后都重算的固定符号检验会在第 ${q.peek ?? "—"} 个实例首次给出 p < 0.05：这里与 SPRT 的停止点接近，但不控制错误率，正如元推理实验室的模拟所示。`,
-                            )}
-                      </p>
-                    );
-                  })()}
+                  {sq && sq.report.cell === r.cell && <SequentialResultText q={sq.report} r={r} prediction={sq.prediction} />}
                 </div>
                 <SaveToNotebook
                   label={t("Save the outcome to the notebook", "把结果保存到笔记本")}
@@ -1016,26 +999,9 @@ export function CdclChoicePanel() {
           </button>
           {ni && (() => {
             const r = ni.report;
-            const got: NiPred = r.verdict === "better" ? "better" : r.verdict === "non-inferior" ? "non-inferior" : r.verdict === "unreachable" ? "unreachable" : "not-shown";
-            const iv = (x: { ratio: number; lo: number; hi: number }) => `×${round(x.ratio, 3)} (${round(x.lo, 2)}–${round(x.hi, 2)})`;
-            const top = round(1 + r.margin, 1);
-            const match = got === ni.prediction ? t(" — as you predicted.", "——与你的预测一致。") : t(" — not what you predicted.", "——与你的预测不同。");
             return (
               <div className="space-y-1" data-planinferior-result>
-                <p className="text-xs text-muted" data-planinferior-need={r.need} data-power={round(r.power, 2)}>
-                  {t(
-                    `${r.cell}, margin ${Math.round(100 * r.margin)}%. Pilot on 31–60: ${iv(r.pilot)}, mean log ratio ${round(r.meanLog, 3)}, SD ${round(r.sdLog, 3)}. ${r.verdict === "unreachable" ? `Even 200 instances would give only ${Math.round(100 * r.power)}% power, because the pilot's ratio is already close to or beyond ×${top}.` : `A test of ${r.need} instances has ${Math.round(100 * r.power)}% power for the top of its interval to stay below ×${top}, if the pilot's ratio is the truth.`}`,
-                    `${r.cell}，界值 ${Math.round(100 * r.margin)}%。31–60 上的预实验：${iv(r.pilot)}，对数比率均值 ${round(r.meanLog, 3)}，标准差 ${round(r.sdLog, 3)}。${r.verdict === "unreachable" ? `即使 200 个实例也只有 ${Math.round(100 * r.power)}% 的功效，因为预实验的比率已经接近或超过 ×${top}。` : `若预实验的比率是真实值，${r.need} 个实例的检验让区间上端低于 ×${top} 的功效为 ${Math.round(100 * r.power)}%。`}`,
-                  )}
-                </p>
-                <p className={got === ni.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-planinferior-verdict={r.verdict} data-test={r.test ? round(r.test.ratio, 3) : ""} data-hi={r.test ? round(r.test.hi, 3) : ""}>
-                  {r.verdict === "unreachable"
-                    ? t(`No test was run${match.replace(" — ", ": ").replace(".", "")}. Running one anyway would most likely end “not shown”, which says nothing new; the honest options are a wider margin, chosen for a reason and not to make the test pass, or accepting that this setting does not travel to this problem.`, `没有做检验${match}硬做一次多半会以“未显示”告终，说明不了新东西；诚实的选择是一个更宽的界值（要有理由，而不是为了让检验通过），或者接受这个设置不能迁移到这个问题上。`)
-                    : t(
-                        `On fresh instances ${r.testSeeds![0]}–${r.testSeeds![1]} the setting reads ${iv(r.test!)} of the default's literals: ${r.verdict === "better" ? "the whole interval lies below 1, so it is better here, not just non-inferior" : r.verdict === "non-inferior" ? `the top stays below ×${top}, so it is at most ${Math.round(100 * r.margin)}% dearer here` : r.verdict === "inferior" ? `the whole interval lies above ×${top}, so it is more than ${Math.round(100 * r.margin)}% dearer here` : `the top reaches past ×${top}, so a cost above the margin is not ruled out`}${match} ${r.verdict === "unclear" ? "Planned power is a chance, not a promise: a test sized for 80% (or more) still misses sometimes, and a pilot can also understate the cost." : "Non-inferiority at a margin is a claim about this problem family and this margin only."}`,
-                        `在新实例 ${r.testSeeds![0]}–${r.testSeeds![1]} 上，这个设置读取的文字数是默认的 ${iv(r.test!)}：${r.verdict === "better" ? "整个区间低于 1，所以它在这里更好，而不只是非劣效" : r.verdict === "non-inferior" ? `上端低于 ×${top}，所以它在这里至多贵 ${Math.round(100 * r.margin)}%` : r.verdict === "inferior" ? `整个区间高于 ×${top}，所以它在这里贵出不止 ${Math.round(100 * r.margin)}%` : `上端超过 ×${top}，所以不能排除超过界值的代价`}${match}${r.verdict === "unclear" ? "计划功效是概率而不是承诺：按 80%（或更高）设计的检验仍会有时落空，预实验也可能低估代价。" : "某个界值下的非劣效只是关于这个问题族和这个界值的结论。"}`,
-                      )}
-                </p>
+                <InferiorResultText r={r} prediction={ni.prediction} />
                 {r.test && (
                   <SaveToNotebook
                     label={t("Save the outcome to the notebook", "把结果保存到笔记本")}
@@ -1051,6 +1017,28 @@ export function CdclChoicePanel() {
               </div>
             );
           })()}
+          <div className="space-y-2 border-t border-line/60 pt-2" data-planspread>
+            <p className="text-xs text-muted">
+              {t(
+                "A test is planned from one pilot, and a pilot of 30 instances is itself a sample. How far apart would other pilots have landed? This runs the same comparison on six disjoint windows of 30 instances (31–60, the pilot used above, then 61–90 up to 181–210) and shows the ratio each window measured and the test size it would have planned at the chosen margin.",
+                "检验是根据一次预实验计划的，而 30 个实例的预实验本身也只是一个样本。换成别的预实验，结果会相差多远？这里在六个互不重叠、各 30 个实例的窗口上（31–60 即上面用的预实验，然后 61–90 直到 181–210）做同样的比较，显示每个窗口测得的比率，以及它在所选界值下会计划的检验规模。",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Across the six windows, the highest and lowest ratios will differ by…", "六个窗口中，最高与最低比率会相差……")}</span>
+              <select className={`${selectClass} min-w-0 max-w-full`} value={spPred} onChange={(e) => setSpPred(e.target.value as SpPred | "")} aria-label={t("Pilot spread prediction", "预实验离散预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="narrow">{t("less than 0.05", "少于 0.05")}</option>
+                <option value="mid">{t("0.05 to 0.15", "0.05 到 0.15")}</option>
+                <option value="wide">{t("more than 0.15", "多于 0.15")}</option>
+              </select>
+            </label>
+            <button className={buttonClass} onClick={runSp} disabled={running || !spPred}>
+              {jobs.busy === "planspread" ? t("Running…", "运行中…") : t("▶ Six disjoint 30-instance pilots", "▶ 六个互不重叠的 30 实例预实验")}
+            </button>
+            {sp && <SpreadResultView r={sp.report} prediction={sp.prediction} />}
+          </div>
         </div>
       </div>
     </Panel>

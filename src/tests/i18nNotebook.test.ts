@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createElement, type ReactElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { leftovers as leftoversOf, visible } from "./zhRender";
 import { PreregPanel, PreregSummary } from "@/labs/notebook/PreregPanel";
 import { ReportTour } from "@/labs/notebook/ReportTour";
 import { emptyPrereg, lockPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
@@ -9,21 +9,9 @@ import type { NotebookEntry } from "@/store/notebook";
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
-/** Visible text and accessible names (aria-label, placeholder) of rendered markup. */
-function visible(el: ReactElement): string {
-  const html = renderToStaticMarkup(el);
-  const attrs = [...html.matchAll(/(?:aria-label|placeholder|title)="([^"]*)"/g)].map((m) => m[1]);
-  return `${html.replace(/<[^>]+>/g, " ")} ${attrs.join(" ")}`.replace(/&#x27;/g, "'").replace(/\s+/g, " ");
-}
-
-/** English words left outside parentheses: Chinese text keeps English terms only as "中文 (English)". */
-function leftovers(text: string): string[] {
-  // fingerprints are 8 hex digits, not words
-  const outside = text.replace(/\b[0-9a-f]{8}\b/g, " ").replace(/\([^()]*\)/g, " ").replace(/（[^（）]*）/g, (m) => (/[\u4e00-\u9fff]/.test(m) ? m : " "));
-  return [...new Set(outside.match(/[A-Za-z]{2,}/g) ?? [])].filter((w) => !ALLOWED.has(w));
-}
 /** identifiers and abbreviations that stay as they are in Chinese text */
 const ALLOWED = new Set(["SPRT", "CDCL", "Wald"]);
+const leftovers = (text: string) => leftoversOf(text, ALLOWED);
 
 const filled = { hypothesis: "假设", test: "检验", sampleSize: "样本", decisionRule: "规则" };
 const noop = () => {};

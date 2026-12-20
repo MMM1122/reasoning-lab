@@ -149,6 +149,14 @@ function bisect(ok: (x: number) => boolean, lo: number, hi: number): number | nu
   return hi;
 }
 
+/** A short form of a sensitivity for tables and exports: "≤ ×0.910", "≥ 0.620 wins", "×0.950–×1.050". */
+export function sensitivityShort(x: Sensitivity): string {
+  const r3 = (v: number) => (Math.round(v * 1000) / 1000).toFixed(3);
+  if (x.kind === "saving" || x.kind === "noninferior") return `≤ ×${r3(x.ratio)}`;
+  if (x.kind === "equivalent") return `×${r3(x.lo)}–×${r3(x.hi)}`;
+  return `≥ ${r3(x.share)} wins`;
+}
+
 export function planSensitivity(plan: PreregPlan, n = plan.n, target = 0.8): Sensitivity | null {
   if (n <= 0) return null;
   if (plan.kind === "ratio") {
@@ -352,6 +360,8 @@ export interface FamilyRow {
   /** the plan's power at its planned size and at the size used, when the plan records the effect it was planned for */
   plannedPower: number | null;
   powerUsed: number | null;
+  /** the smallest effect the test could detect with 80% power, at the size used (the planned size before an outcome) */
+  sensitivity: Sensitivity | null;
   /** Holm-adjusted p across the family (locked reports with a p-value); null for rows outside the family */
   holm: number | null;
   /** in the family and still below alpha after Holm's correction, with the planned direction */
@@ -369,7 +379,7 @@ export function familyReport(entries: readonly { id: string; name: string; prere
     .map((e) => {
       const r = registeredReport(e.prereg!);
       const pl = e.prereg!.plan;
-      return { id: e.id, name: e.name, status: preregStatus(e.prereg!), verdict: r?.verdict ?? null, p: r?.p ?? null, plannedPower: r ? (r.plannedPower ?? null) : pl ? planPower(pl) : null, powerUsed: r?.powerUsed ?? null };
+      return { id: e.id, name: e.name, status: preregStatus(e.prereg!), verdict: r?.verdict ?? null, p: r?.p ?? null, plannedPower: r ? (r.plannedPower ?? null) : pl ? planPower(pl) : null, powerUsed: r?.powerUsed ?? null, sensitivity: r ? (r.sensitivity ?? null) : pl ? planSensitivity(pl) : null };
     });
   const fam = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.status === "locked" && r.p !== null);
   const adj = holmAdjust(fam.map(({ r }) => r.p!));
