@@ -41,10 +41,10 @@ describe("the planning lab's findings record", () => {
     for (const f of PLANNING_FINDINGS) for (const term of ["CDCL", "Luby", "N = ", "VSIDS", "A*"]) if (f.question.en.includes(term) || f.result.en.includes(term)) expect(f.question.zh + f.result.zh, `${f.id} ${term}`).toContain(term);
   });
 
-  it("the tallies: 22 questions and 5 clear gains", () => {
+  it("the tallies: 23 questions and 6 clear gains", () => {
     const count = (v: string) => PLANNING_FINDINGS.filter((f) => f.verdict === v).length;
-    expect([PLANNING_FINDINGS.length, count("gain"), count("weak"), count("none"), count("loss")]).toEqual([22, 5, 7, 5, 5]);
-    expect(PLANNING_FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id)).toEqual(["restartci", "planpowered", "labels", "vote", "stumpexp"]);
+    expect([PLANNING_FINDINGS.length, count("gain"), count("weak"), count("none"), count("loss")]).toEqual([23, 6, 7, 5, 5]);
+    expect(PLANNING_FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id)).toEqual(["restartci", "planpowered", "plansequential", "labels", "vote", "stumpexp"]);
   });
 });
 
@@ -70,16 +70,16 @@ describe("how many of the gains could be luck", () => {
     expect(binomialTail(10, 0.05, 0)).toBeCloseTo(1, 12);
   });
 
-  it("across both records: 44 questions, 8 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
+  it("across both records: 45 questions, 9 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([44, 8]);
-    expect(c.expected).toBeCloseTo(2.2, 10);
+    expect([c.questions, c.gains]).toEqual([45, 9]);
+    expect(c.expected).toBeCloseTo(2.25, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
     expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "domains"]);
     expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(2 * signTestP(14, 3), 12);
     expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(3 * signTestP(27, 0), 15);
     expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(0.125, 9);
-    expect(c.replicated).toEqual(["switchpoint", "member", "powered", "planpowered", "vote"]);
+    expect(c.replicated).toEqual(["switchpoint", "member", "powered", "planpowered", "plansequential", "vote"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower } from "@/lib/statistics/power";
+import { holmAdjust, ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower } from "@/lib/statistics/power";
 
 /** The structured part of a plan, set by the calculator: which test, on how many instances, at which level. */
 export type PreregPlan =
@@ -222,4 +222,38 @@ export function outcomeFromRows(rows: readonly Row[] | undefined, kind: PreregOu
     }
   }
   return null;
+}
+
+export interface FamilyRow {
+  id: string;
+  name: string;
+  status: PreregStatus;
+  verdict: ReportVerdict | null;
+  /** the report's sign-test p-value, if it has one */
+  p: number | null;
+  /** Holm-adjusted p across the family (locked reports with a p-value); null for rows outside the family */
+  holm: number | null;
+  /** in the family and still below alpha after Holm's correction, with the planned direction */
+  survives: boolean;
+}
+
+/**
+ * Every pre-registered entry with its status and verdict, and Holm's correction across the family: the reports that
+ * were locked before their results and have a sign-test p-value. Late, altered and unlocked ones are listed but kept
+ * out of the family; ratio reports have no p-value and are judged by their interval alone.
+ */
+export function familyReport(entries: readonly { id: string; name: string; prereg?: Prereg }[], alpha = 0.05): FamilyRow[] {
+  const rows = entries
+    .filter((e) => e.prereg)
+    .map((e) => {
+      const r = registeredReport(e.prereg!);
+      return { id: e.id, name: e.name, status: preregStatus(e.prereg!), verdict: r?.verdict ?? null, p: r?.p ?? null };
+    });
+  const fam = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.status === "locked" && r.p !== null);
+  const adj = holmAdjust(fam.map(({ r }) => r.p!));
+  const holm = new Map(fam.map(({ i }, k) => [i, adj[k]]));
+  return rows.map((r, i) => {
+    const h = holm.get(i) ?? null;
+    return { ...r, holm: h, survives: h !== null && h < alpha && r.verdict === "support" };
+  });
 }

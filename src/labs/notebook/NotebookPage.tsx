@@ -19,7 +19,8 @@ import { decodeShareAny, MAX_SHARE_ITEMS, shareFromHash, toSharedEntry, type Sha
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
-import { emptyPrereg, preregStatus, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, preregStatus, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
 
@@ -78,6 +79,9 @@ export function NotebookPage() {
   const [shared, setShared] = useState<ShareData | null>(null);
   const [picking, setPicking] = useState(false);
   const [badShare, setBadShare] = useState(false);
+  const [onlyReports, setOnlyReports] = useState(false);
+  const reportEntries = entries.filter((e) => e.prereg);
+  const listed = onlyReports ? reportEntries : entries;
 
   useEffect(() => {
     let alive = true;
@@ -175,6 +179,15 @@ export function NotebookPage() {
         {msg && <span className="font-mono text-xs text-muted">{msg}</span>}
       </div>
       {picking && <SharePicker entries={entries} questions={myQuestions} onClose={() => setPicking(false)} />}
+      {reportEntries.length > 0 && (
+        <ReportsPanel
+          entries={entries}
+          only={onlyReports}
+          onToggle={() => setOnlyReports((v) => !v)}
+          onOpen={(id) => (setSel(id), history.replaceState(null, "", `#${id}`))}
+          onExport={() => download("reasoning-lab-registered-reports.md", toMarkdown(reportEntries, []), "text/markdown")}
+        />
+      )}
 
       {!entries.length ? (
         <div className="border border-line p-6 text-sm text-muted">
@@ -190,7 +203,7 @@ export function NotebookPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <ul className="max-h-[70vh] list-none space-y-1 overflow-auto pl-0">
-            {entries.map((e) => (
+            {listed.map((e) => (
               <li key={e.id}>
                 <button onClick={() => (setSel(e.id), history.replaceState(null, "", `#${e.id}`))} className={`w-full text-left ${cur?.id === e.id ? btnActive : buttonClass} block`}>
                   <div className="truncate">{e.name}</div>
@@ -333,3 +346,60 @@ function SharePicker({ entries, questions, onClose }: { entries: NotebookEntry[]
     </section>
   );
 }
+
+/** All pre-registered entries with status and verdict, Holm's correction across the locked ones, a list filter and an export. */
+function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: NotebookEntry[]; only: boolean; onToggle: () => void; onOpen: (id: string) => void; onExport: () => void }) {
+  const { t } = useT();
+  const rows = familyReport(entries);
+  const family = rows.filter((r) => r.holm !== null);
+  const statusName: Record<string, string> = { draft: t("draft", "草稿"), locked: t("locked", "已锁定"), late: t("late", "事后"), altered: t("altered", "被改动") };
+  const verdictName: Record<string, string> = { support: t("support", "支持"), against: t("against", "相反"), "no-effect": t("no effect", "无效果"), inconclusive: t("inconclusive", "不确定") };
+  return (
+    <section className="mb-4 border border-line p-3" data-reports-panel={`${rows.length}|${family.length}|${rows.filter((r) => r.survives).length}`}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-accent-2">{t("Registered reports", "注册报告")}</span>
+        <button className={only ? btnActive : buttonClass} onClick={onToggle} aria-pressed={only}>
+          {t(`Show only these (${rows.length})`, `只显示这些（${rows.length}）`)}
+        </button>
+        <button className={buttonClass} onClick={onExport}>
+          ⤓ {t("Markdown (registered reports only)", "Markdown（仅注册报告）")}
+        </button>
+      </div>
+      <div className="max-w-full overflow-x-auto">
+        <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Registered reports", "注册报告")}>
+          <thead>
+            <tr className="border-b border-line text-left text-muted">
+              <th className="px-2 py-1 font-normal">{t("entry", "条目")}</th>
+              <th className="px-2 py-1 font-normal">{t("status", "状态")}</th>
+              <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
+              <th className="px-2 py-1 font-normal">p</th>
+              <th className="px-2 py-1 font-normal">{t("Holm p", "Holm p")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-line/40" data-report-row={r.name} data-holm={r.holm === null ? "" : round(r.holm, 4)} data-survives={String(r.survives)}>
+                <td className="px-2 py-0.5">
+                  <button className="text-left text-accent underline" onClick={() => onOpen(r.id)}>
+                    {r.name}
+                  </button>
+                </td>
+                <td className={`px-2 py-0.5 ${r.status === "locked" ? "text-solution" : r.status === "draft" ? "text-muted" : "text-warn"}`}>{statusName[r.status]}</td>
+                <td className="px-2 py-0.5">{r.verdict ? verdictName[r.verdict] : "—"}</td>
+                <td className="px-2 py-0.5">{r.p === null ? "—" : round(r.p, 4)}</td>
+                <td className={`px-2 py-0.5 ${r.survives ? "text-solution" : ""}`}>{r.holm === null ? "—" : round(r.holm, 4)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        {t(
+          `Holm's correction runs over the ${family.length} report${family.length === 1 ? "" : "s"} that were locked before their results and have a sign-test p-value; ${rows.filter((r) => r.survives).length} still support their hypothesis after it. Late, altered and unlocked plans are listed but left out of the family, and interval reports are judged by their interval alone. Each new test you register raises the bar for all of them.`,
+          `Holm 校正作用于 ${family.length} 份在结果之前锁定且有符号检验 p 值的报告；校正后仍有 ${rows.filter((r) => r.survives).length} 份支持其假设。事后的、被改动的和未锁定的计划会列出，但不计入这一族；区间报告只按其区间判断。你每注册一个新检验，都会抬高所有检验的门槛。`,
+        )}
+      </p>
+    </section>
+  );
+}
+

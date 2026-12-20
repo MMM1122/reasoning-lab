@@ -1,3 +1,5 @@
+import { holmAdjust } from "@/lib/statistics/power";
+export { holmAdjust };
 import { signTestP } from "@/lib/algorithms/portfolio";
 
 /**
@@ -304,6 +306,14 @@ export const PLANNING_FINDINGS: Finding[] = [
     replication: "yes",
   },
   {
+    id: "plansequential",
+    block: "data-plansequential",
+    question: { en: "Does the CDCL pick on the robot win on most instances, not only on average (a sequential sign test with the pilot's win share)?", zh: "机器人上的 CDCL 选择是否在多数实例上获胜，而不只是平均更省（用预实验胜率做序贯符号检验）？" },
+    result: { en: "Yes: with 4 balls the SPRT (p₁ = 0.6) stopped for a majority after 47 instances (33 wins, 14 losses); with 3 balls (p₁ = 0.67) after 39 (27 to 12). The fixed sign tests on 25 and 16 instances were too small for this question.", zh: "是：4 个球时 SPRT（p₁ = 0.6）在 47 个实例后因多数而停止（胜 33 负 14）；3 个球时（p₁ = 0.67）在 39 个后停止（27 比 12）。25 个和 16 个实例上的固定符号检验对这个问题来说太小。" },
+    verdict: "gain",
+    replication: "yes",
+  },
+  {
     id: "labels",
     block: "data-mas-league",
     question: { en: "Can merge-and-shrink reduce labels only on the steps that shrink?", zh: "合并收缩（merge-and-shrink）能只在收缩的步骤上做标签约简吗？" },
@@ -397,18 +407,6 @@ export function findingsRows(findings: readonly Finding[]): Record<string, strin
     question_zh: f.question.zh,
     result_zh: f.result.zh,
   }));
-}
-
-/** Holm's step-down adjustment: the k-th smallest of m p-values is multiplied by m − k + 1, then made non-decreasing. */
-export function holmAdjust(ps: readonly number[]): number[] {
-  const order = ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
-  const out = new Array<number>(ps.length);
-  let run = 0;
-  order.forEach(({ p, i }, k) => {
-    run = Math.max(run, Math.min(1, p * (ps.length - k)));
-    out[i] = run;
-  });
-  return out;
 }
 
 /** P(X ≥ k) for X ~ Binomial(n, q). */

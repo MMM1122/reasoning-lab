@@ -8,7 +8,7 @@ import { masCompare, masLeague, masSweep, masVoteTest, masVoteSizes, masStumpAcr
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { signTestP } from "@/lib/algorithms/portfolio";
-import { ratioTestSize } from "@/lib/statistics/power";
+import { peekingStop, ratioTestSize, sequentialSignTest } from "@/lib/statistics/power";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
@@ -56,6 +56,7 @@ export type PlanJob =
   | { kind: "planrestart"; seeds: number[] }
   | { kind: "planselect"; train: number[]; test: number[] }
   | { kind: "planpowered"; cell: string }
+  | { kind: "plansequential"; cell: string; maxN: number }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -96,6 +97,7 @@ export type PlanJobResult =
   | { kind: "planrestart"; rows: PlanRestartRow[]; ms: number }
   | { kind: "planselect"; global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; ms: number }
   | { kind: "planpowered"; report: PlanPoweredReport; ms: number }
+  | { kind: "plansequential"; report: PlanSequentialReport; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
   | { kind: "masvotesize"; rows: MasVoteSizeRow[]; ms: number }
@@ -294,6 +296,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress, job.axis ?? "merge"), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
+  if (job.kind === "plansequential") return { kind: "plansequential", report: planRestartSequential(job.cell, job.maxN, onProgress), ms: now() - t0 };
   if (job.kind === "planpowered") return { kind: "planpowered", report: planRestartPowered(job.cell, onProgress), ms: now() - t0 };
   if (job.kind === "planselect") return { kind: "planselect", ...planRestartSelection(job.train, job.test, onProgress), ms: now() - t0 };
   if (job.kind === "planrestart") return { kind: "planrestart", rows: planRestartCheck(job.seeds, onProgress), ms: now() - t0 };
@@ -463,7 +466,8 @@ export { ratioTestSize };
  * effect on held-out instances 31–60 is the pilot for a power analysis, and the pick is then tested once on as many
  * fresh instances (from 61) as that analysis asks for.
  */
-export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress): PlanPoweredReport {
+/** The pick (fixed on instances 1–30) and its pilot on 31–60, shared by the fixed-size and sequential tests. */
+function poweredPick(cellId: string, onProgress: JobProgress | undefined, extra: number) {
   const cell = PLAN_RESTART_CELLS.find((c) => c.id === cellId)!;
   const settings = [{ id: "default" as const, restartUnit: 32, phaseSaving: false }, ...PLAN_RESTART_SETTINGS];
   const solve = (seed: number, s: (typeof settings)[number]) => {
@@ -472,7 +476,7 @@ export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress)
   };
   let done = 0;
   const tick = (total: number) => onProgress?.(++done, total);
-  const est = 30 * settings.length + 30 * 2 + 200;
+  const est = 30 * settings.length + 30 * 2 + extra;
   const train = Array.from({ length: 30 }, (_, i) => i + 1).map((seed) => settings.map((s) => (tick(est), solve(seed, s))));
   const gm = (rows: number[][], i: number) => Math.exp(rows.reduce((a, r) => a + Math.log(r[i] / r[0]), 0) / rows.length);
   const ratios = settings.map((_, i) => gm(train, i));
@@ -485,6 +489,11 @@ export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress)
     return { base, pick };
   };
   const pilotRows = Array.from({ length: 30 }, (_, i) => pair(i + 31));
+  return { cell, settings, k, pair, pilotRows };
+}
+
+export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress): PlanPoweredReport {
+  const { cell, settings, k, pair, pilotRows } = poweredPick(cellId, onProgress, 200);
   const logs = pilotRows.map((r) => Math.log(r.pick / r.base));
   const meanLog = logs.reduce((a, x) => a + x, 0) / logs.length;
   const sdLog = Math.sqrt(logs.reduce((a, x) => a + (x - meanLog) ** 2, 0) / Math.max(1, logs.length - 1));
@@ -507,6 +516,47 @@ export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress)
     lossRatio: gmOf(testRows.filter((r) => r.pick > r.base)),
     signP: signTestP(testRows.filter((r) => r.pick < r.base).length, testRows.filter((r) => r.pick > r.base).length),
   };
+}
+
+export interface PlanSequentialReport {
+  cell: string;
+  picked: PlanSelectRow["picked"];
+  /** share of the pilot's decided instances (31–60) on which the pick read fewer literals: the SPRT's alternative p1 */
+  pilotWins: number;
+  pilotLosses: number;
+  p1: number;
+  maxN: number;
+  /** the SPRT on the per-instance signs of instances 61 onwards */
+  decision: "effect" | "none" | "undecided" | "skipped";
+  stoppedAt: number;
+  wins: number;
+  losses: number;
+  /** the first instance at which a fixed sign test, recomputed after every instance, says p < 0.05 (null if never) */
+  peek: number | null;
+}
+
+/**
+ * The sequential version of the powered test: the same pick and pilot, but instead of a fixed number of instances
+ * an SPRT on the signs (cheaper or dearer than the default) of instances 61 onwards, with the pilot's win share as
+ * its alternative, stopping at a bound or after maxN instances. It asks whether the pick wins on most instances,
+ * not whether it saves on average.
+ */
+export function planRestartSequential(cellId = "robot-4", maxN = 200, onProgress?: JobProgress): PlanSequentialReport {
+  const { cell, settings, k, pair, pilotRows } = poweredPick(cellId, onProgress, 2 * maxN);
+  const pilotWins = pilotRows.filter((r) => r.pick < r.base).length,
+    pilotLosses = pilotRows.filter((r) => r.pick > r.base).length;
+  const p1 = pilotWins / Math.max(1, pilotWins + pilotLosses);
+  const base = { cell: cell.id, picked: settings[k].id, pilotWins, pilotLosses, p1, maxN };
+  if (k === 0 || p1 <= 0.5 || p1 >= 1) return { ...base, decision: "skipped", stoppedAt: 0, wins: 0, losses: 0, peek: null };
+  const outs: (1 | -1 | 0)[] = [];
+  let seq = sequentialSignTest(outs, p1);
+  for (let i = 0; i < maxN; i++) {
+    const r = pair(61 + i);
+    outs.push(r.pick < r.base ? 1 : r.pick > r.base ? -1 : 0);
+    seq = sequentialSignTest(outs, p1);
+    if (seq.decision !== "undecided") break;
+  }
+  return { ...base, decision: seq.decision, stoppedAt: seq.stoppedAt, wins: seq.rescues, losses: seq.losses, peek: peekingStop(outs) };
 }
 
 /**

@@ -900,6 +900,37 @@ test("a registered report filled from the planning lab's saved powered test, and
   await expect(r2.locator("[data-report-size]")).toContainText("the plan said 8");
 });
 
+test("the notebook's registered reports: Holm's correction across two locked sign tests, a filter and an export", async ({ page }) => {
+  await page.goto("/notebook");
+  const register = async (name: string, wins: string, losses: string, n: string) => {
+    await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+    await page.getByLabel("Experiment name").fill(name);
+    const pr = page.locator("[data-prereg]");
+    await pr.getByLabel("Hypothesis to test").fill("The rule solves more.");
+    await pr.getByLabel("Test and outcome measure").fill("Paired sign test.");
+    await pr.getByLabel("Sample size and how it was chosen").fill(n);
+    await pr.getByLabel("Decision rule").fill("p < 0.05 with more wins.");
+    await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+    const report = pr.locator("[data-prereg-report]");
+    await report.getByLabel("Outcome wins").fill(wins);
+    await report.getByLabel("Outcome losses").fill(losses);
+    await report.getByLabel("Outcome n").fill(n);
+  };
+  await register("Powered test", "14", "3", "420");
+  await register("Smaller test", "6", "1", "180");
+  await page.getByRole("button", { name: "+ New entry" }).click();
+  const panel = page.locator("[data-reports-panel]");
+  await expect(panel).toHaveAttribute("data-reports-panel", "2|2|1");
+  await expect(panel.locator('[data-report-row="Powered test"]')).toHaveAttribute("data-survives", "true");
+  await expect(panel.locator('[data-report-row="Powered test"]')).toHaveAttribute("data-holm", "0.0255");
+  await expect(panel.locator('[data-report-row="Smaller test"]')).toHaveAttribute("data-holm", "0.125");
+  await panel.getByRole("button", { name: /^Show only these/ }).click();
+  await expect(page.getByRole("button", { name: /^Untitled experiment/ })).toHaveCount(0);
+  const dl = page.waitForEvent("download");
+  await panel.getByRole("button", { name: "⤓ Markdown (registered reports only)" }).click();
+  expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
+});
+
 test("the Exam Lab's research-methods topic: ten checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
@@ -931,6 +962,13 @@ test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sampl
   await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-test", "0.928");
   await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-signs", "15/10");
   await expect(pp.locator("[data-planpowered-verdict]")).toContainText("as you predicted");
+  const sq = pp.locator("[data-plansequential]");
+  await sq.getByLabel("Sequential planning prediction").selectOption("effect");
+  await sq.getByRole("button", { name: "▶ Run the sequential sign test (at most 200 instances)" }).click();
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-stopped", "47", { timeout: 60000 });
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-plansequential-verdict", "effect");
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-signs", "33/14");
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-peek", "42");
   await pp.getByLabel("Powered test problem").selectOption("robot-3");
   await expect(pp.locator("[data-planpowered-result]")).toHaveCount(0);
   await pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 3 balls" }).click();
@@ -1286,7 +1324,7 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   const f = page.locator("[data-findings]");
   await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|3|5|10|4");
   await expect(f.locator("[data-finding]")).toHaveCount(22);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "44|8|2.20|2");
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "45|9|2.25|2");
   await f.getByLabel("Findings filter").selectOption("gain");
   await expect(f.locator("[data-finding]")).toHaveCount(8);
   await f.getByLabel("Findings filter").selectOption("rest");
@@ -1299,10 +1337,10 @@ test("the planning lab's findings record covers CDCL settings and shrink rules a
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
   const f = page.locator('[data-findings="planning"]');
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|5|7|5|5");
-  await expect(f.locator("[data-finding]")).toHaveCount(22);
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "23|6|7|5|5");
+  await expect(f.locator("[data-finding]")).toHaveCount(23);
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(12);
+  await expect(f.locator("[data-finding]")).toHaveCount(13);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(10);
   const dl = page.waitForEvent("download");

@@ -6,7 +6,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, planRestartCheck, planRestartPowered, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -837,5 +837,16 @@ describe("a powered, pre-registered test of the per-family CDCL pick", () => {
     expect(r.test.hi).toBeLessThan(1);
     expect([r.cheaper, r.dearer]).toEqual([10, 6]);
     expect(round(r.signP, 2)).toBe(0.45);
+  });
+
+  it("the sequential sign test with the pilot's win share stops for a majority after 47 instances (4 balls) and 39 (3 balls)", { timeout: 300000 }, () => {
+    const a = planRestartSequential("robot-4", 200);
+    expect([a.pilotWins, a.pilotLosses, a.p1]).toEqual([18, 12, 0.6]);
+    expect([a.decision, a.stoppedAt, a.wins, a.losses, a.peek]).toEqual(["effect", 47, 33, 14, 42]);
+    const b = planRestartSequential("robot-3", 200);
+    expect([b.pilotWins, b.pilotLosses]).toEqual([20, 10]);
+    expect([b.decision, b.stoppedAt, b.wins, b.losses, b.peek]).toEqual(["effect", 39, 27, 12, 37]);
+    // the same pick and pilot as the fixed-size test
+    expect(a.picked).toBe(planRestartPowered("robot-4").picked);
   });
 });

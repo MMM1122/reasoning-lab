@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outcomeFromRows, parseLooks, registeredReport, validPrereg, type Prereg } from "@/lib/persistence/prereg";
+import { familyReport, outcomeFromRows, parseLooks, registeredReport, validPrereg, type Prereg } from "@/lib/persistence/prereg";
 import { sequentialSignTest } from "@/lib/statistics/power";
 import { decodeShare, encodeShare, toSharedEntry } from "@/lib/persistence/share";
 import { signTestP } from "@/lib/statistics/power";
@@ -150,6 +150,28 @@ describe("sequential plans and outcomes read from saved experiments", () => {
     expect(outcomeFromRows(meta, "sprt")).toEqual({ kind: "sprt", looks: "0+0-", n: 4 });
     expect(outcomeFromRows([{ wins: "14", losses: 3, n: 420 }], "sign")).toBeNull();
     expect(outcomeFromRows(undefined, "sign")).toBeNull();
+  });
+});
+
+describe("Holm's correction across the notebook's registered reports", () => {
+  const base = { hypothesis: "h", test: "t", sampleSize: "s", decisionRule: "d" };
+  const sign = (wins: number, losses: number, n: number) => ({ ...lockPrereg({ ...base }, ""), outcome: { kind: "sign" as const, wins, losses, n } });
+  it("adjusts only locked reports with a p-value, and lists the rest", () => {
+    const rows = familyReport([
+      { id: "a", name: "powered", prereg: sign(14, 3, 420) },
+      { id: "b", name: "prereg", prereg: sign(6, 1, 180) },
+      { id: "c", name: "late", prereg: { ...lockPrereg({ ...base }, "already"), outcome: { kind: "sign", wins: 27, losses: 0, n: 414 } } },
+      { id: "d", name: "ratio", prereg: { ...lockPrereg({ ...base }, ""), outcome: { kind: "ratio", ratio: 0.93, lo: 0.88, hi: 0.97, n: 25 } } },
+      { id: "e", name: "draft", prereg: { ...base } },
+      { id: "f", name: "plain" },
+    ]);
+    expect(rows.map((r) => r.name)).toEqual(["powered", "prereg", "late", "ratio", "draft"]);
+    expect(rows[0].holm).toBeCloseTo(2 * signTestP(14, 3), 12);
+    expect(rows[1].holm).toBeCloseTo(signTestP(6, 1), 12);
+    expect(rows.map((r) => r.survives)).toEqual([true, false, false, false, false]);
+    expect(rows.slice(2).map((r) => r.holm)).toEqual([null, null, null]);
+    expect(rows.map((r) => r.status)).toEqual(["locked", "locked", "late", "locked", "draft"]);
+    expect(rows[3].verdict).toBe("support");
   });
 });
 

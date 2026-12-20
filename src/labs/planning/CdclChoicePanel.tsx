@@ -8,7 +8,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, PlanPoweredReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -44,7 +44,18 @@ export function CdclChoicePanel() {
   const [pp, setPp] = useState<{ report: PlanPoweredReport; size: "few" | "mid" | "many"; outcome: "holds" | "fails" } | null>(null);
   const [ppCell, setPpCell] = useState<"robot-4" | "robot-3">("robot-4");
   const ppBalls = ppCell === "robot-4" ? 4 : 3;
-  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered";
+  const [sqPrediction, setSqPrediction] = useState<"effect" | "none" | "undecided" | "">("");
+  const [sq, setSq] = useState<{ report: PlanSequentialReport; prediction: "effect" | "none" | "undecided" } | null>(null);
+  const runSq = () => {
+    if (!sqPrediction) return;
+    setError(null);
+    const pred = sqPrediction;
+    jobs.run({ kind: "plansequential", cell: ppCell, maxN: 200 }).then(
+      (r) => r.kind === "plansequential" && setSq({ report: r.report, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
   const runPp = () => {
     if (!ppSize || !ppOutcome) return;
     setError(null);
@@ -868,6 +879,41 @@ export function CdclChoicePanel() {
                     `在新实例 ${r.testSeeds[0]}–${r.testSeeds[1]} 上，这个选择读取的文字数是默认的 ${iv(r.test)}：${outcome === "holds" ? "仍然可靠地更便宜" : "不再可靠地更便宜"}${outcome === pp.outcome ? "——与你的预测一致。" : "——与你的预测不同。"}节省从预实验的 ${pct(r.pilot.ratio)} 缩小到 ${pct(r.test.ratio)}，仍在预实验的区间之内。与元推理实验室不同（那里新种子抹去了调出来的大部分收益），这个效果相对其噪声较大，所以一次小规模的预注册检验就足以确认它。但也要看计数：这个选择在 ${r.cheaper} 个实例上更便宜，在 ${r.dearer} 个上更贵（符号检验 sign test p = ${round(r.signP, 2)}）。我们事先固定的检验问的是平均节省，而这个选择赢的时候省得多（在那些实例上 ×${round(r.winRatio, 2)}），输的时候亏得少（×${round(r.lossRatio, 2)}）；它并没有说这个选择在多数实例上获胜。两者同时成立，哪一个重要，取决于你为总量付费还是为每个实例付费。`,
                   )}
                 </p>
+                <div className="space-y-2 border-t border-line/60 pt-2" data-plansequential>
+                  <p className="text-xs text-muted">
+                    {t(
+                      `The fixed sign test on the same instances was far from clear. Was that because the pick wins on only about half of them, or because ${r.need} instances are too few for that question? A sequential sign test (Wald's SPRT) answers it with as many instances as it takes: after each new instance from 61 on it updates the evidence for "the pick wins a share p₁ of the disagreements" against "a half", where p₁ is the pilot's win share, and stops at the first bound (α = 0.05, β = 0.2), or after 200 instances.`,
+                      `同样实例上的固定符号检验远不明确。这是因为选择只在大约一半实例上获胜，还是因为 ${r.need} 个实例对这个问题太少？序贯符号检验（Wald 的 SPRT）用需要多少就多少的实例来回答：从 61 起每加入一个实例，它就更新“选择赢下比例为 p₁ 的分歧”对“一半”的证据（p₁ 是预实验的胜率），在第一次越过边界时停止（α = 0.05，β = 0.2），或在 200 个实例后停止。`,
+                    )}
+                  </p>
+                  <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                    <span>{t("The sequential test will…", "序贯检验会……")}</span>
+                    <select className={`${selectClass} max-w-full`} value={sqPrediction} onChange={(e) => setSqPrediction(e.target.value as "effect" | "none" | "undecided" | "")} aria-label={t("Sequential planning prediction", "序贯规划预测")}>
+                      <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                      <option value="effect">{t("stop: the pick wins most instances", "停止：选择赢下多数实例")}</option>
+                      <option value="none">{t("stop: no majority of that size", "停止：没有那么大的多数")}</option>
+                      <option value="undecided">{t("run out of instances (200)", "用完实例（200 个）")}</option>
+                    </select>
+                  </label>
+                  <button className={buttonClass} onClick={runSq} disabled={running || !sqPrediction}>
+                    {jobs.busy === "plansequential" ? t("Running…", "运行中…") : t("▶ Run the sequential sign test (at most 200 instances)", "▶ 运行序贯符号检验（至多 200 个实例）")}
+                  </button>
+                  {sq && sq.report.cell === r.cell && (() => {
+                    const q = sq.report;
+                    const d = q.decision === "skipped" ? "undecided" : q.decision;
+                    return (
+                      <p className={d === sq.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-plansequential-verdict={q.decision} data-stopped={q.stoppedAt} data-signs={`${q.wins}/${q.losses}`} data-p1={round(q.p1, 3)} data-peek={q.peek ?? ""}>
+                        {q.decision === "skipped"
+                          ? t("The pilot gives the pick no majority, so there is no alternative to test.", "预实验中选择没有多数，所以没有可检验的备择假设。")
+                          : t(
+                              `Pilot win share p₁ = ${q.pilotWins}/${q.pilotWins + q.pilotLosses} = ${round(q.p1, 3)}. The SPRT ${q.decision === "effect" ? "stopped for a majority" : q.decision === "none" ? "stopped for no majority of that size" : "ran out of instances"} after ${q.stoppedAt} instances (61–${60 + q.stoppedAt}), with ${q.wins} wins and ${q.losses} losses${d === sq.prediction ? " — as you predicted." : " — not what you predicted."} So the fixed sign test's p = ${round(r.signP, 2)} on ${r.need} instances was a test too small for its question, not evidence that the pick wins only half the time. The two tests answer different questions: ${r.need} instances settle the average saving, while ${q.stoppedAt} were needed to show that the pick wins on most instances. A fixed sign test recomputed after every instance would first have said p < 0.05 at instance ${q.peek ?? "—"}: close to the SPRT's stop here, but with no control of the error rate, as the meta lab's simulation showed.`,
+                              `预实验胜率 p₁ = ${q.pilotWins}/${q.pilotWins + q.pilotLosses} = ${round(q.p1, 3)}。SPRT ${q.decision === "effect" ? "因有多数而停止" : q.decision === "none" ? "因没有那么大的多数而停止" : "用完了实例"}，用了 ${q.stoppedAt} 个实例（61–${60 + q.stoppedAt}），胜 ${q.wins} 负 ${q.losses}${d === sq.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}所以 ${r.need} 个实例上固定符号检验的 p = ${round(r.signP, 2)} 是一个对其问题来说太小的检验，而不是选择只赢一半的证据。两个检验回答不同的问题：${r.need} 个实例足以确定平均节省，而要表明选择在多数实例上获胜需要 ${q.stoppedAt} 个。每个实例后都重算的固定符号检验会在第 ${q.peek ?? "—"} 个实例首次给出 p < 0.05：这里与 SPRT 的停止点接近，但不控制错误率，正如元推理实验室的模拟所示。`,
+                            )}
+                      </p>
+                    );
+                  })()}
+                </div>
                 <SaveToNotebook
                   label={t("Save the outcome to the notebook", "把结果保存到笔记本")}
                   build={() => ({

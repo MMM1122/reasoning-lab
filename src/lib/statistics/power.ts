@@ -140,3 +140,15 @@ export function peekingStop(outcomes: readonly (1 | -1 | 0)[], alpha = 0.05): nu
   }
   return null;
 }
+
+/** Holm's step-down adjustment: the k-th smallest of m p-values is multiplied by m − k + 1, then made non-decreasing. */
+export function holmAdjust(ps: readonly number[]): number[] {
+  const order = ps.map((p, i) => ({ p, i })).sort((a, b) => a.p - b.p);
+  const out = new Array<number>(ps.length);
+  let run = 0;
+  order.forEach(({ p, i }, k) => {
+    run = Math.max(run, Math.min(1, p * (ps.length - k)));
+    out[i] = run;
+  });
+  return out;
+}

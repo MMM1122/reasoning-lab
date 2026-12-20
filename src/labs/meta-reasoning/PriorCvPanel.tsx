@@ -53,6 +53,17 @@ export const clearOf = (r: PriorCvReport, method: "normal" | "bootstrap" = "norm
 };
 
 /** Does the learned prior need to depend on the instance? Global and per-bin priors, 5-fold cross-validated. */
+/** A notebook entry holding a selection test's outcome: counts for a sign-test report, looks for a sequential one. */
+function selectionOutcome(r: PreregisteredReport, name: string) {
+  return {
+    name,
+    module: "meta-reasoning",
+    configuration: { testSeeds: r.testSeeds, trainSeeds: r.trainSeeds, rule: r.rule },
+    results: `Rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances; sign test p = ${round(signTestP(r.selOnly, r.priorOnly), 4)}.`,
+    resultRows: [{ test: name, wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
+  };
+}
+
 export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; params: PortfolioParams }) {
   const { t } = useT();
   const lab = useLab("meta-reasoning");
@@ -1598,6 +1609,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     `在种子 181–360 上，固定的规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的（符号检验 p = ${round(pv, 3)}），而某个成员能解、先验选择解不出的实例共有 ${r.rescuable} 个；每实例花费变化 ${pm(r.diff)}。${outcome === preShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}在我们试过的实例上，方向保持住了（6 对 1），但检验并不明确（p = 0.125），规则找到的约为可找到的四分之一。现在三个结果都指向同一个微弱的方向（在调过规则的种子上 10/0，第一批新种子上 4/2，这里 6/1）：在起点做选择大概对预算紧张下的较大积木塔有一点帮助，但小到每次 180 个实例都显示不出来。`,
                   )}
                 </p>
+                <SaveToNotebook label={t("Save the outcome to the notebook", "把结果保存到笔记本")} build={() => selectionOutcome(r, `Pre-registered selection test · towers, seeds ${r.testSeeds[0]}–${r.testSeeds[1]}`)} />
                 <div className="space-y-2 border-t border-line/60 pt-2" data-select-power>
                   <p className="text-xs text-muted">
                     {t(
@@ -1710,7 +1722,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     configuration: { test: "selectpowered", testSeeds: r.testSeeds, trainSeeds: r.trainSeeds, rule: r.rule },
                     results: `Rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances; sign test p = ${round(pv, 4)}.`,
                     // wins/losses/n feed a sign-test report; looks (one character per instance, in seed order) feed a sequential one
-                    resultRows: [{ test: "powered", wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
+                    resultRows: selectionOutcome(r, "powered").resultRows,
                   })}
                 />
                 <div className="space-y-2 border-t border-line/60 pt-2" data-select-sequential>
@@ -1990,6 +2002,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                         <th className="px-2 py-1 font-normal">{t("rescued / lost", "挽救 / 损失")}</th>
                         <th className="px-2 py-1 font-normal">{t("sign test p", "符号检验 p")}</th>
                         <th className="px-2 py-1 font-normal">{t("failures: rule / prior", "失败：规则 / 先验")}</th>
+                        <th className="px-2 py-1 font-normal">{t("notebook", "笔记本")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2000,6 +2013,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                           <td className="px-2 py-1">{r.selOnly} / {r.priorOnly}</td>
                           <td className="px-2 py-1">{round(signTestP(r.selOnly, r.priorOnly), 4)}</td>
                           <td className="px-2 py-1">{r.failedRule} / {r.failedPrior} {t(`of ${r.instances}`, `/ ${r.instances}`)}</td>
+                          <td className="px-2 py-1">
+                            <SaveToNotebook label={t(`Save ${r.cfg.domain}`, `保存 ${r.cfg.domain}`)} build={() => selectionOutcome(r, `Selection test · ${r.cfg.domain}, seeds ${r.testSeeds[0]}–${r.testSeeds[1]}`)} />
+                          </td>
                         </tr>
                       ))}
                     </tbody>
