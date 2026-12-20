@@ -1031,6 +1031,7 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(rr).toHaveAttribute("data-fixed", "unclear");
   await expect(rr).toHaveAttribute("data-adjusted", "non-inferior");
   await expect(rr).toContainText("as you predicted");
+  await re.getByRole("button", { name: "✎ Save the re-estimated test to the notebook" }).click();
   const chk = re.locator("[data-reestimate-check]");
   await chk.getByLabel("Re-estimation error prediction").selectOption("same");
   await chk.getByRole("button", { name: "▶ 8,000 synthetic studies with the truth known" }).click();
@@ -1038,8 +1039,45 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(simr).toHaveAttribute("data-fixed-rate", "2.5", { timeout: 30000 });
   await expect(simr).toHaveAttribute("data-adjusted-rate", "2");
   await expect(simr).toContainText("as you predicted");
+  const pw = re.locator("[data-reestimate-power]");
+  await pw.getByLabel("Power curve prediction").selectOption("higher");
+  await pw.getByRole("button", { name: "▶ Power curve at seven true ratios" }).click();
+  const curve = pw.locator("[data-reestimate-curve]");
+  await expect(curve).toHaveAttribute("data-shift", "2.3", { timeout: 30000 });
+  await expect(curve).toHaveAttribute("data-at-margin", "2.6|2.6");
+  await expect(curve).toContainText("as you predicted");
+  await pw.locator('[data-curve-point="2"]').focus();
+  await expect(pw.locator('[data-curve-tip="2"]')).toContainText("True ×1.000: fixed 70.9%, re-estimated 74.4% of 1295 tested studies");
+  await page.keyboard.press("Tab");
+  await expect(pw.locator('[data-curve-tip="3"]')).toContainText("True ×1.025");
+  await pw.getByText("Table view").click();
+  await expect(pw.locator("[data-curve-table] tbody tr")).toHaveCount(7);
   await page.goto("/notebook");
   await expect(page.getByRole("button", { name: /^Non-inferiority test · towers-5, margin 20%, instances 301–310/ })).toHaveCount(1);
+  // the saved re-estimated test fills a registered report planned the same way, interim SD included
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Towers re-estimated");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("At most 10% dearer on the towers.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio, seeds from 301.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("0.034");
+  await pr.getByLabel("Pilot SD").fill("0.166");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("noninferiority");
+  await pr.getByLabel("re-estimate the SD halfway").check();
+  await pr.getByLabel("Re-estimation cap").fill("200");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("at most 200");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Non-inferior if the top stays below 1.1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Re-estimated test · towers-5, margin 10%, instances 301–500" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report.getByLabel("Outcome interim SD")).toHaveValue("0.3402");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-size]")).toContainText("200 of the 200 instances");
+  await expect(report).toHaveAttribute("data-prereg-report", "non-inferior");
 });
 
 test("the guided registered-report tour: pilot alone, plan and lock in the notebook, run and save the test, fill and write the report", async ({ page }) => {
@@ -1658,3 +1696,37 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(rep.locator('[data-priorrep-row="original-blocks"]')).toHaveAttribute("data-identical", "1");
   await expect(rep.locator('[data-priorrep-row="fresh-seeds-blocks"]')).toHaveAttribute("data-identical", "0");
 });
+
+for (const theme of ["dark", "light"] as const) {
+  test(`Recharts charts open their tooltips from the keyboard, in text colours (${theme} theme)`, async ({ page }) => {
+    await page.addInitScript((th) => localStorage.setItem("rl-settings", JSON.stringify({ state: { lang: "en", theme: th }, version: 0 })), theme);
+    let charts = 0;
+    for (const route of ["/decision", "/reinforcement", "/mdp"]) {
+      await page.goto(route);
+      await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+      const surfaces = page.locator(".recharts-wrapper svg.recharts-surface[tabindex='0']");
+      await expect(surfaces.first()).toBeVisible();
+      const n = await surfaces.count();
+      for (let i = 0; i < n; i++) {
+        const wrapper = page.locator(".recharts-wrapper").filter({ has: page.locator("svg.recharts-surface[tabindex='0']") }).nth(i);
+        await surfaces.nth(i).focus();
+        await page.keyboard.press("ArrowRight");
+        const tip = wrapper.locator(".recharts-tooltip-wrapper");
+        await expect(tip).toBeVisible();
+        await expect(tip.locator(".recharts-tooltip-item").first()).toBeVisible();
+        // the words wear the text token, not their series colour
+        const [item, text] = await tip.locator(".recharts-tooltip-item").first().evaluate((el) => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--text)";
+          document.body.appendChild(probe);
+          const want = getComputedStyle(probe).color;
+          probe.remove();
+          return [getComputedStyle(el).color, want];
+        });
+        expect(item).toBe(text);
+        charts++;
+      }
+    }
+    expect(charts).toBeGreaterThanOrEqual(4);
+  });
+}

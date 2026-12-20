@@ -8,6 +8,7 @@ import { DECISION_PRESETS, bestAction, certaintyEquivalent, evpi, expectedUtilit
 import { buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { TeX } from "@/components/mathematics/TeX";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const COLORS = ["var(--accent)", "var(--frontier)", "var(--current)", "var(--error)"];
 const NAMES: Record<string, { en: string; zh: string }> = {
@@ -141,7 +142,7 @@ export function DecisionLab() {
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="p" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />
-                <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                <Tooltip {...tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <ReferenceLine x={Math.round(P[0] * 40) / 40} stroke="var(--muted)" strokeDasharray="3 3" />
                 {p.actions.map((a, i) => (

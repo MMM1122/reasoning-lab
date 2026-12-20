@@ -27,6 +27,7 @@ import { takeReopen } from "@/store/notebook";
 import { readPresetParam } from "@/lib/learning/presetParam";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 type Algo = "vi" | "pi" | "pe";
 type Tool = "inspect" | "wall" | "terminal" | "reward" | "empty" | "start" | "policy";
@@ -386,7 +387,7 @@ export function MDPLab() {
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                   <XAxis dataKey="k" stroke="var(--muted)" fontSize={10} />
                   <YAxis scale="log" domain={["auto", "auto"]} stroke="var(--muted)" fontSize={10} tickFormatter={(v: number) => v.toExponential(0)} />
-                  <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} formatter={(v) => Number(v).toExponential(3)} />
+                  <Tooltip {...tooltipStyle} formatter={(v) => Number(v).toExponential(3)} />
                   <Line dataKey="delta" name="Δ" stroke="var(--accent)" dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>

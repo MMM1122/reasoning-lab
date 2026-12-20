@@ -10,6 +10,7 @@ import { Explanation, Panel } from "@/components/simulation/StatePanel";
 import { useNotebook } from "@/store/notebook";
 import { useToast } from "@/store/toast";
 import type { useMetaJobs } from "@/hooks/useMetaJobs";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 type Jobs = ReturnType<typeof useMetaJobs>;
 
@@ -195,7 +196,7 @@ export function SweepPanel({ ep, ap, nSeeds, jobs, onDone }: { ep: MetaEnvParams
                       <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                       <XAxis dataKey="value" stroke="var(--muted)" fontSize={11} />
                       <YAxis stroke="var(--muted)" fontSize={11} />
-                      <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                      <Tooltip {...tooltipStyle} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
                       {(["fixed", "local", "meta"] as AgentKind[]).map((a) => (
                         <Line key={a} type="monotone" dataKey={`${a}-${m}`} name={NAMES[a]} stroke={COLORS[a]} strokeWidth={a === "meta" ? 2 : 1.5} dot={{ r: 2.5 }} isAnimationActive={false} />

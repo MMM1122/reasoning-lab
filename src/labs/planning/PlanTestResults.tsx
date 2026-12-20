@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { round } from "@/lib/statistics/stats";
-import type { ReestimateSimResult } from "@/lib/statistics/reestimateSim";
+import type { ReestimateCurvePoint, ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
 
 /** Result text of the planning lab's statistical tests, kept apart from the panel so it can be rendered and checked on its own. */
@@ -274,6 +274,169 @@ export function ReestimateSimText({ atMargin, noDiff, prediction }: { atMargin: 
           `没有真实差异（×1，标准差 (SD) 0.25）：固定计划在被检验的研究中通过 ${rate(noDiff.fixedPasses, noDiff.tested)}，平均 ${round(noDiff.fixedMeanN, 0)} 个实例；重估计划通过 ${rate(noDiff.adjustedPasses, noDiff.tested)}，平均 ${round(noDiff.adjustedMeanN, 0)} 个。两者都达不到计划的 80%，因为每个计划都来自一个有噪声的 30 实例预实验；重估离散能找回一点。`,
         )}
       </p>
+    </div>
+  );
+}
+
+export type CurvePred = "higher" | "same" | "lower";
+
+/** Which way the re-estimated plan moved the pass rate, on average over the true ratios below the margin (1 point either way counts as the same). */
+export function curveShift(points: ReestimateCurvePoint[], margin: number): { diff: number; got: CurvePred } {
+  const below = points.filter((p) => p.ratio < 1 + margin - 1e-9);
+  const diff = below.length ? below.reduce((a, p) => a + p.adjustedRate - p.fixedRate, 0) / below.length : 0;
+  return { diff, got: diff > 0.01 ? "higher" : diff < -0.01 ? "lower" : "same" };
+}
+
+/** The re-estimation power curve: the result sentence, the chart and a table view. */
+export function ReestimateCurveView({ points, margin, prediction }: { points: ReestimateCurvePoint[]; margin: number; prediction: CurvePred }) {
+  const { t } = useT();
+  const { diff, got } = curveShift(points, margin);
+  const at = points[points.length - 1];
+  const pc = (x: number) => `${round(100 * x, 1)}%`;
+  return (
+    <div className="space-y-1" data-reestimate-curve data-shift={round(100 * diff, 1)} data-at-margin={`${round(100 * at.fixedRate, 1)}|${round(100 * at.adjustedRate, 1)}`}>
+      <p className={got === prediction ? "text-solution text-xs" : "text-warn text-xs"}>
+        {t(
+          `Below the margin the re-estimated plan passed ${round(100 * diff, 1)} points ${diff >= 0 ? "more" : "less"} often on average${got === prediction ? " — as you predicted" : " — not what you predicted"}, at the price of a few more instances; at the margin (×${round(at.ratio, 2)}) both passed about ${pc(at.adjustedRate)}, near the one-sided 2.5%. Neither curve reaches the planned 80% except at a clear saving, because each plan was sized from a noisy 30-instance pilot, and a pilot that happened to look good planned a test too small for the truth.`,
+          `在界值以下，重估计划平均多通过 ${round(100 * diff, 1)} 个百分点${got === prediction ? "——与你的预测一致" : "——与你的预测不同"}，代价是多用几个实例；在界值处（×${round(at.ratio, 2)}）两者都通过约 ${pc(at.adjustedRate)}，接近单侧 2.5%。除了明显节省的情形，两条曲线都达不到计划的 80%，因为每个计划都来自有噪声的 30 实例预实验，而碰巧看起来好的预实验计划出的检验对真实情况来说太小。`,
+        )}
+      </p>
+      <CurveChart points={points} margin={margin} />
+      <details className="text-xs">
+        <summary className="cursor-pointer text-muted">{t("Table view", "表格视图")}</summary>
+        <table className="mt-1 font-mono text-[11px]" data-curve-table>
+          <thead>
+            <tr className="text-muted">
+              <th className="px-2 text-left">{t("true ratio", "真实比率")}</th>
+              <th className="px-2 text-right">{t("tested", "已检验")}</th>
+              <th className="px-2 text-right">{t("fixed passes", "固定计划通过")}</th>
+              <th className="px-2 text-right">{t("re-estimated passes", "重估计划通过")}</th>
+              <th className="px-2 text-right">{t("mean n (fixed / re-est.)", "平均 n（固定 / 重估）")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.ratio} data-curve-row={p.ratio}>
+                <td className="px-2">×{p.ratio.toFixed(3)}</td>
+                <td className="px-2 text-right">
+                  {p.tested}/{p.studies}
+                </td>
+                <td className="px-2 text-right">{pc(p.fixedRate)}</td>
+                <td className="px-2 text-right">{pc(p.adjustedRate)}</td>
+                <td className="px-2 text-right">
+                  {round(p.fixedMeanN, 0)} / {round(p.adjustedMeanN, 0)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </div>
+  );
+}
+
+/** Pass rate against the true ratio for both plans; each ratio is a focusable column with a crosshair tooltip. */
+export function CurveChart({ points, margin }: { points: ReestimateCurvePoint[]; margin: number }) {
+  const { t } = useT();
+  const [active, setActive] = useState<number | null>(null);
+  const W = 480,
+    H = 230,
+    left = 50,
+    right = 28,
+    top = 28,
+    bottom = 30;
+  const lo = points[0].ratio,
+    hi = points[points.length - 1].ratio;
+  const x = (v: number) => left + ((v - lo) / (hi - lo || 1)) * (W - left - right);
+  const y = (rate: number) => top + (1 - rate) * (H - top - bottom);
+  const series = [
+    { key: "fixedRate" as const, name: t("fixed plan", "固定计划"), color: "var(--series-1)" },
+    { key: "adjustedRate" as const, name: t("re-estimated plan", "重估计划"), color: "var(--series-2)" },
+  ];
+  const path = (k: "fixedRate" | "adjustedRate") => points.map((p, i) => `${i ? "L" : "M"}${x(p.ratio).toFixed(1)},${y(p[k]).toFixed(1)}`).join(" ");
+  const colW = (W - left - right) / Math.max(1, points.length - 1);
+  const ap = active === null ? null : points[active];
+  const tip = (p: ReestimateCurvePoint) =>
+    t(
+      `True ×${p.ratio.toFixed(3)}: fixed ${round(100 * p.fixedRate, 1)}%, re-estimated ${round(100 * p.adjustedRate, 1)}% of ${p.tested} tested studies (of ${p.studies}); mean n ${round(p.fixedMeanN, 0)} and ${round(p.adjustedMeanN, 0)}`,
+      `真实 ×${p.ratio.toFixed(3)}：在 ${p.tested} 次被检验的研究中（共 ${p.studies} 次），固定计划通过 ${round(100 * p.fixedRate, 1)}%，重估计划 ${round(100 * p.adjustedRate, 1)}%；平均 n 为 ${round(p.fixedMeanN, 0)} 和 ${round(p.adjustedMeanN, 0)}`,
+    );
+  const label = t(
+    `Line chart: pass rate of the fixed and re-estimated plans at ${points.length} true ratios from ×${lo} to ×${hi}; the margin is ×${round(1 + margin, 2)}. Tab to a ratio for its values; the table view below has every number.`,
+    `折线图：固定计划和重估计划在 ${points.length} 个真实比率（×${lo} 到 ×${hi}）上的通过率；界值为 ×${round(1 + margin, 2)}。用制表键 (Tab) 移到某个比率可查看数值；下方的表格视图列出全部数字。`,
+  );
+  return (
+    <div className="relative w-full max-w-xl" onMouseLeave={() => setActive(null)}>
+      <div className="flex flex-wrap gap-3 text-[11px] text-fg" data-curve-legend>
+        {series.map((s) => (
+          <span key={s.key} className="flex items-center gap-1">
+            <svg width="16" height="8" aria-hidden="true">
+              <line x1="0" x2="16" y1="4" y2="4" stroke={s.color} strokeWidth="2" />
+            </svg>
+            {s.name}
+          </span>
+        ))}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} data-curve-chart>
+        {[0, 0.25, 0.5, 0.75, 1].map((g) => (
+          <g key={g}>
+            <line x1={left} x2={W - right} y1={y(g)} y2={y(g)} stroke="var(--border)" strokeWidth={0.5} />
+            <text x={left - 6} y={y(g) + 3.5} textAnchor="end" fontSize={10} fill="var(--muted)">
+              {Math.round(100 * g)}%
+            </text>
+          </g>
+        ))}
+        <line x1={left} x2={W - right} y1={y(0.8)} y2={y(0.8)} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
+        <text x={x(hi) - 8} y={y(0.8) - 4} textAnchor="end" fontSize={10} fill="var(--muted)">
+          {t("planned 80%", "计划 80%")}
+        </text>
+        <line x1={x(1 + margin)} x2={x(1 + margin)} y1={top} y2={H - bottom} stroke="var(--warning)" strokeWidth={1.5} />
+        <text x={x(1 + margin) - 4} y={top - 6} textAnchor="end" fontSize={10} fill="var(--warning)">
+          {t("margin", "界值")}
+        </text>
+        {ap && <line x1={x(ap.ratio)} x2={x(ap.ratio)} y1={top} y2={H - bottom} stroke="var(--muted)" strokeWidth={1} />}
+        {series.map((s) => (
+          <path key={s.key} d={path(s.key)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />
+        ))}
+        {series.map((s) =>
+          points.map((p) => <circle key={`${s.key}-${p.ratio}`} cx={x(p.ratio)} cy={y(p[s.key])} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />),
+        )}
+        {points.map((p, i) => (
+          <g
+            key={`col-${p.ratio}`}
+            tabIndex={0}
+            role="img"
+            aria-label={tip(p)}
+            className="outline-none"
+            data-curve-point={i}
+            onMouseEnter={() => setActive(i)}
+            onFocus={() => setActive(i)}
+            onBlur={() => setActive((a) => (a === i ? null : a))}
+          >
+            <rect x={x(p.ratio) - colW / 2} y={top} width={colW} height={H - top - bottom} fill="transparent" />
+            {active === i && <rect x={x(p.ratio) - 8} y={top - 2} width={16} height={H - top - bottom + 4} fill="none" stroke="var(--accent)" strokeWidth={1.5} />}
+          </g>
+        ))}
+        <line x1={left} x2={W - right} y1={H - bottom} y2={H - bottom} stroke="var(--border)" />
+        {points.map((p) => (
+          <text key={`t-${p.ratio}`} x={x(p.ratio)} y={H - bottom + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
+            ×{p.ratio.toFixed(3)}
+          </text>
+        ))}
+        <text x={(left + W - right) / 2} y={H - 3} textAnchor="middle" fontSize={10} fill="var(--muted)">
+          {t("true ratio (new cost ÷ old)", "真实比率（新代价 ÷ 旧代价）")}
+        </text>
+      </svg>
+      {ap && active !== null && (
+        <div
+          role="tooltip"
+          data-curve-tip={active}
+          className="pointer-events-none absolute z-10 w-max max-w-[17rem] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-fg shadow-sm"
+          style={{ left: `${(100 * x(ap.ratio)) / W}%`, top: "30%", transform: x(ap.ratio) > W / 2 ? "translateX(calc(-100% - 10px))" : "translateX(10px)" }}
+        >
+          {tip(ap)}
+        </div>
+      )}
     </div>
   );
 }

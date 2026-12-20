@@ -53,8 +53,8 @@ function powerSentence(plan: PreregPlan, pw: number, t: T): string {
 const reestimateLine = (plan: PreregPlan, t: T) =>
   plan.kind === "ratio" && plan.reestimate
     ? t(
-        ` Re-estimation: after ${reestimateInterim(plan)} instances, re-measure the SD and recompute the size with the pilot's mean kept (never fewer than ${reestimateInterim(plan)}); record that interim SD with the outcome.`,
-        ` 样本量重估 (re-estimation)：在 ${reestimateInterim(plan)} 个实例后重新测量标准差 (SD)，保持预实验的均值重新计算规模（不少于 ${reestimateInterim(plan)} 个）；把这个中期标准差与结果一起记录。`,
+        ` Re-estimation: after ${reestimateInterim(plan)} instances, re-measure the SD and recompute the size with the pilot's mean kept (never fewer than ${reestimateInterim(plan)}, at most ${plan.cap ?? 400}); record that interim SD with the outcome.`,
+        ` 样本量重估 (re-estimation)：在 ${reestimateInterim(plan)} 个实例后重新测量标准差 (SD)，保持预实验的均值重新计算规模（不少于 ${reestimateInterim(plan)} 个，至多 ${plan.cap ?? 400} 个）；把这个中期标准差与结果一起记录。`,
       )
     : "";
 
@@ -174,6 +174,7 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
   const [marginKind, setMarginKind] = useState<"none" | MarginKind>("none");
   const [marginPct, setMarginPct] = useState(10);
   const [reestimate, setReestimate] = useState(false);
+  const [cap, setCap] = useState(400);
   const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null } | null>(null);
   const compute = () => {
     if (kind === "sign") {
@@ -197,11 +198,13 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
     } else {
       // a re-estimated plan keeps the same first size and adds the interim rule to the plan and its text
       const setRatio = (x: { plan: PreregPlan; text: string }) => {
-        const pl = reestimate ? { ...x.plan, reestimate: true } : x.plan;
+        // the cap is recorded only when it differs from the default of 400, and never below the first size
+        const pl = reestimate ? { ...x.plan, reestimate: true, ...(cap !== 400 ? { cap: Math.max(cap, x.plan.n) } : {}) } : x.plan;
         setPlan({ plan: pl, text: x.text + reestimateLine(pl, t) });
       };
       const m = marginKind === "none" ? undefined : marginPct / 100;
-      const n = ratioTestPlan(meanLog, sdLog, m, marginKind === "none" ? undefined : marginKind);
+      const capN = reestimate ? cap : 400;
+      const n = ratioTestPlan(meanLog, sdLog, m, marginKind === "none" ? undefined : marginKind, capN);
       if (m !== undefined && marginKind !== "none") {
         const b = marginBounds(m);
         const reached = planPower({ kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind })! >= 0.8;
@@ -210,12 +213,12 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
           text:
             marginKind === "equivalence"
               ? t(
-                  `Equivalence margin ${marginPct}% (ratios ×${round(b.lo, 3)}–×${round(b.hi, 3)} count as no difference that matters); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the whole 95% interval to land inside needs ${reached ? `${n} instances` : "more than 400 instances (capped at 400; the pilot sits too close to or outside the margin)"} (two one-sided tests at 2.5% each, normal approximation).`,
-                  `等效界值 ${marginPct}%（比率 ×${round(b.lo, 3)}–×${round(b.hi, 3)} 视为没有要紧的差异）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让整个 95% 区间落入界值内，需要${reached ? ` ${n} 个实例` : "超过 400 个实例（上限 400；预实验离界值太近或在界值外）"}（两个各 2.5% 的单侧检验，正态近似）。`,
+                  `Equivalence margin ${marginPct}% (ratios ×${round(b.lo, 3)}–×${round(b.hi, 3)} count as no difference that matters); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the whole 95% interval to land inside needs ${reached ? `${n} instances` : `more than ${capN} instances (capped at ${capN}; the pilot sits too close to or outside the margin)`} (two one-sided tests at 2.5% each, normal approximation).`,
+                  `等效界值 ${marginPct}%（比率 ×${round(b.lo, 3)}–×${round(b.hi, 3)} 视为没有要紧的差异）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让整个 95% 区间落入界值内，需要${reached ? ` ${n} 个实例` : `超过 ${capN} 个实例（上限 ${capN}；预实验离界值太近或在界值外）`}（两个各 2.5% 的单侧检验，正态近似）。`,
                 )
               : t(
-                  `Non-inferiority margin ${marginPct}% (the new method may be at most ×${round(b.hi, 3)} as costly); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the 95% interval's top to stay below ×${round(b.hi, 3)} needs ${reached ? `${n} instances` : "more than 400 instances (capped at 400)"} (one-sided at 2.5%, normal approximation).`,
-                  `非劣效界值 ${marginPct}%（新方法的代价至多为 ×${round(b.hi, 3)}）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让 95% 区间上端低于 ×${round(b.hi, 3)}，需要${reached ? ` ${n} 个实例` : "超过 400 个实例（上限 400）"}（单侧 2.5%，正态近似）。`,
+                  `Non-inferiority margin ${marginPct}% (the new method may be at most ×${round(b.hi, 3)} as costly); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the 95% interval's top to stay below ×${round(b.hi, 3)} needs ${reached ? `${n} instances` : `more than ${capN} instances (capped at ${capN})`} (one-sided at 2.5%, normal approximation).`,
+                  `非劣效界值 ${marginPct}%（新方法的代价至多为 ×${round(b.hi, 3)}）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让 95% 区间上端低于 ×${round(b.hi, 3)}，需要${reached ? ` ${n} 个实例` : `超过 ${capN} 个实例（上限 ${capN}）`}（单侧 2.5%，正态近似）。`,
                 ),
         });
         return;
@@ -223,8 +226,8 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
       setRatio({
         plan: { kind: "ratio", n, alpha: 0.05, meanLog, sdLog },
         text: t(
-          `Pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power needs ${n} instances (normal approximation, two-sided, α = 0.05${n >= 400 ? "; capped at 400" : ""}).`,
-          `预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：80% 功效需要 ${n} 个实例（正态近似，双侧，α = 0.05${n >= 400 ? "；上限 400" : ""}）。`,
+          `Pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power needs ${n} instances (normal approximation, two-sided, α = 0.05${n >= capN ? `; capped at ${capN}` : ""}).`,
+          `预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：80% 功效需要 ${n} 个实例（正态近似，双侧，α = 0.05${n >= capN ? `；上限 ${capN}` : ""}）。`,
         ),
       });
     }
@@ -284,6 +287,12 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
                   <input type="checkbox" checked={reestimate} onChange={(e) => setReestimate(e.target.checked)} />
                   {t("re-estimate the SD halfway", "中途重估标准差 (re-estimation)")}
                 </label>
+                {reestimate && (
+                  <label className="flex items-center gap-1">
+                    {t("at most", "至多")}
+                    <input type="number" min={10} max={400} className={numClass} value={cap} onChange={(e) => setCap(Math.min(400, Math.max(10, Math.round(Number(e.target.value)))))} aria-label={t("Re-estimation cap", "重估上限")} />
+                  </label>
+                )}
               </>
             )}
             <button className={buttonClass} onClick={compute} disabled={kind === "sign" && wins + losses > pilotN}>

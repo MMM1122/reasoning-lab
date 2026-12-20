@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { simulateReestimation } from "@/lib/statistics/reestimateSim";
+import { CURVE_RATIOS, reestimationCurve, simulateReestimation } from "@/lib/statistics/reestimateSim";
+import { curveShift } from "@/labs/planning/PlanTestResults";
 
 describe("sample-size re-estimation with the truth known", () => {
   it("at the margin, neither plan's false-pass rate rises above the one-sided 2.5% level by much", () => {
@@ -33,5 +34,24 @@ describe("sample-size re-estimation with the truth known", () => {
     const r = simulateReestimation(Math.log(1.3), 0.25, 0.1, 200, 3);
     expect(r.tested).toBe(0);
     expect([r.fixedMeanN, r.adjustedMeanN]).toEqual([0, 0]);
+  });
+
+  it("the power curve: re-estimation passes about 2 points more often below the margin, and both sit near 2.5% at it", () => {
+    const c = reestimationCurve(0.25, 0.1);
+    expect(c.map((p) => p.ratio)).toEqual(CURVE_RATIOS);
+    expect(c.map((p) => p.tested)).toEqual([1475, 1425, 1295, 1025, 723, 448, 229]);
+    // power falls as the truth nears the margin, for both plans
+    for (let i = 1; i < c.length; i++) expect(c[i].fixedRate).toBeLessThan(c[i - 1].fixedRate);
+    for (const p of c.slice(0, -1)) expect(p.adjustedRate).toBeGreaterThanOrEqual(p.fixedRate);
+    expect(c[0].adjustedRate).toBeCloseTo(0.804, 3);
+    expect(c[6].fixedRate).toBeCloseTo(0.026, 3);
+    expect(c[6].adjustedRate).toBeCloseTo(c[6].fixedRate, 10);
+    const shift = curveShift(c, 0.1);
+    expect(shift.got).toBe("higher");
+    expect(shift.diff).toBeCloseTo(0.0225, 3);
+    // each point is simulateReestimation with its own seed
+    const p3 = simulateReestimation(0, 0.25, 0.1, 1500, 62);
+    expect(c[2].tested).toBe(p3.tested);
+    expect(c[2].fixedRate).toBe(p3.fixedPasses / p3.tested);
   });
 });

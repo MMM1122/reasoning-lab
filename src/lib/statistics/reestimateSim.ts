@@ -55,3 +55,29 @@ export function simulateReestimation(trueMeanLog: number, sdLog: number, margin:
   }
   return { studies, tested, fixedPasses, adjustedPasses, fixedMeanN: tested ? fixedN / tested : 0, adjustedMeanN: tested ? adjustedN / tested : 0 };
 }
+
+/** One point of the re-estimation power curve: pass rates among the studies that ran a test, at one true ratio. */
+export interface ReestimateCurvePoint {
+  ratio: number;
+  studies: number;
+  tested: number;
+  fixedRate: number;
+  adjustedRate: number;
+  fixedMeanN: number;
+  adjustedMeanN: number;
+}
+
+/** True ratios from a clear saving to exactly the 10% margin. */
+export const CURVE_RATIOS = [0.95, 0.975, 1, 1.025, 1.05, 1.075, 1.1];
+
+/**
+ * The pass rate of the fixed and the re-estimated non-inferiority plans at several true ratios (each point its own
+ * seed, seed + index), so the power below the margin and the error at it can be read off one curve.
+ */
+export function reestimationCurve(sdLog: number, margin: number, studies = 1500, seed = 60, ratios = CURVE_RATIOS): ReestimateCurvePoint[] {
+  return ratios.map((ratio, i) => {
+    const r = simulateReestimation(Math.log(ratio), sdLog, margin, studies, seed + i);
+    const rate = (k: number) => (r.tested ? k / r.tested : 0);
+    return { ratio, studies, tested: r.tested, fixedRate: rate(r.fixedPasses), adjustedRate: rate(r.adjustedPasses), fixedMeanN: r.fixedMeanN, adjustedMeanN: r.adjustedMeanN };
+  });
+}

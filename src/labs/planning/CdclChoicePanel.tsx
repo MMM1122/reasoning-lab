@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { InferiorResultText, PoweredResultText, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView, type NiPred, type SpPred } from "./PlanTestResults";
+import { InferiorResultText, PoweredResultText, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView, type CurvePred, type NiPred, type SpPred } from "./PlanTestResults";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
@@ -12,9 +12,10 @@ import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type 
 import { round, toCSV } from "@/lib/statistics/stats";
 import type { DecayTotals, PlanInferiorReport, PlanReestimateReport, PlanSpreadReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
-import { simulateReestimation, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
+import { reestimationCurve, simulateReestimation, type ReestimateCurvePoint, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const RANDOM = { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) };
 type Outcome = "fewer" | "same" | "more";
@@ -93,6 +94,8 @@ export function CdclChoicePanel() {
   };
   const [simPred, setSimPred] = useState<"same" | "higher" | "">("");
   const [sim, setSim] = useState<{ atMargin: ReestimateSimResult; noDiff: ReestimateSimResult; prediction: "same" | "higher" } | null>(null);
+  const [curvePred, setCurvePred] = useState<CurvePred | "">("");
+  const [curve, setCurve] = useState<{ points: ReestimateCurvePoint[]; prediction: CurvePred } | null>(null);
   const [rePred, setRePred] = useState<"same" | "different" | "">("");
   const [re, setRe] = useState<{ report: PlanReestimateReport; prediction: "same" | "different" } | null>(null);
   const runRe = () => {
@@ -633,7 +636,7 @@ export function CdclChoicePanel() {
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" horizontal={false} />
                   <XAxis type="number" stroke="var(--muted)" fontSize={11} tickFormatter={short} label={{ value: t("work (literals read + variables compared)", "工作量（读取文字 + 比较的变量）"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
                   <YAxis type="category" dataKey="name" stroke="var(--muted)" fontSize={11} width={130} />
-                  <Tooltip cursor={{ fill: "var(--border)", opacity: 0.3 }} contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} itemStyle={{ color: "var(--text)" }} labelStyle={{ color: "var(--muted)" }} formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v))} />
+                  <Tooltip cursor={{ fill: "var(--border)", opacity: 0.3 }} {...tooltipStyle} formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v))} />
                   <Legend verticalAlign="top" itemSorter={null} wrapperStyle={{ fontSize: 11, paddingBottom: 6 }} formatter={(value) => <span style={{ color: "var(--text)" }}>{value}</span>} />
                   <Bar dataKey="reads" name={t("literals read", "读取文字")} stackId="w" fill="var(--series-1)" stroke="var(--surface)" strokeWidth={2} isAnimationActive={false} />
                   <Bar dataKey="choice" name={t("variables compared while choosing", "选择时比较的变量")} stackId="w" fill="var(--series-2)" stroke="var(--surface)" strokeWidth={2} radius={[0, 4, 4, 0]} isAnimationActive={false} />
@@ -1073,6 +1076,34 @@ export function CdclChoicePanel() {
               {jobs.busy === "planreestimate" ? t("Running…", "运行中…") : t("▶ Fixed plan against re-estimating the spread halfway", "▶ 固定计划对比中途重估离散")}
             </button>
             {re && <ReestimateResultText r={re.report} prediction={re.prediction} />}
+            {re && (() => {
+              const r = re.report;
+              const iv = (x: { ratio: number; lo: number; hi: number }) => ({ ratio: round(x.ratio, 4), lo: round(x.lo, 4), hi: round(x.hi, 4) });
+              return (
+                <div className="flex flex-wrap items-center gap-2 text-xs" data-planreestimate-save>
+                  <SaveToNotebook
+                    label={t("Save the re-estimated test to the notebook", "把重估检验保存到笔记本")}
+                    build={() => ({
+                      name: `Re-estimated test · ${r.cell}, margin ${Math.round(100 * r.margin)}%, instances 301–${300 + r.final}`,
+                      module: "planning",
+                      configuration: { test: "planreestimate", cell: r.cell, margin: r.margin, pilotMeanLog: round(r.pilotMeanLog, 4), pilotSdLog: round(r.pilotSdLog, 4), planned: r.planned, interim: r.interim, cap: 200 },
+                      results: `Pilot mean log ratio ${round(r.pilotMeanLog, 4)}, SD ${round(r.pilotSdLog, 4)}: planned ${r.planned}; SD ${round(r.interimSdLog, 4)} after ${r.interim}, so ${r.final} (cap 200). Re-estimated ×${round(r.adjusted.ratio, 3)} (${round(r.adjusted.lo, 3)}–${round(r.adjusted.hi, 3)}), ${r.adjusted.verdict}; fixed ×${round(r.fixed.ratio, 3)} on ${r.planned}, ${r.fixed.verdict}.`,
+                      // the re-estimated row comes first, so a registered report filled from this entry reads it (with its interim SD)
+                      resultRows: [
+                        { test: "noninferiority-reestimated", cell: r.cell, margin: r.margin, ...iv(r.adjusted), n: r.final, interimSdLog: round(r.interimSdLog, 4) },
+                        { test: "noninferiority-fixed", cell: r.cell, margin: r.margin, ...iv(r.fixed), n: r.planned },
+                      ],
+                    })}
+                  />
+                  <span className="text-muted">
+                    {t(
+                      `To check it as a registered report, plan in the notebook with mean ${round(r.pilotMeanLog, 3)}, SD ${round(r.pilotSdLog, 3)}, a ${Math.round(100 * r.margin)}% non-inferiority margin, re-estimation and at most 200.`,
+                      `要把它当作注册报告检查，请在笔记本中按均值 ${round(r.pilotMeanLog, 3)}、标准差 ${round(r.pilotSdLog, 3)}、${Math.round(100 * r.margin)}% 非劣效界值、重估、至多 200 来计划。`,
+                    )}
+                  </span>
+                </div>
+              );
+            })()}
             <div className="space-y-1 border-l border-line pl-2" data-reestimate-check>
               <p className="text-xs text-muted">
                 {t(
@@ -1097,6 +1128,28 @@ export function CdclChoicePanel() {
                 {t("▶ 8,000 synthetic studies with the truth known", "▶ 8,000 次真相已知的合成研究")}
               </button>
               {sim && <ReestimateSimText atMargin={sim.atMargin} noDiff={sim.noDiff} prediction={sim.prediction} />}
+            </div>
+            <div className="space-y-1 border-l border-line pl-2" data-reestimate-power>
+              <p className="text-xs text-muted">
+                {t(
+                  "One truth is one point. The power curve repeats the synthetic check at seven true ratios, from a 5% saving up to exactly the 10% margin, with 1,500 studies at each, and plots how often each plan passes among the studies whose pilot planned a test within reach (power below the margin, error at it).",
+                  "一个真实值只是一个点。功效曲线 (power curve) 在七个真实比率上重复合成检查，从节省 5% 到恰好 10% 的界值，每个比率 1,500 次研究，并画出在预实验计划出可达检验的研究中每种计划通过的频率（界值以下是功效，界值处是错误率）。",
+                )}
+              </p>
+              <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                <span>{t("Below the margin, the re-estimated plan will pass…", "在界值以下，重估计划的通过率会……")}</span>
+                <select className={`${selectClass} min-w-0 max-w-full`} value={curvePred} onChange={(e) => setCurvePred(e.target.value as CurvePred | "")} aria-label={t("Power curve prediction", "功效曲线预测")}>
+                  <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                  <option value="higher">{t("more often than the fixed plan", "比固定计划更高")}</option>
+                  <option value="same">{t("about as often", "大致相同")}</option>
+                  <option value="lower">{t("less often", "更低")}</option>
+                </select>
+              </label>
+              <button className={buttonClass} disabled={!curvePred} onClick={() => curvePred && setCurve({ points: reestimationCurve(0.25, 0.1), prediction: curvePred })}>
+                {t("▶ Power curve at seven true ratios", "▶ 七个真实比率上的功效曲线")}
+              </button>
+              {curve && <ReestimateCurveView points={curve.points} margin={0.1} prediction={curve.prediction} />}
             </div>
           </div>
         </div>

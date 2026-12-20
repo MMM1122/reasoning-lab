@@ -1,6 +1,7 @@
 "use client";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import type { AccuracyRow, HeuristicKey } from "@/lib/algorithms/heuristicAccuracy";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const COLORS: Record<HeuristicKey | "remaining", string> = {
   remaining: "var(--text)",
@@ -27,7 +28,7 @@ const SHAPES = ["circle", "square", "diamond", "triangle", "cross", "star", "wye
  */
 export function AccuracyChart({ mode, rows, keys, names, trueLabel, xLabel }: { mode: "plan" | "sampled"; rows: AccuracyRow[]; keys: HeuristicKey[]; names: Record<HeuristicKey, string>; trueLabel: string; xLabel: string }) {
   const grid = <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />;
-  const tooltip = <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />;
+  const tooltip = <Tooltip {...tooltipStyle} />;
   const legend = <Legend wrapperStyle={{ fontSize: 11 }} />;
   if (mode === "sampled") {
     const finite = rows.filter((r) => Number.isFinite(r.remaining));

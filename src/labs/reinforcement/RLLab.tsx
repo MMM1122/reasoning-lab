@@ -12,13 +12,13 @@ import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { toCSV } from "@/lib/statistics/stats";
 import { mulberry32 } from "@/lib/random/rng";
 import { download } from "@/lib/persistence/download";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
   { id: "greedy", en: "Greedy", zh: "贪婪", color: "var(--error)" },
   { id: "epsilon", en: "ε-greedy", zh: "ε-贪婪", color: "var(--frontier)" },
   { id: "ucb", en: "UCB1", zh: "UCB1", color: "var(--accent)" },
 ];
-const tip = { background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 };
 
 type BanditCfg = { means: number[]; sd: number; steps: number; eps: number; c: number; runs: number; seed: number };
 export function BanditLab({ init }: { init?: BanditCfg } = {}) {
@@ -88,7 +88,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="t" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />
-                <Tooltip contentStyle={tip} />
+                <Tooltip {...tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 {STRATS.map((s) => (
                   <Line key={s.id} dataKey={s.id} name={t(s.en, s.zh)} stroke={s.color} dot={false} strokeWidth={2} isAnimationActive={false} />
@@ -104,7 +104,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="arm" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />
-                <Tooltip contentStyle={tip} />
+                <Tooltip {...tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 {STRATS.map((s) => (
                   <Bar key={s.id} dataKey={s.id} name={t(s.en, s.zh)} fill={s.color} isAnimationActive={false} />
@@ -274,7 +274,7 @@ export function QLearningLab({ init }: { init?: QCfg } = {}) {
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                   <XAxis dataKey="episode" stroke="var(--muted)" fontSize={10} />
                   <YAxis stroke="var(--muted)" fontSize={10} />
-                  <Tooltip contentStyle={tip} />
+                  <Tooltip {...tooltipStyle} />
                   <Line dataKey="ret" stroke="var(--muted)" dot={false} strokeWidth={0.6} isAnimationActive={false} />
                   <Line dataKey="avg" stroke="var(--accent)" dot={false} strokeWidth={2} isAnimationActive={false} />
                 </LineChart>

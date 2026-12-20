@@ -10,8 +10,8 @@ import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minima
 import { TeX } from "@/components/mathematics/TeX";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
-const tip = { background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 };
 
 export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
   const { t } = useT();
@@ -310,7 +310,7 @@ export function RepeatedPDLab() {
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="round" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />
-                <Tooltip contentStyle={tip} />
+                <Tooltip {...tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Line dataKey="scoreA" name={`A: ${tb(STRAT_NAMES[a])}`} stroke="var(--accent)" dot={false} isAnimationActive={false} />
                 <Line dataKey="scoreB" name={`B: ${tb(STRAT_NAMES[b])}`} stroke="var(--current)" dot={false} isAnimationActive={false} />

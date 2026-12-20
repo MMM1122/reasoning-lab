@@ -8,6 +8,7 @@ import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { SAT_SOLVERS, type SatPlanResult, type SatSolver } from "@/lib/algorithms/satplan";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const BUDGETS = [100_000, 1_000_000, 10_000_000, 100_000_000];
 const COLOR: Record<SatSolver, string> = { dpll: "var(--series-1)", cdcl: "var(--series-2)", "cdcl-watched": "var(--series-3)" };
@@ -162,7 +163,7 @@ export function SatBudgetPanel() {
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
                   <XAxis dataKey="T" type="number" domain={[0, "dataMax"]} allowDecimals={false} stroke="var(--muted)" fontSize={11} label={{ value: t("horizon T", "步数 T"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
                   <YAxis scale="log" domain={[1, "auto"]} allowDataOverflow stroke="var(--muted)" fontSize={11} tickFormatter={short} label={{ value: t("literals read so far", "累计读取文字"), angle: -90, position: "insideLeft", fill: "var(--muted)", fontSize: 11, dy: 50 }} />
-                  <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} itemStyle={{ color: "var(--text)" }} labelStyle={{ color: "var(--muted)" }} labelFormatter={(l) => `T = ${l}`} formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v))} />
+                  <Tooltip {...tooltipStyle} labelFormatter={(l) => `T = ${l}`} formatter={(v) => (typeof v === "number" ? v.toLocaleString() : String(v))} />
                   <Legend verticalAlign="top" itemSorter={null} wrapperStyle={{ fontSize: 11, paddingBottom: 6 }} formatter={(value) => <span style={{ color: "var(--text)" }}>{value}</span>} />
                   <ReferenceLine y={shown.budget} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: t("budget", "预算"), position: "insideTopLeft", fill: "var(--muted)", fontSize: 11 }} />
                   {SAT_SOLVERS.map((sv) => (

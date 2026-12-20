@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { marginTestSize, normalCdf, ratioPower, ratioTestSize, sequentialSignTest, signTestPower, sprtPower } from "@/lib/statistics/power";
-import { emptyPrereg, familyReport, lockPrereg, marginBounds, reestimateInterim, reestimatedSize, planPower, planSensitivity, sensitivityShort, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, lockPrereg, marginBounds, reestimateInterim, reestimatedSize, outcomeFromRows, planPower, planSensitivity, sensitivityShort, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
 import { tourProgress } from "@/labs/notebook/ReportTour";
 import type { NotebookEntry } from "@/store/notebook";
 import { mulberry32 } from "@/lib/random/rng";
@@ -258,5 +258,27 @@ describe("a ratio plan that re-estimates its spread halfway", () => {
     // a plan without re-estimation reports no re-estimated size and judges against its own n
     const fixed = registeredReport(lockedWith(base, out(58, 1.04, 0.34)))!;
     expect([fixed.reestimatedN, fixed.sizeReached]).toEqual([undefined, true]);
+  });
+
+  it("a cap bounds the re-estimated size, joins the fingerprint when set, and must cover the first size", () => {
+    const capped: PreregPlan = { ...re, cap: 200 };
+    expect(reestimatedSize(capped, 0.34)).toBe(200);
+    expect(reestimatedSize(capped, 0.166)).toBe(58);
+    const plain = { ...emptyPrereg(), ...filled, plan: re };
+    expect(preregFingerprint({ ...plain, plan: capped })).not.toBe(preregFingerprint(plain));
+    expect(validPrereg({ ...plain, plan: capped })!.plan).toEqual(capped);
+    expect(validPrereg({ ...plain, plan: { ...re, cap: 40 } })).toBeNull();
+    expect(validPrereg({ ...plain, plan: { ...re, cap: 200.5 } })).toBeNull();
+    const r = registeredReport(lockedWith(capped, out(200, 1.04, 0.34)))!;
+    expect([r.reestimatedN, r.sizeReached]).toEqual([200, true]);
+  });
+
+  it("a saved re-estimated test's rows fill the outcome with its interim SD", () => {
+    const rows: Record<string, string | number>[] = [
+      { test: "noninferiority-reestimated", ratio: 1.001, lo: 0.961, hi: 1.046, n: 200, interimSdLog: 0.34 },
+      { test: "noninferiority-fixed", ratio: 1.053, lo: 0.988, hi: 1.135, n: 59 },
+    ];
+    expect(outcomeFromRows(rows, "ratio")).toEqual({ kind: "ratio", ratio: 1.001, lo: 0.961, hi: 1.046, n: 200, interimSdLog: 0.34 });
+    expect(outcomeFromRows(rows.slice(1), "ratio")).toEqual({ kind: "ratio", ratio: 1.053, lo: 0.988, hi: 1.135, n: 59 });
   });
 });

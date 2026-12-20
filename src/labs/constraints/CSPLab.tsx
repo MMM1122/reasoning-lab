@@ -30,6 +30,7 @@ import { takeReopen } from "@/store/notebook";
 import { readPresetParam } from "@/lib/learning/presetParam";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 type ProblemKind = "australia" | "queens" | "schedule";
 type View = "backtrack" | "ac3" | "resources" | "local";
@@ -386,7 +387,7 @@ export function CSPLab() {
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="k" stroke="var(--muted)" fontSize={11} label={{ value: t("constraints active", "已启用约束数"), position: "insideBottom", offset: -2, fill: "var(--muted)", fontSize: 11 }} />
                 <YAxis scale="log" domain={[0.5, "auto"]} allowDataOverflow stroke="var(--muted)" fontSize={11} />
-                <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                <Tooltip {...tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Line type="monotone" dataKey="solutions" name={t("feasible solutions (log)", "可行解数（对数）")} stroke="var(--accent)" dot={false} strokeWidth={2} />
                 <Line type="monotone" dataKey="enumerationNodes" name={t("nodes to enumerate all", "枚举全部所需节点")} stroke="var(--frontier)" dot={false} strokeWidth={2} />
@@ -399,7 +400,7 @@ export function CSPLab() {
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="k" stroke="var(--muted)" fontSize={11} />
                 <YAxis stroke="var(--muted)" fontSize={11} />
-                <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                <Tooltip {...tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar dataKey="plainAssignments" name={t("assignments to first solution (plain)", "找到首解的赋值次数（朴素）")} fill="var(--muted)" />
                 <Bar dataKey="fcAssignments" name={t("… with FC + MRV", "……使用 FC + MRV")} fill="var(--accent-2)" />

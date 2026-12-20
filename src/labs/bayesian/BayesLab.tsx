@@ -28,6 +28,7 @@ import { takeReopen } from "@/store/notebook";
 import { readPresetParam } from "@/lib/learning/presetParam";
 import { TeX } from "@/components/mathematics/TeX";
 import { clamp, freeSpot, keyAction } from "@/components/visualization/keyboard";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const MAX_VARS = 8;
 type Tool = "select" | "add" | "edge" | "delete" | "evidence";
@@ -533,7 +534,7 @@ export function BayesLab() {
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="n" stroke="var(--muted)" fontSize={10} />
                 <YAxis domain={[0, 1]} stroke="var(--muted)" fontSize={10} />
-                <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                <Tooltip {...tooltipStyle} />
                 <ReferenceLine y={exact.posterior} stroke="var(--current)" strokeDasharray="4 3" />
                 <Line dataKey="estimate" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
               </LineChart>
@@ -689,7 +690,7 @@ function ConvergenceChart({ trace, exact }: { trace: { n: number; estimate: numb
           <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
           <XAxis dataKey="n" stroke="var(--muted)" fontSize={10} />
           <YAxis domain={[0, 1]} stroke="var(--muted)" fontSize={10} />
-          <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+          <Tooltip {...tooltipStyle} />
           <ReferenceLine y={exact} stroke="var(--current)" strokeDasharray="4 3" />
           <Line dataKey="estimate" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
         </LineChart>

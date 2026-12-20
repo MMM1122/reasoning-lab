@@ -10,9 +10,9 @@ export type PreregPlan =
    * meanLog and sdLog: the pilot the size was planned for. margin: an equivalence or non-inferiority margin m, so that
    * ratios between 1/(1+m) and 1+m count as "no difference that matters". reestimate: after the first half of n
    * instances, re-measure the SD and recompute the size with the pilot's mean kept (never below the interim); needs
-   * meanLog and sdLog.
+   * meanLog and sdLog. cap: the most instances a re-estimated plan may grow to (400 when left out).
    */
-  | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind; reestimate?: boolean }
+  | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind; reestimate?: boolean; cap?: number }
   /** Wald's sequential sign test: stop when the evidence for a rescue share p1 (against 1/2) crosses a bound, or at n instances */
   | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number };
 
@@ -62,7 +62,7 @@ export function preregFingerprint(p: Prereg): string {
       ? `|${pl.beta}|${pl.p1}`
       : pl.kind === "sign"
         ? pl.rescue !== undefined ? `|r${pl.rescue}|l${pl.loss}` : ""
-        : `${pl.meanLog !== undefined ? `|m${pl.meanLog}|s${pl.sdLog}` : ""}${pl.margin !== undefined ? `|e${pl.margin}|${pl.marginKind}` : ""}${pl.reestimate ? "|re" : ""}`;
+        : `${pl.meanLog !== undefined ? `|m${pl.meanLog}|s${pl.sdLog}` : ""}${pl.margin !== undefined ? `|e${pl.margin}|${pl.marginKind}` : ""}${pl.reestimate ? "|re" : ""}${pl.cap !== undefined ? `|c${pl.cap}` : ""}`;
   return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}`);
 }
 
@@ -111,8 +111,8 @@ export function signTestPlan(wins: number, losses: number, pilotN: number): { re
  * Sample size for a test of a mean log ratio (normal approximation, 95% interval, 80% power): without a margin, for the
  * interval to exclude 1; with one, for it to fall inside the margin (equivalence) or below its top (non-inferiority).
  */
-export const ratioTestPlan = (meanLog: number, sdLog: number, margin?: number, kind: MarginKind = "equivalence") =>
-  margin === undefined ? ratioTestSize(meanLog, sdLog) : marginTestSize(meanLog, sdLog, margin, kind);
+export const ratioTestPlan = (meanLog: number, sdLog: number, margin?: number, kind: MarginKind = "equivalence", cap = 400) =>
+  margin === undefined ? ratioTestSize(meanLog, sdLog, cap) : marginTestSize(meanLog, sdLog, margin, kind, cap);
 
 /** Where a re-estimated plan looks: after the first half of its planned instances (rounded up). */
 export const reestimateInterim = (plan: { n: number }) => Math.ceil(plan.n / 2);
@@ -124,7 +124,7 @@ export const reestimateInterim = (plan: { n: number }) => Math.ceil(plan.n / 2);
  */
 export function reestimatedSize(plan: PreregPlan, interimSdLog: number): number | null {
   if (plan.kind !== "ratio" || plan.meanLog === undefined) return null;
-  return Math.max(reestimateInterim(plan), ratioTestPlan(plan.meanLog, interimSdLog, plan.margin, plan.marginKind));
+  return Math.max(reestimateInterim(plan), ratioTestPlan(plan.meanLog, interimSdLog, plan.margin, plan.marginKind, plan.cap ?? 400));
 }
 
 /** The ratios a margin m accepts as "no difference that matters": 1/(1+m) to 1+m. */
@@ -326,12 +326,14 @@ export function validPrereg(x: unknown): Prereg | null {
       if (isNum(pl.rescue) && isNum(pl.loss)) Object.assign(out.plan, { rescue: pl.rescue, loss: pl.loss });
     } else if (
       pl.kind === "ratio" && opt("meanLog") && opt("sdLog") && opt("margin") && (pl.margin === undefined || ((pl.margin as number) > 0 && (pl.marginKind === "equivalence" || pl.marginKind === "noninferiority"))) &&
-      (pl.reestimate === undefined || (pl.reestimate === true && isNum(pl.meanLog) && isNum(pl.sdLog)))
+      (pl.reestimate === undefined || (pl.reestimate === true && isNum(pl.meanLog) && isNum(pl.sdLog))) &&
+      (pl.cap === undefined || (isNum(pl.cap) && Number.isInteger(pl.cap) && pl.cap >= 10 && pl.cap >= pl.n))
     ) {
       out.plan = { kind: "ratio", n: pl.n, alpha: pl.alpha };
       if (isNum(pl.meanLog) && isNum(pl.sdLog)) Object.assign(out.plan, { meanLog: pl.meanLog, sdLog: pl.sdLog });
       if (isNum(pl.margin)) Object.assign(out.plan, { margin: pl.margin, marginKind: pl.marginKind });
       if (pl.reestimate === true) Object.assign(out.plan, { reestimate: true });
+      if (isNum(pl.cap)) Object.assign(out.plan, { cap: pl.cap });
     }
     else if (pl.kind === "sprt" && isNum(pl.beta) && isNum(pl.p1) && pl.p1 > 0.5 && pl.p1 < 1) out.plan = { kind: "sprt", n: pl.n, alpha: pl.alpha, beta: pl.beta, p1: pl.p1 };
     else return null;
@@ -369,7 +371,9 @@ export function outcomeFromRows(rows: readonly Row[] | undefined, kind: PreregOu
         lo = num(r, "lo"),
         hi = num(r, "hi"),
         n = num(r, "n");
-      if (x !== null && lo !== null && hi !== null && n !== null) return { kind, ratio: x, lo, hi, n };
+      // a re-estimated test's rows also carry the SD measured at its interim
+      const sd = num(r, "interimSdLog");
+      if (x !== null && lo !== null && hi !== null && n !== null) return { kind, ratio: x, lo, hi, n, ...(sd !== null && sd > 0 ? { interimSdLog: sd } : {}) };
     } else if (typeof r.looks === "string") {
       const outs = parseLooks(r.looks);
       if (outs) return { kind, looks: r.looks, n: outs.length };

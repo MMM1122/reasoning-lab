@@ -11,6 +11,7 @@ import { Panel, Slider } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { toCSV, round } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 /** Colour follows the variant, whichever are shown. */
 const COLOR: Record<CdclVariant, string> = { plain: "var(--series-1)", restarts: "var(--series-2)", deletion: "var(--series-3)", both: "var(--series-4)" };
@@ -187,7 +188,7 @@ export function CdclRestartsPanel() {
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
                   <XAxis dataKey="conflicts" type="number" domain={[0, "dataMax"]} allowDecimals={false} stroke="var(--muted)" fontSize={11} label={{ value: t("conflicts", "冲突数"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
                   <YAxis stroke="var(--muted)" fontSize={11} allowDecimals={false} label={{ value: t("learned clauses held", "保存的学习子句"), angle: -90, position: "insideLeft", fill: "var(--muted)", fontSize: 11, dy: 50 }} />
-                  <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} itemStyle={{ color: "var(--text)" }} labelStyle={{ color: "var(--muted)" }} labelFormatter={(l) => t(`after ${l} conflicts`, `${l} 次冲突后`)} />
+                  <Tooltip {...tooltipStyle} labelFormatter={(l) => t(`after ${l} conflicts`, `${l} 次冲突后`)} />
                   <Legend verticalAlign="top" itemSorter={null} wrapperStyle={{ fontSize: 11, paddingBottom: 6 }} formatter={(value) => <span style={{ color: "var(--text)" }}>{value}</span>} />
                   {shown.rows.map((r) => (
                     <Line key={r.variant} data={r.history} dataKey="learnedLive" name={names[r.variant]} stroke={COLOR[r.variant]} strokeWidth={2} strokeDasharray={DASH[r.variant]} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />

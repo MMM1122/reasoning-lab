@@ -15,6 +15,7 @@ import { useEasterEggs } from "@/store/eastereggs";
 import { useToast } from "@/store/toast";
 import { SweepPanel, JobProgress } from "./SweepPanel";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
+import { tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const AGENTS: AgentKind[] = ["fixed", "local", "meta"];
 const AGENT_LABEL: Record<AgentKind, { en: string; zh: string }> = {
@@ -356,7 +357,7 @@ function ChartBox({ title, data, unit }: { title: string; data: { name: string; 
             <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
             <XAxis dataKey="name" stroke="var(--muted)" fontSize={11} />
             <YAxis stroke="var(--muted)" fontSize={11} unit={unit} />
-            <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+            <Tooltip {...tooltipStyle} />
             <Bar dataKey="v" fill="var(--accent)" fillOpacity={0.7} isAnimationActive={false}>
               <ErrorBar dataKey="e" stroke="var(--text)" width={6} />
             </Bar>
