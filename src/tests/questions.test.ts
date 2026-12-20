@@ -17,6 +17,11 @@ import { partialOrderPlan } from "@/lib/algorithms/pop";
 import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
+import { signTestP, signTestPower, seedsForPower } from "@/lib/algorithms/portfolio";
+import { holmAdjust } from "@/data/findings";
+import { ratioTestSize } from "@/lib/simulation/planJobs";
+import { COURSE_QUESTIONS } from "@/data/questions/bank";
+import { round } from "@/lib/statistics/stats";
 
 const ans = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer as number;
 
@@ -205,5 +210,29 @@ describe("question bank", () => {
       expect(Q["0,0"].E).toBeCloseTo(ans("reinforcement-9"), 12);
       expect(Q["0,1"].E).toBeCloseTo(7.5, 12);
     });
+  });
+});
+
+describe("research-methods questions (meta-reasoning sandbox)", () => {
+  const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
+  it("are seven, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `meta-reasoning-${n}`));
+    expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
+    expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
+  });
+  it("numeric answers agree with the lab's statistics code", () => {
+    expect(signTestP(6, 1)).toBeCloseTo(ans("meta-reasoning-1"), 12);
+    expect(ratioTestSize(-0.1, 0.2)).toBe(ans("meta-reasoning-2"));
+    // the question's rounded constants give the same count: (2.8 × 2)² = 31.36 → 32
+    expect(Math.ceil(((1.96 + 0.84) * 0.2 / 0.1) ** 2)).toBe(ans("meta-reasoning-2"));
+    // halving the effect: 4 × as many instances, up to rounding (option 1 = "quadruples")
+    expect(((1.96 + 0.84) * 0.2 / 0.05) ** 2 / ((1.96 + 0.84) * 0.2 / 0.1) ** 2).toBeCloseTo(4, 12);
+    expect(ratioTestSize(-0.05, 0.2)).toBe(126);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-3")!.answer).toBe(1);
+    expect(holmAdjust([0.01, 0.04, 0.03]).filter((p) => p < 0.05).length).toBe(ans("meta-reasoning-5"));
+    // 6 rescues and 1 loss in 180: about 32% power; the power calculation asks for about 420 instances
+    expect(round(signTestPower(180, 6 / 180, 1 / 180), 3)).toBe(0.315);
+    expect(seedsForPower(6 / 180, 1 / 180)).toBe(420);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-7")!.answer).toBe(false);
   });
 });

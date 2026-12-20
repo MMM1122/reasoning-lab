@@ -7,7 +7,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanPoweredReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -38,7 +38,20 @@ export function CdclChoicePanel() {
   const [psPrediction, setPsPrediction] = useState<"all" | "some" | "none" | "">("");
   const [ps, setPs] = useState<{ global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; prediction: "all" | "some" | "none"; n: number } | null>(null);
   const [psN, setPsN] = useState<15 | 30>(15);
-  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect";
+  const [ppSize, setPpSize] = useState<"few" | "mid" | "many" | "">("");
+  const [ppOutcome, setPpOutcome] = useState<"holds" | "fails" | "">("");
+  const [pp, setPp] = useState<{ report: PlanPoweredReport; size: "few" | "mid" | "many"; outcome: "holds" | "fails" } | null>(null);
+  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered";
+  const runPp = () => {
+    if (!ppSize || !ppOutcome) return;
+    setError(null);
+    const size = ppSize,
+      outcome = ppOutcome;
+    jobs.run({ kind: "planpowered", cell: "robot-4" }).then(
+      (r) => r.kind === "planpowered" && setPp({ report: r.report, size, outcome }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
   const runPs = () => {
     if (!psPrediction) return;
     setError(null);
@@ -793,6 +806,58 @@ export function CdclChoicePanel() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-3" data-planpowered>
+          <p className="text-xs text-muted">
+            {t(
+              "The per-family pick on the robot with 4 balls looked reliably cheaper on 30 held-out instances. Before believing it, give it the treatment the meta lab gave its one positive result. The pick is fixed on instances 1–30. Its effect on instances 31–60 is the pilot: from the mean and spread of the log read ratios, a power calculation says how many fresh instances a test needs to detect an effect of that size 80% of the time at the 5% level. The pick is then tested once on that many new instances, from 61 on. The question, the test (the 95% interval of the geometric-mean ratio lies below 1) and the sample size are all fixed before the test instances are solved.",
+              "4 个球的机器人上按类别的选择，在 30 个留出实例上看起来可靠地更便宜。在相信它之前，像元推理实验室对待它唯一的正面结果那样对待它。选择在实例 1–30 上固定。它在实例 31–60 上的效果是预实验（pilot）：根据对数读取比率的均值和离散程度，功效计算（power calculation）给出一次检验需要多少个新实例，才能在 5% 水平下有 80% 的把握检测到同样大小的效果。然后在从 61 开始的这么多新实例上只检验一次。问题、检验（几何平均比率的 95% 区间低于 1）和样本量，都在求解测试实例之前固定。",
+            )}
+          </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("The power analysis will ask for…", "功效分析会要求……")}</span>
+            <select className={`${selectClass} max-w-full`} value={ppSize} onChange={(e) => setPpSize(e.target.value as "few" | "mid" | "many" | "")} aria-label={t("Planning power prediction", "规划功效预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="few">{t("fewer than 50 instances", "少于 50 个实例")}</option>
+              <option value="mid">{t("50 to 200 instances", "50 到 200 个实例")}</option>
+              <option value="many">{t("more than 200 instances", "多于 200 个实例")}</option>
+            </select>
+          </label>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span>{t("On the fresh instances, the pick will…", "在新实例上，这个选择会……")}</span>
+            <select className={`${selectClass} max-w-full`} value={ppOutcome} onChange={(e) => setPpOutcome(e.target.value as "holds" | "fails" | "")} aria-label={t("Planning powered test prediction", "规划功效检验预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="holds">{t("still be reliably cheaper", "仍然可靠地更便宜")}</option>
+              <option value="fails">{t("no longer be reliably cheaper", "不再可靠地更便宜")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runPp} disabled={running || !ppSize || !ppOutcome}>
+            {jobs.busy === "planpowered" ? t("Running…", "运行中…") : t("▶ Pilot, power analysis, then one test on the robot with 4 balls", "▶ 预实验、功效分析，然后在 4 个球的机器人上检验一次")}
+          </button>
+          {pp && (() => {
+            const r = pp.report;
+            const size = r.need < 50 ? "few" : r.need <= 200 ? "mid" : "many";
+            const outcome = r.test.hi < 1 ? "holds" : "fails";
+            const iv = (x: { ratio: number; lo: number; hi: number }) => `×${round(x.ratio, 3)} (${round(x.lo, 2)}–${round(x.hi, 2)})`;
+            const pct = (x: number) => `${Math.round(100 * (1 - x))}%`;
+            return (
+              <div className="space-y-1" data-planpowered-result>
+                <p className="text-xs text-muted" data-planpowered-need={r.need} data-need-half={r.needHalf}>
+                  {t(
+                    `Pilot on 31–60: ${iv(r.pilot)}. Mean log ratio ${round(r.meanLog, 3)}, standard deviation ${round(r.sdLog, 3)}. Instances needed: n = ((1.96 + 0.84) × ${round(r.sdLog, 3)} / ${round(Math.abs(r.meanLog), 3)})² ≈ ${r.need}${size === pp.size ? " — as you predicted." : " — not what you predicted."} If the true saving were half the pilot's, the same formula would ask for ${r.needHalf}: halving the effect quadruples the sample.`,
+                    `在 31–60 上的预实验：${iv(r.pilot)}。对数比率均值 ${round(r.meanLog, 3)}，标准差 ${round(r.sdLog, 3)}。所需实例：n = ((1.96 + 0.84) × ${round(r.sdLog, 3)} / ${round(Math.abs(r.meanLog), 3)})² ≈ ${r.need}${size === pp.size ? "——与你的预测一致。" : "——与你的预测不同。"}如果真实的节省只有预实验的一半，同一公式会要求 ${r.needHalf} 个：效果减半，样本要翻两番。`,
+                  )}
+                </p>
+                <p className={outcome === pp.outcome ? "text-solution text-xs" : "text-warn text-xs"} data-planpowered-verdict={outcome} data-test={round(r.test.ratio, 3)} data-signs={`${r.cheaper}/${r.dearer}`} data-sign-p={round(r.signP, 2)}>
+                  {t(
+                    `On fresh instances ${r.testSeeds[0]}–${r.testSeeds[1]} the pick reads ${iv(r.test)} of the default's literals: ${outcome === "holds" ? "still reliably cheaper" : "no longer reliably cheaper"}${outcome === pp.outcome ? " — as you predicted." : " — not what you predicted."} The saving shrank from ${pct(r.pilot.ratio)} in the pilot to ${pct(r.test.ratio)}, inside the pilot's interval. Unlike the meta lab, where fresh seeds wiped out most of a tuned gain, this effect is large next to its noise, so a small pre-registered test is enough to confirm it. But read the counts too: the pick was cheaper on ${r.cheaper} instances and dearer on ${r.dearer} (sign test p = ${round(r.signP, 2)}). The test we fixed in advance asks about the average saving, and where the pick wins it saves a lot (×${round(r.winRatio, 2)} on those instances) while where it loses it costs little (×${round(r.lossRatio, 2)}); it does not say that the pick wins on most instances. Both are true at once, and which one matters depends on whether you pay for the total or for each instance.`,
+                    `在新实例 ${r.testSeeds[0]}–${r.testSeeds[1]} 上，这个选择读取的文字数是默认的 ${iv(r.test)}：${outcome === "holds" ? "仍然可靠地更便宜" : "不再可靠地更便宜"}${outcome === pp.outcome ? "——与你的预测一致。" : "——与你的预测不同。"}节省从预实验的 ${pct(r.pilot.ratio)} 缩小到 ${pct(r.test.ratio)}，仍在预实验的区间之内。与元推理实验室不同（那里新种子抹去了调出来的大部分收益），这个效果相对其噪声较大，所以一次小规模的预注册检验就足以确认它。但也要看计数：这个选择在 ${r.cheaper} 个实例上更便宜，在 ${r.dearer} 个上更贵（符号检验 sign test p = ${round(r.signP, 2)}）。我们事先固定的检验问的是平均节省，而这个选择赢的时候省得多（在那些实例上 ×${round(r.winRatio, 2)}），输的时候亏得少（×${round(r.lossRatio, 2)}）；它并没有说这个选择在多数实例上获胜。两者同时成立，哪一个重要，取决于你为总量付费还是为每个实例付费。`,
+                  )}
+                </p>
               </div>
             );
           })()}

@@ -6,7 +6,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, planRestartCheck, planRestartSelection, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planRestartCheck, planRestartPowered, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -799,5 +799,31 @@ describe("per-family choice of CDCL settings", () => {
     expect(r.rows.map((x) => round(x.pickShare[x.picked], 2))).toEqual([0.63, 0.77, 0.48, 0.53]);
     // the one global pick is reliably dearer on road
     expect(r.rows[3].globalTest.lo).toBeGreaterThan(1);
+  });
+});
+
+describe("a powered, pre-registered test of the per-family CDCL pick", () => {
+  it("the sample size formula matches a hand calculation and quadruples when the effect halves", () => {
+    // ((1.96 + 0.84) × 0.2 / 0.1)² = 5.6² ≈ 31.4 → 32
+    expect(ratioTestSize(-0.1, 0.2)).toBe(32);
+    expect(ratioTestSize(-0.05, 0.2)).toBe(126);
+    expect(ratioTestSize(-1, 0.1)).toBe(10);
+    expect(ratioTestSize(0, 0.2)).toBe(400);
+  });
+
+  it("on the robot with 4 balls the pilot asks for 25 instances and the pick stays reliably cheaper on 61–85, winning 15 and losing 10", { timeout: 300000 }, () => {
+    const r = planRestartPowered("robot-4");
+    expect(r.picked).toBe("luby-16-all");
+    expect(round(r.pilot.ratio, 3)).toBe(0.909);
+    expect(r.pilot.hi).toBeLessThan(1);
+    expect([r.need, r.needHalf]).toEqual([25, 99]);
+    expect(r.testSeeds).toEqual([61, 85]);
+    expect(round(r.test.ratio, 3)).toBe(0.928);
+    expect(r.test.hi).toBeLessThan(1);
+    expect([r.cheaper, r.dearer]).toEqual([15, 10]);
+    expect(r.signP).toBeGreaterThan(0.4);
+    expect(round(r.winRatio, 2)).toBe(0.85);
+    expect(r.lossRatio).toBeGreaterThan(1);
+    expect(r.lossRatio).toBeLessThan(1.07);
   });
 });

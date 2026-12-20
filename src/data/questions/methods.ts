@@ -1,0 +1,165 @@
+/**
+ * Research-methods questions for the meta-reasoning sandbox: power, pre-registration, peeking against sequential tests,
+ * Holm's correction and the winner's curse. Original questions, NOT official UBC examination questions, and not part
+ * of the course modules: they sit under the meta-reasoning lab, which is not counted towards course mastery.
+ * Every numerical answer is checked against the lab's own statistics code in src/tests/questions.test.ts.
+ */
+import { B, type Question } from "./types";
+
+export const METHODS_QUESTIONS: Question[] = [
+  {
+    id: "meta-reasoning-1",
+    module: "meta-reasoning",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A new controller is compared with the old one on the same 180 instances. It solves 6 instances the old one fails, and fails 1 instance the old one solves; on the rest they agree. What is the two-sided sign-test p-value?",
+      "在同样的 180 个实例上比较新旧两个控制器。新控制器解出了 6 个旧控制器失败的实例，又在 1 个旧控制器解出的实例上失败；其余实例两者一致。双侧符号检验（sign test）的 p 值是多少？",
+    ),
+    answer: 0.125,
+    why: B(
+      "Only the 7 instances where they disagree carry information. If neither controller is better, each disagreement is a fair coin, so the count of rescues is Binomial(7, 1/2). P(X ≥ 6) = (C(7,6) + C(7,7)) / 2⁷ = (7 + 1) / 128 = 0.0625. Two-sided doubles it: p = 0.125.",
+      "只有两者不一致的 7 个实例带有信息。如果两个控制器一样好，每次不一致都是一次公平的抛硬币，所以挽救的次数服从 Binomial(7, 1/2)。P(X ≥ 6) = (C(7,6) + C(7,7)) / 2⁷ = (7 + 1) / 128 = 0.0625。双侧要乘以 2：p = 0.125。",
+    ),
+    whyNot: B(
+      "0.0625 is the one-sided value. Dividing by 180 treats the 173 ties as evidence; ties say nothing about which controller is better. 6/7 ≈ 0.86 is the share of rescues, not a probability under the null.",
+      "0.0625 是单侧的值。除以 180 是把 173 个平局也当作证据；平局并不说明哪个控制器更好。6/7 ≈ 0.86 是挽救所占的比例，不是零假设下的概率。",
+    ),
+    assumption: B("Instances are independent and, under the null hypothesis, each disagreement is equally likely to go either way.", "实例相互独立；在零假设下，每次不一致向两边倾斜的可能性相同。"),
+    misconception: B("A 6-to-1 split is overwhelming evidence. With only 7 informative instances, a split this lopsided happens by chance one time in eight.", "6 比 1 的比分是压倒性的证据。只有 7 个有信息的实例时，这样一边倒的比分凭偶然每 8 次就会出现 1 次。"),
+  },
+  {
+    id: "meta-reasoning-2",
+    module: "meta-reasoning",
+    kind: "numeric",
+    tags: ["calculation", "assumption"],
+    prompt: B(
+      "A pilot on 30 instances finds that a solver setting changes the log of the read count by −0.1 on average, with standard deviation 0.2. Using the normal approximation n = ((1.96 + 0.84) × σ / δ)², how many instances does a two-sided 5% test need for 80% power, rounded up?",
+      "在 30 个实例上的预实验发现，某个求解器设置使读取次数的对数平均变化 −0.1，标准差 0.2。用正态近似 n = ((1.96 + 0.84) × σ / δ)²，双侧 5% 检验要达到 80% 功效（power）需要多少个实例（向上取整）？",
+    ),
+    answer: 32,
+    why: B(
+      "1.96 is the two-sided 5% critical value and 0.84 the normal quantile for 80% power. (1.96 + 0.84) × 0.2 / 0.1 = 2.8 × 2 = 5.6, and 5.6² = 31.36, so 32 instances. This is the calculation the planning lab runs on the robot with 4 balls, where the pilot asked for 25.",
+      "1.96 是双侧 5% 的临界值，0.84 是 80% 功效对应的正态分位数。(1.96 + 0.84) × 0.2 / 0.1 = 2.8 × 2 = 5.6，5.6² = 31.36，所以需要 32 个实例。规划实验室在 4 个球的机器人上做的就是这个计算，那里的预实验要求 25 个。",
+    ),
+    whyNot: B(
+      "31 rounds down and falls just short of 80% power. 16 forgets to square. 30 copies the pilot's size, which was not chosen for power at all.",
+      "31 是向下取整，功效略低于 80%。16 忘了平方。30 照搬了预实验的规模，而那个规模根本不是按功效选的。",
+    ),
+    assumption: B("The pilot's mean and spread are close to the truth, and the mean log ratio is roughly normal over that many instances.", "预实验的均值和离散程度接近真实值，并且在这么多实例上对数比率的均值近似正态。"),
+    misconception: B("A sample size is a matter of taste. It follows from the effect you want to detect, its noise, the error rate and the power you accept.", "样本量是个人喜好。它由想要检测的效果、效果的噪声、可接受的错误率和功效决定。"),
+  },
+  {
+    id: "meta-reasoning-3",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "calculation"],
+    prompt: B(
+      "Everything else fixed, the true effect turns out to be half the size the pilot suggested. How does the number of instances needed for the same power change?",
+      "其他条件不变，真实效果只有预实验所示的一半。要达到同样的功效，所需实例数如何变化？",
+    ),
+    options: [B("It doubles", "翻倍"), B("It quadruples", "变为 4 倍"), B("It grows by √2", "乘以 √2"), B("It stays the same", "不变")],
+    answer: 1,
+    why: B(
+      "n is proportional to (σ / δ)². Halving δ doubles σ / δ, and squaring makes that a factor of 4. In the planning lab the pilot asked for 25 instances; the same formula with half the effect asks for 99.",
+      "n 与 (σ / δ)² 成正比。δ 减半使 σ / δ 翻倍，平方后就是 4 倍。在规划实验室里，预实验要求 25 个实例；同一公式在效果减半时要求 99 个。",
+    ),
+    whyNot: B(
+      "Doubling forgets the square: the standard error shrinks only with √n. √2 inverts the relationship. 'Unchanged' would mean the test's power does not depend on the effect size.",
+      "翻倍忘了平方：标准误只随 √n 缩小。√2 把关系弄反了。“不变”意味着检验的功效与效果大小无关。",
+    ),
+    assumption: B("The noise σ and the error rates stay the same; only the effect size changes.", "噪声 σ 和错误率不变，只有效果大小改变。"),
+    misconception: B("A small effect needs only a little more data. Detecting it costs quadratically more.", "小效果只需要多一点数据。检测它的代价是平方级增长的。"),
+  },
+  {
+    id: "meta-reasoning-4",
+    module: "meta-reasoning",
+    kind: "tf",
+    tags: ["concept", "failure"],
+    prompt: B(
+      "True or false: checking a fixed-size sign test after every new instance, and stopping the first time p < 0.05, leaves the false-alarm rate where the single test at the planned size has it.",
+      "判断：每加入一个新实例就检查一次固定样本量的符号检验，第一次 p < 0.05 就停止，这样的误报率与在计划样本量上只做一次检验时相同。",
+    ),
+    answer: false,
+    why: B(
+      "Each look is another chance for noise alone to cross the line, and you stop on the first crossing, so the false alarms add up. In the meta lab's simulation with no real effect, peeking more than doubled the false-alarm rate of the single test (about 2% to about 5%). A sequential test such as Wald's SPRT is built for repeated looks: its thresholds are set so that the error rates hold however often you check.",
+      "每看一次，单凭噪声就多一次越线的机会，而你在第一次越线时就停下，所以误报会累积。在元推理实验室没有真实效果的模拟中，偷看（peeking）使单次检验的误报率翻了一倍多（约 2% 升到约 5%）。像 Wald 的 SPRT 这样的序贯检验（sequential test）就是为反复查看设计的：它的阈值使错误率无论查看多少次都成立。",
+    ),
+    whyNot: B(
+      "'True' treats each look as if it were the only one. The 5% guarantee of a p-value holds for one test at a sample size fixed in advance.",
+      "“正确”把每次查看都当作唯一的一次。p 值的 5% 保证只对事先固定样本量的一次检验成立。",
+    ),
+    assumption: B("There is no real effect, so every rejection is a false alarm.", "没有真实效果，所以每次拒绝都是误报。"),
+    misconception: B("Looking at data cannot change it, so looking cannot hurt. The data do not change, but the stopping rule does, and the error rate belongs to the rule.", "看数据不会改变数据，所以看一看无害。数据没变，但停止规则变了，而错误率属于规则。"),
+  },
+  {
+    id: "meta-reasoning-5",
+    module: "meta-reasoning",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    prompt: B(
+      "Three pre-registered tests give p = 0.01, 0.04 and 0.03. Using Holm's step-down correction at a family-wise level of 0.05, how many hypotheses are rejected?",
+      "三个预注册检验给出 p = 0.01、0.04 和 0.03。在族错误率 0.05 下使用 Holm 逐步校正，拒绝了几个假设？",
+    ),
+    answer: 1,
+    why: B(
+      "Sort the p-values: 0.01, 0.03, 0.04. Compare the smallest with 0.05 / 3 ≈ 0.0167: 0.01 is below it, so reject. Compare the next with 0.05 / 2 = 0.025: 0.03 is above it, so stop and keep this and every later hypothesis. One rejection. Equivalently, the Holm-adjusted p-values are 0.03, 0.06 and 0.06.",
+      "把 p 值排序：0.01、0.03、0.04。最小的与 0.05 / 3 ≈ 0.0167 比较：0.01 更小，拒绝。下一个与 0.05 / 2 = 0.025 比较：0.03 更大，于是停止，保留它及其后所有假设。拒绝 1 个。等价地，Holm 调整后的 p 值为 0.03、0.06 和 0.06。",
+    ),
+    whyNot: B(
+      "3 ignores the multiple testing: each p is below 0.05 on its own. 0 applies too strict a threshold to the smallest p (0.01 < 0.0167 already passes). 2 forgets that Holm stops at the first failure.",
+      "3 忽略了多重检验：每个 p 单独看都低于 0.05。0 错把更严格的阈值用在了第一个检验上（0.01 < 0.0167 已经通过）。2 忘了 Holm 在第一次失败时就停止。",
+    ),
+    assumption: B("Holm controls the chance of any false rejection among the three, under any dependence between the tests.", "无论检验之间如何相关，Holm 都控制三者中出现任何一个错误拒绝的概率。"),
+    misconception: B("Each test is judged on its own, so running more tests is free. With three tests at 5% each, the chance of at least one false alarm can approach 15%.", "每个检验单独判断，所以多做检验没有代价。三个各 5% 的检验，至少一次误报的概率可接近 15%。"),
+  },
+  {
+    id: "meta-reasoning-6",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "failure"],
+    prompt: B(
+      "You run 14 restart settings on the same 20 formulas and keep the one with the fewest reads. On fresh formulas its advantage over the default shrinks. What is the most likely reason?",
+      "你在同样的 20 个公式上运行 14 种重启设置，保留读取最少的那个。在新公式上，它相对默认的优势缩小了。最可能的原因是什么？",
+    ),
+    options: [
+      B("The winner was picked partly for noise that happened to favour it on those 20 formulas (the winner's curse)", "选出的赢家部分是因为噪声恰好在那 20 个公式上偏向它（赢家诅咒，winner's curse）"),
+      B("Fresh formulas are always harder than the ones used for tuning", "新公式总是比调参用的更难"),
+      B("The solver remembers the training formulas and solves them faster", "求解器记住了训练公式，所以解得更快"),
+      B("Fourteen settings are too few to find the best one", "14 种设置太少，找不到最好的"),
+    ],
+    answer: 0,
+    why: B(
+      "Each setting's measured reads are its true cost plus noise. Taking the minimum of 14 noisy measurements favours settings whose noise was lucky, so the winner's measured advantage overstates its true one. New formulas draw new noise, and the estimate regresses towards the truth. In the planning lab the batch winner ranked 8th on held-out formulas.",
+      "每个设置测得的读取次数是真实代价加噪声。从 14 个有噪声的测量中取最小值，会偏向噪声运气好的设置，所以赢家测得的优势夸大了它的真实优势。新公式带来新的噪声，估计值向真实值回归。在规划实验室里，批次赢家在留出公式上排第 8。",
+    ),
+    whyNot: B(
+      "The fresh formulas come from the same generator, so they are not harder on average. A CDCL solver keeps nothing between runs. More settings would make the curse worse, not better: the more candidates, the luckier the best-looking one tends to be.",
+      "新公式来自同一个生成器，平均来说并不更难。CDCL 求解器在两次运行之间什么也不保留。更多设置会让诅咒更严重而不是更轻：候选越多，看起来最好的那个往往越幸运。",
+    ),
+    assumption: B("The training and fresh formulas come from the same distribution.", "训练公式和新公式来自同一分布。"),
+    misconception: B("The best measured result is an unbiased estimate of the best option. Selection on noisy estimates biases the winner's estimate upwards; only data not used for choosing can measure it fairly.", "测得的最好结果是对最佳选项的无偏估计。在有噪声的估计上做选择会使赢家的估计偏高；只有没用于选择的数据才能公平地衡量它。"),
+  },
+  {
+    id: "meta-reasoning-7",
+    module: "meta-reasoning",
+    kind: "tf",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "True or false: a pre-registered test that comes out non-significant (p = 0.125 from 6 rescues and 1 loss) shows that the new controller has no effect.",
+      "判断：一次预注册检验结果不显著（6 次挽救、1 次损失，p = 0.125），这表明新控制器没有效果。",
+    ),
+    answer: false,
+    why: B(
+      "Absence of evidence is not evidence of absence when the test was weak. With rescue and loss rates like those, a test on 180 instances has only about 32% power, so it misses a real effect two times in three. The meta lab's power calculation asked for about 420 instances, and on 420 fresh ones the same rule won 14 to 3.",
+      "当检验很弱时，没有证据不等于没有效果的证据。在那样的挽救率和损失率下，180 个实例的检验只有约 32% 的功效，三次里有两次会漏掉真实效果。元推理实验室的功效计算要求约 420 个实例，在 420 个新实例上，同一规则以 14 比 3 获胜。",
+    ),
+    whyNot: B(
+      "'True' reads p > 0.05 as proof of the null. A p-value measures how surprising the data would be if there were no effect; it says nothing on its own about how likely the effect is to be zero.",
+      "“正确”把 p > 0.05 当成零假设的证明。p 值衡量的是如果没有效果，数据会有多出人意料；它本身并不说明效果为零的可能性有多大。",
+    ),
+    assumption: B("The test's power against the effect size of interest is known; here it was low.", "已知检验对所关心的效果大小的功效；这里它很低。"),
+    misconception: B("Pre-registration makes any result conclusive. It protects against flexible analysis, not against a sample too small to answer the question.", "预注册让任何结果都具有决定性。它防止的是灵活的分析，而不是防止样本太小、回答不了问题。"),
+  },
+];

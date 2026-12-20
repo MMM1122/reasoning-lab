@@ -7,6 +7,8 @@ import { cdclBatch, cdclChoiceBatch, cdclRestartReliability, ratioInterval, type
 import { masCompare, masLeague, masSweep, masVoteTest, masVoteSizes, masStumpAcrossBounds, type MasBoundRow, type MasVoteSizeRow, type MasVoteResult, type MasCompareRow, type MasLeagueAxis, type MasLeagueRow, type MasLeagueSummary, type MasOptions, type MasSweep } from "@/lib/algorithms/mas";
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
+import { signTestP } from "@/lib/algorithms/portfolio";
+import { ratioTestSize } from "@/lib/statistics/power";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
@@ -53,6 +55,7 @@ export type PlanJob =
   | { kind: "restartci"; n: number; ratio: number; seeds: number[] }
   | { kind: "planrestart"; seeds: number[] }
   | { kind: "planselect"; train: number[]; test: number[] }
+  | { kind: "planpowered"; cell: string }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
   | { kind: "sampled"; cfg: SchemaConfig; withLevel: boolean; withHPlus?: boolean; withLandmarks?: boolean; withGrownPDB?: boolean; maxExpanded: number; samples: number; walkLength: number; seed: number };
@@ -92,6 +95,7 @@ export type PlanJobResult =
   | { kind: "restartci"; rows: RestartReliabilityRow[]; ms: number }
   | { kind: "planrestart"; rows: PlanRestartRow[]; ms: number }
   | { kind: "planselect"; global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; ms: number }
+  | { kind: "planpowered"; report: PlanPoweredReport; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
   | { kind: "masvotesize"; rows: MasVoteSizeRow[]; ms: number }
@@ -290,6 +294,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
     return { kind: "masleague", ...masLeague(problems, job.bound, 20000, onProgress, job.axis ?? "merge"), ms: now() - t0 };
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
+  if (job.kind === "planpowered") return { kind: "planpowered", report: planRestartPowered(job.cell, onProgress), ms: now() - t0 };
   if (job.kind === "planselect") return { kind: "planselect", ...planRestartSelection(job.train, job.test, onProgress), ms: now() - t0 };
   if (job.kind === "planrestart") return { kind: "planrestart", rows: planRestartCheck(job.seeds, onProgress), ms: now() - t0 };
   if (job.kind === "restartci") return { kind: "restartci", rows: cdclRestartReliability(job.n, job.ratio, job.seeds, 100000, onProgress), ms: now() - t0 };
@@ -424,6 +429,84 @@ export interface PlanSelectRow {
   globalTest: { ratio: number; lo: number; hi: number };
   /** how often each setting is picked when the training instances are resampled with replacement (1,000 resamples) */
   pickShare: Record<string, number>;
+}
+
+export interface PlanPoweredReport {
+  cell: string;
+  /** the setting picked on instances 1–30, fixed before anything else is measured */
+  picked: PlanSelectRow["picked"];
+  /** the pilot: the fixed pick against the default on held-out instances 31–60 */
+  pilot: { ratio: number; lo: number; hi: number };
+  /** mean and standard deviation of the pilot's log read ratios, and the instances a test needs for 80% power */
+  meanLog: number;
+  sdLog: number;
+  need: number;
+  /** what the same analysis would ask for if the true effect were half the pilot's */
+  needHalf: number;
+  testSeeds: [number, number];
+  /** the one test on fresh instances of the size the power analysis asked for */
+  test: { ratio: number; lo: number; hi: number };
+  /** test instances where the pick read fewer literals than the default, and more */
+  cheaper: number;
+  dearer: number;
+  /** two-sided sign test on cheaper against dearer: a different question (are most instances cheaper?) */
+  signP: number;
+  /** geometric-mean ratio over the test instances the pick won, and over those it lost */
+  winRatio: number;
+  lossRatio: number;
+}
+
+export { ratioTestSize };
+
+/**
+ * The per-family CDCL pick, tested the way the meta lab tested selection: the pick is fixed on instances 1–30, its
+ * effect on held-out instances 31–60 is the pilot for a power analysis, and the pick is then tested once on as many
+ * fresh instances (from 61) as that analysis asks for.
+ */
+export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress): PlanPoweredReport {
+  const cell = PLAN_RESTART_CELLS.find((c) => c.id === cellId)!;
+  const settings = [{ id: "default" as const, restartUnit: 32, phaseSaving: false }, ...PLAN_RESTART_SETTINGS];
+  const solve = (seed: number, s: (typeof settings)[number]) => {
+    const d = leagueInstance(cell.cfg, seed);
+    return satPlan(toProblem(d, groundReachable(d)), 16, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, restarts: true, restartUnit: s.restartUnit, phaseSaving: s.phaseSaving } }).reads;
+  };
+  let done = 0;
+  const tick = (total: number) => onProgress?.(++done, total);
+  const est = 30 * settings.length + 30 * 2 + 200;
+  const train = Array.from({ length: 30 }, (_, i) => i + 1).map((seed) => settings.map((s) => (tick(est), solve(seed, s))));
+  const gm = (rows: number[][], i: number) => Math.exp(rows.reduce((a, r) => a + Math.log(r[i] / r[0]), 0) / rows.length);
+  const ratios = settings.map((_, i) => gm(train, i));
+  const k = ratios.reduce((b, x, i) => (x < ratios[b] ? i : b), 0);
+  const pair = (seed: number) => {
+    const base = solve(seed, settings[0]);
+    tick(est);
+    const pick = k === 0 ? base : solve(seed, settings[k]);
+    tick(est);
+    return { base, pick };
+  };
+  const pilotRows = Array.from({ length: 30 }, (_, i) => pair(i + 31));
+  const logs = pilotRows.map((r) => Math.log(r.pick / r.base));
+  const meanLog = logs.reduce((a, x) => a + x, 0) / logs.length;
+  const sdLog = Math.sqrt(logs.reduce((a, x) => a + (x - meanLog) ** 2, 0) / Math.max(1, logs.length - 1));
+  const need = k === 0 ? 0 : ratioTestSize(meanLog, sdLog);
+  const testRows = Array.from({ length: need }, (_, i) => pair(i + 61));
+  const gmOf = (rows: { base: number; pick: number }[]) => (rows.length ? Math.exp(rows.reduce((a, r) => a + Math.log(r.pick / r.base), 0) / rows.length) : 1);
+  return {
+    cell: cell.id,
+    picked: settings[k].id,
+    pilot: ratioInterval(pilotRows.map((r) => r.pick), pilotRows.map((r) => r.base)),
+    meanLog,
+    sdLog,
+    need,
+    needHalf: k === 0 ? 0 : ratioTestSize(meanLog / 2, sdLog),
+    testSeeds: [61, 60 + need],
+    test: need ? ratioInterval(testRows.map((r) => r.pick), testRows.map((r) => r.base)) : { ratio: 1, lo: 1, hi: 1 },
+    cheaper: testRows.filter((r) => r.pick < r.base).length,
+    dearer: testRows.filter((r) => r.pick > r.base).length,
+    winRatio: gmOf(testRows.filter((r) => r.pick < r.base)),
+    lossRatio: gmOf(testRows.filter((r) => r.pick > r.base)),
+    signP: signTestP(testRows.filter((r) => r.pick < r.base).length, testRows.filter((r) => r.pick > r.base).length),
+  };
 }
 
 /**

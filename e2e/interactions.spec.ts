@@ -778,6 +778,39 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
 });
 
+test("the Exam Lab's research-methods topic: seven checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+  await page.goto("/exam?topic=meta-reasoning");
+  await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
+  await expect(page.locator("fieldset")).toHaveCount(7);
+  const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
+  await sign.getByLabel("Numeric answer").fill("0.125");
+  await sign.getByRole("button", { name: "Check answer" }).click();
+  await expect(sign).toContainText("Correct.");
+  const holm = page.locator("fieldset", { hasText: "Holm's step-down correction" });
+  await holm.getByLabel("Numeric answer").fill("3");
+  await holm.getByRole("button", { name: "Check answer" }).click();
+  await expect(holm).toContainText("Incorrect.");
+  await expect(holm).toContainText("0.05 / 3");
+});
+
+test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sample size, then one pre-registered test", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pp = page.locator("[data-planpowered]");
+  const go = pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 4 balls" });
+  await pp.getByLabel("Planning power prediction").selectOption("mid");
+  await expect(go).toBeDisabled();
+  await pp.getByLabel("Planning powered test prediction").selectOption("holds");
+  await go.click();
+  await expect(pp.locator("[data-planpowered-need]")).toHaveAttribute("data-planpowered-need", "25", { timeout: 60000 });
+  await expect(pp.locator("[data-planpowered-need]")).toHaveAttribute("data-need-half", "99");
+  await expect(pp.locator("[data-planpowered-need]")).toContainText("not what you predicted");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-planpowered-verdict", "holds");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-test", "0.928");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-signs", "15/10");
+  await expect(pp.locator("[data-planpowered-verdict]")).toContainText("as you predicted");
+});
+
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
@@ -1125,7 +1158,7 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   const f = page.locator("[data-findings]");
   await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|3|5|10|4");
   await expect(f.locator("[data-finding]")).toHaveCount(22);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "43|7|2.15|2");
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "44|8|2.20|2");
   await f.getByLabel("Findings filter").selectOption("gain");
   await expect(f.locator("[data-finding]")).toHaveCount(8);
   await f.getByLabel("Findings filter").selectOption("rest");
@@ -1138,10 +1171,10 @@ test("the planning lab's findings record covers CDCL settings and shrink rules a
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
   const f = page.locator('[data-findings="planning"]');
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "21|4|7|5|5");
-  await expect(f.locator("[data-finding]")).toHaveCount(21);
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|5|7|5|5");
+  await expect(f.locator("[data-finding]")).toHaveCount(22);
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(11);
+  await expect(f.locator("[data-finding]")).toHaveCount(12);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(10);
   const dl = page.waitForEvent("download");
