@@ -322,6 +322,14 @@ export const PLANNING_FINDINGS: Finding[] = [
     replication: "untried",
   },
   {
+    id: "planreestimate",
+    block: "data-planreestimate",
+    question: { en: "If the pilot misjudged the spread, does re-measuring it halfway through the non-inferiority test (keeping the pilot's effect) change the verdict, and does the interim look cost error control?", zh: "如果预实验错估了离散，在非劣效检验进行到一半时重新测量离散（保持预实验的效果）会改变结论吗？中期查看会损害错误率控制吗？" },
+    result: { en: "Two of three verdicts changed: the towers at 10% (interim SD 0.34 against the pilot's 0.166, so 59 grew to 200) went from unclear to non-inferior (× 1.001), and the robot with 4 balls, also at 10%, from unclear to non-inferior on 20 instances; the road at 20% stayed unclear on 200. In 8,000 synthetic studies with the truth known, false passes at the margin were 15/591 fixed and 12/591 re-estimated, so the look did not inflate the error; with no true difference both plans passed only 71–74%, short of the planned 80%.", zh: "三个结论中有两个改变：10% 下的积木塔（中期标准差 0.34，预实验为 0.166，所以 59 增至 200）从不明确变为非劣（× 1.001），同为 10% 的 4 球机器人在 20 个实例上从不明确变为非劣；20% 下的道路在 200 个实例上仍不明确。在 8,000 次真相已知的合成研究中，界值处的错误通过为固定 15/591、重估 12/591，所以中期查看没有抬高错误率；没有真实差异时两种计划都只通过 71–74%，达不到计划的 80%。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
     id: "labels",
     block: "data-mas-league",
     question: { en: "Can merge-and-shrink reduce labels only on the steps that shrink?", zh: "合并收缩（merge-and-shrink）能只在收缩的步骤上做标签约简吗？" },

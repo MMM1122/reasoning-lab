@@ -48,11 +48,12 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
       if (pl) {
         const pw = planPower(pl);
         const margin = pl.kind === "ratio" && pl.margin !== undefined ? `, ${pl.marginKind} margin ${Math.round(100 * pl.margin)}%` : "";
+        const re = pl.kind === "ratio" && pl.reestimate ? `, SD re-estimated after ${Math.ceil(pl.n / 2)}` : "";
         const sens = planSensitivity(pl);
-        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
+        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${re}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
       }
       const rr = registeredReport(e.prereg);
-      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}${rr.sensitivity ? `; detects (80% power) ${sensitivityShort(rr.sensitivity)}` : ""}`);
+      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}${rr.reestimatedN != null ? ` (re-estimated size ${rr.reestimatedN})` : ""}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}${rr.sensitivity ? `; detects (80% power) ${sensitivityShort(rr.sensitivity)}` : ""}`);
       out.push("");
     }
     for (const f of FIELDS) if (e[f.key]) out.push(`### ${f.en}`, "", e[f.key], "");

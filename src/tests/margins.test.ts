@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { marginTestSize, normalCdf, ratioPower, ratioTestSize, sequentialSignTest, signTestPower, sprtPower } from "@/lib/statistics/power";
-import { emptyPrereg, familyReport, lockPrereg, marginBounds, planPower, planSensitivity, sensitivityShort, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, lockPrereg, marginBounds, reestimateInterim, reestimatedSize, planPower, planSensitivity, sensitivityShort, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
 import { tourProgress } from "@/labs/notebook/ReportTour";
 import type { NotebookEntry } from "@/store/notebook";
 import { mulberry32 } from "@/lib/random/rng";
@@ -212,5 +212,51 @@ describe("the registered-reports panel's detects column", () => {
     expect(sensitivityShort(planSensitivity(plan)!)).toBe("≤ ×0.910");
     expect(sensitivityShort({ kind: "equivalent", lo: 0.95, hi: 1 / 0.95 })).toBe("×0.950–×1.053");
     expect(sensitivityShort({ kind: "share", share: 0.6234 })).toBe("≥ 0.623 wins");
+  });
+});
+
+describe("a ratio plan that re-estimates its spread halfway", () => {
+  const base: PreregPlan = { kind: "ratio", n: 58, alpha: 0.05, meanLog: 0.034, sdLog: 0.166, margin: 0.1, marginKind: "noninferiority" };
+  const re: PreregPlan = { ...base, reestimate: true };
+  const out = (n: number, hi: number, interimSdLog?: number): Prereg["outcome"] => ({ kind: "ratio", ratio: 1.0, lo: 0.95, hi, n, ...(interimSdLog === undefined ? {} : { interimSdLog }) });
+
+  it("looks after half the planned instances and re-sizes with the pilot's mean and the interim SD, never below the interim", () => {
+    expect(reestimateInterim(re)).toBe(29);
+    expect(reestimatedSize(re, 0.166)).toBe(58);
+    expect(reestimatedSize(re, 0.34)).toBe(marginTestSize(0.034, 0.34, 0.1, "noninferiority"));
+    expect(reestimatedSize(re, 0.34)).toBe(242);
+    // a smaller interim SD shrinks the plan, but not below the instances already used
+    expect(reestimatedSize(re, 0.1)).toBe(29);
+    expect(reestimatedSize({ kind: "sign", n: 10, alpha: 0.05 }, 0.2)).toBeNull();
+  });
+
+  it("joins the fingerprint only when set, and survives validation only with its pilot", () => {
+    const plain = { ...emptyPrereg(), ...filled, plan: base };
+    expect(preregFingerprint({ ...plain, plan: { ...base, reestimate: undefined } })).toBe(preregFingerprint(plain));
+    expect(preregFingerprint({ ...plain, plan: re })).not.toBe(preregFingerprint(plain));
+    expect(validPrereg({ ...plain, plan: re })!.plan).toEqual(re);
+    expect(validPrereg({ ...plain, plan: { kind: "ratio", n: 58, alpha: 0.05, reestimate: true } })).toBeNull();
+    expect(validPrereg({ ...plain, plan: { ...re, reestimate: "yes" } })).toBeNull();
+    const locked = lockedWith(re, out(242, 1.04, 0.34));
+    expect(validPrereg(locked)!.outcome).toEqual(out(242, 1.04, 0.34));
+    expect(validPrereg({ ...locked, outcome: out(242, 1.04, -1) })).toBeNull();
+    // the interim SD is part of the outcome, not of the locked text
+    expect(preregStatus(lockedWith(re, out(100, 1.04, 0.2)))).toBe("locked");
+  });
+
+  it("the report checks the size the interim SD called for, and takes the power used under that SD", () => {
+    const short = registeredReport(lockedWith(re, out(200, 1.04, 0.34)))!;
+    expect([short.reestimatedN, short.sizeReached, short.verdict]).toEqual([242, false, "non-inferior"]);
+    expect(short.powerUsed).toBeCloseTo(ratioPower(0.034, 0.34, 200, 0.1, "noninferiority"), 12);
+    expect(short.plannedPower).toBeCloseTo(ratioPower(0.034, 0.166, 58, 0.1, "noninferiority"), 12);
+    const full = registeredReport(lockedWith(re, out(242, 1.04, 0.34)))!;
+    expect([full.reestimatedN, full.sizeReached]).toEqual([242, true]);
+    expect(full.powerUsed!).toBeGreaterThanOrEqual(0.8);
+    // no interim SD: the size cannot be checked
+    const missing = registeredReport(lockedWith(re, out(58, 1.04)))!;
+    expect([missing.reestimatedN, missing.sizeReached]).toEqual([null, null]);
+    // a plan without re-estimation reports no re-estimated size and judges against its own n
+    const fixed = registeredReport(lockedWith(base, out(58, 1.04, 0.34)))!;
+    expect([fixed.reestimatedN, fixed.sizeReached]).toEqual([undefined, true]);
   });
 });

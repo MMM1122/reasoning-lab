@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNotebook } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
-import { lockPrereg, marginBounds, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
+import { lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const LABELS: Record<(typeof PREREG_FIELDS)[number], { en: string; zh: string; hint: { en: string; zh: string } }> = {
@@ -50,7 +50,17 @@ function powerSentence(plan: PreregPlan, pw: number, t: T): string {
   return t(`Planned power: ${pct(pw)} of stopping for an effect within ${plan.n} decisive instances, if the win share really is ${plan.p1} (Wald's bounds aim at ${pct(1 - plan.beta)}; the cap costs a little).`, `计划功效 (planned power)：若胜率确为 ${plan.p1}，在 ${plan.n} 个分出胜负的实例内因有效果而停止的概率为 ${pct(pw)}（Wald 边界的目标是 ${pct(1 - plan.beta)}；上限会损失一点）。`);
 }
 
-const planLine = (plan: PreregPlan, t: T) =>
+const reestimateLine = (plan: PreregPlan, t: T) =>
+  plan.kind === "ratio" && plan.reestimate
+    ? t(
+        ` Re-estimation: after ${reestimateInterim(plan)} instances, re-measure the SD and recompute the size with the pilot's mean kept (never fewer than ${reestimateInterim(plan)}); record that interim SD with the outcome.`,
+        ` 样本量重估 (re-estimation)：在 ${reestimateInterim(plan)} 个实例后重新测量标准差 (SD)，保持预实验的均值重新计算规模（不少于 ${reestimateInterim(plan)} 个）；把这个中期标准差与结果一起记录。`,
+      )
+    : "";
+
+const planLine = (plan: PreregPlan, t: T) => basePlanLine(plan, t) + reestimateLine(plan, t);
+
+const basePlanLine = (plan: PreregPlan, t: T) =>
   plan.kind === "sign"
     ? t(`Planned: paired sign test on ${plan.n} instances, two-sided, α = ${plan.alpha}.`, `计划：${plan.n} 个实例上的配对符号检验，双侧，α = ${plan.alpha}。`)
     : plan.kind === "ratio"
@@ -81,6 +91,12 @@ function reportLines(prereg: Prereg, t: T): { size: string | null; test: string 
       ? r.sizeReached
         ? t(`✓ Stopping: at look ${used}, where the plan said.`, `✓ 停止：在第 ${used} 次查看，与计划一致。`)
         : t(`✗ Stopping: at look ${used}, but the plan said ${r.stopAt}; stopping anywhere else changes the error rates the bounds were set for.`, `✗ 停止：在第 ${used} 次查看，但计划规定第 ${r.stopAt} 次；在别处停止会改变边界所保证的错误率。`)
+      : plan && r.reestimatedN !== undefined
+        ? r.reestimatedN === null
+          ? t(`✗ Sample: the plan re-estimates its size after ${reestimateInterim(plan)} instances, but no interim SD was recorded, so the size used (${o.n}) cannot be checked.`, `✗ 样本：计划在 ${reestimateInterim(plan)} 个实例后重估规模，但没有记录中期标准差 (interim SD)，所以无法检查实际使用的规模（${o.n}）。`)
+          : r.sizeReached
+            ? t(`✓ Sample: ${o.n} of the ${r.reestimatedN} instances the interim SD ${o.kind === "ratio" ? o.interimSdLog : ""} called for (planned ${plan.n}, re-estimated after ${reestimateInterim(plan)}).`, `✓ 样本：中期标准差 (interim SD) ${o.kind === "ratio" ? o.interimSdLog : ""} 要求 ${r.reestimatedN} 个实例，实际 ${o.n} 个（计划 ${plan.n} 个，在 ${reestimateInterim(plan)} 个后重估）。`)
+            : t(`✗ Sample: only ${o.n} of the ${r.reestimatedN} instances the interim SD ${o.kind === "ratio" ? o.interimSdLog : ""} called for; stopping before the re-estimated size is a form of peeking.`, `✗ 样本：中期标准差 (interim SD) ${o.kind === "ratio" ? o.interimSdLog : ""} 要求 ${r.reestimatedN} 个实例，实际只有 ${o.n} 个；在重估规模之前停止也是一种偷看。`)
       : plan && r.sizeReached !== null ? (r.sizeReached ? t(`✓ Sample: ${o.n} of the planned ${plan.n} instances.`, `✓ 样本：计划 ${plan.n} 个，实际 ${o.n} 个。`) : t(`✗ Sample: only ${o.n} of the planned ${plan.n} instances; the test has less power than planned, and stopping early is a form of peeking.`, `✗ 样本：计划 ${plan.n} 个，实际只有 ${o.n} 个；检验功效低于计划，提前停止也是一种偷看。`)) : null,
     power:
       r.plannedPower == null
@@ -157,6 +173,7 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
   const [sdLog, setSdLog] = useState(0.2);
   const [marginKind, setMarginKind] = useState<"none" | MarginKind>("none");
   const [marginPct, setMarginPct] = useState(10);
+  const [reestimate, setReestimate] = useState(false);
   const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null } | null>(null);
   const compute = () => {
     if (kind === "sign") {
@@ -178,12 +195,17 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
         ),
       });
     } else {
+      // a re-estimated plan keeps the same first size and adds the interim rule to the plan and its text
+      const setRatio = (x: { plan: PreregPlan; text: string }) => {
+        const pl = reestimate ? { ...x.plan, reestimate: true } : x.plan;
+        setPlan({ plan: pl, text: x.text + reestimateLine(pl, t) });
+      };
       const m = marginKind === "none" ? undefined : marginPct / 100;
       const n = ratioTestPlan(meanLog, sdLog, m, marginKind === "none" ? undefined : marginKind);
       if (m !== undefined && marginKind !== "none") {
         const b = marginBounds(m);
         const reached = planPower({ kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind })! >= 0.8;
-        setPlan({
+        setRatio({
           plan: { kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind },
           text:
             marginKind === "equivalence"
@@ -198,7 +220,7 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
         });
         return;
       }
-      setPlan({
+      setRatio({
         plan: { kind: "ratio", n, alpha: 0.05, meanLog, sdLog },
         text: t(
           `Pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power needs ${n} instances (normal approximation, two-sided, α = 0.05${n >= 400 ? "; capped at 400" : ""}).`,
@@ -258,6 +280,10 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
                     ±<input type="number" min={1} max={100} className={numClass} value={marginPct} onChange={(e) => setMarginPct(Math.min(100, Math.max(1, Number(e.target.value))))} aria-label={t("Margin percent", "界值百分比")} />%
                   </label>
                 )}
+                <label className="flex items-center gap-1">
+                  <input type="checkbox" checked={reestimate} onChange={(e) => setReestimate(e.target.checked)} />
+                  {t("re-estimate the SD halfway", "中途重估标准差 (re-estimation)")}
+                </label>
               </>
             )}
             <button className={buttonClass} onClick={compute} disabled={kind === "sign" && wins + losses > pilotN}>
@@ -315,7 +341,7 @@ function ReportEditor({ prereg, onChange, onResults }: { prereg: Prereg; onChang
   const num = (key: string, label: string, zh: string, step = 1) => (
     <label className="flex items-center gap-1">
       {t(label, zh)}
-      <input type="number" step={step} className={numClass} value={(o as unknown as Record<string, number>)[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} aria-label={t(`Outcome ${label}`, `结果${zh}`)} />
+      <input type="number" step={step} className={numClass} value={(o as unknown as Record<string, number | undefined>)[key] ?? ""} onChange={(e) => set({ [key]: Number(e.target.value) })} aria-label={t(`Outcome ${label}`, `结果${zh}`)} />
     </label>
   );
   return (
@@ -339,6 +365,7 @@ function ReportEditor({ prereg, onChange, onResults }: { prereg: Prereg; onChang
             {num("lo", "lo", "下限", 0.001)}
             {num("hi", "hi", "上限", 0.001)}
             {num("n", "n", "实例数 n")}
+            {prereg.plan?.kind === "ratio" && prereg.plan.reestimate && num("interimSdLog", "interim SD", "中期标准差 (interim SD)", 0.001)}
           </>
         ) : (
           <label className="flex min-w-0 max-w-full flex-1 items-center gap-1">

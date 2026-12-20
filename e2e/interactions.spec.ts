@@ -945,6 +945,40 @@ test("margins and planned power: equivalence out of reach at the robot's pilot, 
   await expect(row.locator("[data-report-detects]")).toHaveAttribute("data-report-detects", /^≤ ×0\.\d{3}$/);
 });
 
+test("a re-estimated plan: the calculator adds the interim rule, and the report checks the size the interim SD called for", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Re-estimated test");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The pick costs at most 10% more on the towers.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("0.034");
+  await pr.getByLabel("Pilot SD").fill("0.166");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("noninferiority");
+  await pr.getByLabel("re-estimate the SD halfway").check();
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("needs 58 instances");
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("Re-estimation: after 29 instances");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await expect(pr.locator("[data-prereg-structured]")).toContainText("Re-estimation: after 29 instances");
+  await pr.getByLabel("Decision rule").fill("Non-inferior if the interval's top stays below 1.1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome ratio").fill("1.0");
+  await report.getByLabel("Outcome lo").fill("0.95");
+  await report.getByLabel("Outcome hi").fill("1.04");
+  await report.getByLabel("Outcome n").fill("200");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "null");
+  await expect(report.locator("[data-report-size]")).toContainText("no interim SD was recorded");
+  await report.getByLabel("Outcome interim SD").fill("0.34");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await expect(report.locator("[data-report-size]")).toContainText("only 200 of the 242 instances");
+  await report.getByLabel("Outcome n").fill("242");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report).toHaveAttribute("data-prereg-report", "non-inferior");
+});
+
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
@@ -980,6 +1014,13 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(sp.locator('[data-spread-window="31"]')).toHaveAttribute("data-need", "197");
   await expect(spread).toContainText("as you predicted");
   await expect(sp.locator("[data-spread-chart] circle")).toHaveCount(6);
+  // keyboard: focusing a dot shows its window, and Tab moves to the next one
+  await sp.locator('[data-spread-dot="0"]').focus();
+  await expect(sp.locator('[data-spread-tip="0"]')).toContainText("Seeds 31–60: ×1.128; a test planned from it needs 197 instances");
+  await page.keyboard.press("Tab");
+  await expect(sp.locator('[data-spread-tip="1"]')).toContainText("Seeds 61–90");
+  await sp.locator('[data-spread-dot="2"]').hover();
+  await expect(sp.locator('[data-spread-tip="2"]')).toContainText("×1.343");
   const re = ni.locator("[data-planreestimate]");
   await ni.getByLabel("Non-inferiority problem").selectOption("towers-5");
   await ni.getByLabel("Non-inferiority margin").selectOption("0.1");
@@ -990,6 +1031,13 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(rr).toHaveAttribute("data-fixed", "unclear");
   await expect(rr).toHaveAttribute("data-adjusted", "non-inferior");
   await expect(rr).toContainText("as you predicted");
+  const chk = re.locator("[data-reestimate-check]");
+  await chk.getByLabel("Re-estimation error prediction").selectOption("same");
+  await chk.getByRole("button", { name: "▶ 8,000 synthetic studies with the truth known" }).click();
+  const simr = chk.locator("[data-reestimate-sim]");
+  await expect(simr).toHaveAttribute("data-fixed-rate", "2.5", { timeout: 30000 });
+  await expect(simr).toHaveAttribute("data-adjusted-rate", "2");
+  await expect(simr).toContainText("as you predicted");
   await page.goto("/notebook");
   await expect(page.getByRole("button", { name: /^Non-inferiority test · towers-5, margin 20%, instances 301–310/ })).toHaveCount(1);
 });
@@ -1472,7 +1520,7 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   const f = page.locator("[data-findings]");
   await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|3|5|10|4");
   await expect(f.locator("[data-finding]")).toHaveCount(22);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "46|9|2.30|2");
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "47|9|2.35|2");
   await f.getByLabel("Findings filter").selectOption("gain");
   await expect(f.locator("[data-finding]")).toHaveCount(8);
   await f.getByLabel("Findings filter").selectOption("rest");
@@ -1485,10 +1533,10 @@ test("the planning lab's findings record covers CDCL settings and shrink rules a
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
   const f = page.locator('[data-findings="planning"]');
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "24|6|8|5|5");
-  await expect(f.locator("[data-finding]")).toHaveCount(24);
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "25|6|9|5|5");
+  await expect(f.locator("[data-finding]")).toHaveCount(25);
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(14);
+  await expect(f.locator("[data-finding]")).toHaveCount(15);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(10);
   const dl = page.waitForEvent("download");

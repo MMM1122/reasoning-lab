@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
-import { InferiorResultText, PoweredResultText, ReestimateResultText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
+import { InferiorResultText, PoweredResultText, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
+import type { ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -31,6 +32,9 @@ const reest = (final: number, reachable: boolean): PlanReestimateReport => ({
   fixed: { ...iv(1.053, 0.988, 1.135), verdict: "unclear" }, adjusted: { ...iv(1.001, 0.961, 1.046), verdict: "non-inferior" }, finalMeanLog: Math.log(1.001),
 });
 
+const simAt: ReestimateSimResult = { studies: 4000, tested: 591, fixedPasses: 15, adjustedPasses: 12, fixedMeanN: 107.5, adjustedMeanN: 112.4 };
+const simNone: ReestimateSimResult = { studies: 4000, tested: 3355, fixedPasses: 2381, adjustedPasses: 2470, fixedMeanN: 58.2, adjustedMeanN: 60.1 };
+
 describe("the planning lab's statistical tests in Chinese mode", () => {
   it("the panel's controls and introductions leave no English outside the kept terms", () => {
     expect(leftovers(visible(createElement(CdclChoicePanel)), ALLOWED)).toEqual([]);
@@ -45,6 +49,7 @@ describe("the planning lab's statistical tests in Chinese mode", () => {
       ...(["narrow", "wide"] as const).map((p) => visible(createElement(SpreadResultView, { r: spread, prediction: p }))),
       visible(createElement(ReestimateResultText, { r: reest(200, false), prediction: "same" })),
       visible(createElement(ReestimateResultText, { r: { ...reest(40, true), adjusted: { ...iv(1.2, 1.1, 1.3), verdict: "inferior" }, finalMeanLog: Math.log(1.08) }, prediction: "different" })),
+      ...(["same", "higher"] as const).map((p) => visible(createElement(ReestimateSimText, { atMargin: simAt, noDiff: simNone, prediction: p }))),
     ];
     const bad = texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length);
     expect(bad).toEqual([]);
@@ -52,6 +57,6 @@ describe("the planning lab's statistical tests in Chinese mode", () => {
 
   it("keep the English statistical terms beside their translations", () => {
     const all = [visible(createElement(PoweredResultText, { r: powered, predictedSize: "few", predictedOutcome: "holds" })), visible(createElement(CdclChoicePanel))].join(" ");
-    for (const term of ["pilot", "power calculation", "sign test", "non-inferiority test"]) expect(all, term).toContain(term);
+    for (const term of ["pilot", "power calculation", "sign test", "non-inferiority test", "false-pass rate"]) expect(all, term).toContain(term);
   });
 });

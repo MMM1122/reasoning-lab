@@ -1,6 +1,8 @@
 "use client";
+import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { round } from "@/lib/statistics/stats";
+import type { ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
 
 /** Result text of the planning lab's statistical tests, kept apart from the panel so it can be rendered and checked on its own. */
@@ -121,6 +123,8 @@ export function SpreadResultView({ r, prediction }: { r: PlanSpreadReport; predi
 /** A dot plot of the pilot windows: one row per window, the pooled 95% interval as a band, and lines at ×1 and at the margin. */
 export function SpreadChart({ r }: { r: PlanSpreadReport }) {
   const { t } = useT();
+  // the window whose tooltip shows: set by hovering a dot or by moving keyboard focus to it
+  const [active, setActive] = useState<number | null>(null);
   const W = 480,
     left = 64,
     right = 16,
@@ -135,47 +139,90 @@ export function SpreadChart({ r }: { r: PlanSpreadReport }) {
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 100) / 100);
   const axisY = top + rowH * r.windows.length + 6;
+  const rowY = (i: number) => top + rowH * i + rowH / 2 - 4;
   const label = t(
-    `Dot plot: six pilot windows on ${r.cell}, ratios from ×${round(r.minRatio, 3)} to ×${round(r.maxRatio, 3)}; pooled ×${round(r.pooled.ratio, 3)} (${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}); margin ×${round(top1, 2)}.`,
-    `点图：${r.cell} 上的六个预实验窗口，比率从 ×${round(r.minRatio, 3)} 到 ×${round(r.maxRatio, 3)}；合并 ×${round(r.pooled.ratio, 3)}（${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}）；界值 ×${round(top1, 2)}。`,
+    `Dot plot: six pilot windows on ${r.cell}, ratios from ×${round(r.minRatio, 3)} to ×${round(r.maxRatio, 3)}; pooled ×${round(r.pooled.ratio, 3)} (${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}); margin ×${round(top1, 2)}. Tab to a dot for its window.`,
+    `点图：${r.cell} 上的六个预实验窗口，比率从 ×${round(r.minRatio, 3)} 到 ×${round(r.maxRatio, 3)}；合并 ×${round(r.pooled.ratio, 3)}（${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}）；界值 ×${round(top1, 2)}。用制表键 (Tab) 移到点上可查看该窗口。`,
   );
+  const tip = (w: PlanSpreadReport["windows"][number]) =>
+    t(
+      `Seeds ${w.seeds[0]}–${w.seeds[1]}: ×${round(w.ratio, 3)}; ${w.reachable ? `a test planned from it needs ${w.need} instances` : "a test planned from it is out of reach"}`,
+      `种子 ${w.seeds[0]}–${w.seeds[1]}：×${round(w.ratio, 3)}；${w.reachable ? `由它计划的检验需要 ${w.need} 个实例` : "由它计划的检验不可达"}`,
+    );
+  const aw = active === null ? null : r.windows[active];
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-xl" role="img" aria-label={label} data-spread-chart>
-      <rect x={x(r.pooled.lo)} y={top - 6} width={Math.max(1, x(r.pooled.hi) - x(r.pooled.lo))} height={rowH * r.windows.length + 4} fill="var(--accent)" opacity={0.14} />
-      <text x={(x(r.pooled.lo) + x(r.pooled.hi)) / 2} y={top - 9} textAnchor="middle" fontSize={10} fill="var(--muted)">
-        {t(`pooled ×${round(r.pooled.ratio, 3)}`, `合并 ×${round(r.pooled.ratio, 3)}`)}
-      </text>
-      <line x1={x(1)} x2={x(1)} y1={top - 6} y2={axisY} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
-      <line x1={x(top1)} x2={x(top1)} y1={top - 6} y2={axisY} stroke="var(--warning)" strokeWidth={1.5} />
-      <text x={x(top1) + 3} y={axisY - 4} fontSize={10} fill="var(--warning)">
-        {t("margin", "界值")}
-      </text>
-      {r.windows.map((w, i) => {
-        const cy = top + rowH * i + rowH / 2 - 4;
-        return (
-          <g key={w.seeds[0]}>
-            <text x={left - 8} y={cy + 3.5} textAnchor="end" fontSize={10} fill="var(--muted)">
-              {w.seeds[0]}–{w.seeds[1]}
-            </text>
-            <line x1={left} x2={W - right} y1={cy} y2={cy} stroke="var(--border)" strokeWidth={0.5} />
-            <circle cx={x(w.ratio)} cy={cy} r={5} fill="var(--series-1)" stroke="var(--surface)" strokeWidth={2}>
-              <title>{t(`${w.seeds[0]}–${w.seeds[1]}: ×${round(w.ratio, 3)}, ${w.reachable ? `plans ${w.need}` : "out of reach"}`, `${w.seeds[0]}–${w.seeds[1]}：×${round(w.ratio, 3)}，${w.reachable ? `计划 ${w.need}` : "不可达"}`)}</title>
-            </circle>
-            {i === 0 && (
-              <text x={x(w.ratio) + 9} y={cy + 3.5} fontSize={10} fill="var(--text)">
-                {t("pilot used", "所用预实验")}
-              </text>
-            )}
-          </g>
-        );
-      })}
-      <line x1={left} x2={W - right} y1={axisY} y2={axisY} stroke="var(--border)" />
-      {ticks.map((v) => (
-        <text key={v} x={x(v)} y={axisY + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
-          ×{v.toFixed(2)}
+    <div className="relative w-full max-w-xl" onMouseLeave={() => setActive(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} data-spread-chart>
+        <rect x={x(r.pooled.lo)} y={top - 6} width={Math.max(1, x(r.pooled.hi) - x(r.pooled.lo))} height={rowH * r.windows.length + 4} fill="var(--accent)" opacity={0.14} />
+        <text x={(x(r.pooled.lo) + x(r.pooled.hi)) / 2} y={top - 9} textAnchor="middle" fontSize={10} fill="var(--muted)">
+          {t(`pooled ×${round(r.pooled.ratio, 3)}`, `合并 ×${round(r.pooled.ratio, 3)}`)}
         </text>
-      ))}
-    </svg>
+        <line x1={x(1)} x2={x(1)} y1={top - 6} y2={axisY} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
+        <line x1={x(top1)} x2={x(top1)} y1={top - 6} y2={axisY} stroke="var(--warning)" strokeWidth={1.5} />
+        <text x={x(top1) + 3} y={axisY - 4} fontSize={10} fill="var(--warning)">
+          {t("margin", "界值")}
+        </text>
+        {r.windows.map((w, i) => {
+          const cy = rowY(i);
+          return (
+            <g key={w.seeds[0]}>
+              <text x={left - 8} y={cy + 3.5} textAnchor="end" fontSize={10} fill="var(--muted)">
+                {w.seeds[0]}–{w.seeds[1]}
+              </text>
+              <line x1={left} x2={W - right} y1={cy} y2={cy} stroke="var(--border)" strokeWidth={0.5} />
+              {i === 0 && (
+                <text x={x(w.ratio) + 9} y={cy + 3.5} fontSize={10} fill="var(--text)">
+                  {t("pilot used", "所用预实验")}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {/* the dots come last so a focus ring is never covered; each has a hit area larger than the mark */}
+        {r.windows.map((w, i) => {
+          const cx = x(w.ratio),
+            cy = rowY(i);
+          return (
+            <g
+              key={`dot-${w.seeds[0]}`}
+              tabIndex={0}
+              role="img"
+              aria-label={tip(w)}
+              className="cursor-default outline-none"
+              data-spread-dot={i}
+              onMouseEnter={() => setActive(i)}
+              onFocus={() => setActive(i)}
+              onBlur={() => setActive((a) => (a === i ? null : a))}
+            >
+              <rect x={cx - 11} y={cy - 11} width={22} height={22} fill="transparent" />
+              {active === i && <rect x={cx - 9} y={cy - 9} width={18} height={18} rx={9} fill="none" stroke="var(--accent)" strokeWidth={1.5} />}
+              <circle cx={cx} cy={cy} r={5} fill="var(--series-1)" stroke="var(--surface)" strokeWidth={2} />
+            </g>
+          );
+        })}
+        <line x1={left} x2={W - right} y1={axisY} y2={axisY} stroke="var(--border)" />
+        {ticks.map((v) => (
+          <text key={v} x={x(v)} y={axisY + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
+            ×{v.toFixed(2)}
+          </text>
+        ))}
+      </svg>
+      {aw && active !== null && (
+        <div
+          role="tooltip"
+          data-spread-tip={active}
+          className="pointer-events-none absolute z-10 w-max max-w-[16rem] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-fg shadow-sm"
+          style={{
+            left: `${(100 * x(aw.ratio)) / W}%`,
+            top: `${(100 * (rowY(active) + 12)) / H}%`,
+            // keep the box inside the chart: anchor it to its right edge for dots in the right half
+            transform: x(aw.ratio) > W / 2 ? "translateX(-100%)" : undefined,
+          }}
+        >
+          {tip(aw)}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -200,6 +247,31 @@ export function ReestimateResultText({ r, prediction }: { r: PlanReestimateRepor
         {t(
           `Fixed plan on ${r.planned} instances: ${ivs(r.fixed)}, ${name(r.fixed.verdict)}. Re-estimated plan on ${r.final}: ${ivs(r.adjusted)}, ${name(r.adjusted.verdict)}${got === prediction ? " — as you predicted." : " — not what you predicted."} ${r.final > r.planned ? `The pilot understated the spread, so the fixed test was smaller than its own plan needed; re-estimating it bought the instances back.` : r.final < r.planned ? "The pilot overstated the spread, so the re-estimate stopped sooner." : "The re-estimate kept the planned size."} Over the final instances the ratio is ×${round(Math.exp(r.finalMeanLog), 3)} against the pilot's ×${round(Math.exp(r.pilotMeanLog), 3)}: re-estimation repairs a wrong spread, never a wrong effect${Math.exp(r.finalMeanLog) > top - 0.05 ? `, and here the effect itself sits close to the margin ×${top}` : ""}.`,
           `固定计划（${r.planned} 个实例）：${ivs(r.fixed)}，${name(r.fixed.verdict)}。重估计划（${r.final} 个）：${ivs(r.adjusted)}，${name(r.adjusted.verdict)}${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${r.final > r.planned ? "预实验低估了离散，所以固定检验比它自己的计划所需的还小；重估把实例补了回来。" : r.final < r.planned ? "预实验高估了离散，所以重估更早停止。" : "重估保持了计划的规模。"}在最终的实例上比率为 ×${round(Math.exp(r.finalMeanLog), 3)}，而预实验为 ×${round(Math.exp(r.pilotMeanLog), 3)}：重估能修正错误的离散，却修正不了错误的效果${Math.exp(r.finalMeanLog) > top - 0.05 ? `，而这里效果本身就靠近界值 ×${top}` : ""}。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** The re-estimation simulation: false passes with the truth at the margin, and passes with no true difference. */
+export function ReestimateSimText({ atMargin, noDiff, prediction }: { atMargin: ReestimateSimResult; noDiff: ReestimateSimResult; prediction: "same" | "higher" }) {
+  const { t } = useT();
+  const rate = (k: number, n: number) => (n ? `${round((100 * k) / n, 1)}%` : "—");
+  const fixedRate = atMargin.tested ? atMargin.fixedPasses / atMargin.tested : 0;
+  const adjRate = atMargin.tested ? atMargin.adjustedPasses / atMargin.tested : 0;
+  const got = adjRate > fixedRate + 0.01 ? "higher" : "same";
+  return (
+    <div className="space-y-1" data-reestimate-sim data-fixed-rate={round(100 * fixedRate, 1)} data-adjusted-rate={round(100 * adjRate, 1)}>
+      <p className={got === prediction ? "text-solution text-xs" : "text-warn text-xs"}>
+        {t(
+          `Truth exactly at the margin (×1.1, SD 0.25): of ${atMargin.studies} studies, ${atMargin.tested} had a pilot that planned a test within reach. Among those, the fixed plan wrongly passed ${atMargin.fixedPasses} times (${rate(atMargin.fixedPasses, atMargin.tested)}) and the re-estimated plan ${atMargin.adjustedPasses} times (${rate(atMargin.adjustedPasses, atMargin.tested)}); a one-sided 2.5% test should stay near 2.5%${got === prediction ? " — as you predicted." : " — not what you predicted."} Because only the spread is re-estimated, the interim look does not inflate the error.`,
+          `真实值恰在界值上（×1.1，标准差 0.25）：${atMargin.studies} 次研究中，有 ${atMargin.tested} 次的预实验计划出了可达的检验。其中固定计划错误通过 (false pass) ${atMargin.fixedPasses} 次（${rate(atMargin.fixedPasses, atMargin.tested)}），重估计划 ${atMargin.adjustedPasses} 次（${rate(atMargin.adjustedPasses, atMargin.tested)}）；单侧 2.5% 的检验应当接近 2.5%${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}因为只重估离散，中期查看不会抬高错误率。`,
+        )}
+      </p>
+      <p className="text-xs text-muted">
+        {t(
+          `No true difference (×1, SD 0.25): the fixed plan passed ${rate(noDiff.fixedPasses, noDiff.tested)} of the tested studies with ${round(noDiff.fixedMeanN, 0)} instances on average, the re-estimated plan ${rate(noDiff.adjustedPasses, noDiff.tested)} with ${round(noDiff.adjustedMeanN, 0)}. Both fall short of the planned 80%, because each plan was made from a noisy 30-instance pilot; re-estimating the spread recovers a little of it.`,
+          `没有真实差异（×1，标准差 (SD) 0.25）：固定计划在被检验的研究中通过 ${rate(noDiff.fixedPasses, noDiff.tested)}，平均 ${round(noDiff.fixedMeanN, 0)} 个实例；重估计划通过 ${rate(noDiff.adjustedPasses, noDiff.tested)}，平均 ${round(noDiff.adjustedMeanN, 0)} 个。两者都达不到计划的 80%，因为每个计划都来自一个有噪声的 30 实例预实验；重估离散能找回一点。`,
         )}
       </p>
     </div>

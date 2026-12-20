@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { InferiorResultText, PoweredResultText, ReestimateResultText, SequentialResultText, SpreadResultView, type NiPred, type SpPred } from "./PlanTestResults";
+import { InferiorResultText, PoweredResultText, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView, type NiPred, type SpPred } from "./PlanTestResults";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
@@ -12,6 +12,7 @@ import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type 
 import { round, toCSV } from "@/lib/statistics/stats";
 import type { DecayTotals, PlanInferiorReport, PlanReestimateReport, PlanSpreadReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
+import { simulateReestimation, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 
@@ -90,6 +91,8 @@ export function CdclChoicePanel() {
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
+  const [simPred, setSimPred] = useState<"same" | "higher" | "">("");
+  const [sim, setSim] = useState<{ atMargin: ReestimateSimResult; noDiff: ReestimateSimResult; prediction: "same" | "higher" } | null>(null);
   const [rePred, setRePred] = useState<"same" | "different" | "">("");
   const [re, setRe] = useState<{ report: PlanReestimateReport; prediction: "same" | "different" } | null>(null);
   const runRe = () => {
@@ -1070,6 +1073,31 @@ export function CdclChoicePanel() {
               {jobs.busy === "planreestimate" ? t("Running…", "运行中…") : t("▶ Fixed plan against re-estimating the spread halfway", "▶ 固定计划对比中途重估离散")}
             </button>
             {re && <ReestimateResultText r={re.report} prediction={re.prediction} />}
+            <div className="space-y-1 border-l border-line pl-2" data-reestimate-check>
+              <p className="text-xs text-muted">
+                {t(
+                  "Does looking at the interim data cost error control? With real problems the truth is unknown, so this check uses synthetic log ratios with a known mean: 4,000 studies with the truth exactly at a 10% margin (where every pass is a false pass), and 4,000 with no true difference.",
+                  "查看中期数据会损害错误率控制吗？真实问题的真相未知，所以这个检查使用均值已知的合成对数比率：4,000 次真实值恰在 10% 界值上的研究（此时每次通过都是错误通过），以及 4,000 次没有真实差异的研究。",
+                )}
+              </p>
+              <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                <span>{t("The re-estimated plan's false-pass rate will be…", "重估计划的错误通过率 (false-pass rate) 会……")}</span>
+                <select className={`${selectClass} min-w-0 max-w-full`} value={simPred} onChange={(e) => setSimPred(e.target.value as "same" | "higher" | "")} aria-label={t("Re-estimation error prediction", "重估错误率预测")}>
+                  <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                  <option value="same">{t("about the same as the fixed plan's", "与固定计划大致相同")}</option>
+                  <option value="higher">{t("clearly higher", "明显更高")}</option>
+                </select>
+              </label>
+              <button
+                className={buttonClass}
+                disabled={!simPred}
+                onClick={() => simPred && setSim({ atMargin: simulateReestimation(Math.log(1.1), 0.25, 0.1, 4000, 45), noDiff: simulateReestimation(0, 0.25, 0.1, 4000, 46), prediction: simPred })}
+              >
+                {t("▶ 8,000 synthetic studies with the truth known", "▶ 8,000 次真相已知的合成研究")}
+              </button>
+              {sim && <ReestimateSimText atMargin={sim.atMargin} noDiff={sim.noDiff} prediction={sim.prediction} />}
+            </div>
           </div>
         </div>
       </div>
