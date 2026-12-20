@@ -19,7 +19,7 @@ import { decodeShareAny, MAX_SHARE_ITEMS, shareFromHash, toSharedEntry, type Sha
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
-import { emptyPrereg, preregStatus, resultsOpen } from "@/lib/persistence/prereg";
+import { emptyPrereg, preregStatus, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
 
@@ -41,7 +41,11 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
     if (e.prereg) {
       const st = preregStatus(e.prereg);
       const lock = e.prereg.lockedAt ? `locked ${new Date(e.prereg.lockedAt).toISOString()}, fingerprint ${e.prereg.fingerprint}` : "not locked";
-      out.push(`### Pre-registration (${st}; ${lock})`, "", `- Hypothesis: ${e.prereg.hypothesis}`, `- Test: ${e.prereg.test}`, `- Sample size: ${e.prereg.sampleSize}`, `- Decision rule: ${e.prereg.decisionRule}`, "");
+      out.push(`### Pre-registration (${st}; ${lock})`, "", `- Hypothesis: ${e.prereg.hypothesis}`, `- Test: ${e.prereg.test}`, `- Sample size: ${e.prereg.sampleSize}`, `- Decision rule: ${e.prereg.decisionRule}`);
+      if (e.prereg.plan) out.push(`- Structured plan: ${e.prereg.plan.kind} test, n = ${e.prereg.plan.n}, alpha = ${e.prereg.plan.alpha}`);
+      const rr = registeredReport(e.prereg);
+      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}; test as planned: ${rr.testAsPlanned ?? "not checked"}`);
+      out.push("");
     }
     for (const f of FIELDS) if (e[f.key]) out.push(`### ${f.en}`, "", e[f.key], "");
     out.push("### Configuration", "", "```json", JSON.stringify(e.configuration, null, 2), "```", "");
@@ -115,7 +119,8 @@ export function NotebookPage() {
     try {
       const data = JSON.parse(await f.text());
       const list: unknown[] = Array.isArray(data) ? data : Array.isArray(data?.entries) ? data.entries : [];
-      const valid = list.filter(isEntry);
+      // a malformed pre-registration in an imported file is dropped rather than trusted
+      const valid = list.filter(isEntry).map((e) => (e.prereg === undefined ? e : { ...e, prereg: validPrereg(e.prereg) ?? undefined }));
       const qs: Question[] = Array.isArray(data?.questions) ? data.questions.filter(isLearnerQuestion) : [];
       if (!valid.length && !qs.length) throw new Error("none");
       const known = new Set(entries.map((e) => e.id));
@@ -235,7 +240,7 @@ export function NotebookPage() {
                 )}
               </div>
               {cur.prereg ? (
-                <PreregPanel prereg={cur.prereg} results={cur.results} onChange={(p) => update(cur.id, { prereg: p })} />
+                <PreregPanel prereg={cur.prereg} results={cur.results} onChange={(p) => update(cur.id, { prereg: p })} onResults={(text) => update(cur.id, { results: cur.results ? `${cur.results}\n${text}` : text })} />
               ) : (
                 <button className={buttonClass} onClick={() => update(cur.id, { prereg: emptyPrereg() })}>
                   + {t("Add a pre-registration", "添加预注册")}

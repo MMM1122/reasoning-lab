@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
-import { lockPrereg, preregComplete, preregStatus, ratioTestPlan, signTestPlan, PREREG_FIELDS, type Prereg } from "@/lib/persistence/prereg";
+import { lockPrereg, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, PREREG_FIELDS, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const LABELS: Record<(typeof PREREG_FIELDS)[number], { en: string; zh: string; hint: { en: string; zh: string } }> = {
@@ -12,8 +12,66 @@ const LABELS: Record<(typeof PREREG_FIELDS)[number], { en: string; zh: string; h
   decisionRule: { en: "Decision rule", zh: "决策规则", hint: { en: "What result counts as support, what counts against, and what you will do in each case. No peeking before the planned size.", zh: "什么结果算支持、什么算反对，以及每种情况下你会怎么做。在计划样本量之前不偷看。" } },
 };
 
-/** The pre-registration template of a notebook entry: four fields, a power calculator, and a one-way lock. */
-export function PreregPanel({ prereg, results, onChange }: { prereg: Prereg; results: string; onChange: (p: Prereg) => void }) {
+type T = ReturnType<typeof useT>["t"];
+
+function statusLine(status: PreregStatus, prereg: Prereg, t: T, lang: string) {
+  return status === "draft"
+    ? t("draft: lock it before you add results", "草稿：添加结果之前先锁定")
+    : status === "locked"
+      ? t(`locked ${new Date(prereg.lockedAt!).toLocaleString(lang === "zh" ? "zh-CN" : "en-CA")} before any result · fingerprint ${prereg.fingerprint}`, `在任何结果之前锁定于 ${new Date(prereg.lockedAt!).toLocaleString("zh-CN")} · 指纹 ${prereg.fingerprint}`)
+      : status === "late"
+        ? t("locked after results were already recorded: this is a plan written in hindsight, not a pre-registration", "锁定时结果已经记录：这是事后写下的计划，不是预注册")
+        : t("the text no longer matches the fingerprint taken when it was locked: it was changed afterwards", "文本与锁定时的指纹不符：它在之后被改过");
+}
+
+const planLine = (plan: PreregPlan, t: T) =>
+  plan.kind === "sign"
+    ? t(`Planned: paired sign test on ${plan.n} instances, two-sided, α = ${plan.alpha}.`, `计划：${plan.n} 个实例上的配对符号检验，双侧，α = ${plan.alpha}。`)
+    : t(`Planned: 95% interval of the geometric-mean ratio on ${plan.n} instances (support if it lies below 1).`, `计划：${plan.n} 个实例上几何平均比率的 95% 区间（低于 1 即为支持）。`);
+
+function reportLines(prereg: Prereg, t: T): { size: string | null; test: string | null; verdict: string } | null {
+  const r = registeredReport(prereg);
+  const o = prereg.outcome;
+  if (!r || !o) return null;
+  const plan = prereg.plan;
+  const observed = o.kind === "sign" ? t(`${o.wins} wins, ${o.losses} losses in ${o.n} instances, sign test p = ${round(r.p!, 4)}`, `${o.n} 个实例中胜 ${o.wins} 负 ${o.losses}，符号检验 p = ${round(r.p!, 4)}`) : t(`ratio ×${o.ratio} (${o.lo}–${o.hi}) on ${o.n} instances`, `${o.n} 个实例上比率 ×${o.ratio}（${o.lo}–${o.hi}）`);
+  return {
+    size: plan ? (r.sizeReached ? t(`✓ Sample: ${o.n} of the planned ${plan.n} instances.`, `✓ 样本：计划 ${plan.n} 个，实际 ${o.n} 个。`) : t(`✗ Sample: only ${o.n} of the planned ${plan.n} instances; the test has less power than planned, and stopping early is a form of peeking.`, `✗ 样本：计划 ${plan.n} 个，实际只有 ${o.n} 个；检验功效低于计划，提前停止也是一种偷看。`)) : null,
+    test: plan ? (r.testAsPlanned ? t("✓ Test: the one planned.", "✓ 检验：与计划一致。") : t("✗ Test: not the one planned; a switched test is an exploratory result, not a confirmatory one.", "✗ 检验：与计划不同；换了检验就是探索性结果，而非验证性结果。")) : null,
+    verdict:
+      (r.verdict === "support"
+        ? t("Outcome: supports the hypothesis", "结果：支持假设")
+        : r.verdict === "against"
+          ? t("Outcome: significant in the opposite direction", "结果：在相反方向上显著")
+          : t("Outcome: inconclusive (not evidence that there is no effect; see the power)", "结果：不确定（不是没有效果的证据；看功效）")) + ` — ${observed}.`,
+  };
+}
+
+/** A read-only view of a pre-registration and its report, for shared links. */
+export function PreregSummary({ prereg }: { prereg: Prereg }) {
+  const { t, lang } = useT();
+  const status = preregStatus(prereg);
+  const rep = reportLines(prereg, t);
+  return (
+    <div className="mt-2 space-y-1 border border-line p-2 text-[12.5px]" data-shared-prereg={status}>
+      <div className="flex flex-wrap gap-2">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-accent-2">{t("Pre-registration", "预注册 (Pre-registration)")}</span>
+        <span className={`font-mono text-[11px] ${status === "locked" ? "text-solution" : status === "draft" ? "text-muted" : "text-warn"}`}>{statusLine(status, prereg, t, lang)}</span>
+      </div>
+      {PREREG_FIELDS.filter((k) => prereg[k].trim()).map((k) => (
+        <p key={k} className="whitespace-pre-wrap">
+          <span className="text-muted">{lang === "zh" ? LABELS[k].zh : LABELS[k].en}: </span>
+          {prereg[k]}
+        </p>
+      ))}
+      {prereg.plan && <p className="font-mono text-[11.5px] text-muted">{planLine(prereg.plan, t)}</p>}
+      {rep && <p className="font-mono text-[11.5px]">{[rep.size, rep.test, rep.verdict].filter(Boolean).join(" ")}</p>}
+    </div>
+  );
+}
+
+/** The pre-registration template of a notebook entry: four fields, a power calculator, a one-way lock and, once locked, the registered report. */
+export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: Prereg; results: string; onChange: (p: Prereg) => void; onResults: (text: string) => void }) {
   const { t, tb, lang } = useT();
   const status = preregStatus(prereg);
   const locked = !!prereg.lockedAt;
@@ -23,24 +81,26 @@ export function PreregPanel({ prereg, results, onChange }: { prereg: Prereg; res
   const [pilotN, setPilotN] = useState(180);
   const [meanLog, setMeanLog] = useState(-0.1);
   const [sdLog, setSdLog] = useState(0.2);
-  const [plan, setPlan] = useState<string | null>(null);
+  const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null } | null>(null);
   const compute = () => {
     if (kind === "sign") {
       const p = signTestPlan(wins, losses, pilotN);
-      setPlan(
-        t(
+      setPlan({
+        plan: p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05 },
+        text: t(
           `Pilot ${wins} wins / ${losses} losses in ${pilotN}: a test of ${pilotN} instances has ${Math.round(100 * p.powerAtPilot)}% power; 80% power needs ${p.need === null ? "more than 4,000 instances (or the pilot shows no edge)" : `${p.need} instances`} (exact paired sign test, two-sided, α = 0.05).`,
           `预实验 ${pilotN} 个中胜 ${wins} 负 ${losses}：${pilotN} 个实例的检验功效为 ${Math.round(100 * p.powerAtPilot)}%；80% 功效需要${p.need === null ? "超过 4,000 个实例（或预实验没有优势）" : ` ${p.need} 个实例`}（精确配对符号检验，双侧，α = 0.05）。`,
         ),
-      );
+      });
     } else {
       const n = ratioTestPlan(meanLog, sdLog);
-      setPlan(
-        t(
+      setPlan({
+        plan: { kind: "ratio", n, alpha: 0.05 },
+        text: t(
           `Pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power needs ${n} instances (normal approximation, two-sided, α = 0.05${n >= 400 ? "; capped at 400" : ""}).`,
           `预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：80% 功效需要 ${n} 个实例（正态近似，双侧，α = 0.05${n >= 400 ? "；上限 400" : ""}）。`,
         ),
-      );
+      });
     }
   };
   const numClass = "w-20 border border-line bg-bg px-1 py-0.5 font-mono text-[12px] text-fg";
@@ -49,13 +109,7 @@ export function PreregPanel({ prereg, results, onChange }: { prereg: Prereg; res
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-[11px] uppercase tracking-wider text-accent-2">{t("Pre-registration", "预注册 (Pre-registration)")}</span>
         <span className={`font-mono text-[11px] ${status === "locked" ? "text-solution" : status === "draft" ? "text-muted" : "text-warn"}`} data-prereg-status={status}>
-          {status === "draft"
-            ? t("draft: lock it before you add results", "草稿：添加结果之前先锁定")
-            : status === "locked"
-              ? t(`locked ${new Date(prereg.lockedAt!).toLocaleString(lang === "zh" ? "zh-CN" : "en-CA")} before any result · fingerprint ${prereg.fingerprint}`, `在任何结果之前锁定于 ${new Date(prereg.lockedAt!).toLocaleString("zh-CN")} · 指纹 ${prereg.fingerprint}`)
-              : status === "late"
-                ? t("locked after results were already recorded: this is a plan written in hindsight, not a pre-registration", "锁定时结果已经记录：这是事后写下的计划，不是预注册")
-                : t("the text no longer matches the fingerprint taken when it was locked: it was changed afterwards", "文本与锁定时的指纹不符：它在之后被改过")}
+          {statusLine(status, prereg, t, lang)}
         </span>
       </div>
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -92,8 +146,8 @@ export function PreregPanel({ prereg, results, onChange }: { prereg: Prereg; res
           </div>
           {plan && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-mono text-muted" data-prereg-plan>{plan}</span>
-              <button className={buttonClass} onClick={() => onChange({ ...prereg, sampleSize: prereg.sampleSize ? `${prereg.sampleSize}\n${plan}` : plan })}>
+              <span className="font-mono text-muted" data-prereg-plan>{plan.text}</span>
+              <button className={buttonClass} onClick={() => onChange({ ...prereg, sampleSize: prereg.sampleSize ? `${prereg.sampleSize}\n${plan.text}` : plan.text, plan: plan.plan ?? undefined })}>
                 {t("↓ Use this size", "↓ 使用这个样本量")}
               </button>
             </div>
@@ -101,6 +155,8 @@ export function PreregPanel({ prereg, results, onChange }: { prereg: Prereg; res
           <p className="text-xs text-muted">{t(`Defaults: the meta lab's pre-registered selection test (6 wins, 1 loss in 180), which had ${round(100 * signTestPlan(6, 1, 180).powerAtPilot, 0)}% power.`, `默认值：元推理实验室的预注册选择检验（180 个中胜 6 负 1），其功效为 ${round(100 * signTestPlan(6, 1, 180).powerAtPilot, 0)}%。`)}</p>
         </div>
       )}
+      {prereg.plan && <p className="font-mono text-[11.5px] text-muted" data-prereg-structured={`${prereg.plan.kind}|${prereg.plan.n}`}>{planLine(prereg.plan, t)}</p>}
+      {locked && <ReportEditor prereg={prereg} onChange={onChange} onResults={onResults} />}
       {!locked && (
         <div className="flex flex-wrap items-center gap-2">
           <button className={buttonClass} onClick={() => onChange(lockPrereg(prereg, results))} disabled={!preregComplete(prereg)}>
@@ -116,5 +172,62 @@ export function PreregPanel({ prereg, results, onChange }: { prereg: Prereg; res
         </div>
       )}
     </section>
+  );
+}
+
+/** The registered report: enter what happened, and the plan is checked against it. */
+function ReportEditor({ prereg, onChange, onResults }: { prereg: Prereg; onChange: (p: Prereg) => void; onResults: (text: string) => void }) {
+  const { t } = useT();
+  const kind = prereg.outcome?.kind ?? prereg.plan?.kind ?? "sign";
+  const o: PreregOutcome = prereg.outcome ?? (kind === "sign" ? { kind: "sign", wins: 0, losses: 0, n: prereg.plan?.n ?? 0 } : { kind: "ratio", ratio: 1, lo: 1, hi: 1, n: prereg.plan?.n ?? 0 });
+  const set = (patch: Partial<Record<string, number>>) => onChange({ ...prereg, outcome: { ...o, ...patch } as PreregOutcome });
+  const rep = reportLines(prereg, t);
+  const r = registeredReport(prereg);
+  const numClass = "w-20 border border-line bg-bg px-1 py-0.5 font-mono text-[12px] text-fg";
+  const num = (key: string, label: string, step = 1) => (
+    <label className="flex items-center gap-1">
+      {label}
+      <input type="number" step={step} className={numClass} value={(o as unknown as Record<string, number>)[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} aria-label={t(`Outcome ${label}`, `结果 ${label}`)} />
+    </label>
+  );
+  return (
+    <div className="space-y-1 border-t border-line pt-2" data-prereg-report={r?.verdict ?? "empty"}>
+      <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+        <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Registered report", "注册报告 (registered report)")}</span>
+        <select
+          className={`${selectClass} max-w-full`}
+          value={kind}
+          onChange={(e) => onChange({ ...prereg, outcome: e.target.value === "sign" ? { kind: "sign", wins: 0, losses: 0, n: o.n } : { kind: "ratio", ratio: 1, lo: 1, hi: 1, n: o.n } })}
+          aria-label={t("Outcome kind", "结果类型")}
+        >
+          <option value="sign">{t("sign test counts", "符号检验计数")}</option>
+          <option value="ratio">{t("ratio and 95% interval", "比率及 95% 区间")}</option>
+        </select>
+        {o.kind === "sign" ? (
+          <>
+            {num("wins", "wins")}
+            {num("losses", "losses")}
+          </>
+        ) : (
+          <>
+            {num("ratio", "ratio", 0.001)}
+            {num("lo", "lo", 0.001)}
+            {num("hi", "hi", 0.001)}
+          </>
+        )}
+        {num("n", "n")}
+      </div>
+      {!prereg.plan && <p className="text-xs text-muted">{t("No structured plan was locked (the calculator's line was not used), so the sample size and test cannot be checked automatically; compare them with the text above by hand.", "没有锁定结构化计划（没有使用计算器的那一行），所以无法自动检查样本量和检验；请与上面的文字逐一对照。")}</p>}
+      {rep && (
+        <div className="space-y-0.5 font-mono text-[11.5px]">
+          {rep.size && <p className={r!.sizeReached ? "text-solution" : "text-warn"} data-report-size={String(r!.sizeReached)}>{rep.size}</p>}
+          {rep.test && <p className={r!.testAsPlanned ? "text-solution" : "text-warn"} data-report-test={String(r!.testAsPlanned)}>{rep.test}</p>}
+          <p data-report-verdict={r!.verdict}>{rep.verdict}</p>
+          <button className={buttonClass} onClick={() => onResults([rep.size, rep.test, rep.verdict].filter(Boolean).join("\n"))}>
+            {t("↓ Write the report into Results", "↓ 把报告写入结果")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

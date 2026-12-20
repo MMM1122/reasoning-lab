@@ -1469,21 +1469,6 @@ export function regimeSweep(cfg: LeagueInstanceConfig, p: PortfolioParams, onPro
   });
 }
 
-/** Two-sided exact sign test: the chance of a split at least this uneven between a and b if each were equally likely. */
-export function signTestP(a: number, b: number): number {
-  const n = a + b;
-  if (n === 0) return 1;
-  const k = Math.max(a, b);
-  let tail = 0;
-  // P(X ≥ k) for X ~ Binomial(n, 1/2), summed in log space for stability
-  const logC = (m: number, r: number) => {
-    let s = 0;
-    for (let i = 1; i <= r; i++) s += Math.log(m - r + i) - Math.log(i);
-    return s;
-  };
-  for (let x = k; x <= n; x++) tail += Math.exp(logC(n, x) - n * Math.LN2);
-  return Math.min(1, 2 * tail);
-}
 
 /** A per-instance member choice by one split on a starting feature: `below` when feature ≤ threshold, else `above`. */
 export interface SelectStump {
@@ -1803,7 +1788,8 @@ export function preregisteredSelection(cfg: LeagueInstanceConfig, p: PortfolioPa
   };
 }
 
-export { signTestPower, seedsForPower } from "@/lib/statistics/power";
+export { signTestP, signTestPower, seedsForPower } from "@/lib/statistics/power";
+import { signTestP } from "@/lib/statistics/power";
 
 /** The pre-registered selection test one size up at budget 250 (rule fixed on seeds 1–180, tested on 181–360). */
 export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: PortfolioParams, onProgress?: (done: number, total: number) => void, test: [number, number] = [181, 360]): PreregisteredReport & { cfg: LeagueInstanceConfig } {

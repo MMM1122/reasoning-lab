@@ -298,8 +298,8 @@ export const PLANNING_FINDINGS: Finding[] = [
   {
     id: "planpowered",
     block: "data-planpowered",
-    question: { en: "Does the per-family CDCL pick on the robot with 4 balls survive a pre-registered test of the size a power analysis asks for?", zh: "4 球机器人上按类别的 CDCL 选择，能经受住功效分析所要求规模的预注册检验吗？" },
-    result: { en: "Yes: the pilot (× 0.909 on instances 31–60) asked for 25 fresh instances, and on 61–85 the pick read × 0.928 (0.88–0.97). It wins on 15 instances and loses on 10, so the saving is in the average, not in most instances.", zh: "能：预实验（实例 31–60 上 × 0.909）要求 25 个新实例，在 61–85 上这个选择读取 × 0.928（0.88–0.97）。它在 15 个实例上获胜、10 个上落败，所以节省体现在平均值上，而不是多数实例上。" },
+    question: { en: "Does the per-family CDCL pick on the robot survive a pre-registered test of the size a power analysis asks for?", zh: "机器人上按类别的 CDCL 选择，能经受住功效分析所要求规模的预注册检验吗？" },
+    result: { en: "Yes: the pilot (× 0.909 on instances 31–60) asked for 25 fresh instances, and on 61–85 the pick read × 0.928 (0.88–0.97). With 3 balls the pilot (× 0.921) asked for 16, and on 61–76 it read × 0.939 (0.90–0.98). It wins on only 15 of 25 and 10 of 16 instances, so the saving is in the average, not in most instances.", zh: "能：预实验（实例 31–60 上 × 0.909）要求 25 个新实例，在 61–85 上这个选择读取 × 0.928（0.88–0.97）。3 个球时预实验（× 0.921）要求 16 个，在 61–76 上读取 × 0.939（0.90–0.98）。它只在 25 个中的 15 个、16 个中的 10 个实例上获胜，所以节省体现在平均值上，而不是多数实例上。" },
     verdict: "gain",
     replication: "yes",
   },

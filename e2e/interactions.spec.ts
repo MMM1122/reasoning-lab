@@ -799,10 +799,55 @@ test("a pre-registered notebook entry: plan, size it from a pilot, lock it, then
   await expect(pr.getByLabel("Hypothesis to test")).not.toBeEditable();
   await expect(results).toBeEnabled();
   await results.fill("14 rescued, 3 lost, p = 0.013.");
+  await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", "sign|420");
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome wins").fill("14");
+  await report.getByLabel("Outcome losses").fill("3");
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-test]")).toHaveAttribute("data-report-test", "true");
+  await report.getByLabel("Outcome n").fill("180");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await report.getByLabel("Outcome n").fill("420");
   await page.reload();
   await expect(page.locator("[data-prereg]")).toHaveAttribute("data-prereg", "locked");
+  await expect(page.locator("[data-prereg-report]")).toHaveAttribute("data-prereg-report", "support");
   // a textarea's initial text joins its label's text content after a reload, so find it by its accessible name
   await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue("14 rescued, 3 lost, p = 0.013.");
+});
+
+test("a locked pre-registration travels in a share link and is shown in the shared preview", async ({ page, browser }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("Luby x 16 with phase saving reads fewer literals on the robot.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio on instances 61 onwards.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.0953");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("80% power needs 25 instances");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Support if the interval lies below 1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await expect(report.getByLabel("Outcome kind")).toHaveValue("ratio");
+  await report.getByLabel("Outcome ratio").fill("0.928");
+  await report.getByLabel("Outcome lo").fill("0.88");
+  await report.getByLabel("Outcome hi").fill("0.97");
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await report.getByRole("button", { name: "↓ Write the report into Results" }).click();
+  await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue(/Outcome: supports the hypothesis/);
+  await page.getByRole("button", { name: "⧉ Share link" }).click();
+  const url = await page.getByLabel("Share link").inputValue();
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await p2.goto(url);
+  const shared = p2.locator("[data-shared-prereg]");
+  await expect(shared).toHaveAttribute("data-shared-prereg", "locked");
+  await expect(shared).toContainText("Planned: 95% interval of the geometric-mean ratio on 25 instances");
+  await expect(shared).toContainText("Outcome: supports the hypothesis");
+  await other.close();
 });
 
 test("the Exam Lab's research-methods topic: seven checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
@@ -836,6 +881,12 @@ test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sampl
   await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-test", "0.928");
   await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-signs", "15/10");
   await expect(pp.locator("[data-planpowered-verdict]")).toContainText("as you predicted");
+  await pp.getByLabel("Powered test problem").selectOption("robot-3");
+  await expect(pp.locator("[data-planpowered-result]")).toHaveCount(0);
+  await pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 3 balls" }).click();
+  await expect(pp.locator("[data-planpowered-need]")).toHaveAttribute("data-planpowered-need", "16", { timeout: 60000 });
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-test", "0.939");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-signs", "10/6");
 });
 
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {

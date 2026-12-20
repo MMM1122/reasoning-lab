@@ -826,4 +826,16 @@ describe("a powered, pre-registered test of the per-family CDCL pick", () => {
     expect(r.lossRatio).toBeGreaterThan(1);
     expect(r.lossRatio).toBeLessThan(1.07);
   });
+
+  it("the same pipeline on the robot with 3 balls asks for 16 instances, and the pick holds on 61–76, winning 10 and losing 6", { timeout: 300000 }, () => {
+    const r = planRestartPowered("robot-3");
+    expect(r.picked).toBe("luby-16-all");
+    expect(round(r.pilot.ratio, 3)).toBe(0.921);
+    expect([r.need, r.needHalf]).toEqual([16, 63]);
+    expect(r.testSeeds).toEqual([61, 76]);
+    expect(round(r.test.ratio, 3)).toBe(0.939);
+    expect(r.test.hi).toBeLessThan(1);
+    expect([r.cheaper, r.dearer]).toEqual([10, 6]);
+    expect(round(r.signP, 2)).toBe(0.45);
+  });
 });

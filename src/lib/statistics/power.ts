@@ -1,5 +1,21 @@
 /** Power and sample-size calculations, kept free of the algorithm modules so any page can use them. */
 
+/** Two-sided exact sign test: the chance of a split at least this uneven between a and b if each were equally likely. */
+export function signTestP(a: number, b: number): number {
+  const n = a + b;
+  if (n === 0) return 1;
+  const k = Math.max(a, b);
+  let tail = 0;
+  // P(X ≥ k) for X ~ Binomial(n, 1/2), summed in log space for stability
+  const logC = (m: number, r: number) => {
+    let s = 0;
+    for (let i = 1; i <= r; i++) s += Math.log(m - r + i) - Math.log(i);
+    return s;
+  };
+  for (let x = k; x <= n; x++) tail += Math.exp(logC(n, x) - n * Math.LN2);
+  return Math.min(1, 2 * tail);
+}
+
 /**
  * Power of the paired sign test used by the meta lab's selection tests. Each test instance is, independently, a rescue (only the new rule
  * solves it) with probability `rescue`, a loss with probability `loss`, and a tie otherwise. The test "detects" the

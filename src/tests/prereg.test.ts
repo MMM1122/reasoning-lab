@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { registeredReport, validPrereg, type Prereg } from "@/lib/persistence/prereg";
+import { decodeShare, encodeShare, toSharedEntry } from "@/lib/persistence/share";
+import { signTestP } from "@/lib/statistics/power";
 import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
@@ -43,3 +46,61 @@ describe("the notebook's pre-registration", () => {
     expect(ratioTestPlan(-0.1, 0.2)).toBe(32);
   });
 });
+
+describe("the registered report and shared pre-registrations", () => {
+  const plan = { kind: "sign" as const, n: 420, alpha: 0.05 };
+  const locked = (extra: Partial<Prereg> = {}) => lockPrereg({ ...emptyPrereg(), ...filled, plan, ...extra }, "", 1000);
+
+  it("a structured plan joins the fingerprint, and plans without one keep their old print", () => {
+    const base = { ...emptyPrereg(), ...filled };
+    expect(preregFingerprint({ ...base, plan })).not.toBe(preregFingerprint(base));
+    const l = locked();
+    expect(preregStatus({ ...l, plan: { ...plan, n: 180 } })).toBe("altered");
+    // the outcome is entered after locking and does not alter it
+    expect(preregStatus({ ...l, outcome: { kind: "sign", wins: 14, losses: 3, n: 420 } })).toBe("locked");
+  });
+
+  it("checks the sample, the test and the outcome against the plan", () => {
+    expect(registeredReport(locked())).toBeNull();
+    expect(registeredReport({ ...emptyPrereg(), ...filled, outcome: { kind: "sign", wins: 14, losses: 3, n: 420 } })).toBeNull();
+    const powered = registeredReport({ ...locked(), outcome: { kind: "sign", wins: 14, losses: 3, n: 420 } })!;
+    expect(powered).toMatchObject({ sizeReached: true, testAsPlanned: true, verdict: "support" });
+    expect(powered.p).toBeCloseTo(signTestP(14, 3), 12);
+    expect(registeredReport({ ...locked(), outcome: { kind: "sign", wins: 6, losses: 1, n: 180 } })).toMatchObject({ sizeReached: false, verdict: "inconclusive" });
+    expect(registeredReport({ ...locked(), outcome: { kind: "sign", wins: 2, losses: 15, n: 420 } })!.verdict).toBe("against");
+    const ratio = registeredReport({ ...locked(), outcome: { kind: "ratio", ratio: 0.928, lo: 0.88, hi: 0.97, n: 25 } })!;
+    expect(ratio).toMatchObject({ sizeReached: false, testAsPlanned: false, verdict: "support" });
+    expect(registeredReport({ ...locked(), outcome: { kind: "ratio", ratio: 1.1, lo: 1.02, hi: 1.2, n: 500 } })!.verdict).toBe("against");
+    const noPlan = lockPrereg({ ...emptyPrereg(), ...filled }, "");
+    expect(registeredReport({ ...noPlan, outcome: { kind: "ratio", ratio: 0.97, lo: 0.9, hi: 1.04, n: 30 } })).toMatchObject({ sizeReached: null, testAsPlanned: null, verdict: "inconclusive" });
+  });
+
+  it("validates pre-registrations from links and files, refusing malformed ones", () => {
+    const l = { ...locked(), outcome: { kind: "sign" as const, wins: 14, losses: 3, n: 420 } };
+    expect(validPrereg(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    expect(validPrereg({ ...l, fingerprint: "nothex!!" })).toBeNull();
+    expect(validPrereg({ ...l, lockedAt: "yesterday" })).toBeNull();
+    expect(validPrereg({ ...l, plan: { kind: "t", n: 1, alpha: 0.05 } })).toBeNull();
+    expect(validPrereg({ ...l, outcome: { kind: "sign", wins: "x", losses: 1, n: 2 } })).toBeNull();
+    expect(validPrereg({ ...l, hypothesis: 3 })).toBeNull();
+    expect(validPrereg(null)).toBeNull();
+    // unknown keys are dropped
+    expect(Object.keys(validPrereg({ ...emptyPrereg(), extra: 1 })!)).toEqual(["hypothesis", "test", "sampleSize", "decisionRule"]);
+  });
+
+  it("travels in a share link with its lock, and a link with a damaged one is refused", () => {
+    const l = locked();
+    const entry = toSharedEntry({ name: "Powered test", module: "meta-reasoning", prereg: l });
+    const back = decodeShare(encodeShare({ v: 1, entry }), ["meta-reasoning"])!;
+    expect(back.v === 1 && back.entry.prereg).toEqual(l);
+    expect(back.v === 1 && preregStatus(back.entry.prereg!)).toBe("locked");
+    const tampered = toSharedEntry({ name: "Powered test", module: "meta-reasoning", prereg: { ...l, sampleSize: "180" } });
+    const t2 = decodeShare(encodeShare({ v: 1, entry: tampered }), ["meta-reasoning"])!;
+    expect(t2.v === 1 && preregStatus(t2.entry.prereg!)).toBe("altered");
+    const broken = { ...entry, prereg: { ...l, fingerprint: 42 } } as unknown as typeof entry;
+    expect(decodeShare(encodeShare({ v: 1, entry: broken }), ["meta-reasoning"])).toBeNull();
+    // entries without one are unchanged
+    expect("prereg" in toSharedEntry({ name: "x", module: "search" })).toBe(false);
+  });
+});
+

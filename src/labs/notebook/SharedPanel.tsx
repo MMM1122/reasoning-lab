@@ -1,6 +1,7 @@
 "use client";
 import { useT } from "@/hooks/useT";
 import { useRouter } from "next/navigation";
+import { PreregSummary } from "./PreregPanel";
 import { moduleById } from "@/data/modules";
 import { buttonClass } from "@/components/simulation/Controls";
 import { stashReopen, useNotebook } from "@/store/notebook";
@@ -84,6 +85,7 @@ function SharedItem({ item, many, added, onAdd, onDismiss }: { item: ShareItem; 
     <div className={many ? "border-t border-line pt-3" : ""} data-shared-item={entry.name}>
       <h2 className="mt-1 font-serif text-xl">{entry.name}</h2>
       <div className="font-mono text-[11px] text-muted">{mod ? tb(mod.title) : t("free-form entry", "自由条目")}</div>
+      {entry.prereg && <PreregSummary prereg={entry.prereg} />}
       {entry.results && <pre className="mt-2 whitespace-pre-wrap border border-line p-2 font-mono text-[12px]">{entry.results}</pre>}
       {rows.length > 0 && (
         <div className="mt-2 max-w-full overflow-auto" tabIndex={0} aria-label={t("Shared result rows", "分享的结果行")}>

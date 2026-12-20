@@ -41,13 +41,15 @@ export function CdclChoicePanel() {
   const [ppSize, setPpSize] = useState<"few" | "mid" | "many" | "">("");
   const [ppOutcome, setPpOutcome] = useState<"holds" | "fails" | "">("");
   const [pp, setPp] = useState<{ report: PlanPoweredReport; size: "few" | "mid" | "many"; outcome: "holds" | "fails" } | null>(null);
+  const [ppCell, setPpCell] = useState<"robot-4" | "robot-3">("robot-4");
+  const ppBalls = ppCell === "robot-4" ? 4 : 3;
   const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered";
   const runPp = () => {
     if (!ppSize || !ppOutcome) return;
     setError(null);
     const size = ppSize,
       outcome = ppOutcome;
-    jobs.run({ kind: "planpowered", cell: "robot-4" }).then(
+    jobs.run({ kind: "planpowered", cell: ppCell }).then(
       (r) => r.kind === "planpowered" && setPp({ report: r.report, size, outcome }),
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
@@ -813,10 +815,17 @@ export function CdclChoicePanel() {
         <div className="space-y-2 border-t border-line pt-3" data-planpowered>
           <p className="text-xs text-muted">
             {t(
-              "The per-family pick on the robot with 4 balls looked reliably cheaper on 30 held-out instances. Before believing it, give it the treatment the meta lab gave its one positive result. The pick is fixed on instances 1–30. Its effect on instances 31–60 is the pilot: from the mean and spread of the log read ratios, a power calculation says how many fresh instances a test needs to detect an effect of that size 80% of the time at the 5% level. The pick is then tested once on that many new instances, from 61 on. The question, the test (the 95% interval of the geometric-mean ratio lies below 1) and the sample size are all fixed before the test instances are solved.",
-              "4 个球的机器人上按类别的选择，在 30 个留出实例上看起来可靠地更便宜。在相信它之前，像元推理实验室对待它唯一的正面结果那样对待它。选择在实例 1–30 上固定。它在实例 31–60 上的效果是预实验（pilot）：根据对数读取比率的均值和离散程度，功效计算（power calculation）给出一次检验需要多少个新实例，才能在 5% 水平下有 80% 的把握检测到同样大小的效果。然后在从 61 开始的这么多新实例上只检验一次。问题、检验（几何平均比率的 95% 区间低于 1）和样本量，都在求解测试实例之前固定。",
+              "The per-family pick on the robot looked reliably cheaper on 30 held-out instances, with 4 balls and with 3. Before believing it, give it the treatment the meta lab gave its one positive result. The pick is fixed on instances 1–30. Its effect on instances 31–60 is the pilot: from the mean and spread of the log read ratios, a power calculation says how many fresh instances a test needs to detect an effect of that size 80% of the time at the 5% level. The pick is then tested once on that many new instances, from 61 on. The question, the test (the 95% interval of the geometric-mean ratio lies below 1) and the sample size are all fixed before the test instances are solved.",
+              "机器人上按类别的选择（4 个球和 3 个球）在 30 个留出实例上看起来可靠地更便宜。在相信它之前，像元推理实验室对待它唯一的正面结果那样对待它。选择在实例 1–30 上固定。它在实例 31–60 上的效果是预实验（pilot）：根据对数读取比率的均值和离散程度，功效计算（power calculation）给出一次检验需要多少个新实例，才能在 5% 水平下有 80% 的把握检测到同样大小的效果。然后在从 61 开始的这么多新实例上只检验一次。问题、检验（几何平均比率的 95% 区间低于 1）和样本量，都在求解测试实例之前固定。",
             )}
           </p>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span>{t("Problem", "问题")}</span>
+            <select className={`${selectClass} max-w-full`} value={ppCell} onChange={(e) => setPpCell(e.target.value as "robot-4" | "robot-3")} aria-label={t("Powered test problem", "功效检验问题")}>
+              <option value="robot-4">{t("robot, 4 balls", "机器人，4 个球")}</option>
+              <option value="robot-3">{t("robot, 3 balls", "机器人，3 个球")}</option>
+            </select>
+          </label>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
             <span>{t("The power analysis will ask for…", "功效分析会要求……")}</span>
@@ -836,9 +845,9 @@ export function CdclChoicePanel() {
             </select>
           </label>
           <button className={buttonClass} onClick={runPp} disabled={running || !ppSize || !ppOutcome}>
-            {jobs.busy === "planpowered" ? t("Running…", "运行中…") : t("▶ Pilot, power analysis, then one test on the robot with 4 balls", "▶ 预实验、功效分析，然后在 4 个球的机器人上检验一次")}
+            {jobs.busy === "planpowered" ? t("Running…", "运行中…") : t(`▶ Pilot, power analysis, then one test on the robot with ${ppBalls} balls`, `▶ 预实验、功效分析，然后在 ${ppBalls} 个球的机器人上检验一次`)}
           </button>
-          {pp && (() => {
+          {pp && pp.report.cell === ppCell && (() => {
             const r = pp.report;
             const size = r.need < 50 ? "few" : r.need <= 200 ? "mid" : "many";
             const outcome = r.test.hi < 1 ? "holds" : "fails";
