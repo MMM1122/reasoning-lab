@@ -1052,6 +1052,16 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(pw.locator('[data-curve-tip="3"]')).toContainText("True ×1.025");
   await pw.getByText("Table view").click();
   await expect(pw.locator("[data-curve-table] tbody tr")).toHaveCount(7);
+  const pc = re.locator("[data-pilot-check]");
+  await pc.getByLabel("Pilot size prediction").selectOption("closer");
+  await pc.getByRole("button", { name: "▶ Power curves with 30-, 60- and 90-instance pilots" }).click();
+  const ps = pc.locator("[data-pilot-size]");
+  await expect(ps).toHaveAttribute("data-at-one", "70.9|75|77.2", { timeout: 30000 });
+  await expect(ps).toHaveAttribute("data-tested-at-margin", "229|95|52");
+  await expect(ps).toContainText("as you predicted");
+  await expect(pc.locator("[data-pilot-legend]")).toHaveAttribute("data-pilot-legend", "3");
+  await pc.locator('[data-pilot-point="2"]').focus();
+  await expect(pc.locator('[data-pilot-tip="2"]')).toContainText("90 → 77.2% of 1437");
   await page.goto("/notebook");
   await expect(page.getByRole("button", { name: /^Non-inferiority test · towers-5, margin 20%, instances 301–310/ })).toHaveCount(1);
   // the saved re-estimated test fills a registered report planned the same way, interim SD included
@@ -1165,10 +1175,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: twelve checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirteen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(12);
+  await expect(page.locator("fieldset")).toHaveCount(13);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -1558,7 +1568,7 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   const f = page.locator("[data-findings]");
   await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|3|5|10|4");
   await expect(f.locator("[data-finding]")).toHaveCount(22);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "47|9|2.35|2");
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "48|9|2.40|2");
   await f.getByLabel("Findings filter").selectOption("gain");
   await expect(f.locator("[data-finding]")).toHaveCount(8);
   await f.getByLabel("Findings filter").selectOption("rest");
@@ -1571,10 +1581,10 @@ test("the planning lab's findings record covers CDCL settings and shrink rules a
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
   const f = page.locator('[data-findings="planning"]');
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "25|6|9|5|5");
-  await expect(f.locator("[data-finding]")).toHaveCount(25);
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "26|6|10|5|5");
+  await expect(f.locator("[data-finding]")).toHaveCount(26);
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(15);
+  await expect(f.locator("[data-finding]")).toHaveCount(16);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(10);
   const dl = page.waitForEvent("download");
@@ -1709,6 +1719,9 @@ for (const theme of ["dark", "light"] as const) {
       const n = await surfaces.count();
       for (let i = 0; i < n; i++) {
         const wrapper = page.locator(".recharts-wrapper").filter({ has: page.locator("svg.recharts-surface[tabindex='0']") }).nth(i);
+        // each chart is named, and its description says how to read it from the keyboard
+        await expect(surfaces.nth(i)).toHaveAccessibleName(/\w/);
+        await expect(surfaces.nth(i).locator("desc").first()).toHaveText(/arrow keys/);
         await surfaces.nth(i).focus();
         await page.keyboard.press("ArrowRight");
         const tip = wrapper.locator(".recharts-tooltip-wrapper");

@@ -24,6 +24,8 @@ import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { round } from "@/lib/statistics/stats";
 import { lockPrereg, planSensitivity, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
 import { marginTestSize, ratioPower } from "@/lib/statistics/power";
+import { pilotSizeCurves } from "@/lib/statistics/reestimateSim";
+import { pilotGain } from "@/labs/planning/PlanTestResults";
 
 const ans = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer as number;
 
@@ -237,8 +239,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are twelve, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `meta-reasoning-${n}`));
+  it("are thirteen, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -248,6 +250,10 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     // the wrong options: 1.96 alone, no √n, dividing by n
     expect([round(Math.exp(-1.96 * 0.169 / 5), 2), round(Math.exp(-2.8 * 0.169), 2), round(Math.exp((-2.8 * 0.169) / 25), 2)]).toEqual([0.94, 0.62, 0.98]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-12")!.answer).toBe(0);
+    // question 13 quotes the pilot-size curves
+    const g = pilotGain(pilotSizeCurves(0.25, 0.1));
+    expect(g.at1.map((r) => Math.round(1000 * r) / 10)).toEqual([70.9, 75, 77.2]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-13")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

@@ -8,7 +8,7 @@ import { DECISION_PRESETS, bestAction, certaintyEquivalent, evpi, expectedUtilit
 import { buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { TeX } from "@/components/mathematics/TeX";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const COLORS = ["var(--accent)", "var(--frontier)", "var(--current)", "var(--error)"];
 const NAMES: Record<string, { en: string; zh: string }> = {
@@ -138,7 +138,7 @@ export function DecisionLab() {
         <Panel title={t(`Sensitivity: EU as P(${p.states[0]}) varies`, `敏感性：EU 随 P(${p.states[0]}) 变化`)}>
           <div className="h-52">
             <ResponsiveContainer>
-              <LineChart data={sens}>
+              <LineChart data={sens} title={t(`Expected utility as P(${p.states[0]}) varies`, `EU 随 P(${p.states[0]}) 变化`)} desc={t("One line per action; the dashed line marks the current probability." + CHART_KEYS.en, "每个行动一条线；虚线标出当前概率。" + CHART_KEYS.zh)}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="p" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />

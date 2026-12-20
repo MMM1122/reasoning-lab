@@ -335,8 +335,40 @@ export function ReestimateCurveView({ points, margin, prediction }: { points: Re
   );
 }
 
-/** Pass rate against the true ratio for both plans; each ratio is a focusable column with a crosshair tooltip. */
+/** One line of a rate chart: its name, colour token and one rate per true ratio. */
+export interface RateSeries {
+  name: string;
+  color: string;
+  rates: number[];
+}
+
+/** Pass rate of both plans against the true ratio; each ratio is a focusable column with a crosshair tooltip. */
 export function CurveChart({ points, margin }: { points: ReestimateCurvePoint[]; margin: number }) {
+  const { t } = useT();
+  const tip = (i: number) => {
+    const p = points[i];
+    return t(
+      `True ×${p.ratio.toFixed(3)}: fixed ${round(100 * p.fixedRate, 1)}%, re-estimated ${round(100 * p.adjustedRate, 1)}% of ${p.tested} tested studies (of ${p.studies}); mean n ${round(p.fixedMeanN, 0)} and ${round(p.adjustedMeanN, 0)}`,
+      `真实 ×${p.ratio.toFixed(3)}：在 ${p.tested} 次被检验的研究中（共 ${p.studies} 次），固定计划通过 ${round(100 * p.fixedRate, 1)}%，重估计划 ${round(100 * p.adjustedRate, 1)}%；平均 n 为 ${round(p.fixedMeanN, 0)} 和 ${round(p.adjustedMeanN, 0)}`,
+    );
+  };
+  const series: RateSeries[] = [
+    { name: t("fixed plan", "固定计划"), color: "var(--series-1)", rates: points.map((p) => p.fixedRate) },
+    { name: t("re-estimated plan", "重估计划"), color: "var(--series-2)", rates: points.map((p) => p.adjustedRate) },
+  ];
+  const label = t(
+    `Line chart: pass rate of the fixed and re-estimated plans at ${points.length} true ratios from ×${points[0].ratio} to ×${points[points.length - 1].ratio}; the margin is ×${round(1 + margin, 2)}. Tab to a ratio for its values; the table view below has every number.`,
+    `折线图：固定计划和重估计划在 ${points.length} 个真实比率（×${points[0].ratio} 到 ×${points[points.length - 1].ratio}）上的通过率；界值为 ×${round(1 + margin, 2)}。用制表键 (Tab) 移到某个比率可查看数值；下方的表格视图列出全部数字。`,
+  );
+  return <RateChart ratios={points.map((p) => p.ratio)} series={series} margin={margin} tip={tip} label={label} data="curve" />;
+}
+
+/**
+ * A line chart of pass rates against the true ratio, with a legend, the planned 80% and the margin marked, and one
+ * focusable column per ratio whose tooltip text comes from `tip`. `data` names its data attributes (data-{data}-chart,
+ * data-{data}-point, data-{data}-tip).
+ */
+export function RateChart({ ratios, series, margin, tip, label, data }: { ratios: number[]; series: RateSeries[]; margin: number; tip: (i: number) => string; label: string; data: string }) {
   const { t } = useT();
   const [active, setActive] = useState<number | null>(null);
   const W = 480,
@@ -345,31 +377,18 @@ export function CurveChart({ points, margin }: { points: ReestimateCurvePoint[];
     right = 28,
     top = 28,
     bottom = 30;
-  const lo = points[0].ratio,
-    hi = points[points.length - 1].ratio;
+  const lo = ratios[0],
+    hi = ratios[ratios.length - 1];
   const x = (v: number) => left + ((v - lo) / (hi - lo || 1)) * (W - left - right);
   const y = (rate: number) => top + (1 - rate) * (H - top - bottom);
-  const series = [
-    { key: "fixedRate" as const, name: t("fixed plan", "固定计划"), color: "var(--series-1)" },
-    { key: "adjustedRate" as const, name: t("re-estimated plan", "重估计划"), color: "var(--series-2)" },
-  ];
-  const path = (k: "fixedRate" | "adjustedRate") => points.map((p, i) => `${i ? "L" : "M"}${x(p.ratio).toFixed(1)},${y(p[k]).toFixed(1)}`).join(" ");
-  const colW = (W - left - right) / Math.max(1, points.length - 1);
-  const ap = active === null ? null : points[active];
-  const tip = (p: ReestimateCurvePoint) =>
-    t(
-      `True ×${p.ratio.toFixed(3)}: fixed ${round(100 * p.fixedRate, 1)}%, re-estimated ${round(100 * p.adjustedRate, 1)}% of ${p.tested} tested studies (of ${p.studies}); mean n ${round(p.fixedMeanN, 0)} and ${round(p.adjustedMeanN, 0)}`,
-      `真实 ×${p.ratio.toFixed(3)}：在 ${p.tested} 次被检验的研究中（共 ${p.studies} 次），固定计划通过 ${round(100 * p.fixedRate, 1)}%，重估计划 ${round(100 * p.adjustedRate, 1)}%；平均 n 为 ${round(p.fixedMeanN, 0)} 和 ${round(p.adjustedMeanN, 0)}`,
-    );
-  const label = t(
-    `Line chart: pass rate of the fixed and re-estimated plans at ${points.length} true ratios from ×${lo} to ×${hi}; the margin is ×${round(1 + margin, 2)}. Tab to a ratio for its values; the table view below has every number.`,
-    `折线图：固定计划和重估计划在 ${points.length} 个真实比率（×${lo} 到 ×${hi}）上的通过率；界值为 ×${round(1 + margin, 2)}。用制表键 (Tab) 移到某个比率可查看数值；下方的表格视图列出全部数字。`,
-  );
+  const path = (rates: number[]) => rates.map((r, i) => `${i ? "L" : "M"}${x(ratios[i]).toFixed(1)},${y(r).toFixed(1)}`).join(" ");
+  const colW = (W - left - right) / Math.max(1, ratios.length - 1);
+  const attr = (k: string, v: string | number) => ({ [`data-${data}-${k}`]: v });
   return (
     <div className="relative w-full max-w-xl" onMouseLeave={() => setActive(null)}>
-      <div className="flex flex-wrap gap-3 text-[11px] text-fg" data-curve-legend>
+      <div className="flex flex-wrap gap-3 text-[11px] text-fg" {...attr("legend", series.length)}>
         {series.map((s) => (
-          <span key={s.key} className="flex items-center gap-1">
+          <span key={s.name} className="flex items-center gap-1">
             <svg width="16" height="8" aria-hidden="true">
               <line x1="0" x2="16" y1="4" y2="4" stroke={s.color} strokeWidth="2" />
             </svg>
@@ -377,7 +396,7 @@ export function CurveChart({ points, margin }: { points: ReestimateCurvePoint[];
           </span>
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} data-curve-chart>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} {...attr("chart", "")}>
         {[0, 0.25, 0.5, 0.75, 1].map((g) => (
           <g key={g}>
             <line x1={left} x2={W - right} y1={y(g)} y2={y(g)} stroke="var(--border)" strokeWidth={0.5} />
@@ -394,49 +413,88 @@ export function CurveChart({ points, margin }: { points: ReestimateCurvePoint[];
         <text x={x(1 + margin) - 4} y={top - 6} textAnchor="end" fontSize={10} fill="var(--warning)">
           {t("margin", "界值")}
         </text>
-        {ap && <line x1={x(ap.ratio)} x2={x(ap.ratio)} y1={top} y2={H - bottom} stroke="var(--muted)" strokeWidth={1} />}
+        {active !== null && <line x1={x(ratios[active])} x2={x(ratios[active])} y1={top} y2={H - bottom} stroke="var(--muted)" strokeWidth={1} />}
         {series.map((s) => (
-          <path key={s.key} d={path(s.key)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />
+          <path key={s.name} d={path(s.rates)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />
         ))}
-        {series.map((s) =>
-          points.map((p) => <circle key={`${s.key}-${p.ratio}`} cx={x(p.ratio)} cy={y(p[s.key])} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />),
-        )}
-        {points.map((p, i) => (
+        {series.map((s) => s.rates.map((r, i) => <circle key={`${s.name}-${i}`} cx={x(ratios[i])} cy={y(r)} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />))}
+        {ratios.map((ratio, i) => (
           <g
-            key={`col-${p.ratio}`}
+            key={`col-${ratio}`}
             tabIndex={0}
             role="img"
-            aria-label={tip(p)}
+            aria-label={tip(i)}
             className="outline-none"
-            data-curve-point={i}
+            {...attr("point", i)}
             onMouseEnter={() => setActive(i)}
             onFocus={() => setActive(i)}
             onBlur={() => setActive((a) => (a === i ? null : a))}
           >
-            <rect x={x(p.ratio) - colW / 2} y={top} width={colW} height={H - top - bottom} fill="transparent" />
-            {active === i && <rect x={x(p.ratio) - 8} y={top - 2} width={16} height={H - top - bottom + 4} fill="none" stroke="var(--accent)" strokeWidth={1.5} />}
+            <rect x={x(ratio) - colW / 2} y={top} width={colW} height={H - top - bottom} fill="transparent" />
+            {active === i && <rect x={x(ratio) - 8} y={top - 2} width={16} height={H - top - bottom + 4} fill="none" stroke="var(--accent)" strokeWidth={1.5} />}
           </g>
         ))}
         <line x1={left} x2={W - right} y1={H - bottom} y2={H - bottom} stroke="var(--border)" />
-        {points.map((p) => (
-          <text key={`t-${p.ratio}`} x={x(p.ratio)} y={H - bottom + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
-            ×{p.ratio.toFixed(3)}
+        {ratios.map((ratio) => (
+          <text key={`t-${ratio}`} x={x(ratio)} y={H - bottom + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
+            ×{ratio.toFixed(3)}
           </text>
         ))}
         <text x={(left + W - right) / 2} y={H - 3} textAnchor="middle" fontSize={10} fill="var(--muted)">
           {t("true ratio (new cost ÷ old)", "真实比率（新代价 ÷ 旧代价）")}
         </text>
       </svg>
-      {ap && active !== null && (
+      {active !== null && (
         <div
           role="tooltip"
-          data-curve-tip={active}
+          {...attr("tip", active)}
           className="pointer-events-none absolute z-10 w-max max-w-[17rem] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-fg shadow-sm"
-          style={{ left: `${(100 * x(ap.ratio)) / W}%`, top: "30%", transform: x(ap.ratio) > W / 2 ? "translateX(calc(-100% - 10px))" : "translateX(10px)" }}
+          style={{ left: `${(100 * x(ratios[active])) / W}%`, top: "30%", transform: x(ratios[active]) > W / 2 ? "translateX(calc(-100% - 10px))" : "translateX(10px)" }}
         >
-          {tip(ap)}
+          {tip(active)}
         </div>
       )}
+    </div>
+  );
+}
+
+export type PilotPred = "closer" | "same";
+
+/** Did the largest pilot bring the fixed plan's pass rate at no true difference closer to the planned 80% than the smallest? */
+export function pilotGain(curves: { pilotN: number; points: ReestimateCurvePoint[] }[]): { at1: number[]; got: PilotPred } {
+  const at1 = curves.map((c) => c.points.find((p) => Math.abs(p.ratio - 1) < 1e-9)!.fixedRate);
+  return { at1, got: at1[at1.length - 1] - at1[0] > 0.02 ? "closer" : "same" };
+}
+
+/** The fixed plan's pass rate for each pilot size, with how many studies at the margin ran a test at all. */
+export function PilotSizeView({ curves, margin, prediction }: { curves: { pilotN: number; points: ReestimateCurvePoint[] }[]; margin: number; prediction: PilotPred }) {
+  const { t } = useT();
+  const { at1, got } = pilotGain(curves);
+  const ratios = curves[0].points.map((p) => p.ratio);
+  const last = ratios.length - 1;
+  const pc = (x: number) => `${round(100 * x, 1)}%`;
+  const series: RateSeries[] = curves.map((c, k) => ({ name: t(`${c.pilotN}-instance pilot`, `${c.pilotN} 实例预实验`), color: `var(--series-${k + 1})`, rates: c.points.map((p) => p.fixedRate) }));
+  const tip = (i: number) =>
+    t(
+      `True ×${ratios[i].toFixed(3)}, fixed plan: ${curves.map((c) => `${c.pilotN} → ${pc(c.points[i].fixedRate)} of ${c.points[i].tested}`).join("; ")}`,
+      `真实 ×${ratios[i].toFixed(3)}，固定计划：${curves.map((c) => `${c.pilotN} → ${c.points[i].tested} 次中 ${pc(c.points[i].fixedRate)}`).join("；")}`,
+    );
+  const atMargin = curves.map((c) => c.points[last]);
+  // false passes counted over every study, tested or not
+  const overall = Math.max(...atMargin.map((p) => (p.tested * p.fixedRate) / p.studies));
+  const label = t(
+    `Line chart: the fixed plan's pass rate at ${ratios.length} true ratios, one line per pilot size (${curves.map((c) => c.pilotN).join(", ")}). Tab to a ratio for its values.`,
+    `折线图：固定计划在 ${ratios.length} 个真实比率上的通过率，每种预实验规模（${curves.map((c) => c.pilotN).join("、")}）一条线。用制表键 (Tab) 移到某个比率可查看数值。`,
+  );
+  return (
+    <div className="space-y-1" data-pilot-size data-at-one={at1.map((r) => round(100 * r, 1)).join("|")} data-tested-at-margin={atMargin.map((p) => p.tested).join("|")}>
+      <p className={got === prediction ? "text-solution text-xs" : "text-warn text-xs"}>
+        {t(
+          `With no true difference the fixed plan passed ${at1.map(pc).join(", ")} of its tested studies with ${curves.map((c) => c.pilotN).join(", ")}-instance pilots${got === prediction ? " — as you predicted" : " — not what you predicted"}: a larger pilot gives a less noisy estimate to size from, so fewer tests are planned too small. At the margin the larger pilots also screen out more studies (${atMargin.map((p) => p.tested).join(", ")} of ${atMargin[0].studies} ran a test), so the error rate among the few tested is noisy (${atMargin.map((p) => pc(p.fixedRate)).join(", ")}); counted over every study, false passes were at most ${pc(overall)}.`,
+          `没有真实差异时，使用 ${curves.map((c) => c.pilotN).join("、")} 实例预实验的固定计划在被检验的研究中分别通过 ${at1.map(pc).join("、")}${got === prediction ? "——与你的预测一致" : "——与你的预测不同"}：更大的预实验给出噪声更小的估计来确定规模，所以更少的检验被计划得太小。在界值处，更大的预实验也筛掉更多研究（${atMargin[0].studies} 次中分别有 ${atMargin.map((p) => p.tested).join("、")} 次进行了检验），所以少数被检验研究中的错误率有噪声（${atMargin.map((p) => pc(p.fixedRate)).join("、")}）；按所有研究计算，错误通过至多为 ${pc(overall)}。`,
+        )}
+      </p>
+      <RateChart ratios={ratios} series={series} margin={margin} tip={tip} label={label} data="pilot" />
     </div>
   );
 }

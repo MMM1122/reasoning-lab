@@ -1,7 +1,8 @@
 "use client";
+import { useT } from "@/hooks/useT";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import type { AccuracyRow, HeuristicKey } from "@/lib/algorithms/heuristicAccuracy";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const COLORS: Record<HeuristicKey | "remaining", string> = {
   remaining: "var(--text)",
@@ -27,6 +28,7 @@ const SHAPES = ["circle", "square", "diamond", "triangle", "cross", "star", "wye
  * Sampled states: each heuristic plotted against h*, with the diagonal h = h*; points above it overestimate.
  */
 export function AccuracyChart({ mode, rows, keys, names, trueLabel, xLabel }: { mode: "plan" | "sampled"; rows: AccuracyRow[]; keys: HeuristicKey[]; names: Record<HeuristicKey, string>; trueLabel: string; xLabel: string }) {
+  const { t } = useT();
   const grid = <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />;
   const tooltip = <Tooltip {...tooltipStyle} />;
   const legend = <Legend wrapperStyle={{ fontSize: 11 }} />;
@@ -35,7 +37,7 @@ export function AccuracyChart({ mode, rows, keys, names, trueLabel, xLabel }: { 
     const max = Math.max(1, ...finite.flatMap((r) => [r.remaining, ...keys.map((k) => (r[k] !== null && Number.isFinite(r[k]) ? (r[k] as number) : 0))]));
     return (
       <ResponsiveContainer>
-        <ScatterChart margin={{ bottom: 8 }}>
+        <ScatterChart margin={{ bottom: 8 }} title={t("Heuristic values against the true remaining cost", "启发值与真实剩余代价")} desc={t("One point per state and heuristic; points above the diagonal overestimate." + CHART_KEYS.en, "每个状态和启发函数一个点；对角线以上的点是高估。" + CHART_KEYS.zh)}>
           {grid}
           <XAxis type="number" dataKey="x" domain={[0, max]} allowDecimals={false} stroke="var(--muted)" fontSize={11} label={{ value: xLabel, position: "insideBottom", offset: -4, fill: "var(--muted)", fontSize: 11 }} />
           <YAxis type="number" dataKey="y" domain={[0, max]} allowDecimals={false} stroke="var(--muted)" fontSize={11} />
@@ -51,7 +53,7 @@ export function AccuracyChart({ mode, rows, keys, names, trueLabel, xLabel }: { 
   }
   return (
     <ResponsiveContainer>
-      <LineChart data={rows.map((r) => ({ ...r, hlevel: r.hlevel ?? undefined, hplus: r.hplus ?? undefined }))}>
+      <LineChart data={rows.map((r) => ({ ...r, hlevel: r.hlevel ?? undefined, hplus: r.hplus ?? undefined }))} title={t("Heuristic values along the plan", "沿计划的启发值")} desc={t("The true remaining cost and each heuristic at every step of the plan." + CHART_KEYS.en, "计划每一步的真实剩余代价与各启发值。" + CHART_KEYS.zh)}>
         {grid}
         <XAxis dataKey="step" stroke="var(--muted)" fontSize={11} label={{ value: xLabel, position: "insideBottom", offset: -2, fill: "var(--muted)", fontSize: 11 }} />
         <YAxis allowDecimals={false} stroke="var(--muted)" fontSize={11} />

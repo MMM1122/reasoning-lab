@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CURVE_RATIOS, reestimationCurve, simulateReestimation } from "@/lib/statistics/reestimateSim";
-import { curveShift } from "@/labs/planning/PlanTestResults";
+import { CURVE_RATIOS, PILOT_SIZES, pilotSizeCurves, reestimationCurve, simulateReestimation } from "@/lib/statistics/reestimateSim";
+import { curveShift, pilotGain } from "@/labs/planning/PlanTestResults";
 
 describe("sample-size re-estimation with the truth known", () => {
   it("at the margin, neither plan's false-pass rate rises above the one-sided 2.5% level by much", () => {
@@ -53,5 +53,21 @@ describe("sample-size re-estimation with the truth known", () => {
     const p3 = simulateReestimation(0, 0.25, 0.1, 1500, 62);
     expect(c[2].tested).toBe(p3.tested);
     expect(c[2].fixedRate).toBe(p3.fixedPasses / p3.tested);
+  });
+
+  it("larger pilots bring the fixed plan's pass rate closer to the planned 80%, and screen out more studies at the margin", () => {
+    const curves = pilotSizeCurves(0.25, 0.1);
+    expect(curves.map((c) => c.pilotN)).toEqual(PILOT_SIZES);
+    // the 30-instance curve is the power curve itself
+    expect(curves[0].points).toEqual(reestimationCurve(0.25, 0.1));
+    const g = pilotGain(curves);
+    expect(g.at1.map((r) => Math.round(1000 * r) / 10)).toEqual([70.9, 75, 77.2]);
+    expect(g.got).toBe("closer");
+    expect(curves.map((c) => c.points[c.points.length - 1].tested)).toEqual([229, 95, 52]);
+    // counted over every study, false passes at the margin stay far below 2.5%
+    for (const c of curves) {
+      const m = c.points[c.points.length - 1];
+      expect((m.tested * m.fixedRate) / m.studies).toBeLessThan(0.005);
+    }
   });
 });

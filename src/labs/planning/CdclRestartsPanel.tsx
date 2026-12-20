@@ -11,7 +11,7 @@ import { Panel, Slider } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { toCSV, round } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 /** Colour follows the variant, whichever are shown. */
 const COLOR: Record<CdclVariant, string> = { plain: "var(--series-1)", restarts: "var(--series-2)", deletion: "var(--series-3)", both: "var(--series-4)" };
@@ -182,9 +182,9 @@ export function CdclRestartsPanel() {
                 )}
               </p>
             )}
-            <div className="h-64 w-full" role="img" aria-label={t("Learned clauses held against conflicts, one line per variant", "保存的学习子句数随冲突数变化，每种变体一条线")}>
+            <div className="h-64 w-full">
               <ResponsiveContainer>
-                <LineChart margin={{ top: 8, right: 12, bottom: 14, left: 4 }}>
+                <LineChart margin={{ top: 8, right: 12, bottom: 14, left: 4 }} title={t("Learned clauses held against conflicts", "保存的学习子句数随冲突数变化")} desc={t("Learned clauses held after each conflict, one line per variant." + CHART_KEYS.en, "每次冲突后保存的学习子句数，每种变体一条线。" + CHART_KEYS.zh)}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
                   <XAxis dataKey="conflicts" type="number" domain={[0, "dataMax"]} allowDecimals={false} stroke="var(--muted)" fontSize={11} label={{ value: t("conflicts", "冲突数"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
                   <YAxis stroke="var(--muted)" fontSize={11} allowDecimals={false} label={{ value: t("learned clauses held", "保存的学习子句"), angle: -90, position: "insideLeft", fill: "var(--muted)", fontSize: 11, dy: 50 }} />

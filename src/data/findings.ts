@@ -330,6 +330,14 @@ export const PLANNING_FINDINGS: Finding[] = [
     replication: "untried",
   },
   {
+    id: "pilotsize",
+    block: "data-pilot-check",
+    question: { en: "Why does a non-inferiority test sized for 80% power from a 30-instance pilot pass less often than planned, and does a larger pilot close the gap (synthetic log ratios, truth known)?", zh: "为什么根据 30 实例预实验按 80% 功效确定规模的非劣效检验，通过率低于计划？更大的预实验能缩小差距吗（合成对数比率，真相已知）？" },
+    result: { en: "With no true difference the fixed plan passed 70.9% of tested studies with a 30-instance pilot, 75.0% with 60 and 77.2% with 90, on the same seeds: the plan inherits the pilot's noise, and a pilot that happened to look good plans too small a test. Larger pilots also screen out more studies at the margin (229, 95 and 52 of 1,500 ran a test), and counted over every study false passes stayed at most 0.4%. Even 90 pilot instances left the plan short of 80%.", zh: "没有真实差异时，在相同种子上，固定计划在被检验的研究中的通过率：30 实例预实验为 70.9%，60 实例为 75.0%，90 实例为 77.2%：计划继承了预实验的噪声，碰巧看起来好的预实验会计划出过小的检验。在界值处更大的预实验也筛掉更多研究（1,500 次中分别有 229、95 和 52 次进行了检验），按所有研究计算错误通过至多 0.4%。即使 90 个预实验实例，计划仍达不到 80%。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
     id: "labels",
     block: "data-mas-league",
     question: { en: "Can merge-and-shrink reduce labels only on the steps that shrink?", zh: "合并收缩（merge-and-shrink）能只在收缩的步骤上做标签约简吗？" },

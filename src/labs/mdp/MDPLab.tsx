@@ -27,7 +27,7 @@ import { takeReopen } from "@/store/notebook";
 import { readPresetParam } from "@/lib/learning/presetParam";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 type Algo = "vi" | "pi" | "pe";
 type Tool = "inspect" | "wall" | "terminal" | "reward" | "empty" | "start" | "policy";
@@ -383,7 +383,7 @@ export function MDPLab() {
           {algo !== "pi" && deltas.length > 1 && (
             <div className="h-44 border border-line bg-surface/50 p-1">
               <ResponsiveContainer>
-                <LineChart data={deltas}>
+                <LineChart data={deltas} title={t("Convergence of the Bellman updates", "贝尔曼 (Bellman) 更新的收敛")} desc={t("The largest change in any state value at each iteration, on a log scale." + CHART_KEYS.en, "每次迭代中任一状态值的最大变化，对数刻度。" + CHART_KEYS.zh)}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                   <XAxis dataKey="k" stroke="var(--muted)" fontSize={10} />
                   <YAxis scale="log" domain={["auto", "auto"]} stroke="var(--muted)" fontSize={10} tickFormatter={(v: number) => v.toExponential(0)} />

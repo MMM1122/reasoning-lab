@@ -8,3 +8,6 @@ export const tooltipStyle = {
   itemStyle: { color: "var(--text)" },
   labelStyle: { color: "var(--muted)" },
 } as const;
+
+/** The sentence every chart description ends with: how to read it from the keyboard. */
+export const CHART_KEYS = { en: " Focus the chart and use the arrow keys to read each point.", zh: " 聚焦图表后用方向键 (arrow keys) 逐点读取。" };

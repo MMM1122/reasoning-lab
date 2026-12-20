@@ -8,7 +8,7 @@ import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { SAT_SOLVERS, type SatPlanResult, type SatSolver } from "@/lib/algorithms/satplan";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const BUDGETS = [100_000, 1_000_000, 10_000_000, 100_000_000];
 const COLOR: Record<SatSolver, string> = { dpll: "var(--series-1)", cdcl: "var(--series-2)", "cdcl-watched": "var(--series-3)" };
@@ -157,9 +157,9 @@ export function SatBudgetPanel() {
                 </tbody>
               </table>
             </div>
-            <div className="h-60 w-full" role="img" aria-label={t("Literals read so far against the horizon, one line per solver, log scale", "截至每个步数的累计读取文字数，每个求解器一条线，对数刻度")}>
+            <div className="h-60 w-full">
               <ResponsiveContainer>
-                <LineChart data={data} margin={{ top: 8, right: 12, bottom: 14, left: 4 }}>
+                <LineChart data={data} margin={{ top: 8, right: 12, bottom: 14, left: 4 }} title={t("Literals read against the horizon", "读取文字数随步数变化")} desc={t("Literals read so far at each horizon, one line per solver, on a log scale, with the budget marked." + CHART_KEYS.en, "截至每个步数的累计读取文字数，每个求解器一条线，对数刻度，并标出预算。" + CHART_KEYS.zh)}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
                   <XAxis dataKey="T" type="number" domain={[0, "dataMax"]} allowDecimals={false} stroke="var(--muted)" fontSize={11} label={{ value: t("horizon T", "步数 T"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
                   <YAxis scale="log" domain={[1, "auto"]} allowDataOverflow stroke="var(--muted)" fontSize={11} tickFormatter={short} label={{ value: t("literals read so far", "累计读取文字"), angle: -90, position: "insideLeft", fill: "var(--muted)", fontSize: 11, dy: 50 }} />

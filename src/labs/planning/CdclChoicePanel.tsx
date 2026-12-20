@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { InferiorResultText, PoweredResultText, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView, type CurvePred, type NiPred, type SpPred } from "./PlanTestResults";
+import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView, type CurvePred, type NiPred, type PilotPred, type SpPred } from "./PlanTestResults";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
@@ -12,10 +12,10 @@ import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type 
 import { round, toCSV } from "@/lib/statistics/stats";
 import type { DecayTotals, PlanInferiorReport, PlanReestimateReport, PlanSpreadReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
-import { reestimationCurve, simulateReestimation, type ReestimateCurvePoint, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
+import { pilotSizeCurves, reestimationCurve, simulateReestimation, type ReestimateCurvePoint, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const RANDOM = { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) };
 type Outcome = "fewer" | "same" | "more";
@@ -96,6 +96,8 @@ export function CdclChoicePanel() {
   const [sim, setSim] = useState<{ atMargin: ReestimateSimResult; noDiff: ReestimateSimResult; prediction: "same" | "higher" } | null>(null);
   const [curvePred, setCurvePred] = useState<CurvePred | "">("");
   const [curve, setCurve] = useState<{ points: ReestimateCurvePoint[]; prediction: CurvePred } | null>(null);
+  const [pilotPred, setPilotPred] = useState<PilotPred | "">("");
+  const [pilotCurves, setPilotCurves] = useState<{ curves: { pilotN: number; points: ReestimateCurvePoint[] }[]; prediction: PilotPred } | null>(null);
   const [rePred, setRePred] = useState<"same" | "different" | "">("");
   const [re, setRe] = useState<{ report: PlanReestimateReport; prediction: "same" | "different" } | null>(null);
   const runRe = () => {
@@ -630,9 +632,9 @@ export function CdclChoicePanel() {
                 </tbody>
               </table>
             </div>
-            <div className="h-56 w-full" role="img" aria-label={t("Work per way of choosing: literals read plus variables compared while choosing, stacked", "每种选择方式的工作量：读取文字加选择时比较的变量，堆叠")}>
+            <div className="h-56 w-full">
               <ResponsiveContainer>
-                <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, bottom: 14, left: 8 }} barCategoryGap="30%">
+                <BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, bottom: 14, left: 8 }} barCategoryGap="30%" title={t("Work per way of choosing", "每种选择方式的工作量")} desc={t("Literals read plus variables compared while choosing, stacked, one bar per way of choosing decisions." + CHART_KEYS.en, "读取文字加选择时比较的变量，堆叠显示，每种决策选择方式一根条。" + CHART_KEYS.zh)}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" horizontal={false} />
                   <XAxis type="number" stroke="var(--muted)" fontSize={11} tickFormatter={short} label={{ value: t("work (literals read + variables compared)", "工作量（读取文字 + 比较的变量）"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
                   <YAxis type="category" dataKey="name" stroke="var(--muted)" fontSize={11} width={130} />
@@ -1150,6 +1152,27 @@ export function CdclChoicePanel() {
                 {t("▶ Power curve at seven true ratios", "▶ 七个真实比率上的功效曲线")}
               </button>
               {curve && <ReestimateCurveView points={curve.points} margin={0.1} prediction={curve.prediction} />}
+            </div>
+            <div className="space-y-1 border-l border-line pl-2" data-pilot-check>
+              <p className="text-xs text-muted">
+                {t(
+                  "Why do both curves stay under the planned 80%? Each test was sized from a 30-instance pilot, and the pilot's mean and SD are estimates. This reruns the fixed plan's curve with 60- and 90-instance pilots, on the same seeds, so only the pilot's size changes.",
+                  "为什么两条曲线都低于计划的 80%？每个检验都是根据 30 实例预实验确定规模的，而预实验的均值和标准差只是估计。这里在相同种子上用 60 和 90 实例的预实验重跑固定计划的曲线，只改变预实验的规模。",
+                )}
+              </p>
+              <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+                <span>{t("With a 90-instance pilot and no true difference, the fixed plan will pass…", "使用 90 实例预实验且没有真实差异时，固定计划的通过率会……")}</span>
+                <select className={`${selectClass} min-w-0 max-w-full`} value={pilotPred} onChange={(e) => setPilotPred(e.target.value as PilotPred | "")} aria-label={t("Pilot size prediction", "预实验规模预测")}>
+                  <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                  <option value="closer">{t("closer to the planned 80%", "更接近计划的 80%")}</option>
+                  <option value="same">{t("no closer than with 30", "不比 30 实例更接近")}</option>
+                </select>
+              </label>
+              <button className={buttonClass} disabled={!pilotPred} onClick={() => pilotPred && setPilotCurves({ curves: pilotSizeCurves(0.25, 0.1), prediction: pilotPred })}>
+                {t("▶ Power curves with 30-, 60- and 90-instance pilots", "▶ 30、60 和 90 实例预实验的功效曲线")}
+              </button>
+              {pilotCurves && <PilotSizeView curves={pilotCurves.curves} margin={0.1} prediction={pilotCurves.prediction} />}
             </div>
           </div>
         </div>

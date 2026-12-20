@@ -12,7 +12,7 @@ import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { toCSV } from "@/lib/statistics/stats";
 import { mulberry32 } from "@/lib/random/rng";
 import { download } from "@/lib/persistence/download";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
   { id: "greedy", en: "Greedy", zh: "贪婪", color: "var(--error)" },
@@ -84,7 +84,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
         <Panel title={t(`Average cumulative regret over ${runs} runs (lower is better)`, `${runs} 次运行的平均累计遗憾（越低越好）`)}>
           <div className="h-60">
             <ResponsiveContainer>
-              <LineChart data={curve}>
+              <LineChart data={curve} title={t("Average cumulative regret", "平均累计遗憾")} desc={t("Cumulative regret of each strategy over time, averaged over runs; lower is better." + CHART_KEYS.en, "各策略随时间的累计遗憾，按运行次数平均；越低越好。" + CHART_KEYS.zh)}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="t" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />
@@ -100,7 +100,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
         <Panel title={t(`Action selection frequency up to t = ${T + 1} (%)`, `截至 t = ${T + 1} 的动作选择频率 (%)`)}>
           <div className="h-60">
             <ResponsiveContainer>
-              <BarChart data={freq}>
+              <BarChart data={freq} title={t("Action selection frequency", "动作选择频率")} desc={t("How often each strategy pulled each arm, in percent." + CHART_KEYS.en, "每种策略拉动每个臂的频率（百分比）。" + CHART_KEYS.zh)}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="arm" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />
@@ -270,7 +270,7 @@ export function QLearningLab({ init }: { init?: QCfg } = {}) {
           <Panel title={t("Episode returns (thin) and moving average (thick)", "回合回报（细线）与移动平均（粗线）")}>
             <div className="h-48">
               <ResponsiveContainer>
-                <LineChart data={curve}>
+                <LineChart data={curve} title={t("Episode returns", "回合回报")} desc={t("The return of every episode (thin) and its moving average (thick)." + CHART_KEYS.en, "每个回合的回报（细线）及其移动平均（粗线）。" + CHART_KEYS.zh)}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                   <XAxis dataKey="episode" stroke="var(--muted)" fontSize={10} />
                   <YAxis stroke="var(--muted)" fontSize={10} />

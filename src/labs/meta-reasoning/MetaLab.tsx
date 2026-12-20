@@ -15,7 +15,7 @@ import { useEasterEggs } from "@/store/eastereggs";
 import { useToast } from "@/store/toast";
 import { SweepPanel, JobProgress } from "./SweepPanel";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const AGENTS: AgentKind[] = ["fixed", "local", "meta"];
 const AGENT_LABEL: Record<AgentKind, { en: string; zh: string }> = {
@@ -348,12 +348,13 @@ function flatCfg(c: Cfg) {
 }
 
 function ChartBox({ title, data, unit }: { title: string; data: { name: string; v: number; e: number }[]; unit?: string }) {
+  const { t } = useT();
   return (
     <div className="border border-line bg-surface p-2">
       <div className="mb-1 font-mono text-[10px] uppercase tracking-widest text-muted">{title}</div>
       <div className="h-48">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -10 }}>
+          <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -10 }} title={title} desc={t("One bar per agent with its error bar." + CHART_KEYS.en, "每个智能体一根条及其误差线。" + CHART_KEYS.zh)}>
             <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
             <XAxis dataKey="name" stroke="var(--muted)" fontSize={11} />
             <YAxis stroke="var(--muted)" fontSize={11} unit={unit} />

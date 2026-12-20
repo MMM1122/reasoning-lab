@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
-import { InferiorResultText, PoweredResultText, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
-import { reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
+import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
+import { pilotSizeCurves, reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -51,6 +51,7 @@ describe("the planning lab's statistical tests in Chinese mode", () => {
       visible(createElement(ReestimateResultText, { r: { ...reest(40, true), adjusted: { ...iv(1.2, 1.1, 1.3), verdict: "inferior" }, finalMeanLog: Math.log(1.08) }, prediction: "different" })),
       ...(["same", "higher"] as const).map((p) => visible(createElement(ReestimateSimText, { atMargin: simAt, noDiff: simNone, prediction: p }))),
       ...(["higher", "lower"] as const).map((p) => visible(createElement(ReestimateCurveView, { points: reestimationCurve(0.25, 0.1, 200), margin: 0.1, prediction: p }))),
+      ...(["closer", "same"] as const).map((p) => visible(createElement(PilotSizeView, { curves: pilotSizeCurves(0.25, 0.1, 200), margin: 0.1, prediction: p }))),
     ];
     const bad = texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length);
     expect(bad).toEqual([]);

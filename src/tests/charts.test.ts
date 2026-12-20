@@ -20,4 +20,16 @@ describe("Recharts charts across the labs", () => {
   it("no chart turns off Recharts' keyboard layer", () => {
     for (const { f, s } of sources) expect(s, f).not.toMatch(/accessibilityLayer=\{false\}/);
   });
+
+  it("every chart has a name and a description that ends with the keyboard hint, and no wrapper hides it inside an image role", () => {
+    let count = 0;
+    for (const { f, s } of sources)
+      for (const m of s.matchAll(/<(LineChart|BarChart|ScatterChart|AreaChart|ComposedChart)\b[^\n]*/g)) {
+        count++;
+        expect(m[0], f).toMatch(/ title=\{/);
+        expect(m[0], f).toMatch(/ desc=\{t\(.*CHART_KEYS\.en, .*CHART_KEYS\.zh\)\}/);
+      }
+    expect(count).toBe(19);
+    for (const { f, s } of sources) expect(s, f).not.toMatch(/role="img"[^\n]*\n\s*<ResponsiveContainer/);
+  });
 });

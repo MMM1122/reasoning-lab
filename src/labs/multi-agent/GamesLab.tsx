@@ -10,7 +10,7 @@ import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minima
 import { TeX } from "@/components/mathematics/TeX";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
-import { tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 
 export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
@@ -306,7 +306,7 @@ export function RepeatedPDLab() {
         <Panel title={t("Cumulative payoffs", "累计收益")}>
           <div className="h-52">
             <ResponsiveContainer>
-              <LineChart data={r.history}>
+              <LineChart data={r.history} title={t("Cumulative payoffs", "累计收益")} desc={t("Cumulative payoff of each player after every round of the repeated game." + CHART_KEYS.en, "重复博弈每一轮后两位玩家的累计收益。" + CHART_KEYS.zh)}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="round" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />

@@ -274,4 +274,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The true spread is near the middle of the six pilots, not at the lowest one.", "真实离散接近六个预实验的中间，而不是最低的那个。"),
     misconception: B("A power calculation is exact once the pilot is run. Its inputs are estimates from 30 instances, and the planned size inherits their noise.", "预实验做完后，功效计算就是精确的。它的输入是 30 个实例的估计，计划的规模继承了它们的噪声。"),
   },
+  {
+    id: "meta-reasoning-13",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "failure"],
+    prompt: B(
+      "In 1,500 synthetic studies with no true difference, each non-inferiority test (10% margin) was sized for 80% power from its own 30-instance pilot. Among the studies that ran a test, only 70.9% passed. What is the main reason the plans fell short of 80%?",
+      "在 1,500 次没有真实差异的合成研究中，每个非劣效检验（界值 10%）都根据它自己的 30 实例预实验按 80% 功效确定规模。在进行了检验的研究中，只有 70.9% 通过。计划达不到 80% 的主要原因是什么？",
+    ),
+    options: [
+      B("The pilot's mean and SD are noisy estimates, and a pilot that happened to look good planned a test too small for the truth", "预实验的均值和标准差是有噪声的估计，碰巧看起来好的预实验计划出的检验对真实情况来说太小"),
+      B("The normal approximation behind the power formula is badly wrong at these sizes", "功效公式背后的正态近似在这些规模下严重错误"),
+      B("The tests were stopped early, which is a form of peeking", "检验被提前停止，这是一种偷看"),
+      B("A 10% margin is too wide for any test to reach 80% power", "10% 的界值太宽，任何检验都达不到 80% 功效"),
+    ],
+    answer: 0,
+    why: B(
+      "Power is computed as if the pilot's estimates were the truth. When the pilot's mean happens to sit further from the margin, or its SD happens to be small, the formula asks for few instances, and those tests are underpowered for the real effect; the opposite errors only make tests bigger, which cannot push power above 100%. On the same seeds, 60- and 90-instance pilots lifted the pass rate to 75.0% and 77.2%.",
+      "功效的计算把预实验的估计当作真值。当预实验的均值碰巧离界值更远，或标准差碰巧偏小时，公式只要求很少的实例，这些检验对真实效果来说功效不足；相反方向的误差只会让检验更大，而功效不可能超过 100%。在相同种子上，60 和 90 实例的预实验把通过率提高到 75.0% 和 77.2%。",
+    ),
+    whyNot: B(
+      "The approximation is close at 30 or more instances, and the same formula reaches 80% when it is given the true mean and SD. Every test ran to its planned size, so nothing was stopped early. The margin is not too wide: a wider margin makes non-inferiority easier to show, not harder.",
+      "在 30 个或更多实例时近似是接近的，而且给定真实均值和标准差时同一公式能达到 80%。每个检验都运行到计划规模，所以没有提前停止。界值并不太宽：更宽的界值让非劣效更容易显示，而不是更难。",
+    ),
+    assumption: B("The pilot comes from the same distribution as the test instances, and its size is the only thing that changes.", "预实验与检验实例来自同一分布，只有它的规模改变。"),
+    misconception: B("A test sized for 80% power has an 80% chance of passing. That holds only if the effect and spread it was sized from are the true ones.", "按 80% 功效确定规模的检验有 80% 的机会通过。只有当用来确定规模的效果和离散是真实值时才成立。"),
+  },
 ];
