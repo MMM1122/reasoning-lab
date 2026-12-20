@@ -778,6 +778,33 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
 });
 
+test("a pre-registered notebook entry: plan, size it from a pilot, lock it, then add results", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await expect(pr).toHaveAttribute("data-prereg", "draft");
+  const results = page.getByRole("textbox", { name: "Results", exact: true });
+  await expect(results).toBeDisabled();
+  const lock = pr.getByRole("button", { name: "🔒 Lock the pre-registration" });
+  await expect(lock).toBeDisabled();
+  await pr.getByLabel("Hypothesis to test").fill("The selection rule solves more instances than the prior.");
+  await pr.getByLabel("Test and outcome measure").fill("Paired sign test on seeds 361–780, two-sided, alpha 0.05.");
+  await pr.getByLabel("Decision rule").fill("Support if p < 0.05 with more rescues than losses; no looks before the end.");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("32% power; 80% power needs 420 instances");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await expect(pr.getByLabel("Sample size and how it was chosen")).toHaveValue(/420 instances/);
+  await lock.click();
+  await expect(pr).toHaveAttribute("data-prereg", "locked");
+  await expect(pr.getByLabel("Hypothesis to test")).not.toBeEditable();
+  await expect(results).toBeEnabled();
+  await results.fill("14 rescued, 3 lost, p = 0.013.");
+  await page.reload();
+  await expect(page.locator("[data-prereg]")).toHaveAttribute("data-prereg", "locked");
+  // a textarea's initial text joins its label's text content after a reload, so find it by its accessible name
+  await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue("14 rescued, 3 lost, p = 0.013.");
+});
+
 test("the Exam Lab's research-methods topic: seven checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");

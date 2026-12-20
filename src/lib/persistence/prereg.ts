@@ -23,7 +23,11 @@ export const emptyPrereg = (): Prereg => ({ hypothesis: "", test: "", sampleSize
 
 /** 32-bit FNV-1a over the four fields, as 8 hex digits. Not a security measure: it shows whether the text changed. */
 export function preregFingerprint(p: Prereg): string {
-  const text = PREREG_FIELDS.map((k) => p[k]).join("\u241e");
+  return fnv1a(PREREG_FIELDS.map((k) => p[k]).join("\u241e"));
+}
+
+/** 32-bit FNV-1a over UTF-16 code units (equal to the byte version for ASCII text). */
+export function fnv1a(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

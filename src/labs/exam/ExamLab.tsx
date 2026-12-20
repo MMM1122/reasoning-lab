@@ -166,14 +166,14 @@ export function ExamLab() {
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2 font-mono text-xs text-muted">
         {mode === "topic" && (
-          <select className={selectClass} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label={t("Topic", "主题")}>
+          <select className={`${selectClass} min-w-0 max-w-full`} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label={t("Topic", "主题")}>
             {MODULES.filter((m) => m.assessed).map((m) => (
               <option key={m.id} value={m.id}>
                 {tb(m.title)} ({all.filter((q) => q.module === m.id).length})
               </option>
             ))}
             <option value="meta-reasoning">
-              {t("Research methods · sandbox, not course content", "研究方法 · 沙盒，非课程内容")} ({all.filter((q) => q.module === "meta-reasoning").length})
+              {t("Research methods (sandbox, not course)", "研究方法（沙盒，非课程）")} ({all.filter((q) => q.module === "meta-reasoning").length})
             </option>
           </select>
         )}

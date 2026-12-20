@@ -18,6 +18,8 @@ import { MODULES } from "@/data/modules";
 import { decodeShareAny, MAX_SHARE_ITEMS, shareFromHash, toSharedEntry, type ShareData } from "@/lib/persistence/share";
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
+import { PreregPanel } from "./PreregPanel";
+import { emptyPrereg, preregStatus, resultsOpen } from "@/lib/persistence/prereg";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
 
@@ -36,6 +38,11 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
   const out = ["# The Reasoning Lab — Experiment Notebook", "", `Exported ${new Date().toISOString()}`, ""];
   for (const e of entries) {
     out.push(`## ${e.name}`, "", `- Module: ${e.module}`, `- Created: ${new Date(e.createdAt).toISOString()}`, "");
+    if (e.prereg) {
+      const st = preregStatus(e.prereg);
+      const lock = e.prereg.lockedAt ? `locked ${new Date(e.prereg.lockedAt).toISOString()}, fingerprint ${e.prereg.fingerprint}` : "not locked";
+      out.push(`### Pre-registration (${st}; ${lock})`, "", `- Hypothesis: ${e.prereg.hypothesis}`, `- Test: ${e.prereg.test}`, `- Sample size: ${e.prereg.sampleSize}`, `- Decision rule: ${e.prereg.decisionRule}`, "");
+    }
     for (const f of FIELDS) if (e[f.key]) out.push(`### ${f.en}`, "", e[f.key], "");
     out.push("### Configuration", "", "```json", JSON.stringify(e.configuration, null, 2), "```", "");
   }
@@ -144,6 +151,9 @@ export function NotebookPage() {
         <button className={buttonClass} onClick={() => setSel(add({ name: t("Untitled experiment", "未命名实验"), module: "notebook" }))}>
           + {t("New entry", "新建条目")}
         </button>
+        <button className={buttonClass} onClick={() => setSel(add({ name: t("Pre-registered experiment", "预注册实验"), module: "notebook", prereg: emptyPrereg() }))}>
+          + {t("New pre-registered entry", "新建预注册条目")}
+        </button>
         <button className={buttonClass} onClick={() => downloadJSON("reasoning-lab-notebook.json", { version: 2, entries, questions: myQuestions })} disabled={!entries.length && !myQuestions.length}>
           ⤓ JSON
         </button>
@@ -224,11 +234,24 @@ export function NotebookPage() {
                   </>
                 )}
               </div>
+              {cur.prereg ? (
+                <PreregPanel prereg={cur.prereg} results={cur.results} onChange={(p) => update(cur.id, { prereg: p })} />
+              ) : (
+                <button className={buttonClass} onClick={() => update(cur.id, { prereg: emptyPrereg() })}>
+                  + {t("Add a pre-registration", "添加预注册")}
+                </button>
+              )}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {FIELDS.map((f) => (
                   <label key={f.key} className={`flex flex-col gap-1 ${f.key === "results" ? "md:col-span-2" : ""}`}>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-muted">{lang === "zh" ? `${f.zh} (${f.en})` : f.en}</span>
-                    <textarea className="min-h-20 border border-line bg-bg p-2 font-mono text-[12.5px] text-fg" placeholder={tb(f.hint)} value={cur[f.key]} onChange={(e) => update(cur.id, { [f.key]: e.target.value })} />
+                    <textarea
+                      className="min-h-20 border border-line bg-bg p-2 font-mono text-[12.5px] text-fg disabled:opacity-60"
+                      placeholder={f.key === "results" && !resultsOpen(cur.prereg) && !cur.results ? t("Lock the pre-registration above before adding results.", "添加结果之前，先锁定上面的预注册。") : tb(f.hint)}
+                      value={cur[f.key]}
+                      disabled={f.key === "results" && !resultsOpen(cur.prereg) && !cur.results}
+                      onChange={(e) => update(cur.id, { [f.key]: e.target.value })}
+                    />
                   </label>
                 ))}
               </div>
