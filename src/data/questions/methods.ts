@@ -162,4 +162,67 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The test's power against the effect size of interest is known; here it was low.", "已知检验对所关心的效果大小的功效；这里它很低。"),
     misconception: B("Pre-registration makes any result conclusive. It protects against flexible analysis, not against a sample too small to answer the question.", "预注册让任何结果都具有决定性。它防止的是灵活的分析，而不是防止样本太小、回答不了问题。"),
   },
+  {
+    id: "meta-reasoning-8",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "failure"],
+    prompt: B(
+      "A registered report. Locked plan: paired sign test on 420 instances, two-sided, α = 0.05. Outcome: 6 wins and 0 losses after 184 instances; the authors stopped when p first fell below 0.05. What does the report flag?",
+      "一份注册报告。锁定的计划：420 个实例上的配对符号检验，双侧，α = 0.05。结果：184 个实例后胜 6 负 0；作者在 p 第一次低于 0.05 时停了下来。报告标出了什么问题？",
+    ),
+    options: [
+      B("The planned sample was not reached: stopping at the first p < 0.05 is peeking", "没有达到计划样本量：在 p 第一次低于 0.05 时停止就是偷看"),
+      B("The test was switched", "换了检验"),
+      B("The outcome goes against the hypothesis", "结果与假设相反"),
+      B("Nothing: p = 0.031 is below 0.05", "没有问题：p = 0.031 低于 0.05"),
+    ],
+    answer: 0,
+    why: B(
+      "The plan fixed 420 instances, and only 184 were used. On its own the outcome would count as support (6 to 0 gives p = 2/64 ≈ 0.031), but the stopping rule was 'whenever p < 0.05', which is not the rule the 5% was computed for. In the meta lab's simulation, peeking like this more than doubled the false-alarm rate of the single test.",
+      "计划固定了 420 个实例，实际只用了 184 个。单看结果会算作支持（6 比 0 给出 p = 2/64 ≈ 0.031），但停止规则是“只要 p < 0.05 就停”，而 5% 并不是按这个规则算出来的。在元推理实验室的模拟中，这样偷看使单次检验的误报率翻了一倍多。",
+    ),
+    whyNot: B(
+      "The test is the planned sign test, so it was not switched. 6 wins to 0 losses points the planned way. 'Nothing' reads the p-value without the stopping rule that produced it.",
+      "检验就是计划中的符号检验，并没有换。胜 6 负 0 指向计划的方向。“没有问题”只看 p 值，却不看产生它的停止规则。",
+    ),
+    assumption: B("The 5% error rate of a fixed-size test holds only if the size is fixed before the data are seen.", "固定样本量检验的 5% 错误率，只有在看到数据之前就固定样本量时才成立。"),
+    misconception: B("A p-value below 0.05 means the same thing however the data were collected. The stopping rule is part of the test.", "p 值低于 0.05 的含义与数据怎么收集无关。停止规则是检验的一部分。"),
+  },
+  {
+    id: "meta-reasoning-9",
+    module: "meta-reasoning",
+    kind: "tf",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "True or false: locked plan, the 95% interval of the geometric-mean ratio on 25 instances (support if it lies below 1). Outcome on 30 instances: ratio × 0.97, interval 0.90–1.04. The report shows that the new setting has no effect.",
+      "判断：锁定的计划是 25 个实例上几何平均比率的 95% 区间（低于 1 即为支持）。30 个实例上的结果：比率 × 0.97，区间 0.90–1.04。报告表明新设置没有效果。",
+    ),
+    answer: false,
+    why: B(
+      "The interval contains 1, so the report is inconclusive, not 'no effect'. It also contains savings of up to 10%, so an effect of the size the plan hoped for is still possible. The sample was reached (30 of 25) and the test was the planned one; the data simply do not decide.",
+      "区间包含 1，所以报告是“不确定”，而不是“没有效果”。区间也包含最多 10% 的节省，所以计划所期望大小的效果仍然可能存在。样本量已达到（25 个中用了 30 个），检验也是计划中的那个；只是数据没有给出结论。",
+    ),
+    whyNot: B("'True' turns an interval that includes 1 into proof that the ratio is 1. Only an interval narrowly around 1 could show that any effect is small.", "“正确”把包含 1 的区间当成比率等于 1 的证明。只有紧紧围绕 1 的窄区间，才能表明任何效果都很小。"),
+    assumption: B("The interval describes the values of the ratio the data are compatible with.", "区间描述的是与数据相容的比率取值。"),
+    misconception: B("Not significant means no effect. It means the data are compatible both with no effect and with the effect you hoped for.", "不显著就是没有效果。它的意思是数据既与没有效果相容，也与你期望的效果相容。"),
+  },
+  {
+    id: "meta-reasoning-10",
+    module: "meta-reasoning",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    prompt: B(
+      "Locked plan: a sequential sign test (SPRT) for a win share p₁ = 6/7 against 1/2, α = 0.05, β = 0.2, at most 420 instances. Each win adds ln(2p₁) ≈ 0.539 to the log-likelihood ratio, each loss adds ln(2(1 − p₁)) ≈ −1.253, ties add nothing; stop for an effect at ln(0.8 / 0.05) ≈ 2.773. The recorded looks are 0 + + 0 + + + + + (one per instance). At which look should the study have stopped?",
+      "锁定的计划：序贯符号检验（SPRT），胜率 p₁ = 6/7 对 1/2，α = 0.05，β = 0.2，至多 420 个实例。每次胜使对数似然比加 ln(2p₁) ≈ 0.539，每次负加 ln(2(1 − p₁)) ≈ −1.253，平局不变；达到 ln(0.8 / 0.05) ≈ 2.773 时因有效果而停止。记录的查看依次为 0 + + 0 + + + + +（每个实例一次）。研究应在第几次查看时停止？",
+    ),
+    answer: 8,
+    why: B(
+      "With no losses, the ratio grows by 0.539 per win: 5 wins give 2.695, still below 2.773, and the 6th win gives 3.234, above it. The wins come at looks 2, 3, 5, 6, 7 and 8, so the 6th win, and the stop, is at look 8. The study recorded 9 looks, one more than the plan allowed, and the report flags that.",
+      "没有负的情况下，每次胜使比值增加 0.539：5 次胜为 2.695，仍低于 2.773；第 6 次胜为 3.234，超过了它。胜出现在第 2、3、5、6、7、8 次查看，所以第 6 次胜，也就是停止点，在第 8 次查看。研究记录了 9 次查看，比计划多了一次，报告会标出这一点。",
+    ),
+    whyNot: B("6 counts wins instead of looks: ties are looks too. 9 is where the study stopped, not where the plan said. 5 stops one win too early, at 2.695.", "6 数的是胜的次数而不是查看次数：平局也是查看。9 是研究停下的地方，而不是计划规定的地方。5 早了一次胜，在 2.695 处。"),
+    assumption: B("The bounds guarantee the planned error rates only if the study stops the first time a bound is crossed.", "只有在第一次越过边界时就停止，边界才能保证计划的错误率。"),
+    misconception: B("A sequential test lets you look and stop whenever you like. It lets you look after every instance, but the stopping points are fixed by the bounds.", "序贯检验允许你随时查看、随时停止。它允许每个实例后都查看，但停止点由边界固定。"),
+  },
 ];

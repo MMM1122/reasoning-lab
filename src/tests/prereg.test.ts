@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { registeredReport, validPrereg, type Prereg } from "@/lib/persistence/prereg";
+import { outcomeFromRows, parseLooks, registeredReport, validPrereg, type Prereg } from "@/lib/persistence/prereg";
+import { sequentialSignTest } from "@/lib/statistics/power";
 import { decodeShare, encodeShare, toSharedEntry } from "@/lib/persistence/share";
 import { signTestP } from "@/lib/statistics/power";
 import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan } from "@/lib/persistence/prereg";
@@ -101,6 +102,54 @@ describe("the registered report and shared pre-registrations", () => {
     expect(decodeShare(encodeShare({ v: 1, entry: broken }), ["meta-reasoning"])).toBeNull();
     // entries without one are unchanged
     expect("prereg" in toSharedEntry({ name: "x", module: "search" })).toBe(false);
+  });
+});
+
+describe("sequential plans and outcomes read from saved experiments", () => {
+  const base = { hypothesis: "h", test: "t", sampleSize: "s", decisionRule: "d" };
+  const sprt = lockPrereg({ ...base, plan: { kind: "sprt", n: 420, alpha: 0.05, beta: 0.2, p1: 6 / 7 } }, "");
+
+  it("parses looks, ignoring spaces and commas and refusing anything else", () => {
+    expect(parseLooks("+ -,0+")).toEqual([1, -1, 0, 1]);
+    expect(parseLooks("")).toEqual([]);
+    expect(parseLooks("++x")).toBeNull();
+  });
+
+  it("checks that a sequential study stopped where its bounds said, and reads 'no effect' as its own verdict", () => {
+    const stopRight = registeredReport({ ...sprt, outcome: { kind: "sprt", looks: "0++0+++++".slice(0, 8), n: 8 } })!;
+    expect(stopRight).toMatchObject({ stopAt: 8, sizeReached: true, testAsPlanned: true, verdict: "support" });
+    // two losses push the ratio below ln(0.2 / 0.95) ≈ −1.558: the plan says stop for no effect at look 2
+    expect(registeredReport({ ...sprt, outcome: { kind: "sprt", looks: "--", n: 2 } })).toMatchObject({ stopAt: 2, sizeReached: true, verdict: "no-effect" });
+    // never crossing a bound: the plan says run to its maximum
+    const small = lockPrereg({ ...base, plan: { kind: "sprt", n: 4, alpha: 0.05, beta: 0.2, p1: 6 / 7 } }, "");
+    expect(registeredReport({ ...small, outcome: { kind: "sprt", looks: "+-+0", n: 4 } })).toMatchObject({ stopAt: 4, sizeReached: true, verdict: "inconclusive" });
+    expect(registeredReport({ ...small, outcome: { kind: "sprt", looks: "+-", n: 2 } })!.sizeReached).toBe(false);
+    // looks against a fixed-size plan fall back to the sign test and mark the test as switched
+    const fixed = lockPrereg({ ...base, plan: { kind: "sign", n: 420, alpha: 0.05 } }, "");
+    expect(registeredReport({ ...fixed, outcome: { kind: "sprt", looks: "++++++", n: 6 } })).toMatchObject({ testAsPlanned: false, sizeReached: null, verdict: "support" });
+    // the report agrees with the lab's own sequential test on the powered selection outcomes' pattern
+    const outs = Array.from({ length: 300 }, (_, i) => (i % 13 === 0 ? 1 : i % 61 === 0 ? -1 : 0) as 1 | -1 | 0);
+    const looks = outs.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("");
+    const seq = sequentialSignTest(outs, 6 / 7);
+    expect(registeredReport({ ...sprt, outcome: { kind: "sprt", looks, n: outs.length } })!.stopAt).toBe(seq.decision === "undecided" ? 420 : seq.stoppedAt);
+  });
+
+  it("the sequential plan joins the fingerprint and is validated", () => {
+    expect(preregStatus({ ...sprt, plan: { kind: "sprt", n: 420, alpha: 0.05, beta: 0.2, p1: 0.8 } })).toBe("altered");
+    expect(validPrereg(JSON.parse(JSON.stringify(sprt)))).toEqual(sprt);
+    expect(validPrereg({ ...sprt, plan: { kind: "sprt", n: 420, alpha: 0.05, beta: 0.2, p1: 0.4 } })).toBeNull();
+    expect(validPrereg({ ...sprt, outcome: { kind: "sprt", looks: "++?", n: 3 } })).toBeNull();
+  });
+
+  it("reads outcomes from saved result rows by kind", () => {
+    const planning = [{ test: "powered", cell: "robot-4", ratio: 0.9279, lo: 0.8821, hi: 0.9722, n: 25, wins: 15, losses: 10 }];
+    expect(outcomeFromRows(planning, "ratio")).toEqual({ kind: "ratio", ratio: 0.9279, lo: 0.8821, hi: 0.9722, n: 25 });
+    expect(outcomeFromRows(planning, "sign")).toEqual({ kind: "sign", wins: 15, losses: 10, n: 25 });
+    expect(outcomeFromRows(planning, "sprt")).toBeNull();
+    const meta = [{ test: "powered", wins: 14, losses: 3, n: 420, looks: "0+0-" }];
+    expect(outcomeFromRows(meta, "sprt")).toEqual({ kind: "sprt", looks: "0+0-", n: 4 });
+    expect(outcomeFromRows([{ wins: "14", losses: 3, n: 420 }], "sign")).toBeNull();
+    expect(outcomeFromRows(undefined, "sign")).toBeNull();
   });
 });
 

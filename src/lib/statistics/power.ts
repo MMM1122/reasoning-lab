@@ -89,3 +89,54 @@ export function ratioTestSize(meanLog: number, sdLog: number, cap = 400): number
   if (meanLog === 0) return cap;
   return Math.min(cap, Math.max(10, Math.ceil((((1.959964 + 0.841621) * sdLog) / Math.abs(meanLog)) ** 2)));
 }
+
+export interface SequentialResult {
+  decision: "effect" | "none" | "undecided";
+  /** instances looked at when the test stopped (all of them when undecided) */
+  stoppedAt: number;
+  rescues: number;
+  losses: number;
+  llr: number;
+}
+
+/**
+ * Wald's sequential probability ratio test on the discordant pairs of a paired comparison. H0: a discordant pair is
+ * a rescue with probability 1/2; H1: with probability p1. After each instance the log likelihood ratio moves by
+ * log(2·p1) for a rescue and log(2·(1 − p1)) for a loss (ties carry no information); the test stops for H1 when it
+ * reaches log((1 − β)/α) and for H0 when it falls to log(β/(1 − α)). Wald's bounds keep the error rates near α and β
+ * however early it stops, which is what looking at a fixed-n p-value after every instance does not do.
+ */
+export function sequentialSignTest(outcomes: readonly (1 | -1 | 0)[], p1: number, alpha = 0.05, beta = 0.2): SequentialResult {
+  const up = Math.log((1 - beta) / alpha),
+    down = Math.log(beta / (1 - alpha));
+  const win = Math.log(2 * p1),
+    lose = Math.log(2 * (1 - p1));
+  let llr = 0,
+    rescues = 0,
+    losses = 0;
+  for (let i = 0; i < outcomes.length; i++) {
+    if (outcomes[i] === 1) {
+      rescues++;
+      llr += win;
+    } else if (outcomes[i] === -1) {
+      losses++;
+      llr += lose;
+    } else continue;
+    if (llr >= up) return { decision: "effect", stoppedAt: i + 1, rescues, losses, llr };
+    if (llr <= down) return { decision: "none", stoppedAt: i + 1, rescues, losses, llr };
+  }
+  return { decision: "undecided", stoppedAt: outcomes.length, rescues, losses, llr };
+}
+
+/** The first instance at which the fixed-n sign test, recomputed after every instance, says p < alpha with rescues ahead (null if never). */
+export function peekingStop(outcomes: readonly (1 | -1 | 0)[], alpha = 0.05): number | null {
+  let a = 0,
+    b = 0;
+  for (let i = 0; i < outcomes.length; i++) {
+    if (outcomes[i] === 1) a++;
+    else if (outcomes[i] === -1) b++;
+    else continue;
+    if (a > b && signTestP(a, b) < alpha) return i + 1;
+  }
+  return null;
+}

@@ -22,6 +22,7 @@ import { holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { round } from "@/lib/statistics/stats";
+import { lockPrereg, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
 
 const ans = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer as number;
 
@@ -214,9 +215,29 @@ describe("question bank", () => {
 });
 
 describe("research-methods questions (meta-reasoning sandbox)", () => {
+  it("the registered-report questions agree with registeredReport", () => {
+    const base = { hypothesis: "h", test: "t", sampleSize: "s", decisionRule: "d" };
+    const signPlan = lockPrereg({ ...base, plan: { kind: "sign", n: 420, alpha: 0.05 } }, "");
+    const r8 = registeredReport({ ...signPlan, outcome: { kind: "sign", wins: 6, losses: 0, n: 184 } })!;
+    expect(r8).toMatchObject({ sizeReached: false, testAsPlanned: true, verdict: "support" });
+    expect(round(r8.p!, 3)).toBe(0.031);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-8")!.answer).toBe(0);
+    const ratioPlan = lockPrereg({ ...base, plan: { kind: "ratio", n: 25, alpha: 0.05 } }, "");
+    expect(registeredReport({ ...ratioPlan, outcome: { kind: "ratio", ratio: 0.97, lo: 0.9, hi: 1.04, n: 30 } })).toMatchObject({ sizeReached: true, testAsPlanned: true, verdict: "inconclusive" });
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-9")!.answer).toBe(false);
+    const sprt = lockPrereg({ ...base, plan: { kind: "sprt", n: 420, alpha: 0.05, beta: 0.2, p1: 6 / 7 } }, "");
+    const r10 = registeredReport({ ...sprt, outcome: { kind: "sprt", looks: "0 + + 0 + + + + +", n: 9 } })!;
+    expect(r10.stopAt).toBe(ans("meta-reasoning-10"));
+    expect(r10).toMatchObject({ sizeReached: false, verdict: "support" });
+    const b = sprtBounds(6 / 7, 0.05, 0.2);
+    expect([round(b.win, 3), round(b.lose, 3), round(b.up, 3)]).toEqual([0.539, -1.253, 2.773]);
+    expect(5 * b.win).toBeLessThan(b.up);
+    expect(6 * b.win).toBeGreaterThan(b.up);
+  });
+
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are seven, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7].map((n) => `meta-reasoning-${n}`));
+  it("are ten, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });

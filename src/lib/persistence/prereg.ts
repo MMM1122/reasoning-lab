@@ -1,14 +1,23 @@
-import { ratioTestSize, seedsForPower, signTestP, signTestPower } from "@/lib/statistics/power";
+import { ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower } from "@/lib/statistics/power";
+
+/** The structured part of a plan, set by the calculator: which test, on how many instances, at which level. */
+export type PreregPlan =
+  | { kind: "sign"; n: number; alpha: number }
+  | { kind: "ratio"; n: number; alpha: number }
+  /** Wald's sequential sign test: stop when the evidence for a rescue share p1 (against 1/2) crosses a bound, or at n instances */
+  | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number };
+
+/** What happened, entered after locking: counts for a sign test, or the ratio and its 95% interval. */
+export type PreregOutcome =
+  | { kind: "sign"; wins: number; losses: number; n: number }
+  | { kind: "ratio"; ratio: number; lo: number; hi: number; n: number }
+  /** every look in order, one character per instance: + a win, - a loss, 0 a tie; n is the instances used */
+  | { kind: "sprt"; looks: string; n: number };
 
 /**
  * A pre-registration attached to a notebook entry: what will be tested, how, on how many instances and what result
  * counts as what, written down and locked before any result is added.
  */
-/** The structured part of a plan, set by the calculator: which test, on how many instances, at which level. */
-export type PreregPlan = { kind: "sign"; n: number; alpha: number } | { kind: "ratio"; n: number; alpha: number };
-
-/** What happened, entered after locking: counts for a sign test, or the ratio and its 95% interval. */
-export type PreregOutcome = { kind: "sign"; wins: number; losses: number; n: number } | { kind: "ratio"; ratio: number; lo: number; hi: number; n: number };
 
 export interface Prereg {
   hypothesis: string;
@@ -35,7 +44,9 @@ export const emptyPrereg = (): Prereg => ({ hypothesis: "", test: "", sampleSize
 export function preregFingerprint(p: Prereg): string {
   const text = PREREG_FIELDS.map((k) => p[k]).join("\u241e");
   // the structured plan joins the fingerprint only when there is one, so plans written by hand keep their old prints
-  return fnv1a(p.plan ? `${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}` : text);
+  if (!p.plan) return fnv1a(text);
+  const extra = p.plan.kind === "sprt" ? `|${p.plan.beta}|${p.plan.p1}` : "";
+  return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}`);
 }
 
 /** 32-bit FNV-1a over UTF-16 code units (equal to the byte version for ASCII text). */
@@ -82,7 +93,25 @@ export function signTestPlan(wins: number, losses: number, pilotN: number): { re
 /** Sample size for a test of a mean log ratio (normal approximation, two-sided 5%, 80% power). */
 export const ratioTestPlan = (meanLog: number, sdLog: number) => ratioTestSize(meanLog, sdLog);
 
-export type ReportVerdict = "support" | "against" | "inconclusive";
+/** support: the planned effect; against: significant the other way; no-effect: a sequential test accepted "no effect of the planned size"; inconclusive: none of these */
+export type ReportVerdict = "support" | "against" | "no-effect" | "inconclusive";
+
+/** Parse recorded looks ("+", "-", "0"; spaces and commas ignored) into sign-test outcomes; null if any other character appears. */
+export function parseLooks(looks: string): (1 | -1 | 0)[] | null {
+  const out: (1 | -1 | 0)[] = [];
+  for (const ch of looks) {
+    if (ch === "+") out.push(1);
+    else if (ch === "-") out.push(-1);
+    else if (ch === "0") out.push(0);
+    else if (!/[\s,]/.test(ch)) return null;
+  }
+  return out;
+}
+
+/** The SPRT's stopping bounds on the log-likelihood ratio and the log-ratio steps of a win and a loss. */
+export function sprtBounds(p1: number, alpha: number, beta: number) {
+  return { up: Math.log((1 - beta) / alpha), down: Math.log(beta / (1 - alpha)), win: Math.log(2 * p1), lose: Math.log(2 * (1 - p1)) };
+}
 
 export interface RegisteredReport {
   /** did the study use at least the planned number of instances? null when no structured plan was locked */
@@ -91,6 +120,8 @@ export interface RegisteredReport {
   testAsPlanned: boolean | null;
   /** sign test: its two-sided p-value */
   p?: number;
+  /** sequential test: where the plan said to stop (the planned maximum when no bound was crossed) */
+  stopAt?: number;
   verdict: ReportVerdict;
 }
 
@@ -103,6 +134,22 @@ export function registeredReport(p: Prereg): RegisteredReport | null {
   const o = p.outcome;
   if (!p.lockedAt || !o) return null;
   const plan = p.plan;
+  if (o.kind === "sprt") {
+    const outs = parseLooks(o.looks);
+    if (!outs) return null;
+    const testAsPlanned = plan ? plan.kind === "sprt" : null;
+    if (!plan || plan.kind !== "sprt") {
+      const a = outs.filter((x) => x === 1).length,
+        b = outs.filter((x) => x === -1).length;
+      const pv = signTestP(a, b);
+      return { sizeReached: null, testAsPlanned, p: pv, verdict: pv < 0.05 ? (a > b ? "support" : "against") : "inconclusive" };
+    }
+    // run the planned test on the planned maximum of instances: where should it have stopped?
+    const seq = sequentialSignTest(outs.slice(0, plan.n), plan.p1, plan.alpha, plan.beta);
+    const stopAt = seq.decision === "undecided" ? plan.n : seq.stoppedAt;
+    const used = outs.length;
+    return { sizeReached: used === stopAt, testAsPlanned, stopAt, verdict: seq.decision === "effect" ? "support" : seq.decision === "none" ? "no-effect" : "inconclusive" };
+  }
   const sizeReached = plan ? o.n >= plan.n : null;
   const testAsPlanned = plan ? plan.kind === o.kind : null;
   if (o.kind === "sign") {
@@ -133,15 +180,46 @@ export function validPrereg(x: unknown): Prereg | null {
   }
   if (r.plan !== undefined) {
     const pl = r.plan as Record<string, unknown>;
-    if (typeof pl !== "object" || pl === null || (pl.kind !== "sign" && pl.kind !== "ratio") || !isNum(pl.n) || !isNum(pl.alpha)) return null;
-    out.plan = { kind: pl.kind, n: pl.n, alpha: pl.alpha };
+    if (typeof pl !== "object" || pl === null || !isNum(pl.n) || !isNum(pl.alpha)) return null;
+    if (pl.kind === "sign" || pl.kind === "ratio") out.plan = { kind: pl.kind, n: pl.n, alpha: pl.alpha };
+    else if (pl.kind === "sprt" && isNum(pl.beta) && isNum(pl.p1) && pl.p1 > 0.5 && pl.p1 < 1) out.plan = { kind: "sprt", n: pl.n, alpha: pl.alpha, beta: pl.beta, p1: pl.p1 };
+    else return null;
   }
   if (r.outcome !== undefined) {
     const oc = r.outcome as Record<string, unknown>;
     if (typeof oc !== "object" || oc === null || !isNum(oc.n)) return null;
     if (oc.kind === "sign" && isNum(oc.wins) && isNum(oc.losses)) out.outcome = { kind: "sign", wins: oc.wins, losses: oc.losses, n: oc.n };
     else if (oc.kind === "ratio" && isNum(oc.ratio) && isNum(oc.lo) && isNum(oc.hi)) out.outcome = { kind: "ratio", ratio: oc.ratio, lo: oc.lo, hi: oc.hi, n: oc.n };
+    else if (oc.kind === "sprt" && typeof oc.looks === "string" && oc.looks.length <= 20_000 && parseLooks(oc.looks)) out.outcome = { kind: "sprt", looks: oc.looks, n: oc.n };
     else return null;
   }
   return out;
+}
+
+type Row = Record<string, string | number | boolean>;
+const num = (r: Row, k: string) => (typeof r[k] === "number" && Number.isFinite(r[k] as number) ? (r[k] as number) : null);
+
+/**
+ * Read an outcome of the given kind from a saved experiment's result rows: the first row with the needed columns
+ * (sign: wins, losses, n; ratio: ratio, lo, hi, n; sprt: looks). Null if no row has them.
+ */
+export function outcomeFromRows(rows: readonly Row[] | undefined, kind: PreregOutcome["kind"]): PreregOutcome | null {
+  for (const r of rows ?? []) {
+    if (kind === "sign") {
+      const w = num(r, "wins"),
+        l = num(r, "losses"),
+        n = num(r, "n");
+      if (w !== null && l !== null && n !== null) return { kind, wins: w, losses: l, n };
+    } else if (kind === "ratio") {
+      const x = num(r, "ratio"),
+        lo = num(r, "lo"),
+        hi = num(r, "hi"),
+        n = num(r, "n");
+      if (x !== null && lo !== null && hi !== null && n !== null) return { kind, ratio: x, lo, hi, n };
+    } else if (typeof r.looks === "string") {
+      const outs = parseLooks(r.looks);
+      if (outs) return { kind, looks: r.looks, n: outs.length };
+    }
+  }
+  return null;
 }

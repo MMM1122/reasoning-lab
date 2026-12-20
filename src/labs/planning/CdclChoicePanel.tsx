@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
+import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
@@ -867,6 +868,17 @@ export function CdclChoicePanel() {
                     `在新实例 ${r.testSeeds[0]}–${r.testSeeds[1]} 上，这个选择读取的文字数是默认的 ${iv(r.test)}：${outcome === "holds" ? "仍然可靠地更便宜" : "不再可靠地更便宜"}${outcome === pp.outcome ? "——与你的预测一致。" : "——与你的预测不同。"}节省从预实验的 ${pct(r.pilot.ratio)} 缩小到 ${pct(r.test.ratio)}，仍在预实验的区间之内。与元推理实验室不同（那里新种子抹去了调出来的大部分收益），这个效果相对其噪声较大，所以一次小规模的预注册检验就足以确认它。但也要看计数：这个选择在 ${r.cheaper} 个实例上更便宜，在 ${r.dearer} 个上更贵（符号检验 sign test p = ${round(r.signP, 2)}）。我们事先固定的检验问的是平均节省，而这个选择赢的时候省得多（在那些实例上 ×${round(r.winRatio, 2)}），输的时候亏得少（×${round(r.lossRatio, 2)}）；它并没有说这个选择在多数实例上获胜。两者同时成立，哪一个重要，取决于你为总量付费还是为每个实例付费。`,
                   )}
                 </p>
+                <SaveToNotebook
+                  label={t("Save the outcome to the notebook", "把结果保存到笔记本")}
+                  build={() => ({
+                    name: `Powered CDCL pick test · ${r.cell}, instances ${r.testSeeds[0]}–${r.testSeeds[1]}`,
+                    module: "planning",
+                    configuration: { test: "planpowered", cell: r.cell, picked: r.picked, testSeeds: r.testSeeds },
+                    results: `Pilot ×${round(r.pilot.ratio, 3)} (31–60), need ${r.need}; test ×${round(r.test.ratio, 3)} (${round(r.test.lo, 3)}–${round(r.test.hi, 3)}); cheaper ${r.cheaper}, dearer ${r.dearer}.`,
+                    // ratio/lo/hi/n feed a ratio report; wins/losses feed a sign-test report on the same instances
+                    resultRows: [{ test: "powered", cell: r.cell, ratio: round(r.test.ratio, 4), lo: round(r.test.lo, 4), hi: round(r.test.hi, 4), n: r.need, wins: r.cheaper, losses: r.dearer }],
+                  })}
+                />
               </div>
             );
           })()}

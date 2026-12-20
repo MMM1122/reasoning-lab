@@ -850,10 +850,60 @@ test("a locked pre-registration travels in a share link and is shown in the shar
   await other.close();
 });
 
-test("the Exam Lab's research-methods topic: seven checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("a registered report filled from the planning lab's saved powered test, and a sequential plan that stopped late", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The per-family pick reads fewer literals on the robot with 4 balls.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio, instances from 61.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.0953");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Support if the interval lies below 1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr.locator("[data-report-sources]")).toHaveCount(0);
+
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pp = page.locator("[data-planpowered]");
+  await pp.getByLabel("Planning power prediction").selectOption("few");
+  await pp.getByLabel("Planning powered test prediction").selectOption("holds");
+  await pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 4 balls" }).click();
+  await pp.getByRole("button", { name: "✎ Save the outcome to the notebook" }).click({ timeout: 60000 });
+
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^The per-family pick|^Pre-registered experiment/ }).first().click();
+  const report = page.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Powered CDCL pick test · robot-4, instances 61–85" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.getByLabel("Outcome hi")).toHaveValue("0.9722");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const sq = page.locator("[data-prereg]");
+  await sq.getByLabel("Hypothesis to test").fill("The rule wins more disagreements than it loses.");
+  await sq.getByLabel("Test and outcome measure").fill("SPRT on disagreements.");
+  await sq.getByLabel("Power calculation").selectOption("sprt");
+  await sq.getByRole("button", { name: "Compute" }).click();
+  await expect(sq.locator("[data-prereg-plan]")).toContainText("stop for an effect at 2.773");
+  await sq.getByRole("button", { name: "↓ Use this size" }).click();
+  await sq.getByLabel("Decision rule").fill("Stop at the first bound crossed.");
+  await sq.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const r2 = sq.locator("[data-prereg-report]");
+  await expect(r2.getByLabel("Outcome kind")).toHaveValue("sprt");
+  await r2.getByLabel("Outcome looks").fill("0 + + 0 + + + + +");
+  await expect(r2).toHaveAttribute("data-prereg-report", "support");
+  await expect(r2.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await expect(r2.locator("[data-report-size]")).toContainText("the plan said 8");
+});
+
+test("the Exam Lab's research-methods topic: ten checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(7);
+  await expect(page.locator("fieldset")).toHaveCount(10);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();

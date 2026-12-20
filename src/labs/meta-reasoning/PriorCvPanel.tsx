@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
+import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
 import { MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
@@ -1701,6 +1702,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     `在种子 361–780 上，固定的规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的（符号检验 p = ${round(pv, 4)}），而某个成员能解、先验选择解不出的实例共有 ${r.rescuable} 个；每实例花费变化 ${pm(r.diff)}${r.diffBoot ? `（bootstrap ${round(r.diffBoot.lo, 1)} 到 ${round(r.diffBoot.hi, 1)}）` : ""}。${outcome === powdShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${outcome === "clear" ? `一个按功效分析要求的规模、事先固定的检验得到了明确结果。效应小而窄：${r.instances} 个实例中多解出 ${net} 个，只在预算紧张下的较大积木塔上，来自对起始估计的一次切分，而不是来自在搜索中重新考虑的控制器${spendZero ? "；花费区间仍然包含零" : ""}。` : ""}`,
                   )}
                 </p>
+                <SaveToNotebook
+                  label={t("Save the outcome to the notebook", "把结果保存到笔记本")}
+                  build={() => ({
+                    name: "Powered selection test · towers, seeds 361–780",
+                    module: "meta-reasoning",
+                    configuration: { test: "selectpowered", testSeeds: r.testSeeds, trainSeeds: r.trainSeeds, rule: r.rule },
+                    results: `Rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances; sign test p = ${round(pv, 4)}.`,
+                    // wins/losses/n feed a sign-test report; looks (one character per instance, in seed order) feed a sequential one
+                    resultRows: [{ test: "powered", wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
+                  })}
+                />
                 <div className="space-y-2 border-t border-line/60 pt-2" data-select-sequential>
                   <p className="text-xs text-muted">
                     {t(
