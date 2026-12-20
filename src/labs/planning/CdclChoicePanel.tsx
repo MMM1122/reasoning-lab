@@ -9,7 +9,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanInferiorReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -64,7 +64,22 @@ export function CdclChoicePanel() {
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
-  const running = jobs.busy === "planpilot" || jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
+  type NiCell = "robot-4" | "robot-3" | "towers-5" | "road-5";
+  type NiPred = "better" | "non-inferior" | "not-shown" | "unreachable";
+  const [niCell, setNiCell] = useState<NiCell>("towers-5");
+  const [niMargin, setNiMargin] = useState<0.1 | 0.2>(0.1);
+  const [niPred, setNiPred] = useState<NiPred | "">("");
+  const [ni, setNi] = useState<{ report: PlanInferiorReport; prediction: NiPred } | null>(null);
+  const runNi = () => {
+    if (!niPred) return;
+    setError(null);
+    const pred = niPred;
+    jobs.run({ kind: "planinferior", cell: niCell, margin: niMargin }).then(
+      (r) => r.kind === "planinferior" && setNi({ report: r.report, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const running = jobs.busy === "planinferior" || jobs.busy === "planpilot" || jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
   const runPp = () => {
     if (!ppSize || !ppOutcome) return;
     setError(null);
@@ -956,6 +971,83 @@ export function CdclChoicePanel() {
                     resultRows: [{ test: "powered", cell: r.cell, ratio: round(r.test.ratio, 4), lo: round(r.test.lo, 4), hi: round(r.test.hi, 4), n: r.need, wins: r.cheaper, losses: r.dearer }],
                   })}
                 />
+              </div>
+            );
+          })()}
+        </div>
+        <div className="space-y-2 border-t border-line pt-3" data-planinferior>
+          <p className="text-xs text-muted">
+            {t(
+              "Could one setting do for every problem? Luby × 16 with phase saving is reliably cheaper on the robot, but on the towers and the road it looked dearer. A non-inferiority test asks a weaker question than “is it better?”: is it at most a margin m dearer than the default, so that using it everywhere costs little where it does not help? The margin is chosen before anything is measured. A pilot on instances 31–60 sizes the test (80% power for the 95% interval's top to stay below 1 + m, at most 200 instances); if the pilot already makes that out of reach, no test is run. Otherwise it runs once on fresh instances from 301, which no earlier planning test has used.",
+              "一个设置能否适用于所有问题？Luby × 16 加相位保存在机器人上可靠地更便宜，但在积木塔和道路上看起来更贵。非劣效检验（non-inferiority test）问的问题比“它更好吗？”弱：它是否至多比默认贵一个界值 m，从而在它帮不上忙的地方，处处使用它的代价也很小？界值在测量任何东西之前选定。实例 31–60 上的预实验确定检验规模（让 95% 区间上端低于 1 + m 的功效达到 80%，至多 200 个实例）；如果预实验已经让这变得不可达，就不做检验。否则在从 301 开始、此前任何规划检验都没用过的新实例上只检验一次。",
+            )}
+          </p>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <label className="flex min-w-0 max-w-full items-center gap-2">
+              <span>{t("Problem", "问题")}</span>
+              <select className={`${selectClass} max-w-full`} value={niCell} onChange={(e) => setNiCell(e.target.value as NiCell)} aria-label={t("Non-inferiority problem", "非劣效问题")}>
+                <option value="towers-5">{t("towers, 5 blocks", "积木塔，5 块")}</option>
+                <option value="road-5">{t("road, 5 locations", "道路，5 个地点")}</option>
+                <option value="robot-4">{t("robot, 4 balls", "机器人，4 个球")}</option>
+                <option value="robot-3">{t("robot, 3 balls", "机器人，3 个球")}</option>
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full items-center gap-2">
+              <span>{t("Margin", "界值")}</span>
+              <select className={`${selectClass} max-w-full`} value={niMargin} onChange={(e) => setNiMargin(Number(e.target.value) as 0.1 | 0.2)} aria-label={t("Non-inferiority margin", "非劣效界值")}>
+                <option value={0.1}>{t("10% (top below ×1.1)", "10%（上端低于 ×1.1）")}</option>
+                <option value={0.2}>{t("20% (top below ×1.2)", "20%（上端低于 ×1.2）")}</option>
+              </select>
+            </label>
+          </div>
+          <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+            <span>{t("The test will find the setting…", "检验会发现这个设置……")}</span>
+            <select className={`${selectClass} min-w-0 max-w-full`} value={niPred} onChange={(e) => setNiPred(e.target.value as NiPred | "")} aria-label={t("Non-inferiority prediction", "非劣效预测")}>
+              <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+              <option value="better">{t("better than the default", "比默认更好")}</option>
+              <option value="non-inferior">{t("non-inferior: at most the margin dearer", "非劣效：至多贵一个界值")}</option>
+              <option value="not-shown">{t("not shown non-inferior", "未显示非劣效")}</option>
+              <option value="unreachable">{t("not tested: out of reach from the pilot", "不检验：从预实验看不可达")}</option>
+            </select>
+          </label>
+          <button className={buttonClass} onClick={runNi} disabled={running || !niPred}>
+            {jobs.busy === "planinferior" ? t("Running…", "运行中…") : t("▶ Pilot, size, then the non-inferiority test", "▶ 预实验、确定规模，然后做非劣效检验")}
+          </button>
+          {ni && (() => {
+            const r = ni.report;
+            const got: NiPred = r.verdict === "better" ? "better" : r.verdict === "non-inferior" ? "non-inferior" : r.verdict === "unreachable" ? "unreachable" : "not-shown";
+            const iv = (x: { ratio: number; lo: number; hi: number }) => `×${round(x.ratio, 3)} (${round(x.lo, 2)}–${round(x.hi, 2)})`;
+            const top = round(1 + r.margin, 1);
+            const match = got === ni.prediction ? t(" — as you predicted.", "——与你的预测一致。") : t(" — not what you predicted.", "——与你的预测不同。");
+            return (
+              <div className="space-y-1" data-planinferior-result>
+                <p className="text-xs text-muted" data-planinferior-need={r.need} data-power={round(r.power, 2)}>
+                  {t(
+                    `${r.cell}, margin ${Math.round(100 * r.margin)}%. Pilot on 31–60: ${iv(r.pilot)}, mean log ratio ${round(r.meanLog, 3)}, SD ${round(r.sdLog, 3)}. ${r.verdict === "unreachable" ? `Even 200 instances would give only ${Math.round(100 * r.power)}% power, because the pilot's ratio is already close to or beyond ×${top}.` : `A test of ${r.need} instances has ${Math.round(100 * r.power)}% power for the top of its interval to stay below ×${top}, if the pilot's ratio is the truth.`}`,
+                    `${r.cell}，界值 ${Math.round(100 * r.margin)}%。31–60 上的预实验：${iv(r.pilot)}，对数比率均值 ${round(r.meanLog, 3)}，标准差 ${round(r.sdLog, 3)}。${r.verdict === "unreachable" ? `即使 200 个实例也只有 ${Math.round(100 * r.power)}% 的功效，因为预实验的比率已经接近或超过 ×${top}。` : `若预实验的比率是真实值，${r.need} 个实例的检验让区间上端低于 ×${top} 的功效为 ${Math.round(100 * r.power)}%。`}`,
+                  )}
+                </p>
+                <p className={got === ni.prediction ? "text-solution text-xs" : "text-warn text-xs"} data-planinferior-verdict={r.verdict} data-test={r.test ? round(r.test.ratio, 3) : ""} data-hi={r.test ? round(r.test.hi, 3) : ""}>
+                  {r.verdict === "unreachable"
+                    ? t(`No test was run${match.replace(" — ", ": ").replace(".", "")}. Running one anyway would most likely end “not shown”, which says nothing new; the honest options are a wider margin, chosen for a reason and not to make the test pass, or accepting that this setting does not travel to this problem.`, `没有做检验${match}硬做一次多半会以“未显示”告终，说明不了新东西；诚实的选择是一个更宽的界值（要有理由，而不是为了让检验通过），或者接受这个设置不能迁移到这个问题上。`)
+                    : t(
+                        `On fresh instances ${r.testSeeds![0]}–${r.testSeeds![1]} the setting reads ${iv(r.test!)} of the default's literals: ${r.verdict === "better" ? "the whole interval lies below 1, so it is better here, not just non-inferior" : r.verdict === "non-inferior" ? `the top stays below ×${top}, so it is at most ${Math.round(100 * r.margin)}% dearer here` : r.verdict === "inferior" ? `the whole interval lies above ×${top}, so it is more than ${Math.round(100 * r.margin)}% dearer here` : `the top reaches past ×${top}, so a cost above the margin is not ruled out`}${match} ${r.verdict === "unclear" ? "Planned power is a chance, not a promise: a test sized for 80% (or more) still misses sometimes, and a pilot can also understate the cost." : "Non-inferiority at a margin is a claim about this problem family and this margin only."}`,
+                        `在新实例 ${r.testSeeds![0]}–${r.testSeeds![1]} 上，这个设置读取的文字数是默认的 ${iv(r.test!)}：${r.verdict === "better" ? "整个区间低于 1，所以它在这里更好，而不只是非劣效" : r.verdict === "non-inferior" ? `上端低于 ×${top}，所以它在这里至多贵 ${Math.round(100 * r.margin)}%` : r.verdict === "inferior" ? `整个区间高于 ×${top}，所以它在这里贵出不止 ${Math.round(100 * r.margin)}%` : `上端超过 ×${top}，所以不能排除超过界值的代价`}${match}${r.verdict === "unclear" ? "计划功效是概率而不是承诺：按 80%（或更高）设计的检验仍会有时落空，预实验也可能低估代价。" : "某个界值下的非劣效只是关于这个问题族和这个界值的结论。"}`,
+                      )}
+                </p>
+                {r.test && (
+                  <SaveToNotebook
+                    label={t("Save the outcome to the notebook", "把结果保存到笔记本")}
+                    build={() => ({
+                      name: `Non-inferiority test · ${r.cell}, margin ${Math.round(100 * r.margin)}%, instances ${r.testSeeds![0]}–${r.testSeeds![1]}`,
+                      module: "planning",
+                      configuration: { test: "planinferior", cell: r.cell, margin: r.margin, testSeeds: r.testSeeds },
+                      results: `Pilot ×${round(r.pilot.ratio, 3)} (31–60), need ${r.need} (power ${round(r.power, 2)}); test ×${round(r.test!.ratio, 3)} (${round(r.test!.lo, 3)}–${round(r.test!.hi, 3)}); ${r.verdict}.`,
+                      resultRows: [{ test: "noninferiority", cell: r.cell, margin: r.margin, ratio: round(r.test!.ratio, 4), lo: round(r.test!.lo, 4), hi: round(r.test!.hi, 4), n: r.need }],
+                    })}
+                  />
+                )}
               </div>
             );
           })()}

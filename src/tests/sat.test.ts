@@ -6,7 +6,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planNonInferiority, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -848,6 +848,27 @@ describe("a powered, pre-registered test of the per-family CDCL pick", () => {
     // the notebook's calculator sees the three-decimal values the lab prints
     expect(ratioTestSize(round(p.meanLog, 3), round(p.sdLog, 3))).toBe(ratioTestSize(p.meanLog, p.sdLog));
     expect(ratioTestSize(p.meanLog, p.sdLog)).toBe(25);
+  });
+
+  it("non-inferiority of the robot's setting on every problem: nowhere at 10%, the towers and the robot at 20%, never the road", { timeout: 300000 }, () => {
+    const towers10 = planNonInferiority("towers-5", 0.1);
+    expect([towers10.verdict, towers10.need, towers10.testSeeds]).toEqual(["unclear", 59, [301, 359]]);
+    expect(round(towers10.test!.ratio, 3)).toBe(1.053);
+    expect(towers10.test!.hi).toBeGreaterThan(1.1);
+    const road10 = planNonInferiority("road-5", 0.1);
+    expect([road10.verdict, road10.need, road10.test]).toEqual(["unreachable", 200, null]);
+    expect(round(road10.pilot.ratio, 3)).toBe(1.128);
+    const robot10 = planNonInferiority("robot-4", 0.1);
+    // planned power 95%, and still the top of the 10-instance interval passes 1.1
+    expect([robot10.verdict, robot10.need, round(robot10.power, 2)]).toEqual(["unclear", 10, 0.95]);
+    expect(round(robot10.test!.hi, 3)).toBe(1.109);
+    expect(planNonInferiority("robot-3", 0.1).verdict).toBe("better");
+    const towers20 = planNonInferiority("towers-5", 0.2);
+    expect([towers20.verdict, towers20.need, round(towers20.test!.ratio, 3)]).toEqual(["non-inferior", 10, 1.009]);
+    expect(planNonInferiority("robot-4", 0.2).verdict).toBe("non-inferior");
+    const road20 = planNonInferiority("road-5", 0.2);
+    expect([road20.verdict, road20.need, round(road20.test!.ratio, 3)]).toEqual(["unclear", 197, 1.215]);
+    expect(road20.test!.lo).toBeGreaterThan(1.1);
   });
 
   it("the sequential sign test with the pilot's win share stops for a majority after 47 instances (4 balls) and 39 (3 balls)", { timeout: 300000 }, () => {

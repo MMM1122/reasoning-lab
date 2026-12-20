@@ -43,7 +43,7 @@ describe("the planning lab's findings record", () => {
 
   it("the tallies: 23 questions and 6 clear gains", () => {
     const count = (v: string) => PLANNING_FINDINGS.filter((f) => f.verdict === v).length;
-    expect([PLANNING_FINDINGS.length, count("gain"), count("weak"), count("none"), count("loss")]).toEqual([23, 6, 7, 5, 5]);
+    expect([PLANNING_FINDINGS.length, count("gain"), count("weak"), count("none"), count("loss")]).toEqual([24, 6, 8, 5, 5]);
     expect(PLANNING_FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id)).toEqual(["restartci", "planpowered", "plansequential", "labels", "vote", "stumpexp"]);
   });
 });
@@ -70,10 +70,10 @@ describe("how many of the gains could be luck", () => {
     expect(binomialTail(10, 0.05, 0)).toBeCloseTo(1, 12);
   });
 
-  it("across both records: 45 questions, 9 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
+  it("across both records: 46 questions, 9 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([45, 9]);
-    expect(c.expected).toBeCloseTo(2.25, 10);
+    expect([c.questions, c.gains]).toEqual([46, 9]);
+    expect(c.expected).toBeCloseTo(2.3, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
     expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "domains"]);
     expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(2 * signTestP(14, 3), 12);

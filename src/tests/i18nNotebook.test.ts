@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from "vitest";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PreregPanel, PreregSummary } from "@/labs/notebook/PreregPanel";
+import { ReportTour } from "@/labs/notebook/ReportTour";
+import { emptyPrereg, lockPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
+import type { NotebookEntry } from "@/store/notebook";
+
+// render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
+vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
+
+/** Visible text and accessible names (aria-label, placeholder) of rendered markup. */
+function visible(el: ReactElement): string {
+  const html = renderToStaticMarkup(el);
+  const attrs = [...html.matchAll(/(?:aria-label|placeholder|title)="([^"]*)"/g)].map((m) => m[1]);
+  return `${html.replace(/<[^>]+>/g, " ")} ${attrs.join(" ")}`.replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+}
+
+/** English words left outside parentheses: Chinese text keeps English terms only as "中文 (English)". */
+function leftovers(text: string): string[] {
+  // fingerprints are 8 hex digits, not words
+  const outside = text.replace(/\b[0-9a-f]{8}\b/g, " ").replace(/\([^()]*\)/g, " ").replace(/（[^（）]*）/g, (m) => (/[\u4e00-\u9fff]/.test(m) ? m : " "));
+  return [...new Set(outside.match(/[A-Za-z]{2,}/g) ?? [])].filter((w) => !ALLOWED.has(w));
+}
+/** identifiers and abbreviations that stay as they are in Chinese text */
+const ALLOWED = new Set(["SPRT", "CDCL", "Wald"]);
+
+const filled = { hypothesis: "假设", test: "检验", sampleSize: "样本", decisionRule: "规则" };
+const noop = () => {};
+const lockedWith = (plan: PreregPlan, outcome: Prereg["outcome"]): Prereg => ({ ...lockPrereg({ ...emptyPrereg(), ...filled, plan }, "", 1000), outcome });
+const PLANS: [PreregPlan, Prereg["outcome"]][] = [
+  [{ kind: "ratio", n: 10, alpha: 0.05, meanLog: -0.095, sdLog: 0.169, margin: 0.1, marginKind: "noninferiority" }, { kind: "ratio", ratio: 0.99, lo: 0.92, hi: 1.15, n: 6 }],
+  [{ kind: "ratio", n: 47, alpha: 0.05, meanLog: 0, sdLog: 0.2, margin: 0.1, marginKind: "equivalence" }, { kind: "ratio", ratio: 0.96, lo: 0.93, hi: 0.98, n: 47 }],
+  [{ kind: "ratio", n: 25, alpha: 0.05, meanLog: -0.095, sdLog: 0.169 }, { kind: "ratio", ratio: 0.97, lo: 0.9, hi: 1.04, n: 25 }],
+  [{ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180 }, { kind: "sign", wins: 9, losses: 3, n: 200 }],
+  [{ kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6 }, { kind: "sprt", looks: "+ + - 0 + + + -", n: 8 }],
+];
+
+describe("the notebook's pre-registration, report and tour in Chinese mode", () => {
+  it("leave no English outside the parenthesised terms, for every kind of plan and outcome", () => {
+    const texts = [visible(createElement(PreregPanel, { prereg: emptyPrereg(), results: "", onChange: noop, onResults: noop }))];
+    for (const [plan, outcome] of PLANS) {
+      const p = lockedWith(plan, outcome);
+      texts.push(visible(createElement(PreregSummary, { prereg: p })), visible(createElement(PreregPanel, { prereg: p, results: "", onChange: noop, onResults: noop })));
+    }
+    const entry = (extra: Partial<NotebookEntry>): NotebookEntry => ({ id: "a", createdAt: 1, updatedAt: 1, name: "a", module: "notebook", researchQuestion: "", hypothesis: "", configuration: null, observations: "", results: "", interpretation: "", alternatives: "", nextExperiment: "", ...extra });
+    // the tour at each step, so every step's instructions are rendered once
+    for (const entries of [[], [entry({ prereg: emptyPrereg() })], [entry({ prereg: { ...emptyPrereg(), ...filled, plan: PLANS[2][0] } })], [entry({ prereg: lockedWith(PLANS[2][0], undefined) })]])
+      texts.push(visible(createElement(ReportTour, { entries, onStart: noop, onOpen: noop })));
+    const bad = texts.map(leftovers).filter((l) => l.length);
+    expect(bad).toEqual([]);
+  });
+
+  it("keep the English terms visible beside their translations", () => {
+    const all = PLANS.map(([plan, outcome]) => visible(createElement(PreregPanel, { prereg: lockedWith(plan, outcome), results: "", onChange: noop, onResults: noop }))).join(" ");
+    for (const term of ["Pre-registration", "registered report", "planned power", "sensitivity", "non-inferiority margin", "equivalence margin", "SPRT"]) expect(all, term).toContain(term);
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { marginTestSize, normalCdf, ratioPower, ratioTestSize, sequentialSignTest, signTestPower, sprtPower } from "@/lib/statistics/power";
-import { emptyPrereg, familyReport, lockPrereg, marginBounds, planPower, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, lockPrereg, marginBounds, planPower, planSensitivity, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
 import { tourProgress } from "@/labs/notebook/ReportTour";
 import type { NotebookEntry } from "@/store/notebook";
 import { mulberry32 } from "@/lib/random/rng";
@@ -144,5 +144,56 @@ describe("the notebook's guided registered-report tour", () => {
     expect(registeredReport(filledOut)?.sizeReached).toBe(true);
     // a newer pre-registered entry becomes the focus and starts over
     expect(tourProgress([entry("a", 1, { prereg: filledOut, results: "report" }), entry("b", 9, { prereg: emptyPrereg() })]).focus?.id).toBe("b");
+  });
+});
+
+describe("the sensitivity of a plan: the smallest effect it had 80% power to detect", () => {
+  it("matches hand calculations for ratio plans with and without a margin", () => {
+    // no margin: exp(−(1.96 + 0.84) × 0.169 / √25) = exp(−0.0947) = 0.910
+    const saving = planSensitivity({ kind: "ratio", n: 25, alpha: 0.05, meanLog: -0.095, sdLog: 0.169 })!;
+    expect(saving.kind).toBe("saving");
+    if (saving.kind === "saving") {
+      expect(saving.ratio).toBeCloseTo(0.9097, 4);
+      expect(ratioPower(Math.log(saving.ratio), 0.169, 25)).toBeCloseTo(0.8, 6);
+    }
+    // non-inferiority: exp(ln 1.1 − 2.8016 × 0.169 / √10) = exp(0.0953 − 0.1497) = 0.947
+    const ni = planSensitivity({ kind: "ratio", n: 10, alpha: 0.05, meanLog: -0.095, sdLog: 0.169, margin: 0.1, marginKind: "noninferiority" })!;
+    expect(ni.kind === "noninferior" && ni.ratio).toBeCloseTo(0.947, 3);
+    // equivalence: the true ratios within which the plan still has 80% power, symmetric on the log scale
+    const eqv = planSensitivity({ kind: "ratio", n: 100, alpha: 0.05, meanLog: 0, sdLog: 0.2, margin: 0.1, marginKind: "equivalence" })!;
+    expect(eqv.kind).toBe("equivalent");
+    if (eqv.kind === "equivalent") {
+      expect(Math.log(eqv.lo)).toBeCloseTo(-Math.log(eqv.hi), 9);
+      expect(ratioPower(Math.log(eqv.hi), 0.2, 100, 0.1, "equivalence")).toBeCloseTo(0.8, 6);
+      expect(eqv.hi).toBeLessThan(1.1);
+    }
+    // a plan too small to reach 80% even with no difference has no sensitivity
+    expect(planSensitivity({ kind: "ratio", n: 5, alpha: 0.05, meanLog: 0, sdLog: 0.2, margin: 0.1, marginKind: "equivalence" })).toBeNull();
+    expect(planSensitivity({ kind: "ratio", n: 25, alpha: 0.05 })).toBeNull();
+  });
+
+  it("gives the win share a sign or sequential plan needs, above the planned share when the cap costs power", () => {
+    const sign = planSensitivity({ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180 })!;
+    expect(sign.kind).toBe("share");
+    if (sign.kind === "share") {
+      const q = 7 / 180;
+      expect(signTestPower(420, q * sign.share, q * (1 - sign.share))).toBeGreaterThanOrEqual(0.8);
+      expect(signTestPower(420, q * (sign.share - 0.01), q * (1 - sign.share + 0.01))).toBeLessThan(0.8);
+      // the plan was sized for 6/7 = 0.857, so it can detect a little less
+      expect(sign.share).toBeLessThan(6 / 7);
+    }
+    const seq = planSensitivity({ kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6 })!;
+    // with the cap at 200, a true share of 0.6 gives only 74% power, so 80% needs a higher share
+    if (seq.kind === "share") {
+      expect(seq.share).toBeGreaterThan(0.6);
+      expect(sprtPower(0.6, seq.share, 200)).toBeCloseTo(0.8, 4);
+    } else throw new Error("expected a share");
+  });
+
+  it("an inconclusive report carries the sensitivity at the size used", () => {
+    const plan = { kind: "ratio" as const, n: 25, alpha: 0.05, meanLog: -0.095, sdLog: 0.169 };
+    const r = registeredReport(lockedWith(plan, { kind: "ratio", ratio: 0.97, lo: 0.9, hi: 1.04, n: 16 }))!;
+    expect(r.verdict).toBe("inconclusive");
+    expect(r.sensitivity).toEqual(planSensitivity(plan, 16));
   });
 });

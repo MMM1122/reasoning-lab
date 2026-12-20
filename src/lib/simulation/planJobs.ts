@@ -8,7 +8,7 @@ import { masCompare, masLeague, masSweep, masVoteTest, masVoteSizes, masStumpAcr
 import { explainState, type HeuristicExplanation } from "@/lib/algorithms/explainHeuristics";
 import { leagueInstance, leagueSweep, runLeague, type LeagueGuide, type LeagueInstanceConfig, type LeagueReport, type SweepPoint } from "@/lib/algorithms/league";
 import { signTestP } from "@/lib/algorithms/portfolio";
-import { peekingStop, ratioTestSize, sequentialSignTest } from "@/lib/statistics/power";
+import { marginTestSize, peekingStop, ratioPower, ratioTestSize, sequentialSignTest } from "@/lib/statistics/power";
 import { heuristicAccuracy, sampledAccuracy, type AccuracyReport, type SampledReport } from "@/lib/algorithms/heuristicAccuracy";
 
 /** The schema-domain generators of the planning lab, described by plain data so a worker can rebuild them. */
@@ -57,6 +57,7 @@ export type PlanJob =
   | { kind: "planselect"; train: number[]; test: number[] }
   | { kind: "planpowered"; cell: string }
   | { kind: "planpilot"; cell: string }
+  | { kind: "planinferior"; cell: string; margin: number }
   | { kind: "plansequential"; cell: string; maxN: number }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
@@ -99,6 +100,7 @@ export type PlanJobResult =
   | { kind: "planselect"; global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; ms: number }
   | { kind: "planpowered"; report: PlanPoweredReport; ms: number }
   | { kind: "planpilot"; report: PlanPilotReport; ms: number }
+  | { kind: "planinferior"; report: PlanInferiorReport; ms: number }
   | { kind: "plansequential"; report: PlanSequentialReport; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
@@ -299,6 +301,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "plansequential") return { kind: "plansequential", report: planRestartSequential(job.cell, job.maxN, onProgress), ms: now() - t0 };
+  if (job.kind === "planinferior") return { kind: "planinferior", report: planNonInferiority(job.cell, job.margin, onProgress), ms: now() - t0 };
   if (job.kind === "planpilot") return { kind: "planpilot", report: planPilot(job.cell, onProgress), ms: now() - t0 };
   if (job.kind === "planpowered") return { kind: "planpowered", report: planRestartPowered(job.cell, onProgress), ms: now() - t0 };
   if (job.kind === "planselect") return { kind: "planselect", ...planRestartSelection(job.train, job.test, onProgress), ms: now() - t0 };
@@ -554,6 +557,58 @@ export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress)
     lossRatio: gmOf(testRows.filter((r) => r.pick > r.base)),
     signP: signTestP(testRows.filter((r) => r.pick < r.base).length, testRows.filter((r) => r.pick > r.base).length),
   };
+}
+
+export interface PlanInferiorReport {
+  cell: string;
+  margin: number;
+  /** luby-16-all against the default on instances 31–60 */
+  pilot: { ratio: number; lo: number; hi: number };
+  meanLog: number;
+  sdLog: number;
+  /** instances a non-inferiority test needs for 80% power at this margin (the cap when out of reach) */
+  need: number;
+  /** the power at `need`: below 0.8 means the pilot puts non-inferiority out of reach, and no test is run */
+  power: number;
+  testSeeds: [number, number] | null;
+  test: { ratio: number; lo: number; hi: number } | null;
+  /** better: interval below 1; non-inferior: top below 1+m; inferior: bottom above 1+m; unclear: none; unreachable: not run */
+  verdict: "better" | "non-inferior" | "inferior" | "unclear" | "unreachable";
+}
+
+/** First instance of the non-inferiority tests: past every instance an earlier planning test could have used (the SPRT's cap ends at 260). */
+export const INFERIOR_FIRST_SEED = 301;
+
+/**
+ * Could the robot's setting (Luby × 16 with phase saving) be used on every problem, if it is at most a margin m
+ * dearer than the default where it does not help? A pilot on instances 31–60 sizes a non-inferiority test (the 95%
+ * interval's top below 1+m, 80% power, at most `cap` instances); if the pilot puts that out of reach, no test is run.
+ * Otherwise the test runs once on fresh instances from 301.
+ */
+export function planNonInferiority(cellId: string, margin: number, onProgress?: JobProgress, cap = 200): PlanInferiorReport {
+  const cell = PLAN_RESTART_CELLS.find((c) => c.id === cellId)!;
+  const solve = (seed: number, restartUnit: number, phaseSaving: boolean) => {
+    const d = leagueInstance(cell.cfg, seed);
+    return satPlan(toProblem(d, groundReachable(d)), 16, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, restarts: true, restartUnit, phaseSaving } }).reads;
+  };
+  let done = 0;
+  const pair = (seed: number, total: number) => {
+    const base = solve(seed, 32, false);
+    const pick = solve(seed, 16, true);
+    onProgress?.(++done, total);
+    return { base, pick };
+  };
+  const pilotRows = Array.from({ length: 30 }, (_, i) => pair(i + 31, 30));
+  const { meanLog, sdLog } = pilotStats(pilotRows);
+  const need = marginTestSize(meanLog, sdLog, margin, "noninferiority", cap);
+  const power = ratioPower(meanLog, sdLog, need, margin, "noninferiority");
+  const pilot = ratioInterval(pilotRows.map((r) => r.pick), pilotRows.map((r) => r.base));
+  if (power < 0.8) return { cell: cell.id, margin, pilot, meanLog, sdLog, need, power, testSeeds: null, test: null, verdict: "unreachable" };
+  const rows = Array.from({ length: need }, (_, i) => pair(INFERIOR_FIRST_SEED + i, 30 + need));
+  const test = ratioInterval(rows.map((r) => r.pick), rows.map((r) => r.base));
+  const top = 1 + margin;
+  const verdict = test.hi < 1 ? "better" : test.hi < top ? "non-inferior" : test.lo > top ? "inferior" : "unclear";
+  return { cell: cell.id, margin, pilot, meanLog, sdLog, need, power, testSeeds: [INFERIOR_FIRST_SEED, INFERIOR_FIRST_SEED + need - 1], test, verdict };
 }
 
 export interface PlanSequentialReport {

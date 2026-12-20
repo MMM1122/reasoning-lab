@@ -314,6 +314,14 @@ export const PLANNING_FINDINGS: Finding[] = [
     replication: "yes",
   },
   {
+    id: "planinferior",
+    block: "data-planinferior",
+    question: { en: "Could the robot's CDCL setting be used on every problem, at most 10% or 20% dearer than the default (a non-inferiority test sized from a pilot, on fresh instances from 301)?", zh: "机器人上的 CDCL 设置能否用于所有问题，且至多比默认贵 10% 或 20%（由预实验确定规模的非劣效检验，在从 301 开始的新实例上）？" },
+    result: { en: "Not at 10%: the towers stayed unclear on 59 instances (× 1.053, up to 1.13), the road was out of reach from its pilot (× 1.13), and even the robot with 4 balls came out unclear on 10 instances (× 0.967, up to 1.11) despite 95% planned power. At 20% the towers (× 1.009 on 10) and the robot with 4 balls pass, but the road does not: its pilot said × 1.13 and 197 fresh instances said × 1.215 (1.17–1.26).", zh: "10% 时不行：积木塔在 59 个实例上仍不明确（× 1.053，上端 1.13），道路从预实验看不可达（× 1.13），甚至 4 球机器人在 10 个实例上也不明确（× 0.967，上端 1.11），尽管计划功效为 95%。20% 时积木塔（10 个实例上 × 1.009）和 4 球机器人通过，但道路不行：预实验说 × 1.13，197 个新实例说 × 1.215（1.17–1.26）。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
     id: "labels",
     block: "data-mas-league",
     question: { en: "Can merge-and-shrink reduce labels only on the steps that shrink?", zh: "合并收缩（merge-and-shrink）能只在收缩的步骤上做标签约简吗？" },

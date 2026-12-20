@@ -126,6 +126,53 @@ export function planPower(plan: PreregPlan, n = plan.n): number | null {
 }
 
 /**
+ * The smallest effect the plan had 80% power to detect at n instances (the plan's n when left out): for a ratio plan
+ * without a margin, the ratio a saving must reach (below 1); with a non-inferiority margin, the largest true ratio at
+ * which non-inferiority would still be shown; with an equivalence margin, how far from 1 (either way) the true ratio
+ * may be. For sign and sequential plans, the win share among disagreements the test needs. Null when the plan does
+ * not record its pilot, or when no effect reaches 80% power.
+ */
+export type Sensitivity =
+  | { kind: "saving"; ratio: number }
+  | { kind: "noninferior"; ratio: number }
+  | { kind: "equivalent"; lo: number; hi: number }
+  | { kind: "share"; share: number };
+
+/** The smallest x in (lo, hi] where ok(x) holds, assuming ok is monotone (false then true); null if ok(hi) fails. */
+function bisect(ok: (x: number) => boolean, lo: number, hi: number): number | null {
+  if (!ok(hi)) return null;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+export function planSensitivity(plan: PreregPlan, n = plan.n, target = 0.8): Sensitivity | null {
+  if (n <= 0) return null;
+  if (plan.kind === "ratio") {
+    if (plan.sdLog === undefined) return null;
+    const sd = plan.sdLog;
+    if (plan.margin === undefined) return { kind: "saving", ratio: Math.exp(-((1.959964 + 0.841621) * sd) / Math.sqrt(n)) };
+    const d = Math.log(1 + plan.margin);
+    if (plan.marginKind === "noninferiority") return { kind: "noninferior", ratio: Math.exp(d - ((1.959964 + 0.841621) * sd) / Math.sqrt(n)) };
+    // equivalence: the largest |μ| with enough power; power falls as |μ| grows, so search on the gap d − |μ|
+    const gap = bisect((g) => ratioPower(d - g, sd, n, plan.margin, "equivalence") >= target, 0, d);
+    if (gap === null) return null;
+    return { kind: "equivalent", lo: Math.exp(-(d - gap)), hi: Math.exp(d - gap) };
+  }
+  if (plan.kind === "sign") {
+    if (plan.rescue === undefined || plan.loss === undefined) return null;
+    const q = plan.rescue + plan.loss;
+    const share = bisect((x) => signTestPower(n, q * x, q * (1 - x), plan.alpha) >= target, 0.5, 1);
+    return share === null ? null : { kind: "share", share };
+  }
+  const share = bisect((x) => sprtPower(plan.p1, x, n, plan.alpha, plan.beta) >= target, 0.5, 0.999);
+  return share === null ? null : { kind: "share", share };
+}
+
+/**
  * support: the planned effect; against: significant the other way; no-effect: a sequential test accepted "no effect of
  * the planned size", or an equivalence interval fell inside its margin; non-inferior: a non-inferiority interval stayed
  * below the margin's top without showing an improvement; inconclusive: none of these
@@ -163,6 +210,8 @@ export interface RegisteredReport {
   /** the plan's power at its planned size, and at the size actually used, under the effect it was planned for */
   plannedPower?: number | null;
   powerUsed?: number | null;
+  /** the smallest effect the test had 80% power for at the size used (sequential plans: at the planned maximum) */
+  sensitivity?: Sensitivity | null;
   verdict: ReportVerdict;
 }
 
@@ -195,13 +244,14 @@ export function registeredReport(p: Prereg): RegisteredReport | null {
       stopAt,
       verdict: seq.decision === "effect" ? "support" : seq.decision === "none" ? "no-effect" : "inconclusive",
       plannedPower: planPower(plan),
+      sensitivity: planSensitivity(plan),
       // stopping at a bound is part of a sequential plan, so "power at the size used" has no meaning here
       powerUsed: null,
     };
   }
   const sizeReached = plan ? o.n >= plan.n : null;
   const testAsPlanned = plan ? plan.kind === o.kind : null;
-  const power = plan && plan.kind === o.kind ? { plannedPower: planPower(plan), powerUsed: planPower(plan, o.n) } : {};
+  const power = plan && plan.kind === o.kind ? { plannedPower: planPower(plan), powerUsed: planPower(plan, o.n), sensitivity: planSensitivity(plan, o.n) } : {};
   if (o.kind === "sign") {
     const pv = signTestP(o.wins, o.losses);
     const alpha = plan?.alpha ?? 0.05;
