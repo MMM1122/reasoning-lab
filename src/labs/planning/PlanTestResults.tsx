@@ -1,7 +1,7 @@
 "use client";
 import { useT } from "@/hooks/useT";
 import { round } from "@/lib/statistics/stats";
-import type { PlanInferiorReport, PlanPoweredReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
+import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
 
 /** Result text of the planning lab's statistical tests, kept apart from the panel so it can be rendered and checked on its own. */
 
@@ -107,10 +107,99 @@ export function SpreadResultView({ r, prediction }: { r: PlanSpreadReport; predi
           </tbody>
         </table>
       </div>
+      <SpreadChart r={r} />
       <p className={got === prediction ? "text-solution text-xs" : "text-warn text-xs"}>
         {t(
           `${r.cell}: the six pilots measured ×${round(r.minRatio, 3)} to ×${round(r.maxRatio, 3)}, a spread of ${round(range, 3)}${got === prediction ? " — as you predicted." : " — not what you predicted."} Pooled over all 180 instances: ×${round(r.pooled.ratio, 3)} (${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}). ${reach} of 6 windows would have planned a test within reach at the ${Math.round(100 * r.margin)}% margin. A power calculation treats the pilot's mean and SD as known; they are estimates from 30 instances, so the planned size inherits their noise, and a pilot that happens to look kind (here the lowest windows) plans a test that the truth can then fail.`,
           `${r.cell}：六个预实验测得 ×${round(r.minRatio, 3)} 到 ×${round(r.maxRatio, 3)}，相差 ${round(range, 3)}${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}合并全部 180 个实例：×${round(r.pooled.ratio, 3)}（${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}）。在 ${Math.round(100 * r.margin)}% 界值下，6 个窗口中有 ${reach} 个会计划一个可达的检验。功效计算把预实验的均值和标准差当作已知；它们其实是 30 个实例的估计，所以计划的规模继承了它们的噪声，而恰好看起来友好的预实验（这里是最低的那些窗口）会计划出一个真实情况可能通不过的检验。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** A dot plot of the pilot windows: one row per window, the pooled 95% interval as a band, and lines at ×1 and at the margin. */
+export function SpreadChart({ r }: { r: PlanSpreadReport }) {
+  const { t } = useT();
+  const W = 480,
+    left = 64,
+    right = 16,
+    rowH = 22,
+    top = 18,
+    H = top + rowH * r.windows.length + 30;
+  const top1 = 1 + r.margin;
+  const lo = Math.min(1, r.minRatio, r.pooled.lo) - 0.03,
+    hi = Math.max(top1, r.maxRatio, r.pooled.hi) + 0.03;
+  const x = (v: number) => left + ((v - lo) / (hi - lo)) * (W - left - right);
+  const step = hi - lo > 0.3 ? 0.1 : 0.05;
+  const ticks: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 100) / 100);
+  const axisY = top + rowH * r.windows.length + 6;
+  const label = t(
+    `Dot plot: six pilot windows on ${r.cell}, ratios from ×${round(r.minRatio, 3)} to ×${round(r.maxRatio, 3)}; pooled ×${round(r.pooled.ratio, 3)} (${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}); margin ×${round(top1, 2)}.`,
+    `点图：${r.cell} 上的六个预实验窗口，比率从 ×${round(r.minRatio, 3)} 到 ×${round(r.maxRatio, 3)}；合并 ×${round(r.pooled.ratio, 3)}（${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}）；界值 ×${round(top1, 2)}。`,
+  );
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-xl" role="img" aria-label={label} data-spread-chart>
+      <rect x={x(r.pooled.lo)} y={top - 6} width={Math.max(1, x(r.pooled.hi) - x(r.pooled.lo))} height={rowH * r.windows.length + 4} fill="var(--accent)" opacity={0.14} />
+      <text x={(x(r.pooled.lo) + x(r.pooled.hi)) / 2} y={top - 9} textAnchor="middle" fontSize={10} fill="var(--muted)">
+        {t(`pooled ×${round(r.pooled.ratio, 3)}`, `合并 ×${round(r.pooled.ratio, 3)}`)}
+      </text>
+      <line x1={x(1)} x2={x(1)} y1={top - 6} y2={axisY} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
+      <line x1={x(top1)} x2={x(top1)} y1={top - 6} y2={axisY} stroke="var(--warning)" strokeWidth={1.5} />
+      <text x={x(top1) + 3} y={axisY - 4} fontSize={10} fill="var(--warning)">
+        {t("margin", "界值")}
+      </text>
+      {r.windows.map((w, i) => {
+        const cy = top + rowH * i + rowH / 2 - 4;
+        return (
+          <g key={w.seeds[0]}>
+            <text x={left - 8} y={cy + 3.5} textAnchor="end" fontSize={10} fill="var(--muted)">
+              {w.seeds[0]}–{w.seeds[1]}
+            </text>
+            <line x1={left} x2={W - right} y1={cy} y2={cy} stroke="var(--border)" strokeWidth={0.5} />
+            <circle cx={x(w.ratio)} cy={cy} r={5} fill="var(--series-1)" stroke="var(--surface)" strokeWidth={2}>
+              <title>{t(`${w.seeds[0]}–${w.seeds[1]}: ×${round(w.ratio, 3)}, ${w.reachable ? `plans ${w.need}` : "out of reach"}`, `${w.seeds[0]}–${w.seeds[1]}：×${round(w.ratio, 3)}，${w.reachable ? `计划 ${w.need}` : "不可达"}`)}</title>
+            </circle>
+            {i === 0 && (
+              <text x={x(w.ratio) + 9} y={cy + 3.5} fontSize={10} fill="var(--text)">
+                {t("pilot used", "所用预实验")}
+              </text>
+            )}
+          </g>
+        );
+      })}
+      <line x1={left} x2={W - right} y1={axisY} y2={axisY} stroke="var(--border)" />
+      {ticks.map((v) => (
+        <text key={v} x={x(v)} y={axisY + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
+          ×{v.toFixed(2)}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
+/** Sample-size re-estimation against the fixed plan, on the same fresh instances. */
+export function ReestimateResultText({ r, prediction }: { r: PlanReestimateReport; prediction: "same" | "different" }) {
+  const { t } = useT();
+  const same = r.fixed.verdict === r.adjusted.verdict;
+  const got = same ? "same" : "different";
+  const top = round(1 + r.margin, 1);
+  const name = (v: PlanInferiorReport["verdict"]) =>
+    v === "better" ? t("better", "更好") : v === "non-inferior" ? t("non-inferior", "非劣效") : v === "inferior" ? t("inferior", "劣于界值") : t("not shown", "未显示");
+  const ivs = (x: { ratio: number; lo: number; hi: number }) => `×${round(x.ratio, 3)} (${round(x.lo, 2)}–${round(x.hi, 2)})`;
+  return (
+    <div className="space-y-1" data-planreestimate-result data-final={r.final} data-fixed={r.fixed.verdict} data-adjusted={r.adjusted.verdict}>
+      <p className="text-xs text-muted">
+        {t(
+          `${r.cell}, margin ${Math.round(100 * r.margin)}%. The pilot (SD ${round(r.pilotSdLog, 3)}) planned ${r.planned} instances. After the first ${r.interim} of them the spread measured ${round(r.interimSdLog, 3)}; keeping the pilot's effect, that asks for ${r.reestimated}${r.reestimatedReachable ? "" : " (the cap: even that falls short of 80% power)"}, so the adjusted test runs to ${r.final}.`,
+          `${r.cell}，界值 ${Math.round(100 * r.margin)}%。预实验（标准差 ${round(r.pilotSdLog, 3)}）计划了 ${r.planned} 个实例。在其中前 ${r.interim} 个之后，测得的离散为 ${round(r.interimSdLog, 3)}；保持预实验的效果不变，这要求 ${r.reestimated} 个${r.reestimatedReachable ? "" : "（上限：即便如此功效也不到 80%）"}，所以调整后的检验运行到 ${r.final} 个。`,
+        )}
+      </p>
+      <p className={got === prediction ? "text-solution text-xs" : "text-warn text-xs"}>
+        {t(
+          `Fixed plan on ${r.planned} instances: ${ivs(r.fixed)}, ${name(r.fixed.verdict)}. Re-estimated plan on ${r.final}: ${ivs(r.adjusted)}, ${name(r.adjusted.verdict)}${got === prediction ? " — as you predicted." : " — not what you predicted."} ${r.final > r.planned ? `The pilot understated the spread, so the fixed test was smaller than its own plan needed; re-estimating it bought the instances back.` : r.final < r.planned ? "The pilot overstated the spread, so the re-estimate stopped sooner." : "The re-estimate kept the planned size."} Over the final instances the ratio is ×${round(Math.exp(r.finalMeanLog), 3)} against the pilot's ×${round(Math.exp(r.pilotMeanLog), 3)}: re-estimation repairs a wrong spread, never a wrong effect${Math.exp(r.finalMeanLog) > top - 0.05 ? `, and here the effect itself sits close to the margin ×${top}` : ""}.`,
+          `固定计划（${r.planned} 个实例）：${ivs(r.fixed)}，${name(r.fixed.verdict)}。重估计划（${r.final} 个）：${ivs(r.adjusted)}，${name(r.adjusted.verdict)}${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${r.final > r.planned ? "预实验低估了离散，所以固定检验比它自己的计划所需的还小；重估把实例补了回来。" : r.final < r.planned ? "预实验高估了离散，所以重估更早停止。" : "重估保持了计划的规模。"}在最终的实例上比率为 ×${round(Math.exp(r.finalMeanLog), 3)}，而预实验为 ×${round(Math.exp(r.pilotMeanLog), 3)}：重估能修正错误的离散，却修正不了错误的效果${Math.exp(r.finalMeanLog) > top - 0.05 ? `，而这里效果本身就靠近界值 ×${top}` : ""}。`,
         )}
       </p>
     </div>

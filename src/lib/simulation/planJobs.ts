@@ -59,6 +59,7 @@ export type PlanJob =
   | { kind: "planpilot"; cell: string }
   | { kind: "planinferior"; cell: string; margin: number }
   | { kind: "planspread"; cell: string; margin: number; windows: number }
+  | { kind: "planreestimate"; cell: string; margin: number }
   | { kind: "plansequential"; cell: string; maxN: number }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
@@ -103,6 +104,7 @@ export type PlanJobResult =
   | { kind: "planpilot"; report: PlanPilotReport; ms: number }
   | { kind: "planinferior"; report: PlanInferiorReport; ms: number }
   | { kind: "planspread"; report: PlanSpreadReport; ms: number }
+  | { kind: "planreestimate"; report: PlanReestimateReport; ms: number }
   | { kind: "plansequential"; report: PlanSequentialReport; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
@@ -303,6 +305,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "plansequential") return { kind: "plansequential", report: planRestartSequential(job.cell, job.maxN, onProgress), ms: now() - t0 };
+  if (job.kind === "planreestimate") return { kind: "planreestimate", report: planReestimate(job.cell, job.margin, onProgress), ms: now() - t0 };
   if (job.kind === "planspread") return { kind: "planspread", report: planPilotSpread(job.cell, job.margin, job.windows, onProgress), ms: now() - t0 };
   if (job.kind === "planinferior") return { kind: "planinferior", report: planNonInferiority(job.cell, job.margin, onProgress), ms: now() - t0 };
   if (job.kind === "planpilot") return { kind: "planpilot", report: planPilot(job.cell, onProgress), ms: now() - t0 };
@@ -612,6 +615,71 @@ export function planNonInferiority(cellId: string, margin: number, onProgress?: 
   const top = 1 + margin;
   const verdict = test.hi < 1 ? "better" : test.hi < top ? "non-inferior" : test.lo > top ? "inferior" : "unclear";
   return { cell: cell.id, margin, pilot, meanLog, sdLog, need, power, testSeeds: [INFERIOR_FIRST_SEED, INFERIOR_FIRST_SEED + need - 1], test, verdict };
+}
+
+export interface PlanReestimateReport {
+  cell: string;
+  margin: number;
+  /** the pilot (31–60) and the fixed plan it gives */
+  pilotMeanLog: number;
+  pilotSdLog: number;
+  planned: number;
+  /** instances solved before the re-estimate (half the planned size, rounded up) and the spread measured on them */
+  interim: number;
+  interimSdLog: number;
+  /** the size the re-estimated spread asks for, with the pilot's effect kept; the test runs to the larger of it and the interim */
+  reestimated: number;
+  /** false when even the cap leaves the re-estimated plan below 80% power */
+  reestimatedReachable: boolean;
+  final: number;
+  /** the fixed plan and the re-estimated one, both on instances from 301 (the same instances, different stopping points) */
+  fixed: { ratio: number; lo: number; hi: number; verdict: PlanInferiorReport["verdict"] };
+  adjusted: { ratio: number; lo: number; hi: number; verdict: PlanInferiorReport["verdict"] };
+  /** the true mean log ratio over the final instances: what the plan's effect should have been */
+  finalMeanLog: number;
+}
+
+/**
+ * Sample-size re-estimation: the plan is made from the pilot as usual, but halfway through the test the spread (SD of
+ * the log ratios) is measured again on the instances solved so far and the size recomputed with the pilot's effect
+ * kept. Only the spread is updated, never the effect, so looking at the interim data does not steer the verdict.
+ * Both the fixed and the adjusted test run on the same instances from 301; they differ only in where they stop.
+ */
+export function planReestimate(cellId: string, margin: number, onProgress?: JobProgress, cap = 200): PlanReestimateReport {
+  const cell = PLAN_RESTART_CELLS.find((c) => c.id === cellId)!;
+  const solve = (seed: number, restartUnit: number, phaseSaving: boolean) => {
+    const d = leagueInstance(cell.cfg, seed);
+    return satPlan(toProblem(d, groundReachable(d)), 16, 1_000_000, undefined, "cdcl-watched", { cdcl: { heap: true, restarts: true, restartUnit, phaseSaving } }).reads;
+  };
+  const rows = new Map<number, { base: number; pick: number }>();
+  let done = 0;
+  const pair = (seed: number, total: number) => {
+    if (!rows.has(seed)) {
+      rows.set(seed, { base: solve(seed, 32, false), pick: solve(seed, 16, true) });
+      onProgress?.(++done, total);
+    }
+    return rows.get(seed)!;
+  };
+  const pilot = Array.from({ length: 30 }, (_, i) => pair(31 + i, 30 + cap));
+  const p = pilotStats(pilot);
+  const planned = marginTestSize(p.meanLog, p.sdLog, margin, "noninferiority", cap);
+  const interim = Math.ceil(planned / 2);
+  const seeds = (n: number) => Array.from({ length: n }, (_, i) => INFERIOR_FIRST_SEED + i);
+  const half = seeds(interim).map((s) => pair(s, 30 + cap));
+  const interimSdLog = pilotStats(half).sdLog;
+  const reestimated = marginTestSize(p.meanLog, interimSdLog, margin, "noninferiority", cap);
+  const reestimatedReachable = ratioPower(p.meanLog, interimSdLog, reestimated, margin, "noninferiority") >= 0.8;
+  const final = Math.max(interim, reestimated);
+  const judge = (n: number) => {
+    const rs = seeds(n).map((s) => pair(s, 30 + cap));
+    const iv = ratioInterval(rs.map((r) => r.pick), rs.map((r) => r.base));
+    const top = 1 + margin;
+    const verdict: PlanInferiorReport["verdict"] = iv.hi < 1 ? "better" : iv.hi < top ? "non-inferior" : iv.lo > top ? "inferior" : "unclear";
+    return { ...iv, verdict };
+  };
+  const fixed = judge(planned);
+  const adjusted = judge(final);
+  return { cell: cell.id, margin, pilotMeanLog: p.meanLog, pilotSdLog: p.sdLog, planned, interim, interimSdLog, reestimated, reestimatedReachable, final, fixed, adjusted, finalMeanLog: pilotStats(seeds(final).map((s) => rows.get(s)!)).meanLog };
 }
 
 export interface PlanSpreadWindow {

@@ -22,7 +22,8 @@ import { holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { round } from "@/lib/statistics/stats";
-import { lockPrereg, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
+import { lockPrereg, planSensitivity, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
+import { marginTestSize, ratioPower } from "@/lib/statistics/power";
 
 const ans = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer as number;
 
@@ -236,10 +237,21 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are ten, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `meta-reasoning-${n}`));
+  it("are twelve, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
+  });
+  it("the sensitivity and pilot-spread questions agree with planSensitivity and ratioPower", () => {
+    const sens = planSensitivity({ kind: "ratio", n: 25, alpha: 0.05, meanLog: -0.095, sdLog: 0.169 })!;
+    expect(sens.kind === "saving" && round(sens.ratio, 2)).toBe(ans("meta-reasoning-11"));
+    // the wrong options: 1.96 alone, no √n, dividing by n
+    expect([round(Math.exp(-1.96 * 0.169 / 5), 2), round(Math.exp(-2.8 * 0.169), 2), round(Math.exp((-2.8 * 0.169) / 25), 2)]).toEqual([0.94, 0.62, 0.98]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-12")!.answer).toBe(0);
+    // the lab's unrounded pilot asked for 59; the question's rounded values give 58
+    expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
+    expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);
+    expect(ratioPower(0.034, 0.3, 59, 0.1, "noninferiority")).toBeCloseTo(0.35, 2);
   });
   it("numeric answers agree with the lab's statistics code", () => {
     expect(signTestP(6, 1)).toBeCloseTo(ans("meta-reasoning-1"), 12);

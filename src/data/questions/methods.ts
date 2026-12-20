@@ -225,4 +225,53 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The bounds guarantee the planned error rates only if the study stops the first time a bound is crossed.", "只有在第一次越过边界时就停止，边界才能保证计划的错误率。"),
     misconception: B("A sequential test lets you look and stop whenever you like. It lets you look after every instance, but the stopping points are fixed by the bounds.", "序贯检验允许你随时查看、随时停止。它允许每个实例后都查看，但停止点由边界固定。"),
   },
+  {
+    id: "meta-reasoning-11",
+    module: "meta-reasoning",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A ratio test on 25 instances (95% interval, two-sided) has a per-instance SD of the log cost ratio of 0.169. Its sensitivity is the smallest saving it detects with 80% power: the ratio r with ln r = −(1.96 + 0.84) × 0.169 / √25. What is r, to two decimals?",
+      "一个在 25 个实例上的比率检验（95% 区间，双侧），每个实例对数代价比的标准差为 0.169。它的灵敏度（sensitivity）是以 80% 功效能检测到的最小节省：满足 ln r = −(1.96 + 0.84) × 0.169 / √25 的比率 r。r 是多少（保留两位小数）？",
+    ),
+    answer: 0.91,
+    why: B(
+      "(1.96 + 0.84) × 0.169 / 5 = 0.0946, and e^−0.0946 = 0.910. The test has 80% power for savings to ×0.91 or below (9% or more); a true saving of 5% would usually be missed, so an inconclusive result from this test cannot rule it out.",
+      "(1.96 + 0.84) × 0.169 / 5 = 0.0946，e^−0.0946 = 0.910。这个检验对节省到 ×0.91 或以下（9% 或更多）有 80% 功效；真实节省 5% 通常会被漏掉，所以这个检验得出“不确定”时不能排除它。",
+    ),
+    whyNot: B(
+      "0.94 uses 1.96 alone, which gives a 50% chance of detection, not 80%. 0.62 forgets to divide by √25. 0.98 divides by 25 instead of its square root.",
+      "0.94 只用了 1.96，这对应 50% 的检出概率，而不是 80%。0.62 忘了除以 √25。0.98 除以 25 而不是它的平方根。",
+    ),
+    assumption: B("The SD measured in the pilot is the true spread, and the log ratios are close to normal.", "预实验测得的标准差就是真实离散，且对数比率接近正态。"),
+    misconception: B("An inconclusive test shows there is no effect. It only shows there is no effect at least as large as its sensitivity, with 80% assurance.", "检验不确定就说明没有效果。它只说明（以 80% 的把握）没有至少与其灵敏度一样大的效果。"),
+  },
+  {
+    id: "meta-reasoning-12",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "failure"],
+    prompt: B(
+      "Six disjoint pilots of 30 instances on the towers measured SDs of the log ratio from 0.166 to 0.360. The test (non-inferiority, 10% margin, true mean log ratio about 0.034) was planned from the pilot with SD 0.166, which asked for 59 instances. What is the most likely consequence?",
+      "积木塔上六个互不重叠、各 30 个实例的预实验，测得对数比率的标准差从 0.166 到 0.360。检验（非劣效，界值 10%，真实对数比率均值约 0.034）是根据标准差 0.166 的那个预实验计划的，要求 59 个实例。最可能的后果是什么？",
+    ),
+    options: [
+      B("The test is underpowered: with a spread near 0.3, 59 instances give it roughly a one-in-three chance instead of 80%", "检验功效不足：离散接近 0.3 时，59 个实例只有大约三分之一的机会，而不是 80%"),
+      B("Nothing: power depends on the mean, not on the spread", "没有影响：功效取决于均值，而不是离散"),
+      B("The test is wasteful: a low pilot SD makes the plan too large", "检验浪费：预实验标准差偏低会让计划过大"),
+      B("The margin adjusts itself to the spread, so the plan stays valid", "界值会随离散自动调整，所以计划仍然有效"),
+    ],
+    answer: 0,
+    why: B(
+      "Power is Φ((ln 1.1 − 0.034) / (σ / √59) − 1.96). With σ = 0.166 it is about 0.81; with σ = 0.3 it falls to about 0.35. A pilot that happens to see little spread plans too small a test; in the lab the fixed 59-instance test came out unclear, and re-estimating the spread halfway pushed it to 200 instances, where it passed.",
+      "功效为 Φ((ln 1.1 − 0.034) / (σ / √59) − 1.96)。σ = 0.166 时约为 0.81；σ = 0.3 时降到约 0.35。恰好看到较小离散的预实验会计划出过小的检验；在实验室里，固定的 59 个实例检验结果不明确，而中途重估离散把它推到 200 个实例，在那里通过了。",
+    ),
+    whyNot: B(
+      "The spread sets the standard error, so it enters power as directly as the mean does. A low SD shrinks the plan, not enlarges it. The margin is fixed in advance and never moves with the data.",
+      "离散决定标准误，所以它和均值一样直接影响功效。偏低的标准差会让计划变小，而不是变大。界值是事先固定的，从不随数据移动。",
+    ),
+    assumption: B("The true spread is near the middle of the six pilots, not at the lowest one.", "真实离散接近六个预实验的中间，而不是最低的那个。"),
+    misconception: B("A power calculation is exact once the pilot is run. Its inputs are estimates from 30 instances, and the planned size inherits their noise.", "预实验做完后，功效计算就是精确的。它的输入是 30 个实例的估计，计划的规模继承了它们的噪声。"),
+  },
 ];

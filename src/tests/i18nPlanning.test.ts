@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
-import { InferiorResultText, PoweredResultText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
-import type { PlanInferiorReport, PlanPoweredReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
+import { InferiorResultText, PoweredResultText, ReestimateResultText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
+import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -26,6 +26,11 @@ const spread: PlanSpreadReport = {
   pooled: iv(1.173, 1.126, 1.223), minRatio: 1.112, maxRatio: 1.343, reachableShare: 1 / 6,
 };
 
+const reest = (final: number, reachable: boolean): PlanReestimateReport => ({
+  cell: "towers-5", margin: 0.1, pilotMeanLog: 0.034, pilotSdLog: 0.166, planned: 59, interim: 30, interimSdLog: 0.34, reestimated: final, reestimatedReachable: reachable, final,
+  fixed: { ...iv(1.053, 0.988, 1.135), verdict: "unclear" }, adjusted: { ...iv(1.001, 0.961, 1.046), verdict: "non-inferior" }, finalMeanLog: Math.log(1.001),
+});
+
 describe("the planning lab's statistical tests in Chinese mode", () => {
   it("the panel's controls and introductions leave no English outside the kept terms", () => {
     expect(leftovers(visible(createElement(CdclChoicePanel)), ALLOWED)).toEqual([]);
@@ -38,6 +43,8 @@ describe("the planning lab's statistical tests in Chinese mode", () => {
       ...(["effect", "none", "undecided", "skipped"] as const).map((d) => visible(createElement(SequentialResultText, { q: seq(d), r: powered, prediction: "effect" }))),
       ...(["better", "non-inferior", "inferior", "unclear", "unreachable"] as const).map((v) => visible(createElement(InferiorResultText, { r: inferior(v), prediction: "not-shown" }))),
       ...(["narrow", "wide"] as const).map((p) => visible(createElement(SpreadResultView, { r: spread, prediction: p }))),
+      visible(createElement(ReestimateResultText, { r: reest(200, false), prediction: "same" })),
+      visible(createElement(ReestimateResultText, { r: { ...reest(40, true), adjusted: { ...iv(1.2, 1.1, 1.3), verdict: "inferior" }, finalMeanLog: Math.log(1.08) }, prediction: "different" })),
     ];
     const bad = texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length);
     expect(bad).toEqual([]);

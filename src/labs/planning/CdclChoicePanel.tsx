@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { InferiorResultText, PoweredResultText, SequentialResultText, SpreadResultView, type NiPred, type SpPred } from "./PlanTestResults";
+import { InferiorResultText, PoweredResultText, ReestimateResultText, SequentialResultText, SpreadResultView, type NiPred, type SpPred } from "./PlanTestResults";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
@@ -10,7 +10,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, PlanInferiorReport, PlanSpreadReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanInferiorReport, PlanReestimateReport, PlanSpreadReport, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -90,7 +90,18 @@ export function CdclChoicePanel() {
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
-  const running = jobs.busy === "planspread" || jobs.busy === "planinferior" || jobs.busy === "planpilot" || jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
+  const [rePred, setRePred] = useState<"same" | "different" | "">("");
+  const [re, setRe] = useState<{ report: PlanReestimateReport; prediction: "same" | "different" } | null>(null);
+  const runRe = () => {
+    if (!rePred) return;
+    setError(null);
+    const pred = rePred;
+    jobs.run({ kind: "planreestimate", cell: niCell, margin: niMargin }).then(
+      (r) => r.kind === "planreestimate" && setRe({ report: r.report, prediction: pred }),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const running = jobs.busy === "planreestimate" || jobs.busy === "planspread" || jobs.busy === "planinferior" || jobs.busy === "planpilot" || jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
   const runPp = () => {
     if (!ppSize || !ppOutcome) return;
     setError(null);
@@ -1038,6 +1049,27 @@ export function CdclChoicePanel() {
               {jobs.busy === "planspread" ? t("Running…", "运行中…") : t("▶ Six disjoint 30-instance pilots", "▶ 六个互不重叠的 30 实例预实验")}
             </button>
             {sp && <SpreadResultView r={sp.report} prediction={sp.prediction} />}
+          </div>
+          <div className="space-y-2 border-t border-line/60 pt-2" data-planreestimate>
+            <p className="text-xs text-muted">
+              {t(
+                "If the pilot's spread can be off by a factor of two, can the plan correct itself? Sample-size re-estimation solves the first half of the planned test, measures the spread (the SD of the log ratios) again on those instances, and recomputes the size with the pilot's effect kept. Only the spread is updated, never the effect, so a peek at the interim data cannot steer the verdict towards the hoped-for answer. The fixed and the re-estimated test use the same instances from 301 and differ only in where they stop.",
+                "如果预实验的离散可能差出一倍，计划能自我修正吗？样本量重估（sample-size re-estimation）先求解计划检验的前一半，在这些实例上重新测量离散（对数比率的标准差），并在保持预实验效果不变的情况下重新计算规模。只更新离散、从不更新效果，所以看一眼中期数据也无法把结论引向期望的答案。固定检验和重估检验使用从 301 开始的同一批实例，只在停止的位置上不同。",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Compared with the fixed plan, the re-estimated test will reach…", "与固定计划相比，重估检验会得到……")}</span>
+              <select className={`${selectClass} min-w-0 max-w-full`} value={rePred} onChange={(e) => setRePred(e.target.value as "same" | "different" | "")} aria-label={t("Re-estimation prediction", "重估预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="same">{t("the same verdict", "相同的结论")}</option>
+                <option value="different">{t("a different verdict", "不同的结论")}</option>
+              </select>
+            </label>
+            <button className={buttonClass} onClick={runRe} disabled={running || !rePred}>
+              {jobs.busy === "planreestimate" ? t("Running…", "运行中…") : t("▶ Fixed plan against re-estimating the spread halfway", "▶ 固定计划对比中途重估离散")}
+            </button>
+            {re && <ReestimateResultText r={re.report} prediction={re.prediction} />}
           </div>
         </div>
       </div>

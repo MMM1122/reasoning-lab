@@ -979,6 +979,17 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(spread).toHaveAttribute("data-pooled", "1.173");
   await expect(sp.locator('[data-spread-window="31"]')).toHaveAttribute("data-need", "197");
   await expect(spread).toContainText("as you predicted");
+  await expect(sp.locator("[data-spread-chart] circle")).toHaveCount(6);
+  const re = ni.locator("[data-planreestimate]");
+  await ni.getByLabel("Non-inferiority problem").selectOption("towers-5");
+  await ni.getByLabel("Non-inferiority margin").selectOption("0.1");
+  await re.getByLabel("Re-estimation prediction").selectOption("different");
+  await re.getByRole("button", { name: "▶ Fixed plan against re-estimating the spread halfway" }).click();
+  const rr = re.locator("[data-planreestimate-result]");
+  await expect(rr).toHaveAttribute("data-final", "200", { timeout: 90000 });
+  await expect(rr).toHaveAttribute("data-fixed", "unclear");
+  await expect(rr).toHaveAttribute("data-adjusted", "non-inferior");
+  await expect(rr).toContainText("as you predicted");
   await page.goto("/notebook");
   await expect(page.getByRole("button", { name: /^Non-inferiority test · towers-5, margin 20%, instances 301–310/ })).toHaveCount(1);
 });
@@ -1068,10 +1079,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: ten checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: twelve checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(10);
+  await expect(page.locator("fieldset")).toHaveCount(12);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();

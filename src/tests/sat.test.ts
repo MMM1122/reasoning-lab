@@ -6,7 +6,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, planNonInferiority, planPilotSpread, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planNonInferiority, planPilotSpread, planReestimate, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -884,6 +884,20 @@ describe("a powered, pre-registered test of the per-family CDCL pick", () => {
     expect(r.windows.slice(1).filter((w) => w.ratio > r.windows[0].ratio).length).toBe(4);
     const robot = planPilotSpread("robot-4", 0.1);
     expect([round(robot.minRatio, 3), round(robot.maxRatio, 3), robot.reachableShare]).toEqual([0.88, 0.94, 1]);
+  });
+
+  it("re-estimating the spread halfway rescues the towers at 10% and the robot, but not the road, whose effect was misjudged", { timeout: 300000 }, () => {
+    const towers = planReestimate("towers-5", 0.1);
+    expect([towers.planned, towers.interim, round(towers.interimSdLog, 3), towers.final]).toEqual([59, 30, 0.34, 200]);
+    // the fixed plan is the non-inferiority test's own result on 301–359
+    expect([towers.fixed.verdict, round(towers.fixed.ratio, 3)]).toEqual(["unclear", 1.053]);
+    expect([towers.adjusted.verdict, round(towers.adjusted.ratio, 3)]).toEqual(["non-inferior", 1.001]);
+    const robot = planReestimate("robot-4", 0.1);
+    expect([robot.planned, robot.final, robot.fixed.verdict, robot.adjusted.verdict]).toEqual([10, 20, "unclear", "non-inferior"]);
+    const road = planReestimate("road-5", 0.2);
+    expect([road.planned, road.final, road.fixed.verdict, road.adjusted.verdict]).toEqual([197, 200, "unclear", "unclear"]);
+    // the spread was not the problem on the road: the effect was (pilot × 1.128, final instances × 1.214)
+    expect([round(Math.exp(road.pilotMeanLog), 3), round(Math.exp(road.finalMeanLog), 3)]).toEqual([1.128, 1.214]);
   });
 
   it("the sequential sign test with the pilot's win share stops for a majority after 47 instances (4 balls) and 39 (3 balls)", { timeout: 300000 }, () => {
