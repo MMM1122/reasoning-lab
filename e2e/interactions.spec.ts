@@ -900,6 +900,102 @@ test("a registered report filled from the planning lab's saved powered test, and
   await expect(r2.locator("[data-report-size]")).toContainText("the plan said 8");
 });
 
+test("margins and planned power: equivalence out of reach at the robot's pilot, non-inferiority sized and reported with its power", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Non-inferiority test");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The pick costs at most 10% more than the default.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.095");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("equivalence");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("more than 400 instances");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("noninferiority");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("needs 10 instances");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  const structured = pr.locator("[data-prereg-structured]");
+  await expect(structured).toHaveAttribute("data-prereg-structured", "ratio|10");
+  await expect(structured).toContainText("non-inferiority margin 10%");
+  const power = Number(await structured.getAttribute("data-planned-power"));
+  expect(power).toBeGreaterThanOrEqual(80);
+  await pr.getByLabel("Decision rule").fill("Non-inferior if the interval's top stays below 1.1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome ratio").fill("0.99");
+  await report.getByLabel("Outcome lo").fill("0.92");
+  await report.getByLabel("Outcome hi").fill("1.06");
+  await expect(report).toHaveAttribute("data-prereg-report", "non-inferior");
+  await expect(report.locator("[data-report-margin]")).toHaveAttribute("data-report-margin", "true");
+  await expect(report.locator("[data-report-power]")).toHaveAttribute("data-report-power", `${power}|${power}`);
+  await report.getByLabel("Outcome n").fill("6");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await expect(report.locator("[data-report-power]")).toContainText("at the 6 instances used");
+  await report.getByLabel("Outcome hi").fill("1.15");
+  await expect(report).toHaveAttribute("data-prereg-report", "inconclusive");
+  await expect(report.locator("[data-report-margin]")).toHaveAttribute("data-report-margin", "false");
+  const row = page.locator('[data-report-row="Non-inferiority test"]');
+  await expect(row.locator("[data-report-planned-power]")).toHaveAttribute("data-report-planned-power", String(power));
+  await expect(row.locator("[data-report-planned-power]")).toContainText("→");
+});
+
+test("the guided registered-report tour: pilot alone, plan and lock in the notebook, run and save the test, fill and write the report", async ({ page }) => {
+  await page.goto("/notebook#tour");
+  const tour = page.locator("[data-tour]");
+  await expect(tour).toHaveAttribute("data-tour", "0|start");
+  await tour.getByRole("button", { name: "+ Start" }).click();
+  await expect(tour).toHaveAttribute("data-tour", "1|pilot");
+
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pp = page.locator("[data-planpowered]");
+  await pp.getByRole("button", { name: "▶ Pilot only (no test instances)" }).click();
+  const pilot = pp.locator("[data-planpilot-mean]");
+  await expect(pilot).toHaveAttribute("data-planpilot-mean", "-0.095", { timeout: 60000 });
+  await expect(pilot).toHaveAttribute("data-planpilot-sd", "0.169");
+  await expect(pilot).toHaveAttribute("data-planpilot-signs", "18/12");
+  await expect(pp.locator("[data-planpowered-result]")).toHaveCount(0);
+
+  await page.goto("/notebook#tour");
+  await expect(tour).toHaveAttribute("data-tour", "1|pilot");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("On fresh instances the pick reads fewer literals than the default.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean read ratio on instances from 61.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.095");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Support if the whole interval lies below 1.");
+  await expect(tour).toHaveAttribute("data-tour", "3|lock");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(tour).toHaveAttribute("data-tour", "4|run");
+
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  await pp.getByLabel("Planning power prediction").selectOption("few");
+  await pp.getByLabel("Planning powered test prediction").selectOption("holds");
+  await pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 4 balls" }).click();
+  await pp.getByRole("button", { name: "✎ Save the outcome to the notebook" }).click({ timeout: 60000 });
+
+  await page.goto("/notebook#tour");
+  await expect(tour).toHaveAttribute("data-tour", "5|fill");
+  await tour.getByRole("button", { name: "Open the entry" }).click();
+  const report = page.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Powered CDCL pick test · robot-4, instances 61–85" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-power]")).toHaveAttribute("data-report-power", /^8\d\|/);
+  await expect(tour).toHaveAttribute("data-tour", "6|write");
+  await report.getByRole("button", { name: "↓ Write the report into Results" }).click();
+  await expect(tour).toHaveAttribute("data-tour", "7|done");
+  await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue(/Power: 8\d% as planned/);
+});
+
 test("the notebook's registered reports: Holm's correction across two locked sign tests, a filter and an export", async ({ page }) => {
   await page.goto("/notebook");
   const register = async (name: string, wins: string, losses: string, n: string) => {

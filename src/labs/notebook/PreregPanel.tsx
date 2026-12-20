@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNotebook } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
-import { lockPrereg, outcomeFromRows, parseLooks, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
+import { lockPrereg, marginBounds, outcomeFromRows, parseLooks, planPower, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const LABELS: Record<(typeof PREREG_FIELDS)[number], { en: string; zh: string; hint: { en: string; zh: string } }> = {
@@ -25,14 +25,29 @@ function statusLine(status: PreregStatus, prereg: Prereg, t: T, lang: string) {
         : t("the text no longer matches the fingerprint taken when it was locked: it was changed afterwards", "文本与锁定时的指纹不符：它在之后被改过");
 }
 
+const pct = (x: number) => `${Math.round(100 * x)}%`;
+
+/** The plan's power at its planned size under the effect it was planned for, as a sentence; null if not recorded. */
+function powerLine(plan: PreregPlan, t: T): string | null {
+  const pw = planPower(plan);
+  if (pw === null) return null;
+  if (plan.kind === "sign") return t(`Planned power: ${pct(pw)} at ${plan.n} instances, if wins and losses occur at the pilot's rates (${round(plan.rescue!, 3)} and ${round(plan.loss!, 3)} per instance).`, `计划功效：${plan.n} 个实例时为 ${pct(pw)}，假设胜负按预实验的比例出现（每个实例 ${round(plan.rescue!, 3)} 和 ${round(plan.loss!, 3)}）。`);
+  if (plan.kind === "ratio") return t(`Planned power: ${pct(pw)} at ${plan.n} instances, if the true mean log ratio is the pilot's ${plan.meanLog} (SD ${plan.sdLog}).`, `计划功效：${plan.n} 个实例时为 ${pct(pw)}，假设真实对数比率均值为预实验的 ${plan.meanLog}（标准差 ${plan.sdLog}）。`);
+  return t(`Planned power: ${pct(pw)} of stopping for an effect within ${plan.n} decisive instances, if the win share really is ${plan.p1} (Wald's bounds aim at ${pct(1 - plan.beta)}; the cap costs a little).`, `计划功效：若胜率确为 ${plan.p1}，在 ${plan.n} 个分出胜负的实例内因有效果而停止的概率为 ${pct(pw)}（Wald 边界的目标是 ${pct(1 - plan.beta)}；上限会损失一点）。`);
+}
+
 const planLine = (plan: PreregPlan, t: T) =>
   plan.kind === "sign"
     ? t(`Planned: paired sign test on ${plan.n} instances, two-sided, α = ${plan.alpha}.`, `计划：${plan.n} 个实例上的配对符号检验，双侧，α = ${plan.alpha}。`)
     : plan.kind === "ratio"
-      ? t(`Planned: 95% interval of the geometric-mean ratio on ${plan.n} instances (support if it lies below 1).`, `计划：${plan.n} 个实例上几何平均比率的 95% 区间（低于 1 即为支持）。`)
+      ? plan.margin === undefined
+        ? t(`Planned: 95% interval of the geometric-mean ratio on ${plan.n} instances (support if it lies below 1).`, `计划：${plan.n} 个实例上几何平均比率的 95% 区间（低于 1 即为支持）。`)
+        : plan.marginKind === "noninferiority"
+          ? t(`Planned: 95% interval of the geometric-mean ratio on ${plan.n} instances, non-inferiority margin ${pct(plan.margin)} (non-inferior if its top stays below ×${round(marginBounds(plan.margin).hi, 3)}; support if it lies below 1).`, `计划：${plan.n} 个实例上几何平均比率的 95% 区间，非劣效界值 ${pct(plan.margin)}（上端低于 ×${round(marginBounds(plan.margin).hi, 3)} 即为非劣效；低于 1 即为支持）。`)
+          : t(`Planned: 95% interval of the geometric-mean ratio on ${plan.n} instances, equivalence margin ${pct(plan.margin)} (no difference that matters if it lies inside ×${round(marginBounds(plan.margin).lo, 3)}–×${round(marginBounds(plan.margin).hi, 3)}).`, `计划：${plan.n} 个实例上几何平均比率的 95% 区间，等效界值 ${pct(plan.margin)}（落在 ×${round(marginBounds(plan.margin).lo, 3)}–×${round(marginBounds(plan.margin).hi, 3)} 之内即为没有要紧的差异）。`)
       : t(`Planned: sequential sign test (SPRT) for a win share of ${plan.p1} against 1/2, α = ${plan.alpha}, β = ${plan.beta}, at most ${plan.n} instances.`, `计划：序贯符号检验（SPRT），胜率 ${plan.p1} 对 1/2，α = ${plan.alpha}，β = ${plan.beta}，至多 ${plan.n} 个实例。`);
 
-function reportLines(prereg: Prereg, t: T): { size: string | null; test: string | null; verdict: string } | null {
+function reportLines(prereg: Prereg, t: T): { size: string | null; test: string | null; power: string | null; margin: string | null; verdict: string } | null {
   const r = registeredReport(prereg);
   const o = prereg.outcome;
   if (!r || !o) return null;
@@ -53,6 +68,22 @@ function reportLines(prereg: Prereg, t: T): { size: string | null; test: string 
         ? t(`✓ Stopping: at look ${used}, where the plan said.`, `✓ 停止：在第 ${used} 次查看，与计划一致。`)
         : t(`✗ Stopping: at look ${used}, but the plan said ${r.stopAt}; stopping anywhere else changes the error rates the bounds were set for.`, `✗ 停止：在第 ${used} 次查看，但计划规定第 ${r.stopAt} 次；在别处停止会改变边界所保证的错误率。`)
       : plan && r.sizeReached !== null ? (r.sizeReached ? t(`✓ Sample: ${o.n} of the planned ${plan.n} instances.`, `✓ 样本：计划 ${plan.n} 个，实际 ${o.n} 个。`) : t(`✗ Sample: only ${o.n} of the planned ${plan.n} instances; the test has less power than planned, and stopping early is a form of peeking.`, `✗ 样本：计划 ${plan.n} 个，实际只有 ${o.n} 个；检验功效低于计划，提前停止也是一种偷看。`)) : null,
+    power:
+      r.plannedPower == null
+        ? null
+        : r.powerUsed == null || o.kind === "sprt" || Math.abs(r.powerUsed - r.plannedPower) < 0.005
+          ? t(`Power: ${pct(r.plannedPower)} as planned.`, `功效：按计划为 ${pct(r.plannedPower)}。`)
+          : t(`Power: ${pct(r.plannedPower)} planned, ${pct(r.powerUsed)} at the ${o.n} instances used (under the pilot's effect).`, `功效：计划 ${pct(r.plannedPower)}，按实际使用的 ${o.n} 个实例为 ${pct(r.powerUsed)}（在预实验的效果下）。`),
+    margin:
+      r.withinMargin === undefined || plan?.kind !== "ratio" || plan.margin === undefined
+        ? null
+        : plan.marginKind === "noninferiority"
+          ? r.withinMargin
+            ? t(`✓ Margin: the interval's top ×${o.kind === "ratio" ? o.hi : ""} is below ×${round(marginBounds(plan.margin).hi, 3)}, so the new method is at most ${pct(plan.margin)} worse.`, `✓ 界值：区间上端 ×${o.kind === "ratio" ? o.hi : ""} 低于 ×${round(marginBounds(plan.margin).hi, 3)}，所以新方法至多差 ${pct(plan.margin)}。`)
+            : t(`✗ Margin: the interval reaches ×${o.kind === "ratio" ? o.hi : ""}, above ×${round(marginBounds(plan.margin).hi, 3)}; a loss bigger than the margin is not ruled out.`, `✗ 界值：区间达到 ×${o.kind === "ratio" ? o.hi : ""}，高于 ×${round(marginBounds(plan.margin).hi, 3)}；不能排除大于界值的损失。`)
+          : r.withinMargin
+            ? t(`✓ Margin: the whole interval lies inside ×${round(marginBounds(plan.margin).lo, 3)}–×${round(marginBounds(plan.margin).hi, 3)}, so any difference is smaller than ${pct(plan.margin)}${o.kind === "ratio" && (o.hi < 1 || o.lo > 1) ? "; the interval also excludes 1, so a difference is detected, but one too small to matter by the plan's own margin" : ""}.`, `✓ 界值：整个区间在 ×${round(marginBounds(plan.margin).lo, 3)}–×${round(marginBounds(plan.margin).hi, 3)} 之内，所以任何差异都小于 ${pct(plan.margin)}${o.kind === "ratio" && (o.hi < 1 || o.lo > 1) ? "；区间也不含 1，所以检测到了差异，但按计划自己的界值它小到无关紧要" : ""}。`)
+            : t(`✗ Margin: the interval is not inside ×${round(marginBounds(plan.margin).lo, 3)}–×${round(marginBounds(plan.margin).hi, 3)}, so a difference of ${pct(plan.margin)} or more is not ruled out.`, `✗ 界值：区间不在 ×${round(marginBounds(plan.margin).lo, 3)}–×${round(marginBounds(plan.margin).hi, 3)} 之内，所以不能排除 ${pct(plan.margin)} 或更大的差异。`),
     test: plan ? (r.testAsPlanned ? t("✓ Test: the one planned.", "✓ 检验：与计划一致。") : t("✗ Test: not the one planned; a switched test is an exploratory result, not a confirmatory one.", "✗ 检验：与计划不同；换了检验就是探索性结果，而非验证性结果。")) : null,
     verdict:
       (r.verdict === "support"
@@ -60,8 +91,12 @@ function reportLines(prereg: Prereg, t: T): { size: string | null; test: string 
         : r.verdict === "against"
           ? t("Outcome: significant in the opposite direction", "结果：在相反方向上显著")
           : r.verdict === "no-effect"
-            ? t("Outcome: the sequential test accepts no effect of the planned size", "结果：序贯检验接受“没有计划大小的效果”")
-            : t("Outcome: inconclusive (not evidence that there is no effect; see the power)", "结果：不确定（不是没有效果的证据；看功效）")) + ` — ${observed}.`,
+            ? o.kind === "sprt"
+              ? t("Outcome: the sequential test accepts no effect of the planned size", "结果：序贯检验接受“没有计划大小的效果”")
+              : t("Outcome: equivalent within the margin (no difference larger than the margin)", "结果：在界值内等效（没有大于界值的差异）")
+            : r.verdict === "non-inferior"
+              ? t("Outcome: non-inferior (not worse by more than the margin; no improvement shown)", "结果：非劣效（差距不超过界值；未显示改进）")
+              : t("Outcome: inconclusive (not evidence that there is no effect; see the power)", "结果：不确定（不是没有效果的证据；看功效）")) + ` — ${observed}.`,
   };
 }
 
@@ -82,8 +117,8 @@ export function PreregSummary({ prereg }: { prereg: Prereg }) {
           {prereg[k]}
         </p>
       ))}
-      {prereg.plan && <p className="font-mono text-[11.5px] text-muted">{planLine(prereg.plan, t)}</p>}
-      {rep && <p className="font-mono text-[11.5px]">{[rep.size, rep.test, rep.verdict].filter(Boolean).join(" ")}</p>}
+      {prereg.plan && <p className="font-mono text-[11.5px] text-muted">{[planLine(prereg.plan, t), powerLine(prereg.plan, t)].filter(Boolean).join(" ")}</p>}
+      {rep && <p className="font-mono text-[11.5px]">{[rep.size, rep.test, rep.power, rep.margin, rep.verdict].filter(Boolean).join(" ")}</p>}
     </div>
   );
 }
@@ -101,12 +136,14 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
   const [pilotN, setPilotN] = useState(180);
   const [meanLog, setMeanLog] = useState(-0.1);
   const [sdLog, setSdLog] = useState(0.2);
+  const [marginKind, setMarginKind] = useState<"none" | MarginKind>("none");
+  const [marginPct, setMarginPct] = useState(10);
   const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null } | null>(null);
   const compute = () => {
     if (kind === "sign") {
       const p = signTestPlan(wins, losses, pilotN);
       setPlan({
-        plan: p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05 },
+        plan: p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05, rescue: p.rescue, loss: p.loss },
         text: t(
           `Pilot ${wins} wins / ${losses} losses in ${pilotN}: a test of ${pilotN} instances has ${Math.round(100 * p.powerAtPilot)}% power; 80% power needs ${p.need === null ? "more than 4,000 instances (or the pilot shows no edge)" : `${p.need} instances`} (exact paired sign test, two-sided, α = 0.05).`,
           `预实验 ${pilotN} 个中胜 ${wins} 负 ${losses}：${pilotN} 个实例的检验功效为 ${Math.round(100 * p.powerAtPilot)}%；80% 功效需要${p.need === null ? "超过 4,000 个实例（或预实验没有优势）" : ` ${p.need} 个实例`}（精确配对符号检验，双侧，α = 0.05）。`,
@@ -122,9 +159,28 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
         ),
       });
     } else {
-      const n = ratioTestPlan(meanLog, sdLog);
+      const m = marginKind === "none" ? undefined : marginPct / 100;
+      const n = ratioTestPlan(meanLog, sdLog, m, marginKind === "none" ? undefined : marginKind);
+      if (m !== undefined && marginKind !== "none") {
+        const b = marginBounds(m);
+        const reached = planPower({ kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind })! >= 0.8;
+        setPlan({
+          plan: { kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind },
+          text:
+            marginKind === "equivalence"
+              ? t(
+                  `Equivalence margin ${marginPct}% (ratios ×${round(b.lo, 3)}–×${round(b.hi, 3)} count as no difference that matters); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the whole 95% interval to land inside needs ${reached ? `${n} instances` : "more than 400 instances (capped at 400; the pilot sits too close to or outside the margin)"} (two one-sided tests at 2.5% each, normal approximation).`,
+                  `等效界值 ${marginPct}%（比率 ×${round(b.lo, 3)}–×${round(b.hi, 3)} 视为没有要紧的差异）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让整个 95% 区间落入界值内，需要${reached ? ` ${n} 个实例` : "超过 400 个实例（上限 400；预实验离界值太近或在界值外）"}（两个各 2.5% 的单侧检验，正态近似）。`,
+                )
+              : t(
+                  `Non-inferiority margin ${marginPct}% (the new method may be at most ×${round(b.hi, 3)} as costly); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the 95% interval's top to stay below ×${round(b.hi, 3)} needs ${reached ? `${n} instances` : "more than 400 instances (capped at 400)"} (one-sided at 2.5%, normal approximation).`,
+                  `非劣效界值 ${marginPct}%（新方法的代价至多为 ×${round(b.hi, 3)}）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让 95% 区间上端低于 ×${round(b.hi, 3)}，需要${reached ? ` ${n} 个实例` : "超过 400 个实例（上限 400）"}（单侧 2.5%，正态近似）。`,
+                ),
+        });
+        return;
+      }
       setPlan({
-        plan: { kind: "ratio", n, alpha: 0.05 },
+        plan: { kind: "ratio", n, alpha: 0.05, meanLog, sdLog },
         text: t(
           `Pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power needs ${n} instances (normal approximation, two-sided, α = 0.05${n >= 400 ? "; capped at 400" : ""}).`,
           `预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：80% 功效需要 ${n} 个实例（正态近似，双侧，α = 0.05${n >= 400 ? "；上限 400" : ""}）。`,
@@ -173,6 +229,16 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
               <>
                 <label className="flex items-center gap-1">{t("mean", "均值")}<input type="number" step={0.01} className={numClass} value={meanLog} onChange={(e) => setMeanLog(Number(e.target.value))} aria-label={t("Pilot mean log ratio", "预实验对数比率均值")} /></label>
                 <label className="flex items-center gap-1">SD<input type="number" step={0.01} min={0} className={numClass} value={sdLog} onChange={(e) => setSdLog(Math.max(0, Number(e.target.value)))} aria-label={t("Pilot SD", "预实验标准差")} /></label>
+                <select className={`${selectClass} min-w-0 max-w-full`} value={marginKind} onChange={(e) => setMarginKind(e.target.value as "none" | MarginKind)} aria-label={t("Margin", "界值")}>
+                  <option value="none">{t("no margin: show a difference", "无界值：显示差异")}</option>
+                  <option value="equivalence">{t("equivalence margin", "等效界值")}</option>
+                  <option value="noninferiority">{t("non-inferiority margin", "非劣效界值")}</option>
+                </select>
+                {marginKind !== "none" && (
+                  <label className="flex items-center gap-1">
+                    ±<input type="number" min={1} max={100} className={numClass} value={marginPct} onChange={(e) => setMarginPct(Math.min(100, Math.max(1, Number(e.target.value))))} aria-label={t("Margin percent", "界值百分比")} />%
+                  </label>
+                )}
               </>
             )}
             <button className={buttonClass} onClick={compute} disabled={kind === "sign" && wins + losses > pilotN}>
@@ -190,7 +256,11 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
           <p className="text-xs text-muted">{t(`Defaults: the meta lab's pre-registered selection test (6 wins, 1 loss in 180), which had ${round(100 * signTestPlan(6, 1, 180).powerAtPilot, 0)}% power.`, `默认值：元推理实验室的预注册选择检验（180 个中胜 6 负 1），其功效为 ${round(100 * signTestPlan(6, 1, 180).powerAtPilot, 0)}%。`)}</p>
         </div>
       )}
-      {prereg.plan && <p className="font-mono text-[11.5px] text-muted" data-prereg-structured={`${prereg.plan.kind}|${prereg.plan.n}`}>{planLine(prereg.plan, t)}</p>}
+      {prereg.plan && (
+        <p className="font-mono text-[11.5px] text-muted" data-prereg-structured={`${prereg.plan.kind}|${prereg.plan.n}`} data-planned-power={planPower(prereg.plan) === null ? "" : Math.round(100 * planPower(prereg.plan)!)}>
+          {[planLine(prereg.plan, t), powerLine(prereg.plan, t)].filter(Boolean).join(" ")}
+        </p>
+      )}
       {locked && <ReportEditor prereg={prereg} onChange={onChange} onResults={onResults} />}
       {!locked && (
         <div className="flex flex-wrap items-center gap-2">
@@ -294,8 +364,10 @@ function ReportEditor({ prereg, onChange, onResults }: { prereg: Prereg; onChang
         <div className="space-y-0.5 font-mono text-[11.5px]">
           {rep.size && <p className={r!.sizeReached ? "text-solution" : "text-warn"} data-report-size={String(r!.sizeReached)}>{rep.size}</p>}
           {rep.test && <p className={r!.testAsPlanned ? "text-solution" : "text-warn"} data-report-test={String(r!.testAsPlanned)}>{rep.test}</p>}
+          {rep.power && <p className="text-muted" data-report-power={`${Math.round(100 * r!.plannedPower!)}|${r!.powerUsed == null ? "" : Math.round(100 * r!.powerUsed)}`}>{rep.power}</p>}
+          {rep.margin && <p className={r!.withinMargin ? "text-solution" : "text-warn"} data-report-margin={String(r!.withinMargin)}>{rep.margin}</p>}
           <p data-report-verdict={r!.verdict}>{rep.verdict}</p>
-          <button className={buttonClass} onClick={() => onResults([rep.size, rep.test, rep.verdict].filter(Boolean).join("\n"))}>
+          <button className={buttonClass} onClick={() => onResults([rep.size, rep.test, rep.power, rep.margin, rep.verdict].filter(Boolean).join("\n"))}>
             {t("↓ Write the report into Results", "↓ 把报告写入结果")}
           </button>
         </div>

@@ -19,7 +19,8 @@ import { decodeShareAny, MAX_SHARE_ITEMS, shareFromHash, toSharedEntry, type Sha
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
-import { emptyPrereg, familyReport, preregStatus, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { ReportTour } from "./ReportTour";
+import { emptyPrereg, familyReport, planPower, preregStatus, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
@@ -43,9 +44,14 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
       const st = preregStatus(e.prereg);
       const lock = e.prereg.lockedAt ? `locked ${new Date(e.prereg.lockedAt).toISOString()}, fingerprint ${e.prereg.fingerprint}` : "not locked";
       out.push(`### Pre-registration (${st}; ${lock})`, "", `- Hypothesis: ${e.prereg.hypothesis}`, `- Test: ${e.prereg.test}`, `- Sample size: ${e.prereg.sampleSize}`, `- Decision rule: ${e.prereg.decisionRule}`);
-      if (e.prereg.plan) out.push(`- Structured plan: ${e.prereg.plan.kind} test, n = ${e.prereg.plan.n}, alpha = ${e.prereg.plan.alpha}`);
+      const pl = e.prereg.plan;
+      if (pl) {
+        const pw = planPower(pl);
+        const margin = pl.kind === "ratio" && pl.margin !== undefined ? `, ${pl.marginKind} margin ${Math.round(100 * pl.margin)}%` : "";
+        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}`);
+      }
       const rr = registeredReport(e.prereg);
-      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}; test as planned: ${rr.testAsPlanned ?? "not checked"}`);
+      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}`);
       out.push("");
     }
     for (const f of FIELDS) if (e[f.key]) out.push(`### ${f.en}`, "", e[f.key], "");
@@ -178,6 +184,11 @@ export function NotebookPage() {
         </button>
         {msg && <span className="font-mono text-xs text-muted">{msg}</span>}
       </div>
+      <ReportTour
+        entries={entries}
+        onStart={() => setSel(add({ name: t("Registered report: powered CDCL pick", "注册报告：功效检验的 CDCL 选择"), module: "notebook", prereg: emptyPrereg() }))}
+        onOpen={(id) => (setSel(id), history.replaceState(null, "", `#${id}`))}
+      />
       {picking && <SharePicker entries={entries} questions={myQuestions} onClose={() => setPicking(false)} />}
       {reportEntries.length > 0 && (
         <ReportsPanel
@@ -353,7 +364,8 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
   const rows = familyReport(entries);
   const family = rows.filter((r) => r.holm !== null);
   const statusName: Record<string, string> = { draft: t("draft", "草稿"), locked: t("locked", "已锁定"), late: t("late", "事后"), altered: t("altered", "被改动") };
-  const verdictName: Record<string, string> = { support: t("support", "支持"), against: t("against", "相反"), "no-effect": t("no effect", "无效果"), inconclusive: t("inconclusive", "不确定") };
+  const verdictName: Record<string, string> = { support: t("support", "支持"), against: t("against", "相反"), "no-effect": t("no effect", "无效果"), "non-inferior": t("non-inferior", "非劣效"), inconclusive: t("inconclusive", "不确定") };
+  const pw = (x: number | null) => (x === null ? "—" : `${Math.round(100 * x)}%`);
   return (
     <section className="mb-4 border border-line p-3" data-reports-panel={`${rows.length}|${family.length}|${rows.filter((r) => r.survives).length}`}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -372,6 +384,7 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
               <th className="px-2 py-1 font-normal">{t("entry", "条目")}</th>
               <th className="px-2 py-1 font-normal">{t("status", "状态")}</th>
               <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
+              <th className="px-2 py-1 font-normal">{t("planned power", "计划功效")}</th>
               <th className="px-2 py-1 font-normal">p</th>
               <th className="px-2 py-1 font-normal">{t("Holm p", "Holm p")}</th>
             </tr>
@@ -386,6 +399,10 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
                 </td>
                 <td className={`px-2 py-0.5 ${r.status === "locked" ? "text-solution" : r.status === "draft" ? "text-muted" : "text-warn"}`}>{statusName[r.status]}</td>
                 <td className="px-2 py-0.5">{r.verdict ? verdictName[r.verdict] : "—"}</td>
+                <td className={`px-2 py-0.5 ${r.powerUsed !== null && r.plannedPower !== null && r.powerUsed < r.plannedPower - 0.005 ? "text-warn" : ""}`} data-report-planned-power={r.plannedPower === null ? "" : Math.round(100 * r.plannedPower)}>
+                  {pw(r.plannedPower)}
+                  {r.powerUsed !== null && r.plannedPower !== null && Math.abs(r.powerUsed - r.plannedPower) >= 0.005 ? ` → ${pw(r.powerUsed)}` : ""}
+                </td>
                 <td className="px-2 py-0.5">{r.p === null ? "—" : round(r.p, 4)}</td>
                 <td className={`px-2 py-0.5 ${r.survives ? "text-solution" : ""}`}>{r.holm === null ? "—" : round(r.holm, 4)}</td>
               </tr>
@@ -395,8 +412,8 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
       </div>
       <p className="mt-1 text-xs text-muted">
         {t(
-          `Holm's correction runs over the ${family.length} report${family.length === 1 ? "" : "s"} that were locked before their results and have a sign-test p-value; ${rows.filter((r) => r.survives).length} still support their hypothesis after it. Late, altered and unlocked plans are listed but left out of the family, and interval reports are judged by their interval alone. Each new test you register raises the bar for all of them.`,
-          `Holm 校正作用于 ${family.length} 份在结果之前锁定且有符号检验 p 值的报告；校正后仍有 ${rows.filter((r) => r.survives).length} 份支持其假设。事后的、被改动的和未锁定的计划会列出，但不计入这一族；区间报告只按其区间判断。你每注册一个新检验，都会抬高所有检验的门槛。`,
+          `Holm's correction runs over the ${family.length} report${family.length === 1 ? "" : "s"} that were locked before their results and have a sign-test p-value; ${rows.filter((r) => r.survives).length} still support their hypothesis after it. Late, altered and unlocked plans are listed but left out of the family, and interval reports are judged by their interval alone. Planned power is the plan's chance of finding the effect it was sized for (an arrow gives the power at the size actually used); an inconclusive result from a plan with low power says little. Each new test you register raises the bar for all of them.`,
+          `Holm 校正作用于 ${family.length} 份在结果之前锁定且有符号检验 p 值的报告；校正后仍有 ${rows.filter((r) => r.survives).length} 份支持其假设。事后的、被改动的和未锁定的计划会列出，但不计入这一族；区间报告只按其区间判断。计划功效是计划找到其设定效果的概率（箭头给出按实际样本量的功效）；功效低的计划得出“不确定”，说明不了什么。你每注册一个新检验，都会抬高所有检验的门槛。`,
         )}
       </p>
     </section>

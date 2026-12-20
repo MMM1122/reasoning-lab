@@ -6,7 +6,7 @@ import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
+import { cdclChoice, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -837,6 +837,17 @@ describe("a powered, pre-registered test of the per-family CDCL pick", () => {
     expect(r.test.hi).toBeLessThan(1);
     expect([r.cheaper, r.dearer]).toEqual([10, 6]);
     expect(round(r.signP, 2)).toBe(0.45);
+  });
+
+  it("the pilot alone gives the numbers a pre-registration needs, and rounding them for the notebook keeps the same size", { timeout: 300000 }, () => {
+    const p = planPilot("robot-4");
+    expect(p.picked).toBe("luby-16-all");
+    expect(round(p.pilot.ratio, 3)).toBe(0.909);
+    expect([round(p.meanLog, 3), round(p.sdLog, 3)]).toEqual([-0.095, 0.169]);
+    expect([p.wins, p.losses, p.pilotN]).toEqual([18, 12, 30]);
+    // the notebook's calculator sees the three-decimal values the lab prints
+    expect(ratioTestSize(round(p.meanLog, 3), round(p.sdLog, 3))).toBe(ratioTestSize(p.meanLog, p.sdLog));
+    expect(ratioTestSize(p.meanLog, p.sdLog)).toBe(25);
   });
 
   it("the sequential sign test with the pilot's win share stops for a majority after 47 instances (4 balls) and 39 (3 balls)", { timeout: 300000 }, () => {

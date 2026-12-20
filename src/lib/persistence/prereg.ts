@@ -1,9 +1,16 @@
-import { holmAdjust, ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower } from "@/lib/statistics/power";
+import { holmAdjust, marginTestSize, ratioPower, ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower, sprtPower, type MarginKind } from "@/lib/statistics/power";
+
+export type { MarginKind };
 
 /** The structured part of a plan, set by the calculator: which test, on how many instances, at which level. */
 export type PreregPlan =
-  | { kind: "sign"; n: number; alpha: number }
-  | { kind: "ratio"; n: number; alpha: number }
+  /** rescue and loss: the pilot's per-instance rates the size was planned for (kept so the planned power can be shown later) */
+  | { kind: "sign"; n: number; alpha: number; rescue?: number; loss?: number }
+  /**
+   * meanLog and sdLog: the pilot the size was planned for. margin: an equivalence or non-inferiority margin m, so that
+   * ratios between 1/(1+m) and 1+m count as "no difference that matters".
+   */
+  | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind }
   /** Wald's sequential sign test: stop when the evidence for a rescue share p1 (against 1/2) crosses a bound, or at n instances */
   | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number };
 
@@ -45,7 +52,14 @@ export function preregFingerprint(p: Prereg): string {
   const text = PREREG_FIELDS.map((k) => p[k]).join("\u241e");
   // the structured plan joins the fingerprint only when there is one, so plans written by hand keep their old prints
   if (!p.plan) return fnv1a(text);
-  const extra = p.plan.kind === "sprt" ? `|${p.plan.beta}|${p.plan.p1}` : "";
+  const pl = p.plan;
+  // later additions (the pilot behind the size, a margin) join only when present, so older locked plans keep their prints
+  const extra =
+    pl.kind === "sprt"
+      ? `|${pl.beta}|${pl.p1}`
+      : pl.kind === "sign"
+        ? pl.rescue !== undefined ? `|r${pl.rescue}|l${pl.loss}` : ""
+        : `${pl.meanLog !== undefined ? `|m${pl.meanLog}|s${pl.sdLog}` : ""}${pl.margin !== undefined ? `|e${pl.margin}|${pl.marginKind}` : ""}`;
   return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}`);
 }
 
@@ -90,11 +104,33 @@ export function signTestPlan(wins: number, losses: number, pilotN: number): { re
   return { rescue, loss, powerAtPilot: signTestPower(pilotN, rescue, loss), need: seedsForPower(rescue, loss) };
 }
 
-/** Sample size for a test of a mean log ratio (normal approximation, two-sided 5%, 80% power). */
-export const ratioTestPlan = (meanLog: number, sdLog: number) => ratioTestSize(meanLog, sdLog);
+/**
+ * Sample size for a test of a mean log ratio (normal approximation, 95% interval, 80% power): without a margin, for the
+ * interval to exclude 1; with one, for it to fall inside the margin (equivalence) or below its top (non-inferiority).
+ */
+export const ratioTestPlan = (meanLog: number, sdLog: number, margin?: number, kind: MarginKind = "equivalence") =>
+  margin === undefined ? ratioTestSize(meanLog, sdLog) : marginTestSize(meanLog, sdLog, margin, kind);
 
-/** support: the planned effect; against: significant the other way; no-effect: a sequential test accepted "no effect of the planned size"; inconclusive: none of these */
-export type ReportVerdict = "support" | "against" | "no-effect" | "inconclusive";
+/** The ratios a margin m accepts as "no difference that matters": 1/(1+m) to 1+m. */
+export const marginBounds = (m: number) => ({ lo: 1 / (1 + m), hi: 1 + m });
+
+/**
+ * The power a locked plan had at n instances under the effect it was planned for (the plan's n when n is left out);
+ * null when the plan does not record that effect. For a sequential plan, the chance of stopping for an effect within
+ * n decisive instances if the win share is p1.
+ */
+export function planPower(plan: PreregPlan, n = plan.n): number | null {
+  if (plan.kind === "sign") return plan.rescue !== undefined && plan.loss !== undefined ? signTestPower(n, plan.rescue, plan.loss, plan.alpha) : null;
+  if (plan.kind === "ratio") return plan.meanLog !== undefined && plan.sdLog !== undefined ? ratioPower(plan.meanLog, plan.sdLog, n, plan.margin, plan.marginKind) : null;
+  return sprtPower(plan.p1, plan.p1, n, plan.alpha, plan.beta);
+}
+
+/**
+ * support: the planned effect; against: significant the other way; no-effect: a sequential test accepted "no effect of
+ * the planned size", or an equivalence interval fell inside its margin; non-inferior: a non-inferiority interval stayed
+ * below the margin's top without showing an improvement; inconclusive: none of these
+ */
+export type ReportVerdict = "support" | "against" | "no-effect" | "non-inferior" | "inconclusive";
 
 /** Parse recorded looks ("+", "-", "0"; spaces and commas ignored) into sign-test outcomes; null if any other character appears. */
 export function parseLooks(looks: string): (1 | -1 | 0)[] | null {
@@ -122,6 +158,11 @@ export interface RegisteredReport {
   p?: number;
   /** sequential test: where the plan said to stop (the planned maximum when no bound was crossed) */
   stopAt?: number;
+  /** margin plans: does the interval lie inside the margin (equivalence) or below its top (non-inferiority)? */
+  withinMargin?: boolean;
+  /** the plan's power at its planned size, and at the size actually used, under the effect it was planned for */
+  plannedPower?: number | null;
+  powerUsed?: number | null;
   verdict: ReportVerdict;
 }
 
@@ -148,17 +189,36 @@ export function registeredReport(p: Prereg): RegisteredReport | null {
     const seq = sequentialSignTest(outs.slice(0, plan.n), plan.p1, plan.alpha, plan.beta);
     const stopAt = seq.decision === "undecided" ? plan.n : seq.stoppedAt;
     const used = outs.length;
-    return { sizeReached: used === stopAt, testAsPlanned, stopAt, verdict: seq.decision === "effect" ? "support" : seq.decision === "none" ? "no-effect" : "inconclusive" };
+    return {
+      sizeReached: used === stopAt,
+      testAsPlanned,
+      stopAt,
+      verdict: seq.decision === "effect" ? "support" : seq.decision === "none" ? "no-effect" : "inconclusive",
+      plannedPower: planPower(plan),
+      // stopping at a bound is part of a sequential plan, so "power at the size used" has no meaning here
+      powerUsed: null,
+    };
   }
   const sizeReached = plan ? o.n >= plan.n : null;
   const testAsPlanned = plan ? plan.kind === o.kind : null;
+  const power = plan && plan.kind === o.kind ? { plannedPower: planPower(plan), powerUsed: planPower(plan, o.n) } : {};
   if (o.kind === "sign") {
     const pv = signTestP(o.wins, o.losses);
     const alpha = plan?.alpha ?? 0.05;
     const verdict: ReportVerdict = pv < alpha ? (o.wins > o.losses ? "support" : "against") : "inconclusive";
-    return { sizeReached, testAsPlanned, p: pv, verdict };
+    return { sizeReached, testAsPlanned, p: pv, verdict, ...power };
   }
-  return { sizeReached, testAsPlanned, verdict: o.hi < 1 ? "support" : o.lo > 1 ? "against" : "inconclusive" };
+  if (plan?.kind === "ratio" && plan.margin !== undefined) {
+    const b = marginBounds(plan.margin);
+    if (plan.marginKind === "noninferiority") {
+      const within = o.hi < b.hi;
+      return { sizeReached, testAsPlanned, withinMargin: within, verdict: o.hi < 1 ? "support" : within ? "non-inferior" : o.lo > 1 ? "against" : "inconclusive", ...power };
+    }
+    // equivalence: the interval inside the margin settles it, even when it also excludes 1 (a difference too small to matter)
+    const within = o.lo > b.lo && o.hi < b.hi;
+    return { sizeReached, testAsPlanned, withinMargin: within, verdict: within ? "no-effect" : o.hi < 1 ? "support" : o.lo > 1 ? "against" : "inconclusive", ...power };
+  }
+  return { sizeReached, testAsPlanned, verdict: o.hi < 1 ? "support" : o.lo > 1 ? "against" : "inconclusive", ...power };
 }
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -181,7 +241,15 @@ export function validPrereg(x: unknown): Prereg | null {
   if (r.plan !== undefined) {
     const pl = r.plan as Record<string, unknown>;
     if (typeof pl !== "object" || pl === null || !isNum(pl.n) || !isNum(pl.alpha)) return null;
-    if (pl.kind === "sign" || pl.kind === "ratio") out.plan = { kind: pl.kind, n: pl.n, alpha: pl.alpha };
+    const opt = (k: string) => pl[k] === undefined || isNum(pl[k]);
+    if (pl.kind === "sign" && opt("rescue") && opt("loss")) {
+      out.plan = { kind: "sign", n: pl.n, alpha: pl.alpha };
+      if (isNum(pl.rescue) && isNum(pl.loss)) Object.assign(out.plan, { rescue: pl.rescue, loss: pl.loss });
+    } else if (pl.kind === "ratio" && opt("meanLog") && opt("sdLog") && opt("margin") && (pl.margin === undefined || ((pl.margin as number) > 0 && (pl.marginKind === "equivalence" || pl.marginKind === "noninferiority")))) {
+      out.plan = { kind: "ratio", n: pl.n, alpha: pl.alpha };
+      if (isNum(pl.meanLog) && isNum(pl.sdLog)) Object.assign(out.plan, { meanLog: pl.meanLog, sdLog: pl.sdLog });
+      if (isNum(pl.margin)) Object.assign(out.plan, { margin: pl.margin, marginKind: pl.marginKind });
+    }
     else if (pl.kind === "sprt" && isNum(pl.beta) && isNum(pl.p1) && pl.p1 > 0.5 && pl.p1 < 1) out.plan = { kind: "sprt", n: pl.n, alpha: pl.alpha, beta: pl.beta, p1: pl.p1 };
     else return null;
   }
@@ -231,6 +299,9 @@ export interface FamilyRow {
   verdict: ReportVerdict | null;
   /** the report's sign-test p-value, if it has one */
   p: number | null;
+  /** the plan's power at its planned size and at the size used, when the plan records the effect it was planned for */
+  plannedPower: number | null;
+  powerUsed: number | null;
   /** Holm-adjusted p across the family (locked reports with a p-value); null for rows outside the family */
   holm: number | null;
   /** in the family and still below alpha after Holm's correction, with the planned direction */
@@ -247,7 +318,8 @@ export function familyReport(entries: readonly { id: string; name: string; prere
     .filter((e) => e.prereg)
     .map((e) => {
       const r = registeredReport(e.prereg!);
-      return { id: e.id, name: e.name, status: preregStatus(e.prereg!), verdict: r?.verdict ?? null, p: r?.p ?? null };
+      const pl = e.prereg!.plan;
+      return { id: e.id, name: e.name, status: preregStatus(e.prereg!), verdict: r?.verdict ?? null, p: r?.p ?? null, plannedPower: r ? (r.plannedPower ?? null) : pl ? planPower(pl) : null, powerUsed: r?.powerUsed ?? null };
     });
   const fam = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.status === "locked" && r.p !== null);
   const adj = holmAdjust(fam.map(({ r }) => r.p!));

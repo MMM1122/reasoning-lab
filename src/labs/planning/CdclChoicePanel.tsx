@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
@@ -8,7 +9,7 @@ import { CANCELLED, usePlanJobs } from "@/hooks/usePlanJobs";
 import { PROBLEM_LABELS, PROBLEM_SOURCES } from "./problemSources";
 import { CHOICE_VARIANTS, type RestartReliabilityRow, type ChoiceBatchRow, type ChoiceTotals, type ChoiceVariant } from "@/lib/algorithms/sat";
 import { round, toCSV } from "@/lib/statistics/stats";
-import type { DecayTotals, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
+import type { DecayTotals, PlanPilotReport, PlanPoweredReport, PlanSequentialReport, PlanRestartRow, PlanSelectRow, RestartTotals, ScopeTotals } from "@/lib/simulation/planJobs";
 import { download } from "@/lib/persistence/download";
 import { Panel } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -55,7 +56,15 @@ export function CdclChoicePanel() {
       (e: Error) => e.message !== CANCELLED && setError(e.message),
     );
   };
-  const running = jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
+  const [pilot, setPilot] = useState<PlanPilotReport | null>(null);
+  const runPilot = () => {
+    setError(null);
+    jobs.run({ kind: "planpilot", cell: ppCell }).then(
+      (r) => r.kind === "planpilot" && setPilot(r.report),
+      (e: Error) => e.message !== CANCELLED && setError(e.message),
+    );
+  };
+  const running = jobs.busy === "planpilot" || jobs.busy === "cdclchoice" || jobs.busy === "restartci" || jobs.busy === "planrestart" || jobs.busy === "planselect" || jobs.busy === "planpowered" || jobs.busy === "plansequential";
   const runPp = () => {
     if (!ppSize || !ppOutcome) return;
     setError(null);
@@ -838,6 +847,28 @@ export function CdclChoicePanel() {
               <option value="robot-3">{t("robot, 3 balls", "机器人，3 个球")}</option>
             </select>
           </label>
+          <div className="space-y-1 border-l border-line pl-2" data-planpilot={pilot && pilot.cell === ppCell ? "1" : "0"}>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <button className={buttonClass} onClick={runPilot} disabled={running}>
+                {jobs.busy === "planpilot" ? t("Running…", "运行中…") : t("▶ Pilot only (no test instances)", "▶ 只做预实验（不求解测试实例）")}
+              </button>
+              <span className="text-muted">
+                {t("To pre-register the test in the ", "要在")}
+                <Link href="/notebook#tour" className="text-accent underline">
+                  {t("notebook", "笔记本")}
+                </Link>
+                {t(", run the pilot alone, plan and lock there, and only then run the test below.", "里预注册这个检验，先单独运行预实验，在那里计划并锁定，然后再运行下面的检验。")}
+              </span>
+            </div>
+            {pilot && pilot.cell === ppCell && (
+              <p className="font-mono text-[11.5px]" data-planpilot-mean={round(pilot.meanLog, 3)} data-planpilot-sd={round(pilot.sdLog, 3)} data-planpilot-signs={`${pilot.wins}/${pilot.losses}`}>
+                {t(
+                  `Pick: ${pilot.picked}. Pilot on 31–60: ×${round(pilot.pilot.ratio, 3)} (${round(pilot.pilot.lo, 2)}–${round(pilot.pilot.hi, 2)}); mean log ratio ${round(pilot.meanLog, 3)}, SD ${round(pilot.sdLog, 3)}; cheaper on ${pilot.wins}, dearer on ${pilot.losses} of ${pilot.pilotN}. These go into the notebook's power calculator; no test instance has been solved yet.`,
+                  `选择：${pilot.picked}。31–60 上的预实验：×${round(pilot.pilot.ratio, 3)}（${round(pilot.pilot.lo, 2)}–${round(pilot.pilot.hi, 2)}）；对数比率均值 ${round(pilot.meanLog, 3)}，标准差 ${round(pilot.sdLog, 3)}；${pilot.pilotN} 个中 ${pilot.wins} 个更便宜、${pilot.losses} 个更贵。把这些填入笔记本的功效计算器；还没有求解任何测试实例。`,
+                )}
+              </p>
+            )}
+          </div>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
             <span>{t("The power analysis will ask for…", "功效分析会要求……")}</span>

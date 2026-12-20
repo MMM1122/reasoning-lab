@@ -152,3 +152,69 @@ export function holmAdjust(ps: readonly number[]): number[] {
   });
   return out;
 }
+
+/** Standard normal cumulative distribution (Abramowitz–Stegun 7.1.26 erf approximation, error below 1.5e-7). */
+export function normalCdf(z: number): number {
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return z >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+}
+
+const Z975 = 1.959964;
+
+/** Margin tests on a ratio of costs (new / old): equivalence asks for the whole interval inside 1/(1+m)…1+m, non-inferiority only for its top below 1+m. */
+export type MarginKind = "equivalence" | "noninferiority";
+
+/**
+ * Power of a 95% interval on n instances, for a true mean log ratio meanLog with per-instance SD sdLog (normal
+ * approximation). Without a margin: the chance the interval excludes 1 on the side of meanLog. Equivalence: the chance
+ * it lies inside ±ln(1+m), the two one-sided tests at 2.5% each. Non-inferiority: the chance its top lies below ln(1+m).
+ */
+export function ratioPower(meanLog: number, sdLog: number, n: number, margin?: number, kind: MarginKind = "equivalence"): number {
+  if (n <= 0) return 0;
+  if (sdLog <= 0) sdLog = 1e-9;
+  const se = sdLog / Math.sqrt(n);
+  if (margin === undefined) return normalCdf(Math.abs(meanLog) / se - Z975);
+  const d = Math.log(1 + margin);
+  if (kind === "noninferiority") return normalCdf((d - meanLog) / se - Z975);
+  return Math.max(0, normalCdf((d - meanLog) / se - Z975) + normalCdf((d + meanLog) / se - Z975) - 1);
+}
+
+/**
+ * Instances a margin test needs for 80% power, searched from 10 up to `cap` (the cap when it is not reached): an
+ * equivalence test can only succeed when the true ratio lies inside the margin, so a pilot near the margin needs many.
+ */
+export function marginTestSize(meanLog: number, sdLog: number, margin: number, kind: MarginKind = "equivalence", cap = 400, target = 0.8): number {
+  for (let n = 10; n <= cap; n++) if (ratioPower(meanLog, sdLog, n, margin, kind) >= target) return n;
+  return cap;
+}
+
+/**
+ * Power of Wald's sequential sign test truncated at maxN decisive instances, when a decisive instance is a win with
+ * probability pTrue: the chance the log-likelihood ratio reaches the upper bound before it reaches the lower one or
+ * the instances run out. Exact, by carrying the probability of every (wins, losses) count that is still running.
+ */
+export function sprtPower(p1: number, pTrue: number, maxN: number, alpha = 0.05, beta = 0.2): number {
+  const up = Math.log((1 - beta) / alpha),
+    down = Math.log(beta / (1 - alpha));
+  const win = Math.log(2 * p1),
+    lose = Math.log(2 * (1 - p1));
+  let mass = [1]; // mass[w]: probability of w wins after k decisive instances, still running
+  let power = 0;
+  for (let k = 1; k <= maxN; k++) {
+    const next = new Array<number>(k + 1).fill(0);
+    for (let w = 0; w < mass.length; w++) {
+      if (!mass[w]) continue;
+      next[w + 1] += mass[w] * pTrue;
+      next[w] += mass[w] * (1 - pTrue);
+    }
+    for (let w = 0; w <= k; w++) {
+      const llr = w * win + (k - w) * lose;
+      if (llr >= up - 1e-12) (power += next[w]), (next[w] = 0);
+      else if (llr <= down + 1e-12) next[w] = 0;
+    }
+    mass = next;
+  }
+  return Math.min(1, power);
+}

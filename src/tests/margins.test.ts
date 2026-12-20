@@ -1,0 +1,148 @@
+import { describe, expect, it } from "vitest";
+import { marginTestSize, normalCdf, ratioPower, ratioTestSize, sequentialSignTest, signTestPower, sprtPower } from "@/lib/statistics/power";
+import { emptyPrereg, familyReport, lockPrereg, marginBounds, planPower, preregFingerprint, preregStatus, ratioTestPlan, registeredReport, validPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { tourProgress } from "@/labs/notebook/ReportTour";
+import type { NotebookEntry } from "@/store/notebook";
+import { mulberry32 } from "@/lib/random/rng";
+
+const filled = { hypothesis: "h", test: "t", sampleSize: "s", decisionRule: "d" };
+const lockedWith = (plan: PreregPlan, outcome?: Prereg["outcome"]): Prereg => ({ ...lockPrereg({ ...emptyPrereg(), ...filled, plan }, "", 1000), outcome });
+
+describe("power helpers for margins and sequential plans", () => {
+  it("the normal CDF matches tabled values", () => {
+    expect(normalCdf(0)).toBeCloseTo(0.5, 7);
+    expect(normalCdf(1.959964)).toBeCloseTo(0.975, 6);
+    expect(normalCdf(-1)).toBeCloseTo(0.158655, 6);
+    expect(normalCdf(1.281552)).toBeCloseTo(0.9, 6);
+  });
+
+  it("a ratio test sized by the closed-form formula has at least 80% power, and about 50% at a quarter of the size", () => {
+    const n = ratioTestSize(-0.1, 0.2);
+    expect(ratioPower(-0.1, 0.2, n)).toBeGreaterThanOrEqual(0.8);
+    expect(ratioPower(-0.1, 0.2, n - 1)).toBeLessThan(0.8);
+    // at n = 8: 0.1 / (0.2 / √8) = 1.414 → Φ(1.414 − 1.96) = Φ(−0.546) ≈ 0.29
+    expect(ratioPower(-0.1, 0.2, 8)).toBeCloseTo(normalCdf(0.1 / (0.2 / Math.sqrt(8)) - 1.959964), 12);
+  });
+
+  it("an equivalence test with no true difference needs n ≥ ((1.96 + 1.28)·σ / ln(1+m))², by hand 47 for σ = 0.2 and m = 10%", () => {
+    // ln 1.1 = 0.09531; 3.2416 × 0.2 / 0.09531 = 6.802; 6.802² = 46.3 → 47
+    expect(marginTestSize(0, 0.2, 0.1)).toBe(47);
+    // at n = 100: d/se = 0.09531 / 0.02 = 4.766; 2·Φ(4.766 − 1.96) − 1 = 0.995
+    expect(ratioPower(0, 0.2, 100, 0.1)).toBeCloseTo(0.995, 3);
+  });
+
+  it("the robot's pilot sits right at a 10% margin, so equivalence is out of reach while non-inferiority is easy", () => {
+    // robot with 4 balls: pilot mean log ratio −0.095, SD 0.169; ln 1.1 = 0.0953
+    expect(marginTestSize(-0.095, 0.169, 0.1, "equivalence")).toBe(400);
+    expect(ratioPower(-0.095, 0.169, 400, 0.1, "equivalence")).toBeLessThan(0.55);
+    expect(marginTestSize(-0.095, 0.169, 0.1, "noninferiority")).toBe(10);
+    expect(ratioTestPlan(-0.095, 0.169)).toBe(25);
+    expect(ratioTestPlan(-0.095, 0.169, 0.1, "noninferiority")).toBe(10);
+  });
+
+  it("the truncated SPRT's exact power agrees with a seeded simulation, holds its false-alarm rate near α, and the cap costs power", () => {
+    const exact = sprtPower(0.6, 0.6, 200);
+    const rng = mulberry32(41);
+    let hits = 0;
+    const runs = 4000;
+    for (let i = 0; i < runs; i++) {
+      const outs = Array.from({ length: 200 }, () => (rng() < 0.6 ? 1 : -1) as 1 | -1);
+      if (sequentialSignTest(outs, 0.6).decision === "effect") hits++;
+    }
+    expect(Math.abs(hits / runs - exact)).toBeLessThan(0.025);
+    expect(exact).toBeLessThan(0.8);
+    expect(exact).toBeGreaterThan(0.7);
+    expect(sprtPower(0.6, 0.5, 200)).toBeLessThan(0.05);
+    expect(sprtPower(0.6, 0.6, 2000)).toBeGreaterThan(exact);
+  });
+});
+
+describe("margins and planned power in registered reports", () => {
+  const eq = { kind: "ratio" as const, n: 47, alpha: 0.05, meanLog: 0, sdLog: 0.2, margin: 0.1, marginKind: "equivalence" as const };
+  const ni = { ...eq, n: 10, meanLog: -0.095, sdLog: 0.169, marginKind: "noninferiority" as const };
+
+  it("the margin bounds are symmetric on the log scale", () => {
+    const b = marginBounds(0.1);
+    expect(b.lo).toBeCloseTo(1 / 1.1, 12);
+    expect(Math.log(b.lo)).toBeCloseTo(-Math.log(b.hi), 12);
+  });
+
+  it("an equivalence plan concludes 'no effect' only when the whole interval is inside the margin", () => {
+    const r = (lo: number, hi: number) => registeredReport(lockedWith(eq, { kind: "ratio", ratio: Math.sqrt(lo * hi), lo, hi, n: 47 }))!;
+    expect([r(0.95, 1.04).verdict, r(0.95, 1.04).withinMargin]).toEqual(["no-effect", true]);
+    // inside the margin and also below 1: a detected difference too small to matter
+    expect(r(0.93, 0.98).verdict).toBe("no-effect");
+    expect([r(0.88, 0.97).verdict, r(0.88, 0.97).withinMargin]).toEqual(["support", false]);
+    expect(r(0.9, 1.12).verdict).toBe("inconclusive");
+    expect(r(1.05, 1.2).verdict).toBe("against");
+  });
+
+  it("a non-inferiority plan separates 'better', 'not worse by more than the margin' and 'not shown'", () => {
+    const r = (lo: number, hi: number) => registeredReport(lockedWith(ni, { kind: "ratio", ratio: Math.sqrt(lo * hi), lo, hi, n: 10 }))!;
+    expect(r(0.85, 0.97).verdict).toBe("support");
+    expect([r(0.92, 1.06).verdict, r(0.92, 1.06).withinMargin]).toEqual(["non-inferior", true]);
+    expect([r(0.95, 1.15).verdict, r(0.95, 1.15).withinMargin]).toEqual(["inconclusive", false]);
+    expect(r(1.12, 1.3).verdict).toBe("against");
+  });
+
+  it("reports the plan's power at the planned size and at the size used", () => {
+    const sign = { kind: "sign" as const, n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180 };
+    expect(planPower(sign)).toBeCloseTo(signTestPower(420, 6 / 180, 1 / 180), 12);
+    const r = registeredReport(lockedWith(sign, { kind: "sign", wins: 9, losses: 3, n: 200 }))!;
+    expect(r.plannedPower).toBeGreaterThan(0.79);
+    expect(r.powerUsed).toBeCloseTo(signTestPower(200, 6 / 180, 1 / 180), 12);
+    expect(r.powerUsed!).toBeLessThan(r.plannedPower!);
+    const ratio = { kind: "ratio" as const, n: 25, alpha: 0.05, meanLog: -0.0953, sdLog: 0.169 };
+    expect(planPower(ratio)).toBeGreaterThanOrEqual(0.8);
+    // plans written before the pilot was recorded have no planned power
+    expect(planPower({ kind: "ratio", n: 25, alpha: 0.05 })).toBeNull();
+    // a sequential plan's power is the chance of reaching the upper bound within the cap
+    expect(planPower({ kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6 })).toBeCloseTo(sprtPower(0.6, 0.6, 200), 12);
+    const rows = familyReport([{ id: "a", name: "a", prereg: lockedWith(sign, { kind: "sign", wins: 9, losses: 3, n: 200 }) }, { id: "b", name: "b", prereg: { ...emptyPrereg(), ...filled, plan: ratio } }]);
+    expect(rows[0].plannedPower).toBeCloseTo(r.plannedPower!, 12);
+    expect(rows[0].powerUsed).toBeCloseTo(r.powerUsed!, 12);
+    // a draft with a plan already shows its planned power
+    expect(rows[1].plannedPower).toBeCloseTo(planPower(ratio)!, 12);
+  });
+
+  it("the pilot and the margin join the fingerprint only when present, and are validated", () => {
+    const bare = { kind: "ratio" as const, n: 25, alpha: 0.05 };
+    const base = { ...emptyPrereg(), ...filled };
+    // a bare plan keeps the print it had before these fields existed
+    expect(preregFingerprint({ ...base, plan: bare })).toBe(preregFingerprint({ ...base, plan: { ...bare, margin: undefined } }));
+    const l = lockedWith(eq);
+    expect(preregStatus({ ...l, plan: { ...eq, margin: 0.2 } })).toBe("altered");
+    expect(preregStatus({ ...l, plan: { ...eq, marginKind: "noninferiority" } })).toBe("altered");
+    expect(preregStatus({ ...l, plan: { ...eq, meanLog: -0.1 } })).toBe("altered");
+    expect(validPrereg(l)?.plan).toEqual(eq);
+    expect(validPrereg({ ...l, plan: { ...eq, margin: -0.1 } })).toBeNull();
+    expect(validPrereg({ ...l, plan: { ...eq, marginKind: "superiority" } })).toBeNull();
+    expect(validPrereg({ ...l, plan: { ...eq, meanLog: "x" } })).toBeNull();
+    const s = lockedWith({ kind: "sign", n: 420, alpha: 0.05, rescue: 0.03, loss: 0.01 });
+    expect(validPrereg(s)?.plan).toEqual(s.plan);
+  });
+});
+
+describe("the notebook's guided registered-report tour", () => {
+  const entry = (id: string, createdAt: number, extra: Partial<NotebookEntry> = {}): NotebookEntry => ({ id, createdAt, updatedAt: createdAt, name: id, module: "notebook", researchQuestion: "", hypothesis: "", configuration: null, observations: "", results: "", interpretation: "", alternatives: "", nextExperiment: "", ...extra });
+  const plan = { kind: "ratio" as const, n: 25, alpha: 0.05, meanLog: -0.095, sdLog: 0.169 };
+  const saved = (createdAt: number) => entry("save", createdAt, { module: "planning", resultRows: [{ test: "powered", ratio: 0.928, lo: 0.88, hi: 0.97, n: 25, wins: 15, losses: 10 }] });
+
+  it("ticks each step from what the notebook holds, on the newest pre-registered entry", () => {
+    expect([...tourProgress([]).done]).toEqual([]);
+    expect([...tourProgress([entry("a", 1, { prereg: emptyPrereg() })]).done]).toEqual(["start"]);
+    const planned = { ...emptyPrereg(), ...filled, plan };
+    expect([...tourProgress([entry("a", 1, { prereg: planned })]).done].sort()).toEqual(["pilot", "plan", "start"]);
+    const locked = lockPrereg(planned, "", 5000);
+    // a save from before the lock does not count as the test
+    expect(tourProgress([entry("a", 1, { prereg: locked }), saved(4000)]).done.has("run")).toBe(false);
+    expect(tourProgress([entry("a", 1, { prereg: locked }), saved(6000)]).done.has("run")).toBe(true);
+    const filledOut = { ...locked, outcome: { kind: "ratio" as const, ratio: 0.928, lo: 0.88, hi: 0.97, n: 25 } };
+    const all = tourProgress([entry("a", 1, { prereg: filledOut, results: "report" }), saved(6000)]);
+    expect(all.done.size).toBe(7);
+    expect(registeredReport(filledOut)?.verdict).toBe("support");
+    expect(registeredReport(filledOut)?.sizeReached).toBe(true);
+    // a newer pre-registered entry becomes the focus and starts over
+    expect(tourProgress([entry("a", 1, { prereg: filledOut, results: "report" }), entry("b", 9, { prereg: emptyPrereg() })]).focus?.id).toBe("b");
+  });
+});

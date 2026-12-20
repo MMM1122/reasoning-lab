@@ -56,6 +56,7 @@ export type PlanJob =
   | { kind: "planrestart"; seeds: number[] }
   | { kind: "planselect"; train: number[]; test: number[] }
   | { kind: "planpowered"; cell: string }
+  | { kind: "planpilot"; cell: string }
   | { kind: "plansequential"; cell: string; maxN: number }
   | { kind: "league"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number }
   | { kind: "sweep"; cfg: SchemaConfig; guides: LeagueGuide[]; seeds: number[]; cap: number; sizes: number[] }
@@ -97,6 +98,7 @@ export type PlanJobResult =
   | { kind: "planrestart"; rows: PlanRestartRow[]; ms: number }
   | { kind: "planselect"; global: PlanSelectRow["picked"]; rows: PlanSelectRow[]; ms: number }
   | { kind: "planpowered"; report: PlanPoweredReport; ms: number }
+  | { kind: "planpilot"; report: PlanPilotReport; ms: number }
   | { kind: "plansequential"; report: PlanSequentialReport; ms: number }
   | { kind: "masleague"; rows: MasLeagueRow[]; summary: MasLeagueSummary[]; common: number; ms: number }
   | ({ kind: "masvote"; largerCfg: LeagueInstanceConfig; ms: number } & MasVoteResult)
@@ -297,6 +299,7 @@ export function runPlanJob(job: PlanJob, onProgress?: JobProgress): PlanJobResul
   }
   if (job.kind === "cdclbatch") return { kind: "cdclbatch", rows: cdclBatch(job.n, job.ratio, job.seeds, 100000, onProgress, !!job.watched), ms: now() - t0 };
   if (job.kind === "plansequential") return { kind: "plansequential", report: planRestartSequential(job.cell, job.maxN, onProgress), ms: now() - t0 };
+  if (job.kind === "planpilot") return { kind: "planpilot", report: planPilot(job.cell, onProgress), ms: now() - t0 };
   if (job.kind === "planpowered") return { kind: "planpowered", report: planRestartPowered(job.cell, onProgress), ms: now() - t0 };
   if (job.kind === "planselect") return { kind: "planselect", ...planRestartSelection(job.train, job.test, onProgress), ms: now() - t0 };
   if (job.kind === "planrestart") return { kind: "planrestart", rows: planRestartCheck(job.seeds, onProgress), ms: now() - t0 };
@@ -492,11 +495,46 @@ function poweredPick(cellId: string, onProgress: JobProgress | undefined, extra:
   return { cell, settings, k, pair, pilotRows };
 }
 
-export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress): PlanPoweredReport {
-  const { cell, settings, k, pair, pilotRows } = poweredPick(cellId, onProgress, 200);
+/** Mean and sample SD of the pilot's log read ratios (pick / default). */
+function pilotStats(pilotRows: { base: number; pick: number }[]) {
   const logs = pilotRows.map((r) => Math.log(r.pick / r.base));
   const meanLog = logs.reduce((a, x) => a + x, 0) / logs.length;
   const sdLog = Math.sqrt(logs.reduce((a, x) => a + (x - meanLog) ** 2, 0) / Math.max(1, logs.length - 1));
+  return { meanLog, sdLog };
+}
+
+export interface PlanPilotReport {
+  cell: string;
+  picked: PlanSelectRow["picked"];
+  pilot: { ratio: number; lo: number; hi: number };
+  meanLog: number;
+  sdLog: number;
+  /** pilot instances (31–60) where the pick read fewer literals than the default, and more */
+  wins: number;
+  losses: number;
+  pilotN: number;
+}
+
+/**
+ * The pick and its pilot alone, with no test instances solved: what a learner needs to write a pre-registration
+ * (and run the power calculation) before the test exists. The full powered test reuses the same pick and pilot.
+ */
+export function planPilot(cellId = "robot-4", onProgress?: JobProgress): PlanPilotReport {
+  const { cell, settings, k, pilotRows } = poweredPick(cellId, onProgress, 0);
+  return {
+    cell: cell.id,
+    picked: settings[k].id,
+    pilot: ratioInterval(pilotRows.map((r) => r.pick), pilotRows.map((r) => r.base)),
+    ...pilotStats(pilotRows),
+    wins: pilotRows.filter((r) => r.pick < r.base).length,
+    losses: pilotRows.filter((r) => r.pick > r.base).length,
+    pilotN: pilotRows.length,
+  };
+}
+
+export function planRestartPowered(cellId = "robot-4", onProgress?: JobProgress): PlanPoweredReport {
+  const { cell, settings, k, pair, pilotRows } = poweredPick(cellId, onProgress, 200);
+  const { meanLog, sdLog } = pilotStats(pilotRows);
   const need = k === 0 ? 0 : ratioTestSize(meanLog, sdLog);
   const testRows = Array.from({ length: need }, (_, i) => pair(i + 61));
   const gmOf = (rows: { base: number; pick: number }[]) => (rows.length ? Math.exp(rows.reduce((a, r) => a + Math.log(r.pick / r.base), 0) / rows.length) : 1);
