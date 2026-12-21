@@ -10,8 +10,9 @@ import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
-import { signAchievedPower, type TargetSearch } from "@/lib/statistics/achieved";
+import { replicationGuard, shrinkEvidence, type GuardRow, type TargetSearch } from "@/lib/statistics/achieved";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
+import { CancelJob } from "@/components/simulation/CancelJob";
 import type { AchievedPower } from "@/lib/statistics/reestimateSim";
 
 type SelOutcome = "more" | "cheaper" | "neither";
@@ -120,6 +121,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [repPlan, setRepPlan] = useState<{ search: TargetSearch; prediction: "fewer" | "about" | "more" } | null>(null);
   const prePooled = SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered").reduce((a, x) => ({ rescued: a.rescued + x.rescued, lost: a.lost + x.lost }), { rescued: 0, lost: 0 });
   const pooledSeeds = 180 + 420;
+  // the winner's-curse guard: the same replication sizes judged under each source of evidence, and under a shrunken pool
+  const [guardPrediction, setGuardPrediction] = useState<"high" | "mid" | "low" | "">("");
+  const [guard, setGuard] = useState<{ rows: GuardRow[]; prediction: "high" | "mid" | "low" } | null>(null);
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
   const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
   const [bnd, setBnd] = useState<{ report: BoundaryReport; key: string; prediction: BoundaryOutcome } | null>(null);
@@ -1716,9 +1720,21 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                 <option value="40">{t("less than half the time", "不到一半的时候")}</option>
               </select>
             </label>
-            <button className={buttonClass} disabled={achPrediction === ""} onClick={() => achPrediction && setAchShown({ a: signAchievedPower(6 / 180, 1 / 180, 180), prediction: achPrediction })}>
-              {t("▶ Simulate 1,000 pilots and tests", "▶ 模拟 1,000 次预实验和检验")}
+            <button
+              className={buttonClass}
+              disabled={achPrediction === "" || achJobs.busy !== null}
+              onClick={() => {
+                const prediction = achPrediction;
+                if (!prediction) return;
+                // the same plan as the notebook's calculator gives for this pilot, so the cached simulation is shared
+                achJobs.run({ kind: "single", plan: { kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, pilotN: 180 } }).then((r) => {
+                  if (r.kind === "single" && r.achieved) setAchShown({ a: r.achieved, prediction });
+                }, () => undefined);
+              }}
+            >
+              {achJobs.busy === "single" ? t("Computing…", "计算中…") : t("▶ Simulate 1,000 pilots and tests", "▶ 模拟 1,000 次预实验和检验")}
             </button>
+            {achJobs.busy === "single" && <CancelJob jobs={achJobs} />}
             {achShown && (() => {
               const a = achShown.a;
               const got: "80" | "60" | "40" = a.fixed >= 0.7 ? "80" : a.fixed >= 0.5 ? "60" : "40";
@@ -1757,11 +1773,12 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                 if (!prediction) return;
                 achJobs.run({ kind: "targets", plan: { kind: "sign", n: 420, alpha: 0.05, rescue: prePooled.rescued / pooledSeeds, loss: prePooled.lost / pooledSeeds, pilotN: pooledSeeds } }).then((r) => {
                   if (r.kind === "targets" && r.search) setRepPlan({ search: r.search, prediction });
-                });
+                }, () => undefined);
               }}
             >
-              {achJobs.busy ? (achJobs.progress ? t(`Computing… ${achJobs.progress.done} of ${achJobs.progress.total}`, `计算中… ${achJobs.progress.done} / ${achJobs.progress.total}`) : t("Computing…", "计算中…")) : t("▶ Plan the replication at 80%, 85%, 90% and 95% power", "▶ 按 80%、85%、90% 和 95% 功效规划复现")}
+              {achJobs.busy === "targets" ? (achJobs.progress ? t(`Computing… ${achJobs.progress.done} of ${achJobs.progress.total}`, `计算中… ${achJobs.progress.done} / ${achJobs.progress.total}`) : t("Computing…", "计算中…")) : t("▶ Plan the replication at 80%, 85%, 90% and 95% power", "▶ 按 80%、85%、90% 和 95% 功效规划复现")}
             </button>
+            {achJobs.busy === "targets" && <CancelJob jobs={achJobs} />}
             {repPlan && (() => {
               const rows = repPlan.search.rows;
               const r80 = rows[0];
@@ -1793,6 +1810,79 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     {t(
                       `Sized for 80% power the replication needs ${r80.n ?? "more than 4,000"} seeds, and it achieves ${r80.achieved === null ? "—" : `${round(100 * r80.achieved, 1)}%`} once the pooled evidence's own noise is counted.${got === repPlan.prediction ? " — as you predicted." : " — not what you predicted."} ${hit ? `Planning for ${round(100 * hit.target, 0)}% power (${hit.n} seeds) is the first to achieve 80% (${round(100 * hit.achieved!, 1)}%).` : "None of the planned powers up to 95% achieves 80%."} ${pooledSeeds} seeds of evidence plan better than the 180-seed pilot did (60.8% achieved), but aiming above 80% is still what buys an 80% chance. One caution: the pool includes the powered test whose clear result is being replicated, so if that result was lucky the pooled rates overstate the effect (the winner's curse) and every number here is optimistic.`,
                       `按 80% 功效确定规模，复现需要 ${r80.n ?? "超过 4,000"} 个种子，计入合并证据自身的噪声后实际功效为 ${r80.achieved === null ? "—" : `${round(100 * r80.achieved, 1)}%`}。${got === repPlan.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${hit ? `按 ${round(100 * hit.target, 0)}% 功效计划（${hit.n} 个种子）是第一个实现 80% 的（${round(100 * hit.achieved!, 1)}%）。` : "直到 95% 的计划功效都实现不了 80%。"}${pooledSeeds} 个种子的证据比 180 种子的预实验规划得更好（后者实际功效 60.8%），但瞄准高于 80% 仍是获得 80% 机会的办法。一个提醒：合并中包含了正要复现其明确结果的足够功效检验，如果那个结果是运气，合并比率会高估效应（赢家诅咒, winner's curse），这里的每个数字都偏乐观。`,
+                    )}
+                  </p>
+                </div>
+              );
+            })()}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-guard>
+            <p className="text-xs text-muted">
+              {t(
+                "A guard against the winner's curse: the pool above includes the powered test, and a clear result is more likely to have been lucky than an unclear one. So judge the same replication sizes (470 and 600 seeds) under each piece of evidence alone, and under the pool shrunk toward no effect (a Beta(4, 4) prior on the share of disagreements that are rescues: as if 8 more disagreements had been seen, split evenly).",
+                "防范赢家诅咒 (winner's curse)：上面的合并包含了足够功效检验，而明确的结果比不明确的更可能是运气。所以在每份证据单独之下、以及在向无效应收缩的合并之下（对挽救在分歧中所占比例取 Beta(4, 4) 先验：如同再看到 8 次平分的分歧），评判同样的复现规模（470 和 600 个种子）。",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("If the shrunken pool is the truth, a 470-seed replication has power…", "若收缩后的合并是真值，470 个种子的复现功效……")}</span>
+              <select className={`${selectClass} max-w-full`} value={guardPrediction} onChange={(e) => setGuardPrediction(e.target.value as "high" | "mid" | "low" | "")} aria-label={t("Winner's curse prediction", "赢家诅咒预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="high">{t("still above 70%", "仍高于 70%")}</option>
+                <option value="mid">{t("between 50% and 70%", "在 50% 到 70% 之间")}</option>
+                <option value="low">{t("below 50%", "低于 50%")}</option>
+              </select>
+            </label>
+            <button
+              className={buttonClass}
+              disabled={guardPrediction === ""}
+              onClick={() => {
+                if (!guardPrediction) return;
+                const byId = (id: string) => SELECTION_TESTS.find((x) => x.id === id)!;
+                const pool = { id: "pool", rescued: prePooled.rescued, lost: prePooled.lost, seeds: pooledSeeds };
+                const rows = replicationGuard(
+                  [pool, { id: "prereg", rescued: byId("prereg").rescued, lost: byId("prereg").lost, seeds: 180 }, { id: "powered", rescued: byId("powered").rescued, lost: byId("powered").lost, seeds: 420 }, shrinkEvidence(pool, 4, "shrunk")],
+                  [470, 600],
+                );
+                setGuard({ rows, prediction: guardPrediction });
+              }}
+            >
+              {t("▶ Judge 470 and 600 seeds under each piece of evidence", "▶ 在每份证据下评判 470 和 600 个种子")}
+            </button>
+            {guard && (() => {
+              const name = (id: string) =>
+                id === "pool" ? t("both pre-registered tests, pooled", "两次预注册检验合并") : id === "prereg" ? t("the pilot alone (seeds 181–360)", "只看预实验（种子 181–360）") : id === "powered" ? t("the powered test alone (seeds 361–780)", "只看足够功效检验（种子 361–780）") : t("the pool, shrunk toward no effect", "向无效应收缩的合并");
+              const shrunk = guard.rows.find((r) => r.id === "shrunk")!;
+              const p470 = shrunk.powerAt[0];
+              const got: "high" | "mid" | "low" = p470 > 0.7 ? "high" : p470 >= 0.5 ? "mid" : "low";
+              return (
+                <div className="space-y-1" data-select-guard-result={guard.rows.map((r) => `${r.id}:${r.need ?? ""}:${round(100 * r.powerAt[0], 1)}:${round(100 * r.powerAt[1], 1)}`).join("|")}>
+                  <table className="font-mono text-[11px] text-muted">
+                    <thead>
+                      <tr>
+                        <th className="pr-3 text-left font-normal">{t("evidence", "证据")}</th>
+                        <th className="pr-3 text-right font-normal">{t("rescue share", "挽救比例")}</th>
+                        <th className="pr-3 text-right font-normal">{t("seeds for 80%", "80% 所需种子")}</th>
+                        <th className="pr-3 text-right font-normal">{t("power at 470", "470 时功效")}</th>
+                        <th className="text-right font-normal">{t("power at 600", "600 时功效")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {guard.rows.map((r) => (
+                        <tr key={r.id} data-guard-row={r.id}>
+                          <td className="pr-3">{name(r.id)}</td>
+                          <td className="pr-3 text-right">{round(r.share, 3)}</td>
+                          <td className="pr-3 text-right">{r.need ?? t("> 4,000", "> 4,000")}</td>
+                          <td className="pr-3 text-right">{round(100 * r.powerAt[0], 1)}%</td>
+                          <td className="text-right">{round(100 * r.powerAt[1], 1)}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className={got === guard.prediction ? "text-xs text-solution" : "text-xs text-warn"}>
+                    {t(
+                      `Under the shrunken pool the 470-seed replication has ${round(100 * p470, 1)}% power, and even 600 seeds give only ${round(100 * shrunk.powerAt[1], 1)}%; that estimate asks for ${shrunk.need ?? "more than 4,000"} seeds.${got === guard.prediction ? " — as you predicted." : " — not what you predicted."} The evidence alone disagrees less than the shrinkage does: the pilot alone would give the 470-seed replication ${round(100 * guard.rows[1].powerAt[0], 1)}%, the powered test alone ${round(100 * guard.rows[2].powerAt[0], 1)}%. How large a replication to run rests on how much one discounts a selected result, which no calculation here can settle; the shrinkage strength is a choice, not a finding.`,
+                      `在收缩后的合并下，470 个种子的复现功效为 ${round(100 * p470, 1)}%，即使 600 个种子也只有 ${round(100 * shrunk.powerAt[1], 1)}%；这个估计要求 ${shrunk.need ?? "超过 4,000"} 个种子。${got === guard.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}各份证据单独看时分歧小于收缩带来的差别：只看预实验时 470 个种子的复现功效为 ${round(100 * guard.rows[1].powerAt[0], 1)}%，只看足够功效检验时为 ${round(100 * guard.rows[2].powerAt[0], 1)}%。复现该做多大，取决于对一个被选出的结果打多少折扣，这里没有计算能决定；收缩强度是一个选择，而不是一个发现。`,
                     )}
                   </p>
                 </div>

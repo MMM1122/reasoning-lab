@@ -1,5 +1,5 @@
 import { mulberry32 } from "@/lib/random/rng";
-import { lnFactorial, seedsForPower, signTestP, sprtPower } from "@/lib/statistics/power";
+import { lnFactorial, seedsForPower, signTestP, signTestPower, sprtPower } from "@/lib/statistics/power";
 import { achievedPower, type AchievedPower } from "@/lib/statistics/reestimateSim";
 import { planPower, ratioTestPlan, type PreregPlan } from "@/lib/persistence/prereg";
 
@@ -183,9 +183,51 @@ export function targetSearch(plan: PreregPlan, targets = PLANNED_TARGETS, onProg
 }
 
 /** A request for the achieved-power worker: the curve over pilot sizes, or the search over planned powers. */
-export type AchievedJob = { kind: "curve"; plan: PreregPlan } | { kind: "targets"; plan: PreregPlan };
-export type AchievedJobResult = { kind: "curve"; curve: AchievedCurve | null } | { kind: "targets"; search: TargetSearch | null };
+export type AchievedJob = { kind: "curve"; plan: PreregPlan } | { kind: "targets"; plan: PreregPlan } | { kind: "single"; plan: PreregPlan };
+export type AchievedJobResult = { kind: "curve"; curve: AchievedCurve | null } | { kind: "targets"; search: TargetSearch | null } | { kind: "single"; achieved: AchievedPower | null };
 
 export function runAchievedJob(job: AchievedJob, onProgress?: (done: number, total: number) => void): AchievedJobResult {
+  if (job.kind === "single") return { kind: "single", achieved: planAchieved(job.plan) };
   return job.kind === "curve" ? { kind: "curve", curve: achievedCurve(job.plan, ACHIEVED_PILOTS, 0.8, onProgress) } : { kind: "targets", search: targetSearch(job.plan, PLANNED_TARGETS, onProgress) };
+}
+
+/** One source of evidence for a replication: its rescues and losses in a number of seeds. */
+export interface Evidence {
+  id: string;
+  rescued: number;
+  lost: number;
+  seeds: number;
+}
+
+export interface GuardRow extends Evidence {
+  /** the share of disagreements that were rescues */
+  share: number;
+  /** seeds an exact sign test needs for 80% power at these rates (null: no edge, or more than 4,000) */
+  need: number | null;
+  /** the power of each candidate replication size if these rates are the truth */
+  powerAt: number[];
+}
+
+/**
+ * Shrink a rescue/loss split toward no effect with a Beta(a, a) prior on the share of disagreements that are rescues,
+ * keeping the disagreement rate: as if 2a more disagreements had been seen, split evenly. A guard against the winner's
+ * curse when the evidence includes a result that was selected for being clear.
+ */
+export function shrinkEvidence(e: Evidence, a = 4, id = `${e.id}-shrunk`): Evidence & { share: number } {
+  const share = (e.rescued + a) / (e.rescued + e.lost + 2 * a);
+  const d = e.rescued + e.lost;
+  return { id, rescued: d * share, lost: d * (1 - share), seeds: e.seeds, share };
+}
+
+/**
+ * For each source of evidence, the size it asks for and the power that each candidate replication size would have if
+ * that source's rates were the truth (exact sign-test power, no simulation): the spread across sources shows how much
+ * a replication plan rests on which evidence one believes.
+ */
+export function replicationGuard(sources: Evidence[], sizes: number[]): GuardRow[] {
+  return sources.map((e) => {
+    const r = e.rescued / e.seeds,
+      l = e.lost / e.seeds;
+    return { ...e, share: e.rescued / (e.rescued + e.lost), need: seedsForPower(r, l), powerAt: sizes.map((n) => signTestPower(n, r, l)) };
+  });
 }

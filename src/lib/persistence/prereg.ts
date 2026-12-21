@@ -121,6 +121,9 @@ export function signTestPlan(wins: number, losses: number, pilotN: number, targe
 export const ratioTestPlan = (meanLog: number, sdLog: number, margin?: number, kind: MarginKind = "equivalence", cap = 400, target = 0.8) =>
   margin === undefined ? ratioTestSize(meanLog, sdLog, cap, target) : marginTestSize(meanLog, sdLog, margin, kind, cap, target);
 
+/** The power a plan was sized for: its recorded target (80% when none), or 1 − β for a sequential plan. */
+export const sizedFor = (plan: PreregPlan) => (plan.kind === "sprt" ? Math.round(1000 * (1 - plan.beta)) / 1000 : (plan.target ?? 0.8));
+
 /** Where a re-estimated plan looks: after the first half of its planned instances (rounded up). */
 export const reestimateInterim = (plan: { n: number }) => Math.ceil(plan.n / 2);
 
@@ -405,6 +408,8 @@ export interface FamilyRow {
   /** the plan's power at its planned size and at the size used, when the plan records the effect it was planned for */
   plannedPower: number | null;
   powerUsed: number | null;
+  /** the power the plan was sized for (80% unless chosen otherwise; 1 − β for a sequential plan); null without a plan */
+  sizedFor: number | null;
   /** the smallest effect the test could detect with 80% power, at the size used (the planned size before an outcome) */
   sensitivity: Sensitivity | null;
   /** Holm-adjusted p across the family (locked reports with a p-value); null for rows outside the family */
@@ -424,7 +429,7 @@ export function familyReport(entries: readonly { id: string; name: string; prere
     .map((e) => {
       const r = registeredReport(e.prereg!);
       const pl = e.prereg!.plan;
-      return { id: e.id, name: e.name, status: preregStatus(e.prereg!), verdict: r?.verdict ?? null, p: r?.p ?? null, plannedPower: r ? (r.plannedPower ?? null) : pl ? planPower(pl) : null, powerUsed: r?.powerUsed ?? null, sensitivity: r ? (r.sensitivity ?? null) : pl ? planSensitivity(pl) : null };
+      return { id: e.id, name: e.name, status: preregStatus(e.prereg!), verdict: r?.verdict ?? null, p: r?.p ?? null, plannedPower: r ? (r.plannedPower ?? null) : pl ? planPower(pl) : null, powerUsed: r?.powerUsed ?? null, sizedFor: pl ? sizedFor(pl) : null, sensitivity: r ? (r.sensitivity ?? null) : pl ? planSensitivity(pl) : null };
     });
   const fam = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.status === "locked" && r.p !== null);
   const adj = holmAdjust(fam.map(({ r }) => r.p!));

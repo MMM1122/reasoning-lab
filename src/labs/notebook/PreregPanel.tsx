@@ -5,7 +5,8 @@ import { useT } from "@/hooks/useT";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import type { AchievedPower } from "@/lib/statistics/reestimateSim";
 import { planAchieved, ACHIEVED_PILOTS, PLANNED_TARGETS, type AchievedCurve, type TargetSearch } from "@/lib/statistics/achieved";
-import { useAchievedJobs } from "@/hooks/useAchievedJobs";
+import { ACHIEVED_CANCELLED, useAchievedJobs } from "@/hooks/useAchievedJobs";
+import { CancelJob } from "@/components/simulation/CancelJob";
 import { RateChart, type RateSeries } from "@/labs/planning/PlanTestResults";
 import { lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
@@ -90,8 +91,13 @@ function AchievedTools({ plan }: { plan: PreregPlan }) {
     setError(null);
     jobs
       .run({ kind, plan })
-      .then((r) => (r.kind === "curve" ? setCurve(r.curve) : setSearch(r.search)))
-      .catch((e: Error) => setError(e.message));
+      .then((r) => {
+        if (r.kind === "curve") setCurve(r.curve);
+        else if (r.kind === "targets") setSearch(r.search);
+      })
+      .catch((e: Error) => {
+        if (e.message !== ACHIEVED_CANCELLED) setError(e.message);
+      });
   };
   const unit = plan.kind === "sprt" ? t("decisive instances", "个分出胜负的实例") : t("instances", "个实例");
   const busyLabel = jobs.progress ? t(`Computing… ${jobs.progress.done} of ${jobs.progress.total}`, `计算中… ${jobs.progress.done} / ${jobs.progress.total}`) : t("Computing…", "计算中…");
@@ -104,6 +110,7 @@ function AchievedTools({ plan }: { plan: PreregPlan }) {
         <button className={buttonClass} onClick={() => go("targets")} disabled={jobs.busy !== null}>
           {jobs.busy === "targets" ? busyLabel : t("▶ Which planned power achieves 80%?", "▶ 哪个计划功效 (planned power) 能实现 80%？")}
         </button>
+        {jobs.busy !== null && <CancelJob jobs={jobs} />}
       </div>
       {error && <p className="text-xs text-warn">{error}</p>}
       {curve && <AchievedCurveView curve={curve} kind={plan.kind} n={plan.n} unit={unit} />}
@@ -235,7 +242,10 @@ export function AchievedCurveView({ curve, kind, n, unit }: { curve: AchievedCur
 
 const achievedAttr = (a: AchievedPower) => `${Math.round(1000 * a.fixed) / 10}|${Math.round(1000 * a.testedShare) / 10}`;
 
-const planLine = (plan: PreregPlan, t: T) => basePlanLine(plan, t) + reestimateLine(plan, t);
+// a planned power other than 80% is named in the plan line (a sequential plan's shows as β)
+const targetLine = (plan: PreregPlan, t: T) => (plan.kind !== "sprt" && plan.target !== undefined && plan.target !== 0.8 ? t(` Sized for ${pct(plan.target)} power.`, ` 按 ${pct(plan.target)} 功效确定规模。`) : "");
+
+const planLine = (plan: PreregPlan, t: T) => basePlanLine(plan, t) + targetLine(plan, t) + reestimateLine(plan, t);
 
 const basePlanLine = (plan: PreregPlan, t: T) =>
   plan.kind === "sign"

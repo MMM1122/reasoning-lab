@@ -31,6 +31,8 @@ const PLANS: [PreregPlan, Prereg["outcome"]][] = [
   [{ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, pilotN: 180 }, { kind: "sign", wins: 9, losses: 3, n: 420 }],
   [{ kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6, pilotN: 30 }, { kind: "sprt", looks: "+ + - 0 + + + -", n: 8 }],
   [{ kind: "ratio", n: 58, alpha: 0.05, meanLog: 0.034, sdLog: 0.166, margin: 0.1, marginKind: "noninferiority", reestimate: true, pilotN: 30 }, { kind: "ratio", ratio: 1.0, lo: 0.95, hi: 1.04, n: 242, interimSdLog: 0.34 }],
+  // a plan sized for 90% power names its target
+  [{ kind: "ratio", n: 43, alpha: 0.05, meanLog: -0.1, sdLog: 0.2, pilotN: 30, target: 0.9 }, { kind: "ratio", ratio: 0.9, lo: 0.85, hi: 0.95, n: 43 }],
 ];
 
 describe("the notebook's pre-registration, report and tour in Chinese mode", () => {

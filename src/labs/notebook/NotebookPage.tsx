@@ -21,7 +21,7 @@ import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
 import { planAchieved } from "@/lib/statistics/achieved";
 import { ReportTour } from "./ReportTour";
-import { emptyPrereg, familyReport, planPower, planSensitivity, preregStatus, sensitivityShort, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
@@ -53,7 +53,8 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
         const sens = planSensitivity(pl);
         const ach = planAchieved(pl);
         const achText = ach ? `, achieved power ${Math.round(100 * (pl.kind === "ratio" && pl.reestimate ? ach.adjusted : ach.fixed))}% from fresh ${ach.pilotN}-instance pilots (${ach.studies ? "simulated" : "exact"})` : "";
-        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${re}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${achText}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
+        const sized = sizedFor(pl) !== 0.8 ? `, sized for ${Math.round(100 * sizedFor(pl))}% power` : "";
+        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${re}${sized}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${achText}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
       }
       const rr = registeredReport(e.prereg);
       if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}${rr.reestimatedN != null ? ` (re-estimated size ${rr.reestimatedN})` : ""}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}${rr.sensitivity ? `; detects (80% power) ${sensitivityShort(rr.sensitivity)}` : ""}`);
@@ -408,6 +409,11 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
                 <td className={`px-2 py-0.5 ${r.powerUsed !== null && r.plannedPower !== null && r.powerUsed < r.plannedPower - 0.005 ? "text-warn" : ""}`} data-report-planned-power={r.plannedPower === null ? "" : Math.round(100 * r.plannedPower)}>
                   {pw(r.plannedPower)}
                   {r.powerUsed !== null && r.plannedPower !== null && Math.abs(r.powerUsed - r.plannedPower) >= 0.005 ? ` → ${pw(r.powerUsed)}` : ""}
+                  {r.sizedFor !== null && r.sizedFor !== 0.8 && (
+                    <span className="text-muted" data-report-sized-for={Math.round(100 * r.sizedFor)}>
+                      {t(` (sized for ${Math.round(100 * r.sizedFor)}%)`, `（按 ${Math.round(100 * r.sizedFor)}% 确定规模）`)}
+                    </span>
+                  )}
                 </td>
                 <td className="px-2 py-0.5" data-report-detects={r.sensitivity ? sensitivityShort(r.sensitivity) : ""}>{r.sensitivity ? sensitivityShort(r.sensitivity) : "—"}</td>
                 <td className="px-2 py-0.5">{r.p === null ? "—" : round(r.p, 4)}</td>

@@ -4,6 +4,9 @@ import { runAchievedJob, type AchievedJob, type AchievedJobResult } from "@/lib/
 
 type Pending = { id: number; resolve: (r: AchievedJobResult) => void; reject: (e: Error) => void };
 
+/** The message a job's promise is rejected with when it is cancelled; callers ignore it. */
+export const ACHIEVED_CANCELLED = "cancelled";
+
 /**
  * Run the calculator's achieved-power jobs in a Web Worker, one at a time, so the page stays responsive while a sign
  * plan's simulations run. A new job, or leaving the page, terminates the one still running. Without workers the job
@@ -63,6 +66,17 @@ export function useAchievedJobs() {
     }
   }, [stop]);
 
+  // cancelling terminates the worker (a running simulation cannot be interrupted any other way); the next job starts a fresh one
+  const cancel = useCallback(() => {
+    const p = pending.current;
+    if (!p) return;
+    pending.current = null;
+    stop();
+    setBusy(null);
+    setProgress(null);
+    p.reject(new Error(ACHIEVED_CANCELLED));
+  }, [stop]);
+
   const run = useCallback(
     (job: AchievedJob): Promise<AchievedJobResult> => {
       // a job still running is abandoned: its worker is terminated and the next job starts a fresh one
@@ -96,5 +110,5 @@ export function useAchievedJobs() {
     [spawn, stop],
   );
 
-  return { run, busy, progress, inWorker };
+  return { run, cancel, busy, progress, inWorker };
 }

@@ -1053,6 +1053,14 @@ test("achieved power for sign and sequential plans: the calculator, the locked p
   await expect(pr2.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", /^57\.9\|/);
   // a new plan clears the old curve
   await expect(pr2.locator("[data-achieved-curve]")).toHaveCount(0);
+  // a sequential plan sized for 90% power sets β = 0.1, and the reports panel names the target
+  await pr2.getByLabel("Planned power").selectOption("0.9");
+  await pr2.getByRole("button", { name: "Compute" }).click();
+  await expect(pr2.locator("[data-prereg-plan]")).toContainText("β = 0.1");
+  await pr2.getByRole("button", { name: "↓ Use this size" }).click();
+  await page.getByRole("button", { name: "+ New entry" }).click();
+  await expect(page.locator("[data-reports-panel] [data-report-sized-for]")).toHaveAttribute("data-report-sized-for", "90");
+  await expect(page.locator("[data-reports-panel] [data-report-sized-for]")).toContainText("(sized for 90%)");
 });
 
 test("the meta lab's powered design: achieved power from a fresh 180-seed pilot is about 61%, not the planned 81%", async ({ page }) => {
@@ -1072,12 +1080,26 @@ test("the meta lab's powered design: achieved power from a fresh 180-seed pilot 
   // a replication planned from both pre-registered tests, in the background worker
   const rp = p.locator("[data-priorcv] [data-select-replan]");
   await rp.getByLabel("Replication size prediction").selectOption("more");
-  await rp.getByRole("button", { name: "▶ Plan the replication at 80%, 85%, 90% and 95% power" }).click();
+  const plan = rp.getByRole("button", { name: "▶ Plan the replication at 80%, 85%, 90% and 95% power" });
+  // a running job can be cancelled: its worker is stopped and nothing is shown
+  await plan.click();
+  await rp.getByRole("button", { name: "■ Cancel" }).click();
+  await expect(plan).toBeEnabled();
+  await expect(rp.locator("[data-select-replan-result]")).toHaveCount(0);
+  await plan.click();
   const res = rp.locator("[data-select-replan-result]");
   await expect(res).toHaveAttribute("data-select-replan-result", "470:73.9|520:78|600:83.9|720:88.5", { timeout: 60000 });
   await expect(res).toHaveAttribute("data-first", "0.9");
   await expect(res).toContainText("as you predicted");
   await expect(res).toContainText("winner's curse");
+  // the guard: the same sizes judged under each piece of evidence and under a shrunken pool
+  const g = p.locator("[data-priorcv] [data-select-guard]");
+  await g.getByLabel("Winner's curse prediction").selectOption("low");
+  await g.getByRole("button", { name: "▶ Judge 470 and 600 seeds under each piece of evidence" }).click();
+  const gr = g.locator("[data-select-guard-result]");
+  await expect(gr).toHaveAttribute("data-select-guard-result", "pool:470:81:90.4|prereg:420:86.2:93.9|powered:490:78.6:88.5|shrunk:850:51.3:63.2");
+  await expect(gr).toContainText("not what you predicted");
+  await expect(gr).toContainText("the shrinkage strength is a choice, not a finding");
 });
 
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {

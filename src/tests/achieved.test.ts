@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, achievedCurve, plannedFor, planAchieved, runAchievedJob, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, achievedCurve, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
 import { normalQuantile, ratioTestSize, seedsForPower, signTestPower, sprtPower } from "@/lib/statistics/power";
-import { emptyPrereg, planPower, preregFingerprint, reestimatedSize, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, lockPrereg, planPower, preregFingerprint, reestimatedSize, sizedFor, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
 import { SELECTION_TESTS } from "@/data/findings";
 import { minFont, tickStride } from "@/hooks/useSvgScale";
 
@@ -158,6 +158,42 @@ describe("planning for more than 80% power", () => {
     expect(validPrereg({ ...base, plan: { ...plan, target: 0.9 } })!.plan).toEqual({ ...plan, target: 0.9 });
     for (const bad of [0.4, 1]) expect(validPrereg({ ...base, plan: { ...plan, target: bad } })).toBeNull();
     expect(validPrereg({ ...base, plan: { kind: "sprt", n: 200, alpha: 0.05, beta: 0.1, p1: 0.6, target: 0.9 } as PreregPlan })).toBeNull();
+  });
+});
+
+describe("guarding a replication plan against the winner's curse", () => {
+  it("shrinks the rescue share toward one half as if 2a more disagreements had split evenly", () => {
+    const s = shrinkEvidence({ id: "pool", rescued: 20, lost: 4, seeds: 600 }, 4);
+    // (20 + 4) / (24 + 8) = 0.75, keeping 24 disagreements
+    expect(s.share).toBe(0.75);
+    expect([s.rescued, s.lost, s.seeds, s.id]).toEqual([18, 6, 600, "pool-shrunk"]);
+    expect(shrinkEvidence({ id: "x", rescued: 5, lost: 5, seeds: 100 }, 10).share).toBe(0.5);
+  });
+
+  it("judges 470 and 600 seeds under each piece of evidence, exactly", () => {
+    const pool = { id: "pool", rescued: 20, lost: 4, seeds: 600 };
+    const rows = replicationGuard([pool, { id: "prereg", rescued: 6, lost: 1, seeds: 180 }, { id: "powered", rescued: 14, lost: 3, seeds: 420 }, shrinkEvidence(pool, 4, "shrunk")], [470, 600]);
+    expect(rows.map((r) => `${r.id}:${r.need}:${Math.round(1000 * r.powerAt[0]) / 10}:${Math.round(1000 * r.powerAt[1]) / 10}`)).toEqual(["pool:470:81:90.4", "prereg:420:86.2:93.9", "powered:490:78.6:88.5", "shrunk:850:51.3:63.2"]);
+    expect(rows[0].powerAt[0]).toBeCloseTo(signTestPower(470, 20 / 600, 4 / 600), 12);
+  });
+});
+
+describe("the planned power where the plan is shown", () => {
+  it("is the recorded target, 80% by default, or 1 − β for a sequential plan", () => {
+    expect(sizedFor({ kind: "sign", n: 530, alpha: 0.05, target: 0.9 })).toBe(0.9);
+    expect(sizedFor({ kind: "ratio", n: 32, alpha: 0.05 })).toBe(0.8);
+    expect(sizedFor({ kind: "sprt", n: 200, alpha: 0.05, beta: 0.1, p1: 0.6 })).toBe(0.9);
+    const filled = { ...emptyPrereg(), hypothesis: "h", test: "t", sampleSize: "s", decisionRule: "d" };
+    const rows = familyReport([
+      { id: "a", name: "a", prereg: lockPrereg({ ...filled, plan: { kind: "sign", n: 530, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, target: 0.9 } }, "", 1) },
+      { id: "b", name: "b", prereg: emptyPrereg() },
+    ]);
+    expect(rows.map((r) => r.sizedFor)).toEqual([0.9, null]);
+  });
+
+  it("the single-plan worker job returns the cached achieved power", () => {
+    const plan: PreregPlan = { kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, pilotN: 180 };
+    expect(runAchievedJob({ kind: "single", plan })).toEqual({ kind: "single", achieved: planAchieved(plan) });
   });
 });
 
