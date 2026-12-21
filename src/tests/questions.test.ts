@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are fifteen, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => `meta-reasoning-${n}`));
+  it("are sixteen, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -267,6 +267,10 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(rep.first).toBe(0.9);
     const q15 = QUESTIONS.find((q) => q.id === "meta-reasoning-15")!;
     expect(q15.kind === "mcq" && q15.options![q15.answer as number].en).toContain("90%");
+    // question 16 quotes the replication's sign test and the pooled count
+    expect(Math.round(10000 * signTestP(16, 6)) / 10000).toBe(0.0525);
+    expect(signTestP(36, 10)).toBeLessThan(0.001);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-16")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

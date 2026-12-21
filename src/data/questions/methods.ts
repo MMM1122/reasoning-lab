@@ -355,4 +355,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The evidence's rates are the truth, and a fresh sample of the same size is drawn for each simulated plan.", "证据的比率就是真值，每个模拟计划都抽取同样规模的新样本。"),
     misconception: B("Sizing for 80% power gives an 80% chance of success. With an estimated effect one must aim higher to achieve it.", "按 80% 功效确定规模就有 80% 的成功机会。效应是估计出来的时候，必须瞄得更高才能实现。"),
   },
+  {
+    id: "meta-reasoning-16",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "counterexample"],
+    prompt: B(
+      "A replication was locked in advance: 600 fresh seeds, a two-sided exact sign test, support only if p < 0.05, no extra seeds. It finds 16 rescues and 6 losses, p ≈ 0.052. Pooling it with the two earlier pre-registered tests gives 36 rescues and 10 losses, p < 0.001. What should the report say?",
+      "一次复现事先锁定：600 个新种子，双侧精确符号检验，只有 p < 0.05 才算支持，不加种子。它得到挽救 16、丢 6，p ≈ 0.052。把它与前两次预注册检验合并得到挽救 36、丢 10，p < 0.001。报告应该怎么写？",
+    ),
+    options: [
+      B("The replication failed by its decision rule; the direction held, and the pooled count is a description, not a test", "按决策规则复现失败；方向保持，合并计数只是描述，不是检验"),
+      B("The replication succeeded, because the pooled test is far below 0.05", "复现成功，因为合并检验远低于 0.05"),
+      B("The effect is now shown to be absent", "现在已证明效应不存在"),
+      B("Add 100 more seeds and test again, since p is so close to 0.05", "既然 p 这么接近 0.05，就再加 100 个种子重新检验"),
+    ],
+    answer: 0,
+    why: B(
+      "The plan fixed the test, the seeds and the threshold before the data, so the verdict is whatever that test shows: p ≈ 0.052 is not below 0.05, and the replication failed. Its rescue share (16 of 22, about 0.73) still favours the rule, so the report states the direction and the size honestly; the pooled 36 against 10 is a summary nobody registered and includes the result being replicated.",
+      "计划在看到数据之前就固定了检验、种子和阈值，所以结论就是那个检验给出的：p ≈ 0.052 不低于 0.05，复现失败。它的挽救比例（22 次中 16 次，约 0.73）仍然偏向规则，所以报告如实写出方向和大小；合并的 36 对 10 是没人注册过的汇总，而且包含了正被复现的结果。",
+    ),
+    whyNot: B(
+      "Calling it a success swaps in a test chosen after seeing the result, and the pool contains the very result under test. A p just above 0.05 does not show the effect is absent: 16 against 6 leans the other way. Adding seeds after a near miss is optional stopping: it inflates the false-alarm rate, and the plan ruled it out.",
+      "称之为成功是在看到结果之后换了一个检验，而且合并中正包含被检验的结果。p 略高于 0.05 并不说明效应不存在：16 对 6 恰恰偏向另一边。差一点之后再加种子是可选停止 (optional stopping)：它抬高误报率，而计划已经排除了它。",
+    ),
+    assumption: B("The decision rule was locked before the replication's seeds were run, and the sign test counts only instances where exactly one of the two solves.", "决策规则在运行复现的种子之前就已锁定，符号检验只计两者恰有一个解出的实例。"),
+    misconception: B("A near miss can be rescued by pooling, re-testing or more data. A pre-registered verdict stands; what changes is how one describes the evidence.", "差一点可以靠合并、重新检验或更多数据来挽救。预注册的结论不变；能改变的只是如何描述证据。"),
+  },
 ];

@@ -23,7 +23,7 @@ describe("the findings record", () => {
   it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
     expect(gains).toEqual(["switchpoint", "member", "powered"]);
-    expect(FINDINGS).toHaveLength(24);
+    expect(FINDINGS).toHaveLength(25);
   });
 });
 
@@ -72,14 +72,16 @@ describe("how many of the gains could be luck", () => {
 
   it("across both records: 48 questions, 9 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([50, 9]);
-    expect(c.expected).toBeCloseTo(2.5, 10);
+    expect([c.questions, c.gains]).toEqual([51, 9]);
+    expect(c.expected).toBeCloseTo(2.55, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
-    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "domains"]);
-    expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(2 * signTestP(14, 3), 12);
-    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(3 * signTestP(27, 0), 15);
+    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "domains"]);
+    expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(3 * signTestP(14, 3), 12);
+    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(4 * signTestP(27, 0), 15);
     expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(0.125, 9);
-    expect(c.replicated).toEqual(["switchpoint", "member", "powered", "planpowered", "plansequential", "vote"]);
+    expect(c.replicated).toEqual(["switchpoint", "member", "planpowered", "plansequential", "vote"]);
+    // the failed replication: 16 against 6 misses p < 0.05, and Holm over four tests leaves it at twice its p
+    expect(c.preregistered.find((x) => x.id === "replication")!.holm).toBeCloseTo(2 * signTestP(16, 6), 12);
   });
 });
 

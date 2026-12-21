@@ -1110,6 +1110,11 @@ test("the meta lab's powered design: achieved power from a fresh 180-seed pilot 
   await page.mouse.move(0, 0);
   await g.locator('[data-shrink-point="3"]').focus();
   await expect(g.locator('[data-shrink-tip="3"]')).toContainText("a = 4: rescue share 0.75; power 51.3% at 470 seeds and 63.2% at 600; 80% needs 850 seeds");
+  // the same sweep in seeds: from 470 with no shrinkage to 2,540 at a = 16
+  await expect(g.locator("[data-shrinkneed-point]")).toHaveCount(8);
+  await expect(g.locator("[data-shrinkneed-chart]")).toHaveAttribute("aria-label", /470, 550, 650, 850, 1060, 1300, 1870, 2540/);
+  await g.locator('[data-shrinkneed-point="3"]').focus();
+  await expect(g.locator('[data-shrinkneed-tip="3"]')).toContainText("a = 4: rescue share 0.75; 80% power needs 850 seeds, 1.4× the 600 planned");
   // the saved replication plan opens in the notebook, filled in and ready to lock
   await page.goto("/notebook");
   await page.getByRole("button", { name: /^Replication plan · powered selection test, 600 seeds Meta/ }).click();
@@ -1118,6 +1123,53 @@ test("the meta lab's powered design: achieved power from a fresh 180-seed pilot 
   await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", "sign|600");
   await expect(pr.locator("[data-prereg-structured]")).toContainText("Sized for 90% power.");
   await expect(pr.getByRole("button", { name: "🔒 Lock the pre-registration" })).toBeEnabled();
+});
+
+test("the saved replication runs once on seeds 781–1380, misses p < 0.05, and fills its locked registered report as inconclusive", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  let p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const rp = p.locator("[data-priorcv] [data-select-replan]");
+  await rp.getByLabel("Replication size prediction").selectOption("more");
+  await rp.getByRole("button", { name: "▶ Plan the replication at 80%, 85%, 90% and 95% power" }).click();
+  await rp.getByRole("button", { name: "✎ Save the 600-seed replication as a ready-to-lock pre-registration" }).click({ timeout: 60000 });
+  // lock the plan before the replication runs
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Replication plan · powered selection test, 600 seeds Meta/ }).click();
+  await page.locator("[data-prereg]").getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(page.locator("[data-prereg]")).toHaveAttribute("data-prereg", "locked");
+
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const rr = p.locator("[data-priorcv] [data-select-replication]");
+  const run = rr.getByRole("button", { name: "▶ Run the replication once on 600 fresh seeds (781–1380)" });
+  await expect(run).toBeDisabled();
+  await rr.getByLabel("Replication prediction").selectOption("clear");
+  await run.click();
+  const v = rr.locator("[data-select-replication-verdict]");
+  await expect(v).toHaveAttribute("data-select-replication-verdict", "direction", { timeout: 240000 });
+  await expect(v).toHaveAttribute("data-only", "16/6");
+  await expect(v).toHaveAttribute("data-p", "0.0525");
+  await expect(v).toContainText("not what you predicted");
+  await expect(v).toContainText("the replication failed");
+  await expect(rr.locator("[data-select-replication-share]")).toHaveAttribute("data-select-replication-share", "0.727|0.833|6");
+  await expect(rr.locator("[data-select-replication-share]")).toContainText("cannot turn the failed replication into a success");
+  await rr.getByRole("button", { name: "✎ Save the replication's outcome to the notebook (it can fill the registered report)" }).click();
+
+  // the locked plan's registered report fills from the saved rows: 16 against 6 at n = 600 is inconclusive
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Replication plan · powered selection test, 600 seeds Meta/ }).click();
+  const report = page.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Replication · selection test, seeds 781–1380" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "inconclusive");
+  await expect(report.getByLabel("Outcome wins")).toHaveValue("16");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-test]")).toHaveAttribute("data-report-test", "true");
 });
 
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {
@@ -1322,10 +1374,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: fifteen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: sixteen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(15);
+  await expect(page.locator("fieldset")).toHaveCount(16);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -1660,8 +1712,10 @@ test("selection in the other domains: nothing to rescue on the robot, a constant
   await f.getByLabel("Forest prediction").selectOption("shrinks");
   await f.getByRole("button", { name: "▶ Show every test of the rule" }).click();
   await expect(f.locator("[data-select-forest-verdict]")).toHaveAttribute("data-select-forest-verdict", "shrinks");
-  await expect(f.locator("[data-select-forest-row]")).toHaveCount(10);
+  await expect(f.locator("[data-select-forest-row]")).toHaveCount(11);
   await expect(f.locator('[data-select-forest-row="powered"]')).toHaveAttribute("data-share", "0.824");
+  await expect(f.locator('[data-select-forest-row="replication"]')).toHaveAttribute("data-share", "0.727");
+  await expect(f.locator("[data-select-forest-verdict]")).toContainText("the replication's only just");
   const rd = p.locator("[data-priorcv] [data-select-road]");
   await rd.getByLabel("Road price prediction").selectOption("part");
   await rd.getByLabel("Road split prediction").selectOption("beats");
@@ -1713,11 +1767,11 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "24|3|7|10|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(24);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "50|9|2.50|2");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "25|3|8|10|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(25);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "51|9|2.55|2");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(10);
+  await expect(f.locator("[data-finding]")).toHaveCount(11);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(14);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();

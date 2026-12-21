@@ -425,6 +425,7 @@ export function RateChart({
   tickLabel,
   xLabel,
   refLine,
+  yAxis,
 }: {
   ratios: number[];
   series: RateSeries[];
@@ -438,6 +439,8 @@ export function RateChart({
   xLabel?: string;
   /** the dashed reference rate; defaults to the planned 80% */
   refLine?: { rate: number; label: string };
+  /** a y axis in other units than a rate: the series values and the reference line are in these units, from 0 to max */
+  yAxis?: { max: number; ticks: number[]; format: (v: number) => string };
 }) {
   const { t } = useT();
   const tickText = (i: number) => (tickLabel ? tickLabel(i) : `×${Number(ratios[i].toFixed(3))}`);
@@ -458,7 +461,8 @@ export function RateChart({
   const lo = ratios[0],
     hi = ratios[ratios.length - 1];
   const x = (v: number) => left + ((v - lo) / (hi - lo || 1)) * (W - left - right);
-  const y = (rate: number) => top + (1 - rate) * (H - top - bottom);
+  const yMax = yAxis?.max ?? 1;
+  const y = (rate: number) => top + (1 - rate / yMax) * (H - top - bottom);
   const path = (rates: number[]) => rates.map((r, i) => `${i ? "L" : "M"}${x(ratios[i]).toFixed(1)},${y(r).toFixed(1)}`).join(" ");
   const colW = (W - left - right) / Math.max(1, ratios.length - 1);
   // label every tick when the labels fit side by side, otherwise every second or third
@@ -478,11 +482,11 @@ export function RateChart({
         ))}
       </div>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} {...attr("chart", "")}>
-        {[0, 0.25, 0.5, 0.75, 1].map((g) => (
+        {(yAxis?.ticks ?? [0, 0.25, 0.5, 0.75, 1]).map((g) => (
           <g key={g}>
             <line x1={left} x2={W - right} y1={y(g)} y2={y(g)} stroke="var(--border)" strokeWidth={0.5} />
             <text x={left - 6} y={y(g) + fs * 0.32} textAnchor="end" fontSize={fs} fill="var(--muted)">
-              {Math.round(100 * g)}%
+              {yAxis ? yAxis.format(g) : `${Math.round(100 * g)}%`}
             </text>
           </g>
         ))}
@@ -539,8 +543,14 @@ export function RateChart({
         <div
           role="tooltip"
           {...attr("tip", active)}
-          className="pointer-events-none absolute z-10 w-max max-w-[17rem] border border-line bg-surface px-2 py-1 font-mono text-[11px] text-fg shadow-sm"
-          style={{ left: `${(100 * x(ratios[active])) / W}%`, top: "30%", transform: x(ratios[active]) > W / 2 ? "translateX(calc(-100% - 10px))" : "translateX(10px)" }}
+          className="pointer-events-none absolute z-10 w-max border border-line bg-surface px-2 py-1 font-mono text-[11px] text-fg shadow-sm"
+          style={(() => {
+            // beside the point, on the side with more room, but never past the chart's edges (a phone is narrower than the tip)
+            const cw = W / scale,
+              px = x(ratios[active]) / scale,
+              tipMax = Math.min(272, cw - 8);
+            return x(ratios[active]) > W / 2 ? { right: Math.max(0, Math.min(cw - px + 10, cw - tipMax)), top: "30%", maxWidth: tipMax } : { left: Math.max(0, Math.min(px + 10, cw - tipMax)), top: "30%", maxWidth: tipMax };
+          })()}
         >
           {tip(active)}
         </div>

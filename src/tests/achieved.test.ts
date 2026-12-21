@@ -185,6 +185,11 @@ describe("guarding a replication plan against the winner's curse", () => {
     expect(sw[0].need).toBe(470);
     const at4 = sw.find((x) => x.a === 4)!;
     expect([at4.need, Math.round(1000 * at4.powerAt[0]) / 10, Math.round(1000 * at4.powerAt[1]) / 10]).toEqual([850, 51.3, 63.2]);
+    // the seeds-needed chart: the same discount read as replication size
+    expect(sw.map((x) => x.need)).toEqual([470, 550, 650, 850, 1060, 1300, 1870, 2540]);
+    // the replication's own share (16 of 22) sits nearest the pool shrunk with a = 6
+    const near = sw.reduce((b, x) => (Math.abs(x.share - 16 / 22) < Math.abs(b.share - 16 / 22) ? x : b), sw[0]);
+    expect([near.a, Math.round(1000 * near.powerAt[1]) / 10]).toEqual([6, 51.5]);
     for (let i = 1; i < sw.length; i++) {
       expect(sw[i].share).toBeLessThan(sw[i - 1].share);
       expect(sw[i].powerAt[0]).toBeLessThan(sw[i - 1].powerAt[0]);

@@ -1801,6 +1801,9 @@ export function preregisteredSelectionCell(cfg: LeagueInstanceConfig, p: Portfol
 /** The powered test: the same rule, fixed on seeds 1–180, applied once to the 420 fresh seeds 361–780 the power analysis asked for. */
 export const POWERED_TEST: [number, number] = [361, 780];
 
+/** The replication saved from the planning block: the same rule, still fixed on seeds 1–180, applied once to 600 fresh seeds 781–1380 (sized for 90% power from both pre-registered tests pooled). */
+export const REPLICATION_TEST: [number, number] = [781, 1380];
+
 /** The rule and prior of the pre-registered test, fixed on the training seeds at the given parameters. */
 function fixSelectionRule(cfg: LeagueInstanceConfig, p: PortfolioParams, train: [number, number], onEach?: () => void) {
   const tr: MemberMeasure[] = [];
