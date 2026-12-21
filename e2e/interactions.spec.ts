@@ -1159,6 +1159,14 @@ test("the saved replication runs once on seeds 781–1380, misses p < 0.05, and 
   await expect(rr.locator("[data-select-replication-share]")).toHaveAttribute("data-select-replication-share", "0.727|0.833|6");
   await expect(rr.locator("[data-select-replication-share]")).toContainText("cannot turn the failed replication into a success");
   await rr.getByRole("button", { name: "✎ Save the replication's outcome to the notebook (it can fill the registered report)" }).click();
+  // the next replication: a fixed test from all three tests shrunk (a = 4) against a capped sequential one
+  const nx = p.locator("[data-priorcv] [data-select-next]");
+  await nx.getByLabel("Next replication prediction").selectOption("half");
+  await nx.getByRole("button", { name: "▶ Compare a fixed and a sequential replication" }).click();
+  const nres = nx.locator("[data-select-next-result]");
+  await expect(nres).toHaveAttribute("data-select-next-result", "950|37|shrunk:80.2:77.7:459|pooled:92.2:89.4:408|none:1.7:3.9:304");
+  await expect(nres).toContainText("as you predicted");
+  await expect(nres).toContainText("reach the cap undecided");
 
   // the locked plan's registered report fills from the saved rows: 16 against 6 at n = 600 is inconclusive
   await page.goto("/notebook");
@@ -1715,6 +1723,8 @@ test("selection in the other domains: nothing to rescue on the robot, a constant
   await expect(f.locator("[data-select-forest-row]")).toHaveCount(11);
   await expect(f.locator('[data-select-forest-row="powered"]')).toHaveAttribute("data-share", "0.824");
   await expect(f.locator('[data-select-forest-row="replication"]')).toHaveAttribute("data-share", "0.727");
+  await expect(f.locator("[data-select-forest-pooled]")).toHaveAttribute("data-select-forest-pooled", "0.771|0.643|0.877");
+  await expect(f.locator("[data-select-forest-verdict]")).toContainText("it is not a test anyone registered");
   await expect(f.locator("[data-select-forest-verdict]")).toContainText("the replication's only just");
   const rd = p.locator("[data-priorcv] [data-select-road]");
   await rd.getByLabel("Road price prediction").selectOption("part");
@@ -1767,11 +1777,11 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "25|3|8|10|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(25);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "51|9|2.55|2");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "26|3|9|10|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(26);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "52|9|2.60|2");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(11);
+  await expect(f.locator("[data-finding]")).toHaveCount(12);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(14);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();

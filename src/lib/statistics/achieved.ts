@@ -1,5 +1,5 @@
 import { mulberry32 } from "@/lib/random/rng";
-import { lnFactorial, seedsForPower, signTestP, signTestPower, sprtPower } from "@/lib/statistics/power";
+import { betaQuantile, lnFactorial, seedsForPower, signTestP, signTestPower, sprtOperating, sprtPower, type SprtOperating } from "@/lib/statistics/power";
 import { achievedPower, type AchievedPower } from "@/lib/statistics/reestimateSim";
 import { planPower, ratioTestPlan, type PreregPlan } from "@/lib/persistence/prereg";
 
@@ -245,4 +245,66 @@ export function shrinkSweep(e: Evidence, sizes: number[], strengths = SHRINK_STR
     const row = replicationGuard([s], sizes)[0];
     return { a, share: s.share, need: row.need, powerAt: row.powerAt };
   });
+}
+
+/**
+ * A descriptive pooled estimate of the share of disagreements that are rescues: the posterior of a uniform Beta(1, 1)
+ * prior after all the given tests, Beta(1 + rescues, 1 + losses), with its mean and equal-tailed 95% interval. It
+ * describes the evidence; it is not a test anyone registered, and pooling tests chosen after the fact can mislead.
+ */
+export function pooledShare(tests: { rescued: number; lost: number }[]): { rescued: number; lost: number; mean: number; lo: number; hi: number } {
+  const rescued = tests.reduce((s, x) => s + x.rescued, 0),
+    lost = tests.reduce((s, x) => s + x.lost, 0);
+  const a = 1 + rescued,
+    b = 1 + lost;
+  return { rescued, lost, mean: a / (a + b), lo: betaQuantile(0.025, a, b), hi: betaQuantile(0.975, a, b) };
+}
+
+export interface NextTruth {
+  id: "shrunk" | "pooled" | "none";
+  /** the share of disagreements that are rescues under this truth */
+  share: number;
+  /** the fixed test's chance of passing (rescues ahead, p < 0.05) */
+  fixedPass: number;
+  sprt: SprtOperating;
+  /** expected seeds the sequential test runs: its expected disagreements over the disagreement rate */
+  sprtSeeds: number;
+}
+
+export interface NextReplication {
+  evidence: Evidence;
+  a: number;
+  /** disagreements per seed in the evidence */
+  rate: number;
+  /** seeds the fixed sign test needs for 80% power under the shrunken evidence (null: more than 4,000) */
+  n: number | null;
+  /** the sequential test's alternative (the shrunken share) and its cap in disagreements (as many as the fixed test expects) */
+  p1: number;
+  maxDecisive: number;
+  truths: NextTruth[];
+}
+
+/**
+ * The next replication after a failed one: size a fixed sign test for 80% power from all the evidence shrunk toward
+ * no effect (Beta(a, a)), and set beside it Wald's sequential test with the shrunken share as its alternative, capped
+ * at the disagreements the fixed test expects to see. Both are judged exactly under three truths: the shrunken share,
+ * the evidence as it stands, and no effect (where passing is a false alarm).
+ */
+export function nextReplication(e: Evidence, a = 4): NextReplication | null {
+  const s = shrinkEvidence(e, a);
+  const rate = (e.rescued + e.lost) / e.seeds;
+  const n = seedsForPower(rate * s.share, rate * (1 - s.share));
+  if (n === null) return null;
+  const maxDecisive = Math.ceil(n * rate);
+  const truths: NextTruth[] = (
+    [
+      ["shrunk", s.share],
+      ["pooled", e.rescued / (e.rescued + e.lost)],
+      ["none", 0.5],
+    ] as const
+  ).map(([id, share]) => {
+    const sprt = sprtOperating(s.share, share, maxDecisive);
+    return { id, share, fixedPass: signTestPower(n, rate * share, rate * (1 - share)), sprt, sprtSeeds: sprt.expected / rate };
+  });
+  return { evidence: e, a, rate, n, p1: s.share, maxDecisive, truths };
 }

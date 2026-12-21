@@ -195,6 +195,14 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 16, lost: 6, preregistered: true },
   },
   {
+    id: "nextrep",
+    block: "data-select-next",
+    question: { en: "After the failed replication, how large should the next one be, and would a sequential test save seeds?", zh: "复现失败之后，下一次应该多大？序贯检验能节省种子吗？" },
+    result: { en: "From all three pre-registered tests (36 rescues, 10 losses in 1,200 seeds) shrunk with a = 4, a fixed sign test needs 950 seeds for 80% power. A sequential test capped at the 37 disagreements the fixed test expects passes 77.7% of the time and runs 459 seeds on average, but 6.7% of runs end undecided and count as failures. Pooled as a description, the three tests give a rescue share of 0.77 (95% credible interval 0.64 to 0.88).", zh: "由全部三次预注册检验（1,200 个种子中挽救 36、丢 10）以 a = 4 收缩，固定符号检验需要 950 个种子才有 80% 功效。上限为固定检验预期看到的 37 次分歧的序贯检验有 77.7% 的时候通过，平均运行 459 个种子，但 6.7% 的运行以未决定结束，算作失败。作为描述合并时，三次检验给出挽救比例 0.77（95% 可信区间 0.64 到 0.88）。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },

@@ -10,8 +10,9 @@ import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
-import { plannedFor, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
+import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
+import { NextReplicationView, ReplicationResult, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -60,15 +61,6 @@ export const clearOf = (r: PriorCvReport, method: "normal" | "bootstrap" = "norm
 
 /** Does the learned prior need to depend on the instance? Global and per-bin priors, 5-fold cross-validated. */
 /** A notebook entry holding a selection test's outcome: counts for a sign-test report, looks for a sequential one. */
-function selectionOutcome(r: PreregisteredReport, name: string) {
-  return {
-    name,
-    module: "meta-reasoning",
-    configuration: { testSeeds: r.testSeeds, trainSeeds: r.trainSeeds, rule: r.rule },
-    results: `Rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances; sign test p = ${round(signTestP(r.selOnly, r.priorOnly), 4)}.`,
-    resultRows: [{ test: name, wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
-  };
-}
 
 export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; params: PortfolioParams }) {
   const { t } = useT();
@@ -130,6 +122,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [shrinkA, setShrinkA] = useState(4);
   const [repl, setRepl] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
   const [replPrediction, setReplPrediction] = useState<PreregOutcome | "">("");
+  const [next, setNext] = useState<{ prediction: "half" | "most" | "more" } | null>(null);
+  const [nextPrediction, setNextPrediction] = useState<"half" | "most" | "more" | "">("");
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
   const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
   const [bnd, setBnd] = useState<{ report: BoundaryReport; key: string; prediction: BoundaryOutcome } | null>(null);
@@ -454,7 +448,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
         <input type="checkbox" checked={pooled} onChange={(e) => setPooled(e.target.checked)} aria-label={t("Pool neighbouring sizes", "合并相邻规模")} />
         {t(
           `also pool ${POOL_SEEDS.length} instances each of ${pools.map((c) => `${c[sizeKey]} ${sizeKey}`).join(" and ")} into each training fold (never test instances)`,
-          `并在每个训练折中加入 ${pools.map((c) => `${c[sizeKey]} ${sizeKey}`).join(" 和 ")} 各 ${POOL_SEEDS.length} 个实例（从不是测试实例）`,
+          `并在每个训练折中加入 ${pools.map((c) => `${c[sizeKey]} ${sizeKey === "blocks" ? "块积木 (blocks)" : sizeKey === "balls" ? "个球 (balls)" : "个包裹 (packages)"}`).join(" 和 ")} 各 ${POOL_SEEDS.length} 个实例（从不是测试实例）`,
         )}
       </label>
       {pooled && (
@@ -2016,49 +2010,29 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                 </span>
               )}
             </div>
-            {replShown && (() => {
-              const r = replShown.report;
-              const pv = signTestP(r.selOnly, r.priorOnly);
-              const outcome: PreregOutcome = r.selOnly > r.priorOnly && pv < 0.05 ? "clear" : r.selOnly > r.priorOnly ? "direction" : "reversed";
-              const d = r.selOnly + r.priorOnly;
-              const share = d ? r.selOnly / d : 0.5;
-              const poolShare = prePooled.rescued / (prePooled.rescued + prePooled.lost);
-              const sweep = shrinkSweep({ id: "pool", rescued: prePooled.rescued, lost: prePooled.lost, seeds: pooledSeeds }, [600]);
-              const near = sweep.reduce((b, x) => (Math.abs(x.share - share) < Math.abs(b.share - share) ? x : b), sweep[0]);
-              const all = SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered").reduce((a, x) => ({ rescued: a.rescued + x.rescued, lost: a.lost + x.lost }), { rescued: r.selOnly, lost: r.priorOnly });
-              const verdict =
-                outcome === "clear"
-                  ? t("By the decision rule locked in the plan, the replication supports the effect.", "按计划中锁定的决策规则，复现支持这个效应。")
-                  : t(
-                      "By the decision rule locked in the plan, the replication failed: p had to be below 0.05 on these 600 seeds, with no extra seeds and no second look, and a near miss is still a miss.",
-                      "按计划中锁定的决策规则，复现失败：p 必须在这 600 个种子上低于 0.05，不加种子、不看第二次，差一点仍然是没有达到。",
-                    );
-              return (
-                <div className="space-y-1" data-select-replication-result>
-                  <p className={outcome === replShown.prediction ? "text-solution" : "text-warn"} data-select-replication-verdict={outcome} data-only={`${r.selOnly}/${r.priorOnly}`} data-p={round(pv, 4)} data-near={near.a}>
-                    {t(
-                      `On seeds 781–1380 the fixed rule solves ${r.selOnly} instances the prior's first choice misses and misses ${r.priorOnly} it solves (sign test p = ${round(pv, 4)}), out of ${r.rescuable} that some member solves and the prior's choice does not; spend changes by ${pm(r.diff)} per instance.${outcome === replShown.prediction ? " — as you predicted." : " — not what you predicted."} `,
-                      `在种子 781–1380 上，固定的规则解出 ${r.selOnly} 个先验第一选择解不出的实例，丢掉 ${r.priorOnly} 个它能解出的（符号检验 p = ${round(pv, 4)}），而某个成员能解、先验选择解不出的实例共有 ${r.rescuable} 个；每实例花费变化 ${pm(r.diff)}。${outcome === replShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}`,
-                    )}
-                    {verdict}
-                  </p>
-                  <p className="text-xs text-muted" data-select-replication-share={`${round(share, 3)}|${round(poolShare, 3)}|${near.a}`}>
-                    {t(
-                      `The rescue share is ${round(share, 3)}, ${share < poolShare ? "below" : "at or above"} the pooled ${round(poolShare, 3)} the plan was sized from and closest to the pool shrunk with a = ${near.a} (${round(near.share, 3)}), under which a 600-seed replication has ${round(100 * near.powerAt[0], 1)}% power.${share < poolShare ? " The guard above was right to warn: the powered test's clear result was probably partly luck." : ""} Adding this test to the pool (${all.rescued} rescues, ${all.lost} losses in 1,200 seeds, p = ${round(signTestP(all.rescued, all.lost), 5)}) describes the evidence but is not a test anyone registered, so it cannot turn the failed replication into a success. One result at p = ${round(pv, 3)} neither shows the effect is absent nor that it is as large as first measured.`,
-                      `挽救比例为 ${round(share, 3)}，${share < poolShare ? "低于" : "不低于"}计划所依据的合并比例 ${round(poolShare, 3)}，最接近以 a = ${near.a} 收缩的合并（${round(near.share, 3)}），在那种情况下 600 个种子的复现功效为 ${round(100 * near.powerAt[0], 1)}%。${share < poolShare ? "上面的防范提醒是对的：足够功效检验的明确结果很可能部分来自运气。" : ""}把这次检验加入合并（1,200 个种子中挽救 ${all.rescued}、丢 ${all.lost}，p = ${round(signTestP(all.rescued, all.lost), 5)}）可以描述证据，但这不是任何人注册过的检验，所以不能把失败的复现变成成功。一个 p = ${round(pv, 3)} 的结果既不说明效应不存在，也不说明它像最初测到的那么大。`,
-                    )}
-                  </p>
-                  <SaveToNotebook
-                    label={t("Save the replication's outcome to the notebook (it can fill the registered report)", "把复现结果保存到笔记本（可用于填写注册报告）")}
-                    build={() => ({
-                      ...selectionOutcome(r, "replication"),
-                      name: "Replication · selection test, seeds 781–1380",
-                      configuration: { test: "selectreplication", testSeeds: r.testSeeds, trainSeeds: r.trainSeeds, rule: r.rule },
-                    })}
-                  />
-                </div>
-              );
-            })()}
+            {replShown && <ReplicationResult report={replShown.report} prediction={replShown.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-next>
+            <p className="text-xs text-muted">
+              {t(
+                `After the failed replication: plan the next one from all three pre-registered tower tests (rescued / lost: ${SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered" || x.id === "replication").map((x) => `${x.rescued}/${x.lost}`).join(", ")}), shrunk toward no effect with the guard's strength (a = ${shrinkA}). Two designs: a fixed sign test sized for 80% power, and Wald's sequential test (SPRT) with the shrunken share as its alternative, which looks after every disagreement and may stop early, capped at as many disagreements as the fixed test expects to see (if it reaches the cap undecided, the replication fails). Both are judged exactly under three truths.`,
+                `复现失败之后：由全部三次预注册的积木塔检验（挽救 / 损失：${SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered" || x.id === "replication").map((x) => `${x.rescued}/${x.lost}`).join("、")}）规划下一次，并以防范中的强度（a = ${shrinkA}）向无效应收缩。两种设计：按 80% 功效确定规模的固定符号检验，以及以收缩后比例为备择假设的 Wald 序贯检验 (SPRT)，它在每次分歧后都看一次、可能提前停止，上限为固定检验预期看到的分歧数（若到达上限仍未决定，复现算失败）。两者都在三种真值下精确评判。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("If the shrunken share is the truth, the sequential test needs on average…", "若收缩后的比例是真值，序贯检验平均需要……")}</span>
+              <select className={`${selectClass} max-w-full`} value={nextPrediction} onChange={(e) => setNextPrediction(e.target.value as "half" | "most" | "more" | "")} aria-label={t("Next replication prediction", "下一次复现预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="half">{t("at most half the fixed test's seeds", "至多固定检验种子数的一半")}</option>
+                <option value="most">{t("between half and all of them", "一半到全部之间")}</option>
+                <option value="more">{t("more seeds than the fixed test", "比固定检验更多的种子")}</option>
+              </select>
+            </label>
+            <button className={buttonClass} disabled={nextPrediction === ""} onClick={() => nextPrediction && setNext({ prediction: nextPrediction })}>
+              {t("▶ Compare a fixed and a sequential replication", "▶ 比较固定与序贯复现")}
+            </button>
+            {next && <NextReplicationView a={shrinkA} prediction={next.prediction} />}
           </div>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
@@ -2430,9 +2404,11 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             const powered = share(SELECTION_TESTS.find((x) => x.id === "powered")!)!;
             const outcome: ForestOutcome = powered < tuned - 0.05 ? "shrinks" : powered > tuned + 0.05 ? "grows" : "steady";
             const W = 160;
+            // a description of the three pre-registered tower tests together, drawn apart from the tests themselves
+            const pool = pooledShare(SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered" || x.id === "replication"));
             return (
               <div className="space-y-1" data-select-forest-result>
-                <div className="overflow-x-auto">
+                <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("Every test of the selection rule, scrollable", "选择规则的每一次检验（可滚动）")}>
                   <table className="w-full border-collapse font-mono text-[11px]" aria-label={t("Every test of the selection rule", "选择规则的每一次检验")}>
                     <thead>
                       <tr className="border-b border-line text-left text-muted">
@@ -2467,13 +2443,25 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                           </tr>
                         );
                       })}
+                      <tr className="border-t border-line text-muted" data-select-forest-pooled={`${round(pool.mean, 3)}|${round(pool.lo, 3)}|${round(pool.hi, 3)}`}>
+                        <td className="px-2 py-1">{t("all three pre-registered tower tests, pooled (a description, not a test)", "三次预注册积木塔检验合并（描述，不是检验）")}</td>
+                        <td className="px-2 py-1">{pool.rescued} / {pool.lost}</td>
+                        <td className="px-2 py-1">{`${round(pool.mean, 2)} [${round(pool.lo, 2)}, ${round(pool.hi, 2)}]`}</td>
+                        <td className="px-2 py-1">
+                          <svg width={W} height={14} viewBox={`0 0 ${W} 14`} aria-hidden="true" className="text-accent-2">
+                            <line x1={W / 2} x2={W / 2} y1={0} y2={14} stroke="var(--muted)" strokeDasharray="2 2" strokeWidth={1} />
+                            <line x1={pool.lo * W} x2={pool.hi * W} y1={7} y2={7} stroke="currentColor" strokeWidth={2} strokeDasharray="4 2" />
+                            <path d={`M${pool.mean * W - 6},7 L${pool.mean * W},1 L${pool.mean * W + 6},7 L${pool.mean * W},13 Z`} fill="currentColor" stroke="var(--surface)" strokeWidth={1} />
+                          </svg>
+                        </td>
+                      </tr>
                     </tbody>
                   </table>
                 </div>
                 <p className={outcome === forestShown ? "text-solution" : "text-warn"} data-select-forest-verdict={outcome}>
                   {t(
-                    `On the towers the share falls from ${round(tuned, 2)} on the tuned seeds to ${round(powered, 2)} in the powered test.${outcome === forestShown ? " — as you predicted." : " — not what you predicted."} The first estimate was inflated by tuning on the same seeds (a winner's curse); the pre-registered tests point to a smaller effect. On the towers the powered test's interval stays clear of 0.5 and the replication's only just (these intervals are approximate: its exact sign test gives p ≈ 0.052, short of the 0.05 its plan required). At larger budgets every interval covers 0.5, and the road row, though far from 0.5, measures a constant rule rather than selection.`,
-                    `在积木塔上，比例从调过的种子上的 ${round(tuned, 2)} 降到足够功效检验中的 ${round(powered, 2)}。${outcome === forestShown ? "——与你的预测一致。" : "——与你的预测不同。"}第一个估计因在同一批种子上调参而被夸大（赢家诅咒, winner's curse）；预注册的检验指向一个更小的效应。在积木塔上，足够功效检验的区间完全高于 0.5，复现的区间也只是勉强高于（这些区间是近似的：它的精确符号检验给出 p ≈ 0.052，没有达到计划要求的 0.05）。在更大预算下每个区间都覆盖 0.5；道路那一行虽然离 0.5 很远，测的却是常数规则，而不是选择。`,
+                    `On the towers the share falls from ${round(tuned, 2)} on the tuned seeds to ${round(powered, 2)} in the powered test.${outcome === forestShown ? " — as you predicted." : " — not what you predicted."} The first estimate was inflated by tuning on the same seeds (a winner's curse); the pre-registered tests point to a smaller effect. On the towers the powered test's interval stays clear of 0.5 and the replication's only just (these intervals are approximate: its exact sign test gives p ≈ 0.052, short of the 0.05 its plan required). At larger budgets every interval covers 0.5, and the road row, though far from 0.5, measures a constant rule rather than selection. The last row pools the three pre-registered tower tests as a description: a uniform Beta(1, 1) prior updated with ${pool.rescued} rescues and ${pool.lost} losses gives a share of ${round(pool.mean, 2)} (95% credible interval ${round(pool.lo, 2)} to ${round(pool.hi, 2)}). It summarises; it is not a test anyone registered, and it cannot overturn the replication's verdict.`,
+                    `在积木塔上，比例从调过的种子上的 ${round(tuned, 2)} 降到足够功效检验中的 ${round(powered, 2)}。${outcome === forestShown ? "——与你的预测一致。" : "——与你的预测不同。"}第一个估计因在同一批种子上调参而被夸大（赢家诅咒, winner's curse）；预注册的检验指向一个更小的效应。在积木塔上，足够功效检验的区间完全高于 0.5，复现的区间也只是勉强高于（这些区间是近似的：它的精确符号检验给出 p ≈ 0.052，没有达到计划要求的 0.05）。在更大预算下每个区间都覆盖 0.5；道路那一行虽然离 0.5 很远，测的却是常数规则，而不是选择。最后一行把三次预注册的积木塔检验合并作为描述：均匀 Beta(1, 1) 先验加上 ${pool.rescued} 次挽救和 ${pool.lost} 次损失，得到比例 ${round(pool.mean, 2)}（95% 可信区间 ${round(pool.lo, 2)} 到 ${round(pool.hi, 2)}）。它是总结，不是任何人注册过的检验，不能推翻复现的结论。`,
                   )}
                 </p>
               </div>

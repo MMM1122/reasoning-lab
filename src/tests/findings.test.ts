@@ -23,7 +23,7 @@ describe("the findings record", () => {
   it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
     expect(gains).toEqual(["switchpoint", "member", "powered"]);
-    expect(FINDINGS).toHaveLength(25);
+    expect(FINDINGS).toHaveLength(26);
   });
 });
 
@@ -72,8 +72,8 @@ describe("how many of the gains could be luck", () => {
 
   it("across both records: 48 questions, 9 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([51, 9]);
-    expect(c.expected).toBeCloseTo(2.55, 10);
+    expect([c.questions, c.gains]).toEqual([52, 9]);
+    expect(c.expected).toBeCloseTo(2.6, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
     expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "domains"]);
     expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(3 * signTestP(14, 3), 12);

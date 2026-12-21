@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
-import { normalQuantile, ratioTestSize, seedsForPower, signTestPower, sprtPower } from "@/lib/statistics/power";
+import { betaCdf, betaQuantile, lnGamma, normalQuantile, ratioTestSize, seedsForPower, signTestPower, sprtOperating, sprtPower } from "@/lib/statistics/power";
+import { mulberry32 } from "@/lib/random/rng";
 import { emptyPrereg, familyReport, lockPrereg, planPower, preregFingerprint, reestimatedSize, sizedFor, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
 import { SELECTION_TESTS } from "@/data/findings";
 import { minFont, tickStride } from "@/hooks/useSvgScale";
@@ -231,5 +232,67 @@ describe("chart labels that stay readable on a phone", () => {
     expect(tickStride(67, 16.5, 6)).toBe(2);
     // five characters at 15 units need 58.5 units: every third label when ticks are 20 apart
     expect(tickStride(20, 15, 5)).toBe(3);
+  });
+});
+
+describe("after the failed replication: a pooled description and the next design", () => {
+  it("the incomplete beta function and its quantile match hand values", () => {
+    expect(lnGamma(5)).toBeCloseTo(Math.log(24), 12);
+    expect(lnGamma(0.5)).toBeCloseTo(0.5 * Math.log(Math.PI), 12);
+    // I_0.5(2, 3) = 11/16; Beta(1, 1) is uniform; Beta(a, a) is symmetric about 1/2
+    expect(betaCdf(0.5, 2, 3)).toBeCloseTo(11 / 16, 12);
+    expect(betaCdf(0.3, 1, 1)).toBeCloseTo(0.3, 12);
+    expect(betaCdf(0.4, 7, 7) + betaCdf(0.6, 7, 7)).toBeCloseTo(1, 12);
+    // Beta(2, 1) has CDF x²
+    expect(betaQuantile(0.25, 2, 1)).toBeCloseTo(0.5, 10);
+    expect(betaQuantile(0.5, 3, 3)).toBeCloseTo(0.5, 10);
+  });
+
+  it("the three pre-registered tower tests pooled: 36 rescues and 10 losses, share 0.771 [0.643, 0.877]", () => {
+    const three = SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered" || x.id === "replication");
+    const p = pooledShare(three);
+    expect([p.rescued, p.lost]).toEqual([36, 10]);
+    expect([p.mean, p.lo, p.hi].map((x) => Math.round(1000 * x) / 1000)).toEqual([0.771, 0.643, 0.877]);
+    expect(betaCdf(p.lo, 37, 11)).toBeCloseTo(0.025, 9);
+    expect(betaCdf(p.hi, 37, 11)).toBeCloseTo(0.975, 9);
+  });
+
+  it("the sequential test's operating characteristics: its power agrees with sprtPower, the endings add to one, and a simulation agrees", () => {
+    const op = sprtOperating(0.74, 0.74, 37);
+    expect(op.effect).toBeCloseTo(sprtPower(0.74, 0.74, 37), 12);
+    expect(op.effect + op.none + op.undecided).toBeCloseTo(1, 12);
+    const rng = mulberry32(55);
+    const up = Math.log(0.8 / 0.05),
+      down = Math.log(0.2 / 0.95);
+    let effect = 0,
+      looked = 0;
+    const runs = 20000;
+    for (let r = 0; r < runs; r++) {
+      let llr = 0;
+      for (let k = 1; k <= 37; k++) {
+        looked++;
+        llr += rng() < 0.74 ? Math.log(2 * 0.74) : Math.log(2 * 0.26);
+        if (llr >= up - 1e-12) {
+          effect++;
+          break;
+        }
+        if (llr <= down + 1e-12) break;
+      }
+    }
+    expect(Math.abs(effect / runs - op.effect)).toBeLessThan(0.01);
+    expect(Math.abs(looked / runs - op.expected)).toBeLessThan(0.3);
+  });
+
+  it("the next replication at a = 4: a fixed test of 950 seeds against a sequential one that runs 459 on average", () => {
+    const nr = nextReplication({ id: "all", rescued: 36, lost: 10, seeds: 1200 }, 4)!;
+    expect([nr.n, nr.maxDecisive, Math.round(1000 * nr.p1) / 1000]).toEqual([950, 37, 0.741]);
+    const row = (id: string) => nr.truths.find((x) => x.id === id)!;
+    const r1 = (x: number) => Math.round(1000 * x) / 10;
+    expect([r1(row("shrunk").fixedPass), r1(row("shrunk").sprt.effect), r1(row("shrunk").sprt.undecided), Math.round(row("shrunk").sprtSeeds)]).toEqual([80.2, 77.7, 6.7, 459]);
+    expect([r1(row("pooled").fixedPass), r1(row("pooled").sprt.effect), Math.round(row("pooled").sprtSeeds)]).toEqual([92.2, 89.4, 408]);
+    expect([r1(row("none").fixedPass), r1(row("none").sprt.effect), Math.round(row("none").sprtSeeds)]).toEqual([1.7, 3.9, 304]);
+    // with no shrinkage the evidence and the shrunken truth coincide
+    const n0 = nextReplication({ id: "all", rescued: 36, lost: 10, seeds: 1200 }, 0)!;
+    expect([n0.n, n0.truths[0].fixedPass]).toEqual([690, n0.truths[1].fixedPass]);
   });
 });

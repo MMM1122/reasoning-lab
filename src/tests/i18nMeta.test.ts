@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { leftovers, visible } from "./zhRender";
+import { NextReplicationView, ReplicationResult } from "@/labs/meta-reasoning/ReplicationViews";
+import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
+import { DEFAULT_PORTFOLIO, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+
+// render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
+vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
+
+/** method and test names that stay as they are in Chinese text */
+const ALLOWED = new Set(["SPRT", "Wald", "Beta", "Holm", "Wilson", "bootstrap", "goal", "count", "h_FF", "FF", "ff", "gc", "work", "LM", "cut", "add"]);
+
+// shaped like the replication's real report: 16 rescues and 6 losses on seeds 781–1380
+const repl: PreregisteredReport = {
+  rule: { feature: "ff", threshold: 5.5, below: "ff", above: "gc" },
+  trainSeeds: [1, 180],
+  testSeeds: [781, 1380],
+  instances: 600,
+  selOnly: 16,
+  priorOnly: 6,
+  failedRule: 264,
+  failedPrior: 274,
+  rescuable: 98,
+  diff: { mean: -3.45, half: 3.48 },
+  diffBoot: { lo: -6.9, hi: 0.1 },
+  trainInstances: 180,
+  trainSelOnly: 9,
+  trainPriorOnly: 1,
+  outcomes: [...Array(16).fill(1), ...Array(6).fill(-1), ...Array(578).fill(0)],
+};
+
+describe("the meta lab's replication in Chinese mode", () => {
+  it("the replication's result, failed or clear, leaves no English outside the kept terms", () => {
+    for (const prediction of ["clear", "direction", "reversed"] as const) {
+      const text = visible(createElement(ReplicationResult, { report: repl, prediction }));
+      expect(text).toContain("复现失败");
+      expect(leftovers(text, ALLOWED)).toEqual([]);
+    }
+    const clear = visible(createElement(ReplicationResult, { report: { ...repl, selOnly: 20, priorOnly: 3 }, prediction: "clear" }));
+    expect(clear).toContain("复现支持这个效应");
+    expect(leftovers(clear, ALLOWED)).toEqual([]);
+  });
+
+  it("the fixed and sequential next replication leaves no English outside the kept terms, at every shrinkage", () => {
+    for (const a of [0, 4, 16]) {
+      const text = visible(createElement(NextReplicationView, { a, prediction: "half" }));
+      expect(text).toContain("序贯检验");
+      expect(leftovers(text, ALLOWED)).toEqual([]);
+    }
+  });
+
+  it("the panel's controls and introductions leave no English outside the kept terms", () => {
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const text = visible(createElement(PriorCvPanel, { cfg, params: { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 } }));
+    expect(text).toContain("运行保存的复现");
+    expect(leftovers(text, ALLOWED)).toEqual([]);
+  });
+});

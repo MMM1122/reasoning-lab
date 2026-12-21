@@ -241,3 +241,96 @@ export function sprtPower(p1: number, pTrue: number, maxN: number, alpha = 0.05,
   }
   return Math.min(1, power);
 }
+
+/** ln Γ(x) for x > 0 (Lanczos, g = 7, n = 9): about 15 significant digits. */
+export function lnGamma(x: number): number {
+  const c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (x < 0.5) return Math.log(Math.PI / Math.abs(Math.sin(Math.PI * x))) - lnGamma(1 - x);
+  x -= 1;
+  let s = c[0];
+  for (let i = 1; i < 9; i++) s += c[i] / (x + i);
+  const t = x + 7.5;
+  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(s);
+}
+
+/**
+ * The regularized incomplete beta function I_x(a, b): the CDF of a Beta(a, b) distribution at x. Continued fraction
+ * (modified Lentz), using the symmetry I_x(a, b) = 1 − I_{1−x}(b, a) where the fraction converges faster.
+ */
+export function betaCdf(x: number, a: number, b: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  if (x > (a + 1) / (a + b + 2)) return 1 - betaCdf(1 - x, b, a);
+  const front = Math.exp(a * Math.log(x) + b * Math.log(1 - x) - (lnGamma(a) + lnGamma(b) - lnGamma(a + b))) / a;
+  const tiny = 1e-300;
+  let f = 1,
+    c = 1,
+    d = 0;
+  for (let i = 0; i <= 400; i++) {
+    const m = Math.floor(i / 2);
+    const num = i === 0 ? 1 : i % 2 === 0 ? (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m)) : -((a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1));
+    d = 1 + num * d;
+    d = Math.abs(d) < tiny ? tiny : d;
+    d = 1 / d;
+    c = 1 + num / c;
+    c = Math.abs(c) < tiny ? tiny : c;
+    const cd = c * d;
+    f *= cd;
+    if (Math.abs(1 - cd) < 1e-14) break;
+  }
+  return front * (f - 1);
+}
+
+/** The p-quantile of a Beta(a, b) distribution, by bisection on betaCdf (to about 1e-12). */
+export function betaQuantile(p: number, a: number, b: number): number {
+  let lo = 0,
+    hi = 1;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (betaCdf(mid, a, b) < p) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+export interface SprtOperating {
+  /** chance the test stops for an effect, stops for no effect, or runs out of instances undecided */
+  effect: number;
+  none: number;
+  undecided: number;
+  /** expected decisive instances looked at before it stops (or runs out) */
+  expected: number;
+}
+
+/**
+ * The operating characteristics of Wald's sequential sign test truncated at maxN decisive instances, exactly: the
+ * same bookkeeping as sprtPower, but keeping the chance of each way it can end and the expected number of decisive
+ * instances it looks at (the sum over k of the chance it is still running after k).
+ */
+export function sprtOperating(p1: number, pTrue: number, maxN: number, alpha = 0.05, beta = 0.2): SprtOperating {
+  const up = Math.log((1 - beta) / alpha),
+    down = Math.log(beta / (1 - alpha));
+  const win = Math.log(2 * p1),
+    lose = Math.log(2 * (1 - p1));
+  let mass = [1];
+  let effect = 0,
+    none = 0,
+    expected = 0;
+  for (let k = 1; k <= maxN; k++) {
+    expected += mass.reduce((s, m) => s + m, 0);
+    const next = new Array<number>(k + 1).fill(0);
+    for (let w = 0; w < mass.length; w++) {
+      if (!mass[w]) continue;
+      next[w + 1] += mass[w] * pTrue;
+      next[w] += mass[w] * (1 - pTrue);
+    }
+    for (let w = 0; w <= k; w++) {
+      const llr = w * win + (k - w) * lose;
+      if (llr >= up - 1e-12) (effect += next[w]), (next[w] = 0);
+      else if (llr <= down + 1e-12) (none += next[w]), (next[w] = 0);
+    }
+    mass = next;
+  }
+  const undecided = mass.reduce((s, m) => s + m, 0);
+  return { effect, none, undecided, expected };
+}
