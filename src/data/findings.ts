@@ -203,6 +203,14 @@ export const FINDINGS: Finding[] = [
     replication: "untried",
   },
   {
+    id: "seqrep",
+    block: "data-select-seqrep",
+    question: { en: "Does a locked sequential replication, run from seed 1381 after the failed fixed one, stop for an effect?", zh: "在固定复现失败之后，从种子 1381 开始运行的锁定序贯复现会因效应而停止吗？" },
+    result: { en: "Yes: 8 rescues and no losses in a row on seeds 1381–1532 (152 seeds) cross Wald's upper bound, so by its rule it supports the effect. The share at the stop overstates the effect, and it is a second try after a failure (roughly 6% false alarm over both tries), so the rule's record of pre-registered tests is mixed: two clear, one too small, one narrowly failed.", zh: "是的：种子 1381–1532（152 个种子）上连续 8 次挽救、0 次损失越过了 Wald 上界，所以按其规则支持这个效应。停止时的比例高估了效应，而且这是失败之后的第二次尝试（两次合起来误报约 6%），所以规则的预注册检验记录好坏参半：两次明确，一次太小，一次差一点失败。" },
+    verdict: "gain",
+    replication: "partly",
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },

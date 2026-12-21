@@ -17,7 +17,7 @@ import { partialOrderPlan } from "@/lib/algorithms/pop";
 import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
-import { signTestP, signTestPower, seedsForPower } from "@/lib/algorithms/portfolio";
+import { signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
 import { holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are sixteen, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => `meta-reasoning-${n}`));
+  it("are seventeen, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -271,6 +271,11 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(Math.round(10000 * signTestP(16, 6)) / 10000).toBe(0.0525);
     expect(signTestP(36, 10)).toBeLessThan(0.001);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-16")!.answer).toBe(0);
+    // question 17: 8 rescues cross Wald's upper bound at p1 = 40/54, 7 do not; the exact interval for 8 of 8 starts near 0.63
+    expect(sequentialSignTest(Array(8).fill(1), 40 / 54)).toMatchObject({ decision: "effect", stoppedAt: 8 });
+    expect(sequentialSignTest(Array(7).fill(1), 40 / 54).decision).toBe("undecided");
+    expect(Math.round(100 * 0.025 ** (1 / 8)) / 100).toBe(0.63);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-17")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

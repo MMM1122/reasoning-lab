@@ -1820,6 +1820,56 @@ function fixSelectionRule(cfg: LeagueInstanceConfig, p: PortfolioParams, train: 
   return { rule: rule as SelectStump, prior, ruleOf, priorOf: (m: MemberMeasure) => ranked(m)[0], ranked };
 }
 
+/** Where the sequential next replication starts: the first seed after the failed replication's 781–1380. */
+export const SEQUENTIAL_START = 1381;
+
+export interface SequentialReplication {
+  rule: SelectStump;
+  /** the first and last seed run, and how many seeds that was */
+  start: number;
+  last: number;
+  seeds: number;
+  /** the disagreements in seed order (1: only the rule's member solves it, −1: only the prior's choice does) */
+  looks: (1 | -1)[];
+  decision: SequentialResult["decision"];
+  rescues: number;
+  losses: number;
+  llr: number;
+}
+
+/**
+ * The sequential next replication, run as it would be in practice: the rule and prior fixed on seeds 1–180 (one size
+ * up, budget 250), then fresh seeds from `start` measured one at a time, and Wald's test updated after every
+ * disagreement, stopping at the first bound crossed or after maxDecisive disagreements (undecided). Ties carry no
+ * information and are skipped; maxSeeds only guards against a run that never sees enough disagreements.
+ */
+export function sequentialReplication(cfg: LeagueInstanceConfig, p: PortfolioParams, p1: number, maxDecisive: number, start = SEQUENTIAL_START, maxSeeds = 4000, onProgress?: (done: number, total: number) => void, alpha = 0.05, beta = 0.2): SequentialReplication {
+  const big = regimeLarger(cfg);
+  const q = { ...p, budget: 250 };
+  // progress counts the training seeds, then disagreements out of the cap (the number of seeds is not known in advance)
+  const total = 180 + maxDecisive;
+  let done = 0;
+  const fixed = fixSelectionRule(big, q, [1, 180], () => onProgress?.(++done, total));
+  const looks: (1 | -1)[] = [];
+  let seq: SequentialResult = { decision: "undecided", stoppedAt: 0, rescues: 0, losses: 0, llr: 0 };
+  let seed = start;
+  for (; seed < start + maxSeeds && looks.length < maxDecisive; seed++) {
+    const m = measureMembers(big, seed, q);
+    if (!m) continue;
+    const a = m.solved[fixed.ruleOf(m)],
+      b = m.solved[fixed.priorOf(m)];
+    if (a === b) continue;
+    looks.push(a ? 1 : -1);
+    onProgress?.(++done, total);
+    seq = sequentialSignTest(looks, p1, alpha, beta);
+    if (seq.decision !== "undecided") {
+      seed++;
+      break;
+    }
+  }
+  return { rule: fixed.rule, start, last: seed - 1, seeds: seed - start, looks, decision: seq.decision, rescues: seq.rescues, losses: seq.losses, llr: seq.llr };
+}
+
 /** The pre-registered test in the other two domains: the rule and prior fitted per domain on seeds 1–180 (one size up, budget 250), tested once on the powered test's seeds. */
 export function selectionDomains(cfg: LeagueInstanceConfig, p: PortfolioParams, domains: LeagueInstanceConfig["domain"][] = ["gripper", "road"], onProgress?: (done: number, total: number) => void): (PreregisteredReport & { cfg: LeagueInstanceConfig })[] {
   return domains.map((domain, i) => preregisteredSelectionCell({ ...cfg, domain }, p, (d, t) => onProgress?.(i * t + d, domains.length * t), POWERED_TEST));

@@ -1180,6 +1180,60 @@ test("the saved replication runs once on seeds 781–1380, misses p < 0.05, and 
   await expect(report.locator("[data-report-test]")).toHaveAttribute("data-report-test", "true");
 });
 
+test("the sequential next replication: saved and locked, run from seed 1381, stops for an effect after 8 straight rescues, and its locked report supports it", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  let p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const nx = p.locator("[data-priorcv] [data-select-next]");
+  await nx.getByLabel("Next replication prediction").selectOption("most");
+  await nx.getByRole("button", { name: "▶ Compare a fixed and a sequential replication" }).click();
+  // the cap chart: power rises with the cap while the average seeds barely move
+  await expect(nx.locator("[data-select-next-caps]")).toHaveAttribute("data-select-next-caps", "8:9.1:202|12:23:280|16:42.6:339|24:63.1:411|32:73.6:446|37:77.7:459|48:81.4:472|64:83.2:479|96:83.8:480");
+  await expect(nx.locator("[data-seqcap-point]")).toHaveCount(9);
+  await page.mouse.move(0, 0);
+  await nx.locator('[data-seqcap-point="6"]').focus();
+  await expect(nx.locator('[data-seqcap-tip="6"]')).toContainText("cap 48 disagreements: passes 81.4% if the shrunken share is true");
+  await expect(nx.locator("[data-select-next-caps]")).toContainText("a cap of 48 is the first to reach 80%");
+  await expect(nx.locator("[data-select-next-save]")).toHaveAttribute("data-select-next-save", "37|0.741");
+  await nx.getByRole("button", { name: "✎ Save the sequential replication as a ready-to-lock pre-registration" }).click();
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Sequential replication plan · selection test, from seed 1381 Meta/ }).click();
+  let pr = page.locator("[data-prereg]");
+  await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", "sprt|37");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr).toHaveAttribute("data-prereg", "locked");
+
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const sq = p.locator("[data-priorcv] [data-select-seqrep]");
+  const run = sq.getByRole("button", { name: "▶ Run the sequential replication from seed 1381" });
+  await expect(run).toBeDisabled();
+  await sq.getByLabel("Sequential replication prediction").selectOption("undecided");
+  await run.click();
+  const v = sq.locator("[data-select-seqrep-verdict]");
+  await expect(v).toHaveAttribute("data-select-seqrep-verdict", "effect", { timeout: 200000 });
+  await expect(v).toHaveAttribute("data-looks", "++++++++");
+  await expect(v).toHaveAttribute("data-seeds", "1381-1532");
+  await expect(v).toContainText("not what you predicted");
+  await expect(sq.locator("[data-select-seqrep-caveat]")).toContainText("is not a 5% procedure");
+  await sq.getByRole("button", { name: "✎ Save the sequential replication's looks to the notebook (they can fill the registered report)" }).click();
+
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Sequential replication plan · selection test, from seed 1381 Meta/ }).click();
+  pr = page.locator("[data-prereg]");
+  const report = pr.locator("[data-prereg-report]");
+  await expect(report.getByLabel("Outcome kind")).toHaveValue("sprt");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Sequential replication · selection test, seeds 1381–1532" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.getByLabel("Outcome looks")).toHaveValue("++++++++");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+});
+
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {
   await page.goto("/planning");
   await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
@@ -1382,10 +1436,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: sixteen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: seventeen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(16);
+  await expect(page.locator("fieldset")).toHaveCount(17);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -1777,11 +1831,11 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "26|3|9|10|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(26);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "52|9|2.60|2");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "27|4|9|10|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(27);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "53|10|2.65|2");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(12);
+  await expect(f.locator("[data-finding]")).toHaveCount(13);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(14);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();

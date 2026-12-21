@@ -1,10 +1,12 @@
 "use client";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { SEQUENTIAL_START, signTestP, type PreregisteredReport, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { emptyPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
-import { nextReplication, shrinkSweep } from "@/lib/statistics/achieved";
+import { nextReplication, shrinkSweep, sprtCapCurve } from "@/lib/statistics/achieved";
+import { RateChart } from "@/labs/planning/PlanTestResults";
 
 /**
  * The meta lab's replication results, kept apart from the panel so they can be rendered on their own (and checked in
@@ -73,10 +75,13 @@ export function ReplicationResult({ report: r, prediction }: { report: Preregist
   );
 }
 
+/** All three pre-registered tower tests pooled: the evidence the next replication is planned from. */
+const three = SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered" || x.id === "replication");
+export const ALL_THREE = { id: "all", rescued: three.reduce((s2, x) => s2 + x.rescued, 0), lost: three.reduce((s2, x) => s2 + x.lost, 0), seeds: 180 + 420 + 600 };
+
 export function NextReplicationView({ a, prediction }: { a: number; prediction: "half" | "most" | "more" }) {
   const { t } = useT();
-  const three = SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered" || x.id === "replication");
-  const ev = { id: "all", rescued: three.reduce((s2, x) => s2 + x.rescued, 0), lost: three.reduce((s2, x) => s2 + x.lost, 0), seeds: 180 + 420 + 600 };
+  const ev = ALL_THREE;
   const nr = nextReplication(ev, a);
   if (!nr) return <p className="text-xs text-warn" data-select-next-result="none">{t("At this shrinkage no fixed test up to 4,000 seeds reaches 80% power.", "在这个收缩强度下，4,000 个种子以内的固定检验都达不到 80% 功效。")}</p>;
   const sh = nr.truths[0];
@@ -116,10 +121,127 @@ export function NextReplicationView({ a, prediction }: { a: number; prediction: 
       </div>
       <p className={got === prediction ? "text-xs text-solution" : "text-xs text-warn"}>
         {t(
-          `Under the shrunken share the fixed test needs ${nr.n} seeds for ${pct(sh.fixedPass)} power; the sequential test, capped at ${nr.maxDecisive} disagreements, passes ${pct(sh.sprt.effect)} of the time and runs ${Math.round(sh.sprtSeeds)} seeds on average (${round(100 * ratio, 0)}% of the fixed test).${got === prediction ? " — as you predicted." : " — not what you predicted."} The saving is real but has a price: ${pct(sh.sprt.undecided)} of sequential replications reach the cap undecided, which the plan must count as failures, and with no effect the sequential test passes ${pct(nr.truths[2].sprt.effect)} of the time against the fixed test's ${pct(nr.truths[2].fixedPass)} (Wald's bounds aim at 5% one way; the fixed two-sided test spends half its 5% on each direction). Whether ${nr.n} seeds or a chance of stopping near ${Math.round(sh.sprtSeeds)} is the better plan depends on what a seed costs, not on these numbers alone.`,
-          `在收缩后的比例下，固定检验需要 ${nr.n} 个种子才有 ${pct(sh.fixedPass)} 的功效；上限为 ${nr.maxDecisive} 次分歧的序贯检验有 ${pct(sh.sprt.effect)} 的时候通过，平均运行 ${Math.round(sh.sprtSeeds)} 个种子（固定检验的 ${round(100 * ratio, 0)}%）。${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}节省是真实的，但有代价：${pct(sh.sprt.undecided)} 的序贯复现到达上限仍未决定，计划必须把它们算作失败；在无效应时，序贯检验有 ${pct(nr.truths[2].sprt.effect)} 的时候通过，而固定检验为 ${pct(nr.truths[2].fixedPass)}（Wald 的界值针对单方向 5%；固定的双侧检验在每个方向上各用一半的 5%）。${nr.n} 个种子与有机会在 ${Math.round(sh.sprtSeeds)} 附近停止，哪个计划更好取决于一个种子的代价，而不只是这些数字。`,
+          `Under the shrunken share the fixed test needs ${nr.n} seeds for ${pct(sh.fixedPass)} power; the sequential test, capped at ${nr.maxDecisive} disagreements, passes ${pct(sh.sprt.effect)} of the time and runs ${Math.round(sh.sprtSeeds)} seeds on average (${round(100 * ratio, 0)}% of the fixed test).${got === prediction ? " — as you predicted." : " — not what you predicted."} The saving is real but has a price: ${pct(sh.sprt.undecided)} of sequential replications reach the cap undecided, which the plan must count as failures, and with no effect the sequential test passes ${pct(nr.truths[2].sprt.effect)} of the time against the fixed test's ${pct(nr.truths[2].fixedPass)} (Wald's bounds aim at 5% one way; the fixed two-sided test spends half its 5% on each direction). Whether ${nr.n} seeds or a chance of stopping near ${Math.round(sh.sprtSeeds)} is the better plan depends on what a seed costs, not on these numbers alone. The sequential plan can be saved and locked before it runs.`,
+          `在收缩后的比例下，固定检验需要 ${nr.n} 个种子才有 ${pct(sh.fixedPass)} 的功效；上限为 ${nr.maxDecisive} 次分歧的序贯检验有 ${pct(sh.sprt.effect)} 的时候通过，平均运行 ${Math.round(sh.sprtSeeds)} 个种子（固定检验的 ${round(100 * ratio, 0)}%）。${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}节省是真实的，但有代价：${pct(sh.sprt.undecided)} 的序贯复现到达上限仍未决定，计划必须把它们算作失败；在无效应时，序贯检验有 ${pct(nr.truths[2].sprt.effect)} 的时候通过，而固定检验为 ${pct(nr.truths[2].fixedPass)}（Wald 的界值针对单方向 5%；固定的双侧检验在每个方向上各用一半的 5%）。${nr.n} 个种子与有机会在 ${Math.round(sh.sprtSeeds)} 附近停止，哪个计划更好取决于一个种子的代价，而不只是这些数字。序贯计划可以在运行之前保存并锁定。`,
         )}
       </p>
+      {(() => {
+        const curve = sprtCapCurve(ev, a)!;
+        const idx = curve.map((_, i) => i);
+        const at = curve.findIndex((x) => x.cap === nr.maxDecisive);
+        const first80 = curve.find((x) => x.power >= 0.8);
+        const tip = (i: number) =>
+          t(
+            `cap ${curve[i].cap} disagreements: passes ${pct(curve[i].power)} if the shrunken share is true (undecided ${pct(curve[i].undecided)}), ${pct(curve[i].alarm)} with no effect; ${Math.round(curve[i].seeds)} seeds on average (${Math.round(curve[i].seedsNone)} with no effect)`,
+            `上限 ${curve[i].cap} 次分歧：若收缩后的比例为真，通过 ${pct(curve[i].power)}（未决定 ${pct(curve[i].undecided)}），无效应时 ${pct(curve[i].alarm)}；平均 ${Math.round(curve[i].seeds)} 个种子（无效应时 ${Math.round(curve[i].seedsNone)}）`,
+          );
+        const top = Math.max(1000, Math.ceil(nr.n! / 250) * 250);
+        return (
+          <div className="space-y-1" data-select-next-caps={curve.map((x) => `${x.cap}:${round(100 * x.power, 1)}:${Math.round(x.seeds)}`).join("|")}>
+            <RateChart
+              ratios={idx}
+              series={[
+                { name: t("passes if the shrunken share is true", "收缩后比例为真时通过"), color: "var(--series-1)", rates: curve.map((x) => x.power) },
+                { name: t("ends undecided (a failure)", "以未决定结束（算失败）"), color: "var(--series-2)", rates: curve.map((x) => x.undecided) },
+                { name: t("passes with no effect (false alarm)", "无效应时通过（误报）"), color: "var(--series-3)", rates: curve.map((x) => x.alarm) },
+              ]}
+              tip={tip}
+              label={t(
+                `Line chart: the sequential replication's chance of passing, ending undecided and raising a false alarm against its cap in disagreements (${curve.map((x) => x.cap).join(", ")}); the dashed line is 80%. Tab to a cap for its values.`,
+                `折线图：序贯复现通过、以未决定结束和误报的概率随其分歧上限变化（${curve.map((x) => x.cap).join("、")}）；虚线为 80%。用制表键 (Tab) 移到某个上限可查看数值。`,
+              )}
+              data="seqcap"
+              tickLabel={(i) => String(curve[i].cap)}
+              xLabel={t("cap in disagreements (uneven steps)", "分歧上限（步长不均）")}
+              refLine={{ rate: 0.8, label: "80%" }}
+            />
+            <RateChart
+              ratios={idx}
+              series={[
+                { name: t("seeds on average if the shrunken share is true", "收缩后比例为真时的平均种子"), color: "var(--series-1)", rates: curve.map((x) => x.seeds) },
+                { name: t("seeds on average with no effect", "无效应时的平均种子"), color: "var(--series-3)", rates: curve.map((x) => x.seedsNone) },
+              ]}
+              tip={tip}
+              label={t(
+                `Line chart: seeds the sequential replication runs on average against its cap in disagreements: ${curve.map((x) => Math.round(x.seeds)).join(", ")} if the shrunken share is true; the dashed line is the fixed test's ${nr.n} seeds. Tab to a cap for its values.`,
+                `折线图：序贯复现平均运行的种子数随其分歧上限变化：收缩后比例为真时为 ${curve.map((x) => Math.round(x.seeds)).join("、")}；虚线为固定检验的 ${nr.n} 个种子。用制表键 (Tab) 移到某个上限可查看数值。`,
+              )}
+              data="seqseeds"
+              tickLabel={(i) => String(curve[i].cap)}
+              xLabel={t("cap in disagreements (uneven steps)", "分歧上限（步长不均）")}
+              refLine={{ rate: nr.n!, label: t(`fixed ${nr.n}`, `固定 ${nr.n}`) }}
+              yAxis={{ max: top, ticks: Array.from({ length: top / 250 + 1 }, (_, i) => 250 * i), format: (v: number) => v.toLocaleString("en-US") }}
+            />
+            <p className="text-xs text-muted">
+              {t(
+                `The cap matters more for power than for seeds: at ${nr.maxDecisive} disagreements the test passes ${pct(curve[at].power)} and runs ${Math.round(curve[at].seeds)} seeds on average; ${first80 ? `a cap of ${first80.cap} is the first to reach 80% (${pct(first80.power)}) for ${Math.round(first80.seeds)} seeds on average` : "no cap here reaches 80%"}, because most runs stop long before any cap. A larger cap mostly buys back the runs that would have ended undecided, and costs a little more false alarm (${pct(curve[curve.length - 1].alarm)} at ${curve[curve.length - 1].cap}).`,
+                `上限对功效的影响大于对种子的影响：上限为 ${nr.maxDecisive} 次分歧时检验通过 ${pct(curve[at].power)}，平均运行 ${Math.round(curve[at].seeds)} 个种子；${first80 ? `上限 ${first80.cap} 是第一个达到 80% 的（${pct(first80.power)}），平均 ${Math.round(first80.seeds)} 个种子` : "这里没有上限达到 80%"}，因为大多数运行远在任何上限之前就停止了。更大的上限主要挽回那些本会以未决定结束的运行，代价是误报略有增加（上限 ${curve[curve.length - 1].cap} 时为 ${pct(curve[curve.length - 1].alarm)}）。`,
+              )}
+            </p>
+          </div>
+        );
+      })()}
+      <div data-select-next-save={`${nr.maxDecisive}|${round(nr.p1, 3)}`}>
+        <SaveToNotebook
+          label={t("Save the sequential replication as a ready-to-lock pre-registration", "把序贯复现保存为可锁定的预注册")}
+          build={() => ({
+            name: `Sequential replication plan · selection test, from seed ${SEQUENTIAL_START}`,
+            module: "meta-reasoning",
+            configuration: { test: "selectsequentialrep", evidence: { rescued: ev.rescued, lost: ev.lost, seeds: ev.seeds }, a: nr.a, p1: nr.p1, maxDecisive: nr.maxDecisive, start: SEQUENTIAL_START },
+            prereg: {
+              ...emptyPrereg(),
+              hypothesis: "The selection rule fixed on seeds 1–180 solves more of the larger towers at budget 250 than the prior's first choice, on fresh seeds it has never seen.",
+              test: `Wald's sequential sign test on the disagreements (instances exactly one of the two solves): a disagreement is a rescue with probability 1/2 under no effect and ${round(nr.p1, 3)} under the alternative (all three pre-registered tests pooled and shrunk with a = ${nr.a}); α = 0.05, β = 0.2, updated after every disagreement.`,
+              sampleSize: `Fresh seeds from ${SEQUENTIAL_START}, one at a time, until a bound is crossed or ${nr.maxDecisive} disagreements have been seen (as many as the fixed ${nr.n}-seed test expects); about ${Math.round(nr.truths[0].sprtSeeds)} seeds on average if the shrunken share is the truth.`,
+              decisionRule: `Support if the test stops at the upper bound; no effect if it stops at the lower bound; if it reaches ${nr.maxDecisive} disagreements undecided, the replication failed. Disagreements are recorded in seed order and nothing is added after the stop.`,
+              plan: { kind: "sprt", n: nr.maxDecisive, alpha: 0.05, beta: 0.2, p1: nr.p1 },
+            },
+          })}
+        />
+      </div>
+    </div>
+  );
+}
+
+type SeqOutcome = "effect" | "none" | "undecided";
+
+/** The sequential replication's run: where it stopped, and what an early stop does and does not show. */
+export function SequentialReplicationResult({ report: r, prediction, a, p1 }: { report: SequentialReplication; prediction: SeqOutcome; a: number; p1: number }) {
+  const { t } = useT();
+  const looks = r.looks.map((x) => (x === 1 ? "+" : "-")).join("");
+  const share = r.looks.length ? r.rescues / r.looks.length : 0;
+  const verdict =
+    r.decision === "effect"
+      ? t("By its locked rule the sequential replication supports the effect.", "按锁定的规则，序贯复现支持这个效应。")
+      : r.decision === "none"
+        ? t("By its locked rule the sequential replication finds no effect.", "按锁定的规则，序贯复现发现无效应。")
+        : t("It reached its cap undecided, so by its locked rule the replication failed.", "它到达上限仍未决定，所以按锁定的规则复现失败。");
+  return (
+    <div className="space-y-1" data-select-seqrep-result>
+      <p className={r.decision === prediction ? "text-solution" : "text-warn"} data-select-seqrep-verdict={r.decision} data-looks={looks} data-seeds={`${r.start}-${r.last}`}>
+        {t(
+          `The test ${r.decision === "effect" ? "stopped for an effect" : r.decision === "none" ? "stopped for no effect" : "ran out of disagreements"} after ${r.looks.length} disagreements (${r.rescues} rescues, ${r.losses} losses: ${looks || "none"}), on seeds ${r.start}–${r.last} (${r.seeds} seeds); its log likelihood ratio reached ${round(r.llr, 3)}.${r.decision === prediction ? " — as you predicted." : " — not what you predicted."} `,
+          `检验在 ${r.looks.length} 次分歧（挽救 ${r.rescues}、丢 ${r.losses}：${looks || "无"}）之后${r.decision === "effect" ? "因效应而停止" : r.decision === "none" ? "因无效应而停止" : "用完了分歧"}，用了种子 ${r.start}–${r.last}（${r.seeds} 个种子）；它的对数似然比 (log likelihood ratio) 达到 ${round(r.llr, 3)}。${r.decision === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}`,
+        )}
+        {verdict}
+      </p>
+      <p className="text-xs text-muted" data-select-seqrep-caveat>
+        {t(
+          `Read it with two cautions. A sequential test stops when the evidence runs strong, so the share at the stop (${round(share, 2)} of disagreements, against the planned ${round(p1, 3)} from a = ${a}) overstates the effect: early stops are the lucky runs. And this is the fourth test of the same rule, run because the third failed: each extra try at about 2.5–4% one-way false alarms raises the chance that some try passes when nothing works (two tries give about 6%), so "replicate until one passes" is not a 5% procedure. ${r.decision === "effect" ? "Counting this one, two of the rule's four pre-registered tower tests came out clear (the powered test and this one), one was too small to tell (seeds 181–360) and one narrowly failed (seeds 781–1380): evidence for a small effect on these towers at this budget, not a settled one." : "The record of the rule's pre-registered tests stays mixed."}`,
+          `读它时要带两点提醒。序贯检验在证据变强时停止，所以停止时的比例（分歧中占 ${round(share, 2)}，而计划由 a = ${a} 给出 ${round(p1, 3)}）高估了效应：早停的都是运气好的运行。而且这是同一规则的第四次检验，是因为第三次失败才运行的：每多试一次（单方向误报约 2.5–4%），在什么都无效时某次通过的机会就增加（两次约 6%），所以“复现直到有一次通过”不是 5% 的程序。${r.decision === "effect" ? "算上这次，规则的四次预注册积木塔检验中有两次得出明确结果（足够功效检验和这次），一次规模太小无法判断（种子 181–360），一次差一点失败（种子 781–1380）：这是这些积木塔在这个预算下存在小效应的证据，而不是定论。" : "规则的预注册检验记录仍然好坏参半。"}`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save the sequential replication's looks to the notebook (they can fill the registered report)", "把序贯复现的查看保存到笔记本（可用于填写注册报告）")}
+        build={() => ({
+          name: `Sequential replication · selection test, seeds ${r.start}–${r.last}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectsequentialrep", start: r.start, last: r.last, rule: r.rule, a, p1 },
+          results: `Stopped (${r.decision}) after ${r.looks.length} disagreements on ${r.seeds} seeds: ${r.rescues} rescues, ${r.losses} losses; looks ${looks || "none"}.`,
+          // one character per disagreement in seed order: the sequential report reads these looks
+          resultRows: [{ test: "sequential replication", looks, wins: r.rescues, losses: r.losses, n: r.looks.length }],
+        })}
+      />
     </div>
   );
 }

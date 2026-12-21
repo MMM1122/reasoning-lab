@@ -308,3 +308,22 @@ export function nextReplication(e: Evidence, a = 4): NextReplication | null {
   });
   return { evidence: e, a, rate, n, p1: s.share, maxDecisive, truths };
 }
+
+/** The caps (in disagreements) the sequential replication's chart sweeps; the planned cap is added where missing. */
+export const SPRT_CAPS = [8, 12, 16, 24, 32, 48, 64, 96];
+
+/**
+ * How the sequential next replication's cap trades power against seeds: for each cap, exactly, its power and the
+ * chance it ends undecided under the shrunken share, its false-alarm rate with no effect, and the seeds it runs on
+ * average under each. Beyond a few dozen disagreements the cap hardly binds and the test approaches Wald's untruncated one.
+ */
+export function sprtCapCurve(e: Evidence, a = 4, caps = SPRT_CAPS): { cap: number; power: number; undecided: number; alarm: number; seeds: number; seedsNone: number }[] | null {
+  const nr = nextReplication(e, a);
+  if (!nr) return null;
+  const all = [...new Set([...caps, nr.maxDecisive])].sort((x, y) => x - y);
+  return all.map((cap) => {
+    const sh = sprtOperating(nr.p1, nr.p1, cap),
+      no = sprtOperating(nr.p1, 0.5, cap);
+    return { cap, power: sh.effect, undecided: sh.undecided, alarm: no.effect, seeds: sh.expected / nr.rate, seedsNone: no.expected / nr.rate };
+  });
+}

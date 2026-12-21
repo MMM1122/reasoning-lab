@@ -381,5 +381,31 @@ export const METHODS_QUESTIONS: Question[] = [
     ),
     assumption: B("The decision rule was locked before the replication's seeds were run, and the sign test counts only instances where exactly one of the two solves.", "决策规则在运行复现的种子之前就已锁定，符号检验只计两者恰有一个解出的实例。"),
     misconception: B("A near miss can be rescued by pooling, re-testing or more data. A pre-registered verdict stands; what changes is how one describes the evidence.", "差一点可以靠合并、重新检验或更多数据来挽救。预注册的结论不变；能改变的只是如何描述证据。"),
+  },  {
+    id: "meta-reasoning-17",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "After a fixed replication narrowly failed, a sequential replication was locked: Wald's test with alternative 0.741, α = 0.05, β = 0.2, capped at 37 disagreements. It stops for an effect after 8 disagreements, all rescues, on 152 seeds. Which reading is right?",
+      "一次固定复现差一点失败之后，锁定了一次序贯复现：备择假设 0.741、α = 0.05、β = 0.2 的 Wald 检验，上限 37 次分歧。它在 8 次分歧（全是挽救）、152 个种子之后因效应而停止。哪种解读是对的？",
+    ),
+    options: [
+      B("It passes its locked rule, but 8 of 8 overstates the effect, and testing again after a failure raises the overall false-alarm rate", "它通过了锁定的规则，但 8 比 8 高估了效应，而且失败后再检验会抬高总体误报率"),
+      B("The rule wins every disagreement: its true rescue share is 1", "规则赢下每一次分歧：它真实的挽救比例是 1"),
+      B("It does not count: a sequential test must use all 37 disagreements", "它不算数：序贯检验必须用完全部 37 次分歧"),
+      B("It cancels the failed fixed replication, so the rule has replicated cleanly", "它抵消了失败的固定复现，所以规则已经干净地复现了"),
+    ],
+    answer: 0,
+    why: B(
+      "Wald's test may stop at the first bound crossed: after 8 rescues the log likelihood ratio is 8 × ln(2 × 0.741) ≈ 3.14, above ln(0.8 / 0.05) ≈ 2.77, so by its plan the replication supports the effect. But a sequential test stops on runs where the evidence happens to be strong, so the share at the stop is biased upward. And a second test run because the first failed is one more chance for a false alarm: two tries at about 2.5% and 3.9% one-way give roughly 6%.",
+      "Wald 检验可以在第一次越过界值时停止：8 次挽救后对数似然比为 8 × ln(2 × 0.741) ≈ 3.14，高于 ln(0.8 / 0.05) ≈ 2.77，所以按计划复现支持这个效应。但序贯检验恰好在证据偶然很强的运行上停止，所以停止时的比例偏高。而且因第一次失败而运行的第二次检验又多了一次误报机会：单方向约 2.5% 和 3.9% 的两次尝试合起来约 6%。",
+    ),
+    whyNot: B(
+      "Eight disagreements cannot pin a share at 1: the exact 95% interval for 8 of 8 starts at about 0.63 (0.025^(1/8)). Stopping early at a bound is exactly what the plan allowed; using all 37 would change the test. A later pass does not erase an earlier failure: both stay in the record, which is now mixed.",
+      "八次分歧不能把比例定在 1：8 比 8 的精确 95% 区间从约 0.63（0.025^(1/8)）开始。在界值处提前停止正是计划所允许的；用完全部 37 次会改变检验。后来的通过不能抹去先前的失败：两者都留在记录中，记录现在是好坏参半。",
+    ),
+    assumption: B("The stopping rule, alternative and cap were locked before the run, and only disagreements enter the test.", "停止规则、备择假设和上限在运行之前已锁定，只有分歧进入检验。"),
+    misconception: B("A sequential pass reports the effect's size, or wipes out an earlier failed replication.", "序贯检验的通过报告了效应的大小，或者抹去了先前失败的复现。"),
   },
 ];

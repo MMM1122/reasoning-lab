@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -753,6 +753,21 @@ describe("the replication of the powered test", () => {
     expect(signTestP(16, 6)).toBeCloseTo(0.0525, 4);
     expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(22);
     expect(jobRuns({ kind: "selectreplication", cfg: blocks6, seeds: Array.from({ length: 600 }, (_, i) => i + 781), params: p })).toBe(1800);
+  });
+});
+
+describe("the sequential next replication", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("from seed 1381 the same rule wins 8 disagreements in a row and Wald's test stops for an effect at seed 1532", { timeout: 600000 }, () => {
+    const r = sequentialReplication(blocks6, p, 40 / 54, 37);
+    expect(SEQUENTIAL_START).toBe(1381);
+    expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
+    expect([r.decision, r.rescues, r.losses, r.start, r.last, r.seeds]).toEqual(["effect", 8, 0, 1381, 1532, 152]);
+    expect(r.looks).toEqual(Array(8).fill(1));
+    // the same looks through the batch test agree, and a cap below 8 leaves it undecided
+    expect(sequentialSignTest(r.looks, 40 / 54)).toMatchObject({ decision: "effect", stoppedAt: 8 });
+    expect(sequentialReplication(blocks6, p, 40 / 54, 5).decision).toBe("undecided");
   });
 });
 

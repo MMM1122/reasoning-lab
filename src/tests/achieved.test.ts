@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, sprtCapCurve, SPRT_CAPS, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
 import { betaCdf, betaQuantile, lnGamma, normalQuantile, ratioTestSize, seedsForPower, signTestPower, sprtOperating, sprtPower } from "@/lib/statistics/power";
 import { mulberry32 } from "@/lib/random/rng";
@@ -294,5 +294,22 @@ describe("after the failed replication: a pooled description and the next design
     // with no shrinkage the evidence and the shrunken truth coincide
     const n0 = nextReplication({ id: "all", rescued: 36, lost: 10, seeds: 1200 }, 0)!;
     expect([n0.n, n0.truths[0].fixedPass]).toEqual([690, n0.truths[1].fixedPass]);
+  });
+});
+
+describe("the sequential replication's cap", () => {
+  it("a larger cap buys power for few extra seeds: 77.7% at 37 disagreements, 81.4% at 48, and the false alarm stays near 4%", () => {
+    const c = sprtCapCurve({ id: "all", rescued: 36, lost: 10, seeds: 1200 }, 4)!;
+    expect(c.map((x) => x.cap)).toEqual([...SPRT_CAPS.slice(0, 5), 37, ...SPRT_CAPS.slice(5)]);
+    const r1 = (x: number) => Math.round(1000 * x) / 10;
+    expect(c.map((x) => `${x.cap}:${r1(x.power)}:${Math.round(x.seeds)}`)).toEqual(["8:9.1:202", "12:23:280", "16:42.6:339", "24:63.1:411", "32:73.6:446", "37:77.7:459", "48:81.4:472", "64:83.2:479", "96:83.8:480"]);
+    for (let i = 1; i < c.length; i++) {
+      expect(c[i].power).toBeGreaterThan(c[i - 1].power);
+      expect(c[i].undecided).toBeLessThan(c[i - 1].undecided);
+    }
+    expect(Math.max(...c.map((x) => x.alarm))).toBeLessThan(0.05);
+    // the planned cap's row is the comparison's sequential test
+    const nr = nextReplication({ id: "all", rescued: 36, lost: 10, seeds: 1200 }, 4)!;
+    expect(c.find((x) => x.cap === 37)!.power).toBeCloseTo(nr.truths[0].sprt.effect, 12);
   });
 });
