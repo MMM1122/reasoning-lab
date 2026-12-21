@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -753,6 +753,20 @@ describe("the replication of the powered test", () => {
     expect(signTestP(16, 6)).toBeCloseTo(0.0525, 4);
     expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(22);
     expect(jobRuns({ kind: "selectreplication", cfg: blocks6, seeds: Array.from({ length: 600 }, (_, i) => i + 781), params: p })).toBe(1800);
+  });
+});
+
+describe("the fifth try, planned as the first of three tries sharing a fresh budget", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the same rule on 1,120 fresh seeds (1533–2652) rescues 48 and loses 21: p ≈ 0.0016, below its 2.5% share and below 1%", { timeout: 600000 }, () => {
+    expect(FIFTH_TEST).toEqual([1533, 2652]);
+    const r = preregisteredSelectionCell(blocks6, p, undefined, FIFTH_TEST);
+    expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
+    expect([r.selOnly, r.priorOnly, r.instances]).toEqual([48, 21, 1120]);
+    expect(signTestP(48, 21)).toBeLessThan(0.01);
+    expect(signTestP(48, 21)).toBeCloseTo(0.00155, 5);
+    expect(jobRuns({ kind: "selectfifth", cfg: blocks6, seeds: Array.from({ length: 1120 }, (_, i) => i + 1533), params: p })).toBe(3360);
   });
 });
 

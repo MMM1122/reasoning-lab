@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView } from "@/labs/meta-reasoning/ReplicationViews";
+import { FifthTryPlanView, FifthTryResult, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { DEFAULT_PORTFOLIO, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, FIFTH_TEST, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -85,7 +85,26 @@ describe("the meta lab's replication in Chinese mode", () => {
       "next=950 · SPRT ≈ 459",
       "sequential=8 / 0 · 0.92 (0.63–1)",
       "sequence=10.9%",
+      "fifth=48 / 21 · p = 0.002",
     ]);
+  });
+
+  it("the fifth try's plan is 1,120 seeds at α = 2.5%, ending where the seeds the lab runs end", () => {
+    const f = fifthPlan();
+    expect([f.n, f.alpha, f.start, f.last, f.at5]).toEqual([1120, 0.025, FIFTH_TEST[0], FIFTH_TEST[1], 950]);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.025, 12);
+  });
+
+  it("the fifth try's plan and result, and the coverage check, leave no English outside the kept terms", () => {
+    const fifth = { ...repl, testSeeds: [1533, 2652] as [number, number], instances: 1120, selOnly: 48, priorOnly: 21, outcomes: [...Array(48).fill(1), ...Array(21).fill(-1), ...Array(1051).fill(0)] };
+    const texts = [visible(createElement(FifthTryPlanView))];
+    for (const prediction of ["clear", "direction", "reversed"] as const) texts.push(visible(createElement(FifthTryResult, { report: fifth, prediction })));
+    texts.push(visible(createElement(FifthTryResult, { report: { ...fifth, selOnly: 30, priorOnly: 21 }, prediction: "clear" })));
+    texts.push(visible(createElement(FifthTryResult, { report: { ...fifth, selOnly: 20, priorOnly: 21 }, prediction: "clear" })));
+    for (const prediction of ["everywhere", "mostly", "nobetter"] as const) texts.push(visible(createElement(StopEstimateCoverage, { p1: 40 / 54, cap: 37, prediction })));
+    expect(texts[1]).toContain("第五次尝试通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
   });
 
   it("the panel's controls and introductions leave no English outside the kept terms", () => {

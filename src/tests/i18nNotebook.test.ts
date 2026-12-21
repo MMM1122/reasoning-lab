@@ -34,7 +34,7 @@ const PLANS: [PreregPlan, Prereg["outcome"]][] = [
   // a plan sized for 90% power names its target
   [{ kind: "ratio", n: 43, alpha: 0.05, meanLog: -0.1, sdLog: 0.2, pilotN: 30, target: 0.9 }, { kind: "ratio", ratio: 0.9, lo: 0.85, hi: 0.95, n: 43 }],
   // plans that are one of several planned tries, with their share of a 5% budget (front-loaded and even)
-  [{ kind: "sign", n: 900, alpha: 0.0125, rescue: 14 / 420, loss: 3 / 420, pilotN: 420, budget: { tries: 4, index: 2, rule: "front" } }, { kind: "sign", wins: 20, losses: 6, n: 900 }],
+  [{ kind: "sign", n: 900, alpha: 0.0125, rescue: 14 / 420, loss: 3 / 420, pilotN: 420, budget: { tries: 4, index: 2, rule: "front", name: "选择规则" } }, { kind: "sign", wins: 20, losses: 6, n: 900 }],
   [{ kind: "sprt", n: 60, alpha: 0.05 / 3, beta: 0.2, p1: 0.74, budget: { tries: 3, index: 3, rule: "even" } }, { kind: "sprt", looks: "+ + + + - + + +", n: 8 }],
 ];
 

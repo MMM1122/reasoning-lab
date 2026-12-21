@@ -21,7 +21,7 @@ import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
 import { planAchieved } from "@/lib/statistics/achieved";
 import { ReportTour } from "./ReportTour";
-import { emptyPrereg, familyReport, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, sequenceReport, type AlphaBudget, type SequenceProblem, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
@@ -440,6 +440,25 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
               `尝试会累加：如果 ${locked.length} 个已锁定的假设都不成立，至少一个仍按其自身 α 通过的概率最高可达 ${round(100 * chance, 1)}%（1 − ∏(1 − α)）。要让总体保持在 5%，应在第一次之前决定尝试的次数，并给每次分配 5% 的一份。`,
             )}
           </p>
+        );
+      })()}
+      {(() => {
+        const items = entries.filter((e) => e.prereg?.plan && e.prereg.plan.kind !== "ratio" && preregStatus(e.prereg) === "locked").map((e) => ({ budget: (e.prereg!.plan as { budget?: AlphaBudget }).budget, alpha: e.prereg!.plan!.alpha }));
+        const seqs = sequenceReport(items);
+        if (!seqs.length) return null;
+        const pname: Record<SequenceProblem, string> = { tries: t("tries differ", "尝试次数不一致"), rule: t("rules differ", "规则不一致"), repeat: t("a try number used twice", "尝试编号重复"), over: t("more than 5% spent", "花掉超过 5%") };
+        return (
+          <ul className="mt-1 space-y-0.5 text-xs" data-reports-sequences={seqs.length}>
+            {seqs.map((q) => (
+              <li key={q.name} className={q.problems.length ? "text-warn" : "text-muted"} data-reports-sequence={q.name} data-spent={round(100 * q.spent, 3)} data-problems={q.problems.join(",")}>
+                {t(
+                  `Sequence "${q.name}" (${q.tries} tries, ${q.rule === "even" ? "even shares" : "front-loaded"}): locked tries ${q.indexes.join(", ")} spent ${round(100 * q.spent, 3)}% of 5%, ${round(100 * q.left, 3)}% left.`,
+                  `序列“${q.name}”（${q.tries} 次尝试，${q.rule === "even" ? "平均分配" : "前重"}）：已锁定的尝试 ${q.indexes.join("、")} 花掉 5% 中的 ${round(100 * q.spent, 3)}%，剩 ${round(100 * q.left, 3)}%。`,
+                )}
+                {q.problems.length > 0 && t(` Check: ${q.problems.map((x) => pname[x]).join("; ")}.`, ` 请检查：${q.problems.map((x) => pname[x]).join("；")}。`)}
+              </li>
+            ))}
+          </ul>
         );
       })()}
     </section>

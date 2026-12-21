@@ -29,6 +29,43 @@ export interface AlphaBudget {
   tries: number;
   index: number;
   rule: "even" | "front";
+  /** a name shared by every try of the same sequence, so the notebook can add up what the sequence has spent */
+  name?: string;
+}
+
+export type SequenceProblem = "tries" | "rule" | "repeat" | "over";
+
+export interface SequenceRow {
+  name: string;
+  tries: number;
+  rule: AlphaBudget["rule"];
+  /** the try numbers seen, in order */
+  indexes: number[];
+  spent: number;
+  left: number;
+  problems: SequenceProblem[];
+}
+
+/**
+ * Every named sequence of tries among the given plans: how much of the 5% its tries have spent, and what disagrees
+ * (a different number of tries or spending rule from the sequence's first try, a try number used twice, or more than
+ * the whole budget spent). The first try is the one with the lowest number.
+ */
+export function sequenceReport(items: readonly { budget?: AlphaBudget; alpha: number }[], total = BUDGET_TOTAL): SequenceRow[] {
+  const groups = new Map<string, { budget: AlphaBudget; alpha: number }[]>();
+  for (const x of items) if (x.budget?.name) groups.set(x.budget.name, [...(groups.get(x.budget.name) ?? []), { budget: x.budget, alpha: x.alpha }]);
+  return [...groups.entries()].map(([name, xs]) => {
+    const sorted = [...xs].sort((a, b) => a.budget.index - b.budget.index);
+    const first = sorted[0].budget;
+    const indexes = sorted.map((x) => x.budget.index);
+    const spent = sorted.reduce((q, x) => q + x.alpha, 0);
+    const problems: SequenceProblem[] = [];
+    if (sorted.some((x) => x.budget.tries !== first.tries)) problems.push("tries");
+    if (sorted.some((x) => x.budget.rule !== first.rule)) problems.push("rule");
+    if (new Set(indexes).size < indexes.length) problems.push("repeat");
+    if (spent > total + 1e-12) problems.push("over");
+    return { name, tries: first.tries, rule: first.rule, indexes, spent, left: Math.max(0, total - spent), problems };
+  });
 }
 
 export const BUDGET_TOTAL = 0.05;
@@ -97,7 +134,7 @@ export function preregFingerprint(p: Prereg): string {
   // a planned power other than 80% (sign and ratio plans; a sequential plan's is 1 − β, already in its print)
   const target = pl.kind !== "sprt" && pl.target !== undefined ? `|t${pl.target}` : "";
   // a planned budget across tries
-  const budget = pl.kind !== "ratio" && pl.budget ? `|b${pl.budget.tries}.${pl.budget.index}.${pl.budget.rule}` : "";
+  const budget = pl.kind !== "ratio" && pl.budget ? `|b${pl.budget.tries}.${pl.budget.index}.${pl.budget.rule}${pl.budget.name ? `.${pl.budget.name}` : ""}` : "";
   return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}${pilot}${target}${budget}`);
 }
 
@@ -369,6 +406,11 @@ export function validPrereg(x: unknown): Prereg | null {
       const b = pl.budget as Record<string, unknown>;
       if (pl.kind === "ratio" || typeof b !== "object" || b === null || !isNum(b.tries) || !isNum(b.index) || !Number.isInteger(b.tries) || !Number.isInteger(b.index) || b.tries < 2 || b.tries > 20 || b.index < 1 || b.index > b.tries || (b.rule !== "even" && b.rule !== "front")) return null;
       budget = { tries: b.tries, index: b.index, rule: b.rule };
+      // a sequence's name, when given, is a short non-blank string kept as written
+      if (b.name !== undefined) {
+        if (typeof b.name !== "string" || !b.name.trim() || b.name.length > 60 || b.name !== b.name.trim()) return null;
+        budget.name = b.name;
+      }
       if (Math.abs((pl.alpha as number) - spendAlpha(budget.tries, budget.index, budget.rule)) > 1e-12) return null;
     }
     if (pl.kind === "sign" && opt("rescue") && opt("loss")) {

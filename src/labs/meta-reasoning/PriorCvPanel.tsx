@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, FIFTH_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { ALL_THREE, type CoverageOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -126,6 +126,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [nextPrediction, setNextPrediction] = useState<"half" | "most" | "more" | "">("");
   const [seqRep, setSeqRep] = useState<{ report: SequentialReplication; key: string; prediction: "effect" | "none" | "undecided"; a: number; p1: number } | null>(null);
   const [seqRepPrediction, setSeqRepPrediction] = useState<"effect" | "none" | "undecided" | "">("");
+  const [coverage, setCoverage] = useState<{ prediction: CoverageOutcome; a: number } | null>(null);
+  const [coveragePrediction, setCoveragePrediction] = useState<CoverageOutcome | "">("");
+  const [fifth, setFifth] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [fifthPrediction, setFifthPrediction] = useState<PreregOutcome | "">("");
   const [tries, setTries] = useState<"none" | "one" | "more" | null>(null);
   const [triesPrediction, setTriesPrediction] = useState<"none" | "one" | "more" | "">("");
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
@@ -151,7 +155,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectreplication" || jobs.running === "selectsequentialrep" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectroad" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectreplication" || jobs.running === "selectfifth" || jobs.running === "selectsequentialrep" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectroad" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -383,6 +387,16 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = replPrediction;
     jobs.run({ kind: "selectreplication", cfg, seeds: Array.from({ length: 600 }, (_, i) => i + 781), params }).then(
       (r) => r.kind === "selectreplication" && setRepl({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runFifth = () => {
+    if (fifthPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = fifthPrediction;
+    jobs.run({ kind: "selectfifth", cfg, seeds: Array.from({ length: FIFTH_TEST[1] - FIFTH_TEST[0] + 1 }, (_, i) => i + FIFTH_TEST[0]), params }).then(
+      (r) => r.kind === "selectfifth" && setFifth({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -2086,6 +2100,31 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </div>
             {seqRep && seqRep.key === msKey && <SequentialReplicationResult report={seqRep.report} prediction={seqRep.prediction} a={seqRep.a} p1={seqRep.p1} />}
           </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-coverage>
+            <p className="text-xs text-muted">
+              {t(
+                `How good is the corrected estimate in general, not just at one share? The same seeded check, run at true rescue shares from 0.5 (no effect) to 0.9, for the sequential design above (a = ${shrinkA}): how often the corrected estimate and the naive share land at or below the truth (a median-unbiased estimate does so half the time), and how often the 95% interval covers it.`,
+                `校正估计总体上有多好，而不只是在一个比例下？在真实挽救比例从 0.5（无效应）到 0.9 上运行同样的有种子检查，针对上面的序贯设计（a = ${shrinkA}）：校正估计和朴素比例不高于真值的频率（中位数无偏的估计有一半时候如此），以及 95% 区间覆盖真值的频率。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Across true shares, the corrected estimate will fall at or below the truth…", "在不同真实比例下，校正估计不高于真值的频率会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={coveragePrediction} onChange={(e) => setCoveragePrediction(e.target.value as CoverageOutcome | "")} aria-label={t("Coverage prediction", "覆盖预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="everywhere">{t("close to half the time at every share", "在每个比例下都接近一半")}</option>
+                <option value="mostly">{t("closer to half than the naive share at most shares, but not all", "在大多数比例下比朴素比例更接近一半，但不是全部")}</option>
+                <option value="nobetter">{t("no closer to half than the naive share", "并不比朴素比例更接近一半")}</option>
+              </select>
+            </label>
+            <button className={buttonClass} disabled={coveragePrediction === ""} onClick={() => coveragePrediction && setCoverage({ prediction: coveragePrediction, a: shrinkA })}>
+              {t("▶ Check the estimate at nine true shares (2,000 runs each)", "▶ 在九个真实比例下检查估计（各 2,000 次运行）")}
+            </button>
+            {coverage && (() => {
+              const nr = nextReplication(ALL_THREE, coverage.a);
+              return nr ? <StopEstimateCoverage p1={nr.p1} cap={nr.maxDecisive} prediction={coverage.prediction} /> : null;
+            })()}
+          </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-sequence>
             <p className="text-xs text-muted">
               {t(
@@ -2107,6 +2146,41 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               {t("▶ Count the false-alarm budget of the four tries", "▶ 计算四次尝试的误报预算")}
             </button>
             {tries && <TrySequenceView prediction={tries} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-fifth>
+            <p className="text-xs text-muted">
+              {t(
+                "A fifth try, planned as part of a sequence before it is run: a fresh 5% false-alarm budget for up to three more tries, front-loaded so the first gets half of it. The size comes from the three fixed tests pooled and shrunk toward no effect; the rule and prior stay fixed on seeds 1–180 and are applied once to fresh seeds from 1533, in the background worker (about a minute and a half). Save the plan and lock it in the notebook first if the run is to count as pre-registered.",
+                "第五次尝试，在运行之前就作为序列的一部分计划好：为至多再三次尝试准备一份新的 5% 误报预算，前重分配，让第一次得到一半。规模来自三次固定检验合并并向无效应收缩；规则和先验仍在种子 1–180 上固定，在后台线程 (worker) 中对从 1533 开始的新种子只应用一次（约一分半钟）。若想让这次运行算作预注册，请先保存计划并在笔记本中锁定。",
+              )}
+            </p>
+            <FifthTryPlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`On seeds ${FIFTH_TEST[0]}–${FIFTH_TEST[1]} the fixed rule will…`, `在种子 ${FIFTH_TEST[0]}–${FIFTH_TEST[1]} 上，固定的规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={fifthPrediction} onChange={(e) => setFifthPrediction(e.target.value as PreregOutcome | "")} aria-label={t("Fifth try prediction", "第五次尝试预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runFifth} disabled={running || fifthPrediction === ""}>
+                {jobs.running === "selectfifth" ? t("Running…", "运行中…") : t(`▶ Run the fifth try once on ${FIFTH_TEST[1] - FIFTH_TEST[0] + 1} fresh seeds (${FIFTH_TEST[0]}–${FIFTH_TEST[1]})`, `▶ 在 ${FIFTH_TEST[1] - FIFTH_TEST[0] + 1} 个新种子（${FIFTH_TEST[0]}–${FIFTH_TEST[1]}）上运行一次第五次尝试`)}
+              </button>
+              {jobs.running === "selectfifth" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectfifth" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {fifth && fifth.key === msKey && <FifthTryResult report={fifth.report} prediction={fifth.prediction} />}
           </div>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>

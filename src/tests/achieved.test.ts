@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, sequenceBudget, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, SPRT_CAPS, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, sequenceBudget, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve, COVERAGE_SHARES, SPRT_CAPS, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
 import { betaCdf, betaQuantile, lnGamma, normalQuantile, ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower, sprtOperating, sprtPower } from "@/lib/statistics/power";
 import { mulberry32 } from "@/lib/random/rng";
@@ -348,6 +348,19 @@ describe("after the sequential pass: an estimate corrected for stopping early, a
     }
     // seeded: the same call gives the same numbers
     expect(stopEstimateCheck(40 / 54, cap, 0.6, 500)).toEqual(stopEstimateCheck(40 / 54, cap, 0.6, 500));
+  });
+
+  it("across true shares the corrected estimate is closer to median-unbiased than the naive share at most of them, and the interval never covers less than 95%", () => {
+    const c = stopEstimateCurve(40 / 54, 37);
+    expect(c.map((x) => x.share)).toEqual(COVERAGE_SHARES);
+    const off = (x: number) => Math.abs(x - 0.5);
+    expect(c.filter((x) => off(x.below) < off(x.naiveBelow)).length).toBeGreaterThanOrEqual(7);
+    for (const x of c) expect(x.cover).toBeGreaterThanOrEqual(0.95);
+    // within 5 points of half from no effect up to the alternative, then pushed off by the few ways a run can end
+    for (const x of c.filter((y) => y.share <= 0.75)) expect(off(x.below)).toBeLessThanOrEqual(0.055);
+    expect(off(c.find((x) => x.share === 0.85)!.below)).toBeGreaterThan(0.15);
+    // each share has its own seed, so a point does not depend on which others are run
+    expect(stopEstimateCurve(40 / 54, 37, [0.5, 0.55])[1]).toEqual(c[1]);
   });
 
   it("four tries at their own 5%: up to 10.9% that one passes by chance, and none passes an even share of 2.5% one way", () => {

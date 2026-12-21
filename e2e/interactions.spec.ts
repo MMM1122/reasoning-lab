@@ -853,12 +853,80 @@ test("a pre-registration planned as one of several tries spends its share of a 5
   await expect(pr2.locator("[data-prereg-budget]")).toHaveAttribute("data-prereg-budget", "ratio");
 });
 
+test("tries named as one sequence: the calculator and the reports panel add up what it has spent and flag a repeated try", async ({ page }) => {
+  await page.goto("/notebook");
+  const register = async (index: string) => {
+    await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+    const pr = page.locator("[data-prereg]").first();
+    await pr.getByLabel("Hypothesis to test").fill("The selection rule solves more instances than the prior.");
+    await pr.getByLabel("Test and outcome measure").fill("Paired sign test on fresh seeds, two-sided.");
+    await pr.getByLabel("Decision rule").fill("Support if p is below this try's share, with more rescues than losses.");
+    await pr.getByLabel("Part of a planned sequence of tries").check();
+    await pr.getByRole("spinbutton", { name: "Planned tries" }).fill("3");
+    await pr.getByRole("spinbutton", { name: "This try" }).fill(index);
+    await pr.getByLabel("Spending rule").selectOption("front");
+    await pr.getByLabel("Sequence name").fill("selection rule");
+    return pr;
+  };
+  const first = await register("1");
+  await expect(first.locator("[data-prereg-sequence]")).toHaveAttribute("data-prereg-sequence", "0|2.5|");
+  await first.getByRole("button", { name: "Compute" }).click();
+  await expect(first.locator("[data-prereg-plan]")).toContainText('Sequence "selection rule". Try 1 of 3');
+  await first.getByRole("button", { name: "↓ Use this size" }).click();
+  await first.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(first).toHaveAttribute("data-prereg", "locked");
+  const second = await register("1");
+  const sq = second.locator("[data-prereg-sequence]");
+  await expect(sq).toHaveAttribute("data-prereg-sequence", "1|5|repeat");
+  await expect(sq).toContainText("try 1 is already locked");
+  await second.getByRole("spinbutton", { name: "This try" }).fill("2");
+  await expect(sq).toHaveAttribute("data-prereg-sequence", "1|3.75|");
+  await second.getByLabel("Spending rule").selectOption("even");
+  await expect(sq).toHaveAttribute("data-prereg-sequence", /^1\|4\.167\|rule$/);
+  const panel = page.locator('[data-reports-sequence="selection rule"]');
+  await expect(panel).toHaveAttribute("data-spent", "2.5");
+  await expect(panel).toHaveAttribute("data-problems", "");
+  await expect(panel).toContainText("3 tries, front-loaded");
+});
+
+test("the fifth try: planned at its 2.5% share of a fresh budget and run once on seeds 1533–2652", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const f = p.locator("[data-priorcv] [data-select-fifth]");
+  await expect(f.locator("[data-select-fifth-plan]")).toHaveAttribute("data-select-fifth-plan", /^1120\|0\.025\|1533\|2652\|80\./);
+  await f.getByLabel("Fifth try prediction").selectOption("direction");
+  await f.getByRole("button", { name: "▶ Run the fifth try once on 1120 fresh seeds (1533–2652)" }).click();
+  const v = f.locator("[data-select-fifth-verdict]");
+  await expect(v).toHaveAttribute("data-select-fifth-verdict", "clear", { timeout: 270000 });
+  await expect(v).toHaveAttribute("data-only", "48/21");
+  await expect(v).toContainText("not what you predicted");
+  await expect(v).toContainText("It would also pass had 5% been split evenly over all five tries");
+});
+
+test("the early-stopping estimate checked at nine true shares", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const c = page.locator("[data-portfolio] [data-priorcv] [data-select-coverage]");
+  await c.getByLabel("Coverage prediction").selectOption("mostly");
+  await c.getByRole("button", { name: "▶ Check the estimate at nine true shares (2,000 runs each)" }).click();
+  const r = c.locator("[data-select-coverage-result]");
+  await expect(r).toHaveAttribute("data-outcome", "mostly");
+  await expect(r).toHaveAttribute("data-select-coverage-result", /^0\.5:45\.9:73\.6:98\.1\|/);
+  await expect(r.locator("[data-coverage-row]")).toHaveCount(9);
+  await expect(r).toContainText("as you predicted");
+  await expect(r.locator("[data-seqcoverage-point]")).toHaveCount(9);
+});
+
 test("the rule's whole story lists every test in order and links each to its block", async ({ page }) => {
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const st = page.locator("[data-portfolio] [data-priorcv] [data-select-story]");
   const steps = st.locator("[data-select-story-step]");
-  await expect(steps).toHaveCount(10);
+  await expect(steps).toHaveCount(11);
+  await expect(steps.nth(10)).toHaveAttribute("data-numbers", "48 / 21 · p = 0.002");
   await expect(steps.nth(6)).toHaveAttribute("data-numbers", "16 / 6 · p = 0.052");
   await expect(steps.nth(8)).toHaveAttribute("data-numbers", "8 / 0 · 0.92 (0.63–1)");
   await expect(steps.nth(9)).toHaveAttribute("data-numbers", "10.9%");
@@ -1845,7 +1913,8 @@ test("selection in the other domains: nothing to rescue on the robot, a constant
   await f.getByLabel("Forest prediction").selectOption("shrinks");
   await f.getByRole("button", { name: "▶ Show every test of the rule" }).click();
   await expect(f.locator("[data-select-forest-verdict]")).toHaveAttribute("data-select-forest-verdict", "shrinks");
-  await expect(f.locator("[data-select-forest-row]")).toHaveCount(12);
+  await expect(f.locator("[data-select-forest-row]")).toHaveCount(13);
+  await expect(f.locator('[data-select-forest-row="fifth"]')).toHaveAttribute("data-share", "0.696");
   await expect(f.locator('[data-select-forest-row="sequential"]')).toHaveAttribute("data-share", "1");
   await expect(f.locator('[data-select-forest-row="powered"]')).toHaveAttribute("data-share", "0.824");
   await expect(f.locator('[data-select-forest-row="replication"]')).toHaveAttribute("data-share", "0.727");
@@ -1904,11 +1973,11 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "28|4|9|11|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(28);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "54|10|2.70|2");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "29|5|9|11|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(29);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "55|11|2.75|3");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(13);
+  await expect(f.locator("[data-finding]")).toHaveCount(14);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(15);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();

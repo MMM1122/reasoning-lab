@@ -219,6 +219,15 @@ export const FINDINGS: Finding[] = [
     replication: "untried",
   },
   {
+    id: "fifth",
+    block: "data-select-fifth",
+    question: { en: "Does a fifth try, registered as the first of three sharing a fresh 5% budget (front-loaded, so α = 2.5%), pass on 1,120 fresh seeds?", zh: "第五次尝试注册为共享一份新 5% 预算的三次尝试中的第一次（前重分配，所以 α = 2.5%），它在 1,120 个新种子上能通过吗？" },
+    result: { en: "Yes: 48 rescues against 21 losses on seeds 1533–2652, p ≈ 0.0016, below its 2.5% share; it would also pass had 5% been split evenly over all five tries from the start (1% each). The share (0.70) is below the first estimates, as the shrunken plan expected. A small effect of choosing once at the start, at this one budget, now has a test planned as part of a sequence behind it.", zh: "能：在种子 1533–2652 上挽救 48、丢 21，p ≈ 0.0016，低于它 2.5% 的份额；即使从一开始就把 5% 平均分给全部五次尝试（每次 1%）它也会通过。比例（0.70）低于最初的估计，正如收缩后的计划所预期的。在起点选择一次带来的小效应，在这一个预算下，现在有了一次作为序列一部分计划的检验作支撑。" },
+    verdict: "gain",
+    replication: "yes",
+    test: { rescued: 48, lost: 21, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -525,6 +534,7 @@ export const SELECTION_TESTS: { id: string; label: { en: string; zh: string }; r
   { id: "powered", label: { en: "towers, seeds 361–780, pre-registered and powered", zh: "积木塔，种子 361–780，预注册且功效足够" }, rescued: 14, lost: 3, kind: "preregistered" },
   { id: "replication", label: { en: "towers, seeds 781–1380, pre-registered replication", zh: "积木塔，种子 781–1380，预注册复现" }, rescued: 16, lost: 6, kind: "preregistered" },
   { id: "sequential", label: { en: "towers, seeds 1381–1532, pre-registered sequential replication (stopped early)", zh: "积木塔，种子 1381–1532，预注册序贯复现（提前停止）" }, rescued: 8, lost: 0, kind: "preregistered" },
+  { id: "fifth", label: { en: "towers, seeds 1533–2652, try 1 of 3 in a planned budget (α = 2.5%)", zh: "积木塔，种子 1533–2652，计划预算中 3 次尝试的第 1 次（α = 2.5%）" }, rescued: 48, lost: 21, kind: "preregistered" },
   { id: "b375", label: { en: "the same seeds and rule at budget 375", zh: "同样的种子和规则，预算 375" }, rescued: 7, lost: 4, kind: "preregistered" },
   { id: "b500", label: { en: "… at budget 500", zh: "……预算 500" }, rescued: 8, lost: 4, kind: "preregistered" },
   { id: "b750", label: { en: "… at budget 750", zh: "……预算 750" }, rescued: 5, lost: 4, kind: "preregistered" },

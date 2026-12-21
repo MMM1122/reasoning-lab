@@ -488,3 +488,18 @@ export function stopEstimateCheck(p1: number, cap: number, pTrue: number, runs =
   }
   return { below: below / runs, naiveBelow: naiveBelow / runs, cover: cover / runs, runs };
 }
+
+/** The true shares the coverage chart of the sequential estimate sweeps: from no effect to well past the alternative. */
+export const COVERAGE_SHARES = [0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9];
+
+/**
+ * The early-stopping estimate checked across true shares: for each, the share of seeded runs whose corrected estimate
+ * (and naive share) falls at or below the truth, and how often the interval covers it. Each share uses its own seed
+ * (58 plus its index), so a point does not depend on the others.
+ */
+export function stopEstimateCurve(p1: number, cap: number, shares = COVERAGE_SHARES, runs = 2000, alpha = 0.05, beta = 0.2): { share: number; below: number; naiveBelow: number; cover: number }[] {
+  return shares.map((share, i) => {
+    const c = stopEstimateCheck(p1, cap, share, runs, 58 + i, alpha, beta);
+    return { share, below: c.below, naiveBelow: c.naiveBelow, cover: c.cover };
+  });
+}

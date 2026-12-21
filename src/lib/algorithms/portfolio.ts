@@ -1820,6 +1820,13 @@ function fixSelectionRule(cfg: LeagueInstanceConfig, p: PortfolioParams, train: 
   return { rule: rule as SelectStump, prior, ruleOf, priorOf: (m: MemberMeasure) => ranked(m)[0], ranked };
 }
 
+/**
+ * The fifth try, the first of a new sequence planned in advance: 3 tries sharing a fresh 5% false-alarm budget,
+ * front-loaded, so this one is judged at α = 2.5% (two-sided). Sized for 80% power from the three fixed tests pooled
+ * and shrunk with a = 4 (1,120 seeds), on fresh seeds after the sequential replication's last.
+ */
+export const FIFTH_TEST: [number, number] = [1533, 2652];
+
 /** Where the sequential next replication starts: the first seed after the failed replication's 781–1380. */
 export const SEQUENTIAL_START = 1381;
 

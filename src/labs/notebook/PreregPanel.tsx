@@ -8,7 +8,7 @@ import { planAchieved, ACHIEVED_PILOTS, PLANNED_TARGETS, type AchievedCurve, typ
 import { ACHIEVED_CANCELLED, useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
 import { RateChart, type RateSeries } from "@/labs/planning/PlanTestResults";
-import { budgetRemaining, spendAlpha, type AlphaBudget, lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
+import { budgetRemaining, sequenceReport, spendAlpha, type AlphaBudget, lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const LABELS: Record<(typeof PREREG_FIELDS)[number], { en: string; zh: string; hint: { en: string; zh: string } }> = {
@@ -249,9 +249,10 @@ const budgetLine = (plan: PreregPlan, t: T) => {
   if (plan.kind === "ratio" || !plan.budget) return "";
   const b = plan.budget;
   const left = round(100 * budgetRemaining(b), 3);
-  return b.rule === "even"
+  const nm = b.name ? t(` Sequence "${b.name}".`, ` 序列“${b.name}”。`) : "";
+  return nm + (b.rule === "even"
     ? t(` Try ${b.index} of ${b.tries} in a planned 5% budget split evenly: α is this try's share, and ${left}% is left for the later tries.`, ` 计划的 5% 预算平均分给 ${b.tries} 次尝试，这是第 ${b.index} 次：α 是本次的份额，留给之后尝试 ${left}%。`)
-    : t(` Try ${b.index} of ${b.tries} in a planned 5% budget, front-loaded (halving): α is this try's share, and ${left}% is left for the later tries.`, ` 计划的 5% 预算前重（逐次减半）分给 ${b.tries} 次尝试，这是第 ${b.index} 次：α 是本次的份额，留给之后尝试 ${left}%。`);
+    : t(` Try ${b.index} of ${b.tries} in a planned 5% budget, front-loaded (halving): α is this try's share, and ${left}% is left for the later tries.`, ` 计划的 5% 预算前重（逐次减半）分给 ${b.tries} 次尝试，这是第 ${b.index} 次：α 是本次的份额，留给之后尝试 ${left}%。`));
 };
 
 const planLine = (plan: PreregPlan, t: T) => basePlanLine(plan, t) + targetLine(plan, t) + budgetLine(plan, t) + reestimateLine(plan, t);
@@ -381,9 +382,20 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
   const [tries, setTries] = useState(3);
   const [tryIndex, setTryIndex] = useState(1);
   const [rule, setRule] = useState<AlphaBudget["rule"]>("even");
+  const [seqName, setSeqName] = useState("");
+  const notebook = useNotebook((s) => s.entries);
   const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null; achieved?: AchievedPower; reestimated?: boolean } | null>(null);
   // a planned budget across tries sets this plan's α (sign and sequential plans); otherwise α = 0.05
-  const budget: AlphaBudget | null = budgetOn && kind !== "ratio" ? { tries, index: Math.min(tryIndex, tries), rule } : null;
+  const nameTrim = seqName.trim().slice(0, 60);
+  const budget: AlphaBudget | null = budgetOn && kind !== "ratio" ? { tries, index: Math.min(tryIndex, tries), rule, ...(nameTrim ? { name: nameTrim } : {}) } : null;
+  // the same named sequence among the notebook's locked plans, with this draft added: what it has spent, and what disagrees
+  const seqCheck = (() => {
+    if (!budget?.name) return null;
+    const lockedTries = notebook.filter((e) => e.prereg && e.prereg.plan && e.prereg.plan.kind !== "ratio" && e.prereg.plan.budget?.name === budget.name && preregStatus(e.prereg) === "locked").map((e) => ({ budget: (e.prereg!.plan as { budget?: AlphaBudget }).budget, alpha: e.prereg!.plan!.alpha }));
+    const before = sequenceReport(lockedTries)[0] ?? null;
+    const withDraft = sequenceReport([...lockedTries, { budget, alpha: spendAlpha(budget.tries, budget.index, budget.rule) }])[0];
+    return { before, withDraft, locked: lockedTries.length };
+  })();
   const alpha = budget ? spendAlpha(budget.tries, budget.index, budget.rule) : 0.05;
   const aTxt = String(round(alpha, 6));
   const compute = () => {
@@ -547,11 +559,38 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
                   <option value="even">{t("even shares", "平均分配")}</option>
                   <option value="front">{t("front-loaded (halving)", "前重（逐次减半）")}</option>
                 </select>
+                <label className="flex items-center gap-1">
+                  {t("sequence", "序列名")}
+                  <input type="text" maxLength={60} className="w-32 border border-line bg-bg px-1 py-0.5 font-mono text-[12px] text-fg" value={seqName} onChange={(e) => setSeqName(e.target.value)} placeholder={t("optional name", "可选名称")} aria-label={t("Sequence name", "序列名称")} />
+                </label>
                 <span className="font-mono text-[11px] text-muted">
                   {kind === "ratio"
                     ? t("(interval plans keep α = 0.05)", "（区间计划保持 α = 0.05）")
                     : t(`α = ${aTxt} of 5%; ${round(100 * budgetRemaining(budget!), 3)}% left for later tries`, `α = ${aTxt}（共 5%）；留给之后尝试 ${round(100 * budgetRemaining(budget!), 3)}%`)}
                 </span>
+                {seqCheck && (() => {
+                  const w = seqCheck.withDraft;
+                  const bad = w.problems;
+                  const name = budget!.name!;
+                  const ruleName = (r: AlphaBudget["rule"]) => (r === "even" ? t("even shares", "平均分配") : t("front-loaded", "前重"));
+                  const msgs = bad.map((pb) =>
+                    pb === "tries"
+                      ? t(`its locked tries plan ${seqCheck.before?.tries} tries, not ${budget!.tries}`, `已锁定的尝试计划 ${seqCheck.before?.tries} 次，而不是 ${budget!.tries} 次`)
+                      : pb === "rule"
+                        ? t(`its locked tries use ${seqCheck.before ? ruleName(seqCheck.before.rule) : ""}`, `已锁定的尝试使用${seqCheck.before ? ruleName(seqCheck.before.rule) : ""}`)
+                        : pb === "repeat"
+                          ? t(`try ${budget!.index} is already locked`, `第 ${budget!.index} 次尝试已锁定`)
+                          : t("this would spend more than the whole 5%", "这会花掉超过全部 5%"),
+                  );
+                  return (
+                    <span className={`w-full font-mono text-[11px] ${bad.length ? "text-warn" : "text-muted"}`} data-prereg-sequence={`${seqCheck.locked}|${round(100 * w.spent, 3)}|${bad.join(",")}`}>
+                      {seqCheck.before
+                        ? t(`"${name}": ${seqCheck.locked} locked tr${seqCheck.locked === 1 ? "y" : "ies"} (${seqCheck.before.indexes.join(", ")}) spent ${round(100 * seqCheck.before.spent, 3)}%; with this one, ${round(100 * w.spent, 3)}%.`, `“${name}”：${seqCheck.locked} 次已锁定的尝试（${seqCheck.before.indexes.join("、")}）花掉 ${round(100 * seqCheck.before.spent, 3)}%；加上这一次为 ${round(100 * w.spent, 3)}%。`)
+                        : t(`"${name}": no locked try yet; this would be its first.`, `“${name}”：还没有已锁定的尝试；这将是第一次。`)}
+                      {bad.length > 0 && t(` Check the plan: ${msgs.join("; ")}.`, ` 请检查计划：${msgs.join("；")}。`)}
+                    </span>
+                  );
+                })()}
               </span>
             )}
             <button className={buttonClass} onClick={compute} disabled={kind === "sign" && wins + losses > pilotN}>

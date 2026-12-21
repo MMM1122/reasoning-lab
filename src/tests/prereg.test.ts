@@ -3,7 +3,7 @@ import { familyReport, outcomeFromRows, parseLooks, registeredReport, validPrere
 import { sequentialSignTest } from "@/lib/statistics/power";
 import { decodeShare, encodeShare, toSharedEntry } from "@/lib/persistence/share";
 import { signTestP } from "@/lib/statistics/power";
-import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan, spendAlpha, budgetRemaining, BUDGET_TOTAL } from "@/lib/persistence/prereg";
+import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan, spendAlpha, budgetRemaining, sequenceReport, BUDGET_TOTAL, type AlphaBudget } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const filled = { hypothesis: "The rule solves more", test: "Sign test on seeds 361–780", sampleSize: "420", decisionRule: "p < 0.05 and wins > losses" };
@@ -88,6 +88,40 @@ describe("a false-alarm budget planned across tries", () => {
     const sp = { kind: "sprt" as const, n: 37, alpha: spendAlpha(3, 3, "even"), beta: 0.2, p1: 0.741, budget: { tries: 3, index: 3, rule: "even" as const } };
     const ls = lockPrereg({ ...emptyPrereg(), ...filled, plan: sp }, "", 1000);
     expect(validPrereg(JSON.parse(JSON.stringify(ls)))).toEqual(ls);
+  });
+});
+
+describe("named sequences of tries", () => {
+  const b = (index: number, extra: Partial<AlphaBudget> = {}): AlphaBudget => ({ tries: 3, index, rule: "front", name: "sel", ...extra });
+  const item = (x: AlphaBudget) => ({ budget: x, alpha: spendAlpha(x.tries, x.index, x.rule) });
+
+  it("adds up what each named sequence has spent and flags disagreements", () => {
+    const one = sequenceReport([item(b(1)), item(b(2))]);
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ name: "sel", tries: 3, rule: "front", indexes: [1, 2], problems: [] });
+    expect(one[0].spent).toBeCloseTo(0.0375, 12);
+    expect(one[0].left).toBeCloseTo(0.0125, 12);
+    // unnamed budgets and other names stay apart
+    const two = sequenceReport([item(b(1)), item({ tries: 2, index: 1, rule: "even" }), item(b(1, { name: "other", tries: 2, rule: "even" }))]);
+    expect(two.map((x) => `${x.name}:${x.indexes.join(",")}`)).toEqual(["sel:1", "other:1"]);
+    expect(sequenceReport([item(b(1)), item(b(1))])[0].problems).toEqual(["repeat"]);
+    expect(sequenceReport([item(b(1)), item(b(2, { tries: 4 }))])[0].problems).toEqual(["tries"]);
+    expect(sequenceReport([item(b(1)), item(b(2, { rule: "even" }))])[0].problems).toEqual(["rule"]);
+    // the first try sets the sequence's terms, whatever order the entries come in
+    expect(sequenceReport([item(b(2, { tries: 4 })), item(b(1))])[0].tries).toBe(3);
+    const over = sequenceReport([item(b(1)), item(b(1)), item(b(2))])[0];
+    expect(over.problems).toEqual(["repeat", "over"]);
+    expect(over.left).toBe(0);
+  });
+
+  it("a name joins the fingerprint, survives a round trip, and must be short and trimmed", () => {
+    const plan = { kind: "sign" as const, n: 1120, alpha: 0.025, budget: { tries: 3, index: 1, rule: "front" as const } };
+    const base = { ...emptyPrereg(), ...filled, plan };
+    const named = { ...base, plan: { ...plan, budget: { ...plan.budget, name: "selection rule" } } };
+    expect(preregFingerprint(named)).not.toBe(preregFingerprint(base));
+    const l = lockPrereg(named, "", 1000);
+    expect(validPrereg(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    for (const name of ["", "  ", " padded", "x".repeat(61), 7]) expect(validPrereg({ ...l, plan: { ...l.plan, budget: { ...plan.budget, name } } }), String(name)).toBeNull();
   });
 });
 
