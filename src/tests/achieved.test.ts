@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planAchieved, signAchievedPower, sprtAchievedPower } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, achievedCurve, planAchieved, signAchievedPower, sprtAchievedPower } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
 import { seedsForPower, signTestPower, sprtPower } from "@/lib/statistics/power";
 import { emptyPrereg, preregFingerprint, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
@@ -66,6 +66,35 @@ describe("achieved power for sign-test and sequential plans", () => {
     expect(validPrereg(withPilot)!.plan).toEqual({ ...plan, pilotN: 30 });
     expect(validPrereg({ ...base, plan })!.plan).toEqual(plan);
     for (const bad of [4, 30.5, 4001]) expect(validPrereg({ ...base, plan: { ...plan, pilotN: bad } })).toBeNull();
+  });
+});
+
+describe("achieved power against pilot size", () => {
+  const pcts = (c: ReturnType<typeof achievedCurve>) => c!.points.map((p) => Math.round(1000 * p.rate) / 10);
+  it("a capped sequential plan climbs toward its planned power and can never reach 80%", () => {
+    const c = achievedCurve({ kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6 })!;
+    expect(c.points.map((p) => p.pilotN)).toEqual(ACHIEVED_PILOTS);
+    expect(pcts(c)).toEqual([43.9, 52.9, 57.9, 65.4, 69.9, 72, 72.9]);
+    expect(c.studies).toBe(0);
+    expect(c.first).toBeNull();
+    expect(c.ceiling!).toBeCloseTo(sprtPower(0.6, 0.6, 200, 0.05, 0.2), 12);
+    expect(c.ceiling!).toBeLessThan(0.8);
+    for (const p of c.points) expect(p.rate).toBeLessThanOrEqual(c.ceiling! + 1e-12);
+  });
+
+  it("the meta lab's sign plan stays short of 80% up to 1,440 pilot instances, and the 6/7 SPRT reaches it at once", () => {
+    const sign = achievedCurve({ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180 })!;
+    expect(pcts(sign)).toEqual([18.2, 46.9, 54.1, 60.8, 74, 77, 79.1]);
+    expect(sign.first).toBeNull();
+    expect(sign.studies).toBe(1000);
+    expect(sign.ceiling!).toBeCloseTo(0.8115, 4);
+    const sprt = achievedCurve({ kind: "sprt", n: 420, alpha: 0.05, beta: 0.2, p1: 6 / 7 })!;
+    expect(sprt.first).toBe(30);
+    expect(pcts(sprt)[0]).toBe(84.7);
+  });
+
+  it("a ratio plan without its pilot's mean and SD has no curve", () => {
+    expect(achievedCurve({ kind: "ratio", n: 58, alpha: 0.05 })).toBeNull();
   });
 });
 

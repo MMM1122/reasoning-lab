@@ -301,4 +301,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The pilot comes from the same distribution as the test instances, and its size is the only thing that changes.", "预实验与检验实例来自同一分布，只有它的规模改变。"),
     misconception: B("A test sized for 80% power has an 80% chance of passing. That holds only if the effect and spread it was sized from are the true ones.", "按 80% 功效确定规模的检验有 80% 的机会通过。只有当用来确定规模的效果和离散是真实值时才成立。"),
   },
+  {
+    id: "meta-reasoning-14",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "failure"],
+    prompt: B(
+      "A 180-seed pilot shows 6 rescues and 1 loss. An exact sign test sized from it for 80% power needs 420 seeds, and at those rates it has 81% power. Now take the 6-and-1 rates as the truth, draw a fresh 180-seed pilot, size the test from that pilot the same way, run it, and repeat 1,000 times. About how often does the test pass?",
+      "一个 180 种子的预实验显示挽救 6 个、丢 1 个。由它按 80% 功效确定规模的精确符号检验需要 420 个种子，在这些比率下功效为 81%。现在把 6 和 1 的比率当作真值，抽一个新的 180 种子预实验，用同样方式由它确定检验规模，运行，并重复 1,000 次。检验大约多久通过一次？",
+    ),
+    options: [
+      B("About 61% of the time", "约 61% 的时候"),
+      B("About 81% of the time, as planned", "约 81% 的时候，与计划一致"),
+      B("About 95% of the time, because pilots that overestimate the effect are rare", "约 95% 的时候，因为高估效应的预实验很少"),
+      B("About 5% of the time, the false-alarm rate", "约 5% 的时候，即误报率"),
+    ],
+    answer: 0,
+    why: B(
+      "With only 7 disagreements in the pilot, its rescue and loss rates are very noisy. A fresh pilot that happens to show 8 rescues and no loss asks for a small test, which is underpowered for the true rates; one with 4 and 2 asks for a huge one or shows no edge (9.1% of pilots plan no test at all). Power is capped at 100%, so the oversized tests cannot make up for the undersized ones: the simulation passes 60.8% of the time. The lab's notebook calculator shows the same number as achieved power.",
+      "预实验中只有 7 次分歧，挽救和丢失的比率噪声很大。碰巧显示 8 次挽救、0 次丢失的新预实验只要求很小的检验，对真实比率来说功效不足；显示 4 和 2 的预实验要求巨大的检验或显示不出优势（9.1% 的预实验根本没有计划检验）。功效以 100% 为上限，所以过大的检验弥补不了过小的检验：模拟通过 60.8%。实验笔记本的计算器把同一数字显示为实际功效 (achieved power)。",
+    ),
+    whyNot: B(
+      "81% is the power if the pilot measured the rates exactly, which a 7-disagreement pilot cannot do. 95% would need the noisy pilots to err only toward larger tests. 5% is the false-alarm rate when there is no effect at all, but here the effect is real by construction.",
+      "81% 是预实验精确测得比率时的功效，而只有 7 次分歧的预实验做不到。95% 要求有噪声的预实验只朝更大的检验出错。5% 是完全没有效应时的误报率，而这里的效应按构造是真实的。",
+    ),
+    assumption: B("The pilot and the test seeds come from the same distribution, and the pilot's rates are the truth.", "预实验和检验种子来自同一分布，且预实验的比率就是真值。"),
+    misconception: B("The planned power of a test is its chance of passing. It is that chance only if the effect it was sized from is exact; with a noisy pilot the achieved power is lower.", "检验的计划功效就是它通过的机会。只有当用来确定规模的效应是精确的时才如此；预实验有噪声时，实际功效更低。"),
+  },
 ];

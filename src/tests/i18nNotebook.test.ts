@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers as leftoversOf, visible } from "./zhRender";
-import { PreregPanel, PreregSummary } from "@/labs/notebook/PreregPanel";
+import { AchievedCurveView, PreregPanel, PreregSummary } from "@/labs/notebook/PreregPanel";
+import type { AchievedCurve } from "@/lib/statistics/achieved";
 import { ReportTour } from "@/labs/notebook/ReportTour";
 import { emptyPrereg, lockPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
 import type { NotebookEntry } from "@/store/notebook";
@@ -43,6 +44,14 @@ describe("the notebook's pre-registration, report and tour in Chinese mode", () 
     // the tour at each step, so every step's instructions are rendered once
     for (const entries of [[], [entry({ prereg: emptyPrereg() })], [entry({ prereg: { ...emptyPrereg(), ...filled, plan: PLANS[2][0] } })], [entry({ prereg: lockedWith(PLANS[2][0], undefined) })]])
       texts.push(visible(createElement(ReportTour, { entries, onStart: noop, onOpen: noop })));
+    // the achieved-power curve: a pilot size that reaches 80%, a ceiling below it, and none reached up to the largest
+    const pts = [30, 60, 90].map((pilotN, i) => ({ pilotN, rate: 0.6 + 0.1 * i, testedShare: 0.9 }));
+    const curves: [AchievedCurve, PreregPlan["kind"]][] = [
+      [{ points: pts, first: 90, target: 0.8, ceiling: 0.81, studies: 1000 }, "sign"],
+      [{ points: pts, first: null, target: 0.8, ceiling: 0.74, studies: 0 }, "sprt"],
+      [{ points: pts, first: null, target: 0.8, ceiling: 0.81, studies: 2000 }, "ratio"],
+    ];
+    for (const [curve, kind] of curves) texts.push(visible(createElement(AchievedCurveView, { curve, kind, n: 200, unit: kind === "sprt" ? "个分出胜负的实例" : "个实例" })));
     const bad = texts.map(leftovers).filter((l) => l.length);
     expect(bad).toEqual([]);
   });

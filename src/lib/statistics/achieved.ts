@@ -1,7 +1,7 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { lnFactorial, seedsForPower, signTestP, sprtPower } from "@/lib/statistics/power";
 import { achievedPower, type AchievedPower } from "@/lib/statistics/reestimateSim";
-import type { PreregPlan } from "@/lib/persistence/prereg";
+import { planPower, type PreregPlan } from "@/lib/persistence/prereg";
 
 /**
  * Achieved power for sign-test plans, by simulation: take the pilot's per-instance win and loss rates as the truth,
@@ -81,4 +81,45 @@ export function planAchieved(plan: PreregPlan): AchievedPower | null {
   else if (plan.kind === "sprt") out = sprtAchievedPower(plan.p1, plan.n, plan.pilotN, plan.alpha, plan.beta);
   cache.set(key, out);
   return out;
+}
+
+/** The pilot sizes the achieved-power curve tries, from a small pilot to a large one (drawn on a log scale). */
+export const ACHIEVED_PILOTS = [30, 60, 90, 180, 360, 720, 1440];
+
+export interface AchievedCurvePoint {
+  pilotN: number;
+  /** passes over every study (with re-estimation for a re-estimated ratio plan) */
+  rate: number;
+  testedShare: number;
+}
+
+export interface AchievedCurve {
+  points: AchievedCurvePoint[];
+  /** the smallest pilot tried whose achieved power reached the target, or null if none did */
+  first: number | null;
+  target: number;
+  /** the plan's power if its pilot had measured the truth exactly: the value achieved power approaches as the pilot grows */
+  ceiling: number | null;
+  /** studies per point (0 for the exact sequential sum), for the Monte Carlo margin of the simulated kinds */
+  studies: number;
+}
+
+/**
+ * Achieved power at each pilot size, with the plan's own effect taken as the truth, and the smallest of those sizes
+ * that reaches the target. The ceiling is the plan's planned power: a pilot that measured the truth exactly would plan
+ * that very test, so achieved power climbs toward it as the pilot grows (with simulation noise for sign and ratio
+ * plans) and can never be pushed far above it. A ceiling below the target means no pilot size can reach it, as when a
+ * sequential plan's cap costs power.
+ */
+export function achievedCurve(plan: PreregPlan, pilots = ACHIEVED_PILOTS, target = 0.8): AchievedCurve | null {
+  const points: AchievedCurvePoint[] = [];
+  let studies = 0;
+  for (const pilotN of pilots) {
+    const a = planAchieved({ ...plan, pilotN });
+    if (!a) return null;
+    studies = a.studies;
+    points.push({ pilotN, rate: plan.kind === "ratio" && plan.reestimate ? a.adjusted : a.fixed, testedShare: a.testedShare });
+  }
+  const hit = points.find((p) => p.rate >= target);
+  return { points, first: hit ? hit.pilotN : null, target, ceiling: planPower(plan), studies };
 }

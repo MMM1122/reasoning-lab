@@ -4,7 +4,8 @@ import { useNotebook } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import type { AchievedPower } from "@/lib/statistics/reestimateSim";
-import { planAchieved } from "@/lib/statistics/achieved";
+import { achievedCurve, planAchieved, ACHIEVED_PILOTS, type AchievedCurve } from "@/lib/statistics/achieved";
+import { RateChart, type RateSeries } from "@/labs/planning/PlanTestResults";
 import { lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
@@ -71,6 +72,105 @@ function achievedSentence(kind: PreregPlan["kind"], a: AchievedPower, reestimate
   return t(
     `Achieved power (simulated): if the pilot's ${truth} were the truth, a test sized this way from a fresh ${a.pilotN}-instance pilot passed in ${pct(a.fixed)} of ${a.studies.toLocaleString("en")} studies${reestimated ? ` (${pct(a.adjusted)} with re-estimation)` : ""}; ${pct(a.testedShare)} of the pilots planned a test within reach. The planned power assumes the pilot was exact; this counts the pilot's own noise.`,
     `实际功效 (achieved power)（模拟）：若预实验的${truth}就是真值，用新的 ${a.pilotN} 实例预实验按同样方式确定规模的检验，在 ${a.studies} 次研究中通过 ${pct(a.fixed)}${reestimated ? `（重估时为 ${pct(a.adjusted)}）` : ""}；${pct(a.testedShare)} 的预实验计划出了可达的检验。计划功效假定预实验是精确的；这里计入了预实验自身的噪声。`,
+  );
+}
+
+/**
+ * Achieved power at pilots of 30 to 1,440 for the computed plan, on demand (a sign plan's simulations take a few
+ * seconds), as a line chart with a table, and the smallest of those pilots that reaches 80%.
+ */
+function AchievedCurveBlock({ plan }: { plan: PreregPlan }) {
+  const { t } = useT();
+  const [curve, setCurve] = useState<AchievedCurve | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = () => {
+    setBusy(true);
+    // let the busy label paint before the simulations hold the main thread
+    setTimeout(() => {
+      setCurve(achievedCurve(plan));
+      setBusy(false);
+    }, 30);
+  };
+  const unit = plan.kind === "sprt" ? t("decisive instances", "个分出胜负的实例") : t("instances", "个实例");
+  return (
+    <div className="w-full space-y-1" data-achieved-curve-block>
+      <button className={buttonClass} onClick={run} disabled={busy}>
+        {busy ? t("Computing…", "计算中…") : t(`▶ Achieved power at pilots of ${ACHIEVED_PILOTS[0]} to ${ACHIEVED_PILOTS[ACHIEVED_PILOTS.length - 1].toLocaleString("en")}`, `▶ 预实验规模 ${ACHIEVED_PILOTS[0]} 到 ${ACHIEVED_PILOTS[ACHIEVED_PILOTS.length - 1]} 时的实际功效 (achieved power)`)}
+      </button>
+      {curve && <AchievedCurveView curve={curve} kind={plan.kind} n={plan.n} unit={unit} />}
+    </div>
+  );
+}
+
+export function AchievedCurveView({ curve, kind, n, unit }: { curve: AchievedCurve; kind: PreregPlan["kind"]; n: number; unit: string }) {
+  const { t } = useT();
+  const pts = curve.points;
+  const ceil = curve.ceiling;
+  // the 95% Monte Carlo margin of a simulated pass rate near the target
+  const mc = curve.studies ? Math.round(1000 * 1.96 * Math.sqrt((curve.target * (1 - curve.target)) / curve.studies)) / 10 : 0;
+  const series: RateSeries[] = [
+    { name: t("achieved power", "实际功效 (achieved power)"), color: "var(--series-1)", rates: pts.map((p) => p.rate) },
+    { name: t("pilots that planned a test", "计划出检验的预实验"), color: "var(--series-2)", rates: pts.map((p) => p.testedShare) },
+  ];
+  const tip = (i: number) =>
+    t(
+      `Pilot of ${pts[i].pilotN} ${unit}: achieved power ${round(100 * pts[i].rate, 1)}%; ${round(100 * pts[i].testedShare, 1)}% of pilots planned a test`,
+      `预实验 ${pts[i].pilotN} ${unit}：实际功效 ${round(100 * pts[i].rate, 1)}%；${round(100 * pts[i].testedShare, 1)}% 的预实验计划出了检验`,
+    );
+  const label = t(
+    `Line chart: achieved power and the share of pilots that planned a test, at pilots of ${pts.map((p) => p.pilotN).join(", ")} ${unit}; the dashed line is the 80% target. Tab to a pilot size for its values; the table below has every number.`,
+    `折线图：预实验为 ${pts.map((p) => p.pilotN).join("、")} ${unit}时的实际功效和计划出检验的预实验比例；虚线为 80% 目标。用制表键 (Tab) 移到某个预实验规模可查看数值；下方表格列出全部数字。`,
+  );
+  const first = curve.first === null ? null : pts.find((p) => p.pilotN === curve.first)!;
+  const summary =
+    first !== null
+      ? t(
+          `The smallest pilot tried that reaches 80% achieved power: ${first.pilotN} ${unit} (${round(100 * first.rate, 1)}%).${mc ? ` Each point is simulated from ${curve.studies.toLocaleString("en")} studies, so a value within about ${mc} points of 80% could fall on either side.` : " The sequential values are exact."}`,
+          `达到 80% 实际功效的最小预实验规模：${first.pilotN} ${unit}（${round(100 * first.rate, 1)}%）。${mc ? `每个点由 ${curve.studies} 次研究模拟，所以距 80% 约 ${mc} 个百分点以内的值可能落在任一侧。` : "序贯的数值是精确的。"}`,
+        )
+      : ceil !== null && ceil < curve.target
+        ? t(
+            `No pilot size can reach 80%: even a pilot that measured the truth exactly plans a test with ${pct(ceil)} power${kind === "sprt" ? `, because stopping at ${n} decisive instances costs power` : ""}. Raise the cap or the planned power instead of the pilot.`,
+            `任何预实验规模都达不到 80%：即使预实验精确测得真值，计划出的检验功效也只有 ${pct(ceil)}${kind === "sprt" ? `，因为在 ${n} 个分出胜负的实例处停止会损失功效` : ""}。应提高上限或计划功效，而不是加大预实验。`,
+          )
+        : t(
+            `None of the pilots tried, up to ${pts[pts.length - 1].pilotN.toLocaleString("en")} ${unit}, reaches 80%: achieved power climbs toward the plan's ${ceil === null ? "planned power" : pct(ceil)} as the pilot grows, but sizing from any finite pilot loses a little.`,
+            `所试的预实验（至多 ${pts[pts.length - 1].pilotN} ${unit}）都达不到 80%：随着预实验变大，实际功效向计划的 ${ceil === null ? "计划功效" : pct(ceil)} 攀升，但从任何有限的预实验确定规模都会损失一点。`,
+          );
+  return (
+    <div className="space-y-1" data-achieved-curve={pts.map((p) => round(100 * p.rate, 1)).join("|")} data-achieved-first={curve.first ?? "none"}>
+      <RateChart
+        ratios={pts.map((p) => Math.log2(p.pilotN))}
+        series={series}
+        tip={tip}
+        label={label}
+        data="achieved"
+        tickLabel={(i) => String(pts[i].pilotN)}
+        xLabel={kind === "sprt" ? t("pilot size (decisive instances, log scale)", "预实验规模（分出胜负的实例数，对数刻度）") : t("pilot size (instances, log scale)", "预实验规模（实例数，对数刻度）")}
+        refLine={{ rate: curve.target, label: t("target 80%", "目标 80%") }}
+      />
+      <p className="font-mono text-muted" data-achieved-summary>
+        {summary}
+      </p>
+      <table className="font-mono text-[11px] text-muted" data-achieved-table>
+        <thead>
+          <tr>
+            <th className="pr-3 text-left font-normal">{t("pilot", "预实验")}</th>
+            <th className="pr-3 text-right font-normal">{t("achieved", "实际功效")}</th>
+            <th className="text-right font-normal">{t("planned a test", "计划出检验")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pts.map((p) => (
+            <tr key={p.pilotN}>
+              <td className="pr-3">{p.pilotN}</td>
+              <td className="pr-3 text-right">{round(100 * p.rate, 1)}%</td>
+              <td className="text-right">{round(100 * p.testedShare, 1)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -339,6 +439,7 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
                   {achievedSentence(plan.plan.kind, plan.achieved, !!plan.reestimated, t)}
                 </span>
               )}
+              {plan.achieved && plan.plan && <AchievedCurveBlock key={JSON.stringify(plan.plan)} plan={plan.plan} />}
               <button className={buttonClass} onClick={() => onChange({ ...prereg, sampleSize: prereg.sampleSize ? `${prereg.sampleSize}\n${plan.text}` : plan.text, plan: plan.plan ?? undefined })}>
                 {t("↓ Use this size", "↓ 使用这个样本量")}
               </button>

@@ -170,6 +170,14 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 14, lost: 3, preregistered: true },
   },
   {
+    id: "achieved",
+    block: "data-select-achieved",
+    question: { en: "How likely was the powered design to come out clear, counting the noise in the 180-seed pilot it was sized from?", zh: "计入用来确定规模的 180 种子预实验的噪声，这个足够功效的设计得出明确结果的可能性有多大？" },
+    result: { en: "With the pilot's 6-and-1 rates as the truth, redrawing the pilot and re-sizing the test each time, it passed in 60.8% of 1,000 simulated studies, not the planned 81%; 9.1% of pilots planned no test. Larger pilots help slowly (74.0% at 360 seeds, 79.1% at 1,440). The clear result on seeds 361–780 was the likelier outcome, not a sure one.", zh: "把预实验 6 和 1 的比率当作真值，每次重抽预实验并重新确定检验规模，在 1,000 次模拟研究中通过 60.8%，而不是计划的 81%；9.1% 的预实验没有计划检验。更大的预实验帮助很慢（360 个种子时 74.0%，1,440 个时 79.1%）。种子 361–780 上的明确结果是更可能的结局，而非必然。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },

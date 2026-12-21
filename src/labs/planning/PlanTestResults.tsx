@@ -415,8 +415,33 @@ export function CurveChart({ points, margin, basis = "tested" }: { points: Reest
  * focusable column per ratio whose tooltip text comes from `tip`. `data` names its data attributes (data-{data}-chart,
  * data-{data}-point, data-{data}-tip).
  */
-export function RateChart({ ratios, series, margin, tip, label, data }: { ratios: number[]; series: RateSeries[]; margin: number; tip: (i: number) => string; label: string; data: string }) {
+export function RateChart({
+  ratios,
+  series,
+  margin,
+  tip,
+  label,
+  data,
+  tickLabel,
+  xLabel,
+  refLine,
+}: {
+  ratios: number[];
+  series: RateSeries[];
+  /** draws the margin line at 1 + margin; left out for charts whose x axis is not a ratio */
+  margin?: number;
+  tip: (i: number) => string;
+  label: string;
+  data: string;
+  /** the label of the i-th tick; defaults to the ratio as ×r */
+  tickLabel?: (i: number) => string;
+  xLabel?: string;
+  /** the dashed reference rate; defaults to the planned 80% */
+  refLine?: { rate: number; label: string };
+}) {
   const { t } = useT();
+  const tickText = (i: number) => (tickLabel ? tickLabel(i) : `×${Number(ratios[i].toFixed(3))}`);
+  const ref = refLine ?? { rate: 0.8, label: t("planned 80%", "计划 80%") };
   const [active, setActive] = useState<number | null>(null);
   // labels keep at least 11 px when the chart shrinks to a phone; the margins grow with them
   const W = 480;
@@ -424,7 +449,7 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
   const fs = minFont(11, 11, scale),
     tickFs = minFont(12, 11.5, scale),
     // the end tick labels are centred on the first and last ratios, so the side margins hold half a label
-    halfTick = Math.round((tickFs * 0.62 * Math.max(...ratios.map((v) => `×${Number(v.toFixed(3))}`.length))) / 2) + 4,
+    halfTick = Math.round((tickFs * 0.62 * Math.max(...ratios.map((_, i) => tickText(i).length))) / 2) + 4,
     left = Math.max(50, Math.round(fs * 3.6), halfTick),
     right = Math.max(28, halfTick),
     top = Math.max(28, Math.round(fs * 2)),
@@ -437,7 +462,7 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
   const path = (rates: number[]) => rates.map((r, i) => `${i ? "L" : "M"}${x(ratios[i]).toFixed(1)},${y(r).toFixed(1)}`).join(" ");
   const colW = (W - left - right) / Math.max(1, ratios.length - 1);
   // label every tick when the labels fit side by side, otherwise every second or third
-  const stride = tickStride(colW, tickFs, Math.max(...ratios.map((v) => `×${Number(v.toFixed(3))}`.length)));
+  const stride = tickStride(colW, tickFs, Math.max(...ratios.map((_, i) => tickText(i).length)));
   const attr = (k: string, v: string | number) => ({ [`data-${data}-${k}`]: v });
   return (
     <div className="relative w-full max-w-xl" onMouseLeave={() => setActive(null)}>
@@ -461,14 +486,18 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
             </text>
           </g>
         ))}
-        <line x1={left} x2={W - right} y1={y(0.8)} y2={y(0.8)} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
-        <text x={x(hi) - 8} y={y(0.8) - 4} textAnchor="end" fontSize={fs} fill="var(--muted)">
-          {t("planned 80%", "计划 80%")}
+        <line x1={left} x2={W - right} y1={y(ref.rate)} y2={y(ref.rate)} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
+        <text x={x(hi) - 8} y={y(ref.rate) - 4} textAnchor="end" fontSize={fs} fill="var(--muted)">
+          {ref.label}
         </text>
-        <line x1={x(1 + margin)} x2={x(1 + margin)} y1={top} y2={H - bottom} stroke="var(--warning)" strokeWidth={1.5} />
-        <text x={x(1 + margin) - 4} y={top - 0.55 * fs} textAnchor="end" fontSize={fs} fill="var(--warning)">
-          {t("margin", "界值")}
-        </text>
+        {margin !== undefined && (
+          <>
+            <line x1={x(1 + margin)} x2={x(1 + margin)} y1={top} y2={H - bottom} stroke="var(--warning)" strokeWidth={1.5} />
+            <text x={x(1 + margin) - 4} y={top - 0.55 * fs} textAnchor="end" fontSize={fs} fill="var(--warning)">
+              {t("margin", "界值")}
+            </text>
+          </>
+        )}
         {active !== null && <line x1={x(ratios[active])} x2={x(ratios[active])} y1={top} y2={H - bottom} stroke="var(--muted)" strokeWidth={1} />}
         {series.map((s, k) => (
           <path key={s.name} d={path(s.rates)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={DASHES[k % DASHES.length]} {...attr("line", k)} />
@@ -497,13 +526,13 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
             <line x1={x(ratio)} x2={x(ratio)} y1={H - bottom} y2={H - bottom + 4} stroke="var(--border)" />
             {i % stride === 0 && (
               <text x={x(ratio)} y={H - bottom + tickFs + 4} textAnchor="middle" fontSize={tickFs} fill="var(--muted)" {...attr("tick", ratio)}>
-                ×{Number(ratio.toFixed(3))}
+                {tickText(i)}
               </text>
             )}
           </g>
         ))}
         <text x={(left + W - right) / 2} y={H - 3} textAnchor="middle" fontSize={fs} fill="var(--muted)">
-          {t("true ratio (new cost ÷ old)", "真实比率（新代价 ÷ 旧代价）")}
+          {xLabel ?? t("true ratio (new cost ÷ old)", "真实比率（新代价 ÷ 旧代价）")}
         </text>
       </svg>
       {active !== null && (

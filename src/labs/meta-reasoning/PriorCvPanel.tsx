@@ -10,6 +10,8 @@ import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
+import { signAchievedPower } from "@/lib/statistics/achieved";
+import type { AchievedPower } from "@/lib/statistics/reestimateSim";
 
 type SelOutcome = "more" | "cheaper" | "neither";
 type SelRepOutcome = "holds" | "weaker" | "gone";
@@ -108,6 +110,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [powShown, setPowShown] = useState<{ report: PreregisteredReport; prediction: PowerOutcome } | null>(null);
   const [powd, setPowd] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
   const [powdPrediction, setPowdPrediction] = useState<PreregOutcome | "">("");
+  // achieved power of the powered design: the 6-and-1 pilot rates taken as the truth, pilot and test both redrawn
+  const [achPrediction, setAchPrediction] = useState<"80" | "60" | "40" | "">("");
+  const [achShown, setAchShown] = useState<{ a: AchievedPower; prediction: "80" | "60" | "40" } | null>(null);
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
   const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
   const [bnd, setBnd] = useState<{ report: BoundaryReport; key: string; prediction: BoundaryOutcome } | null>(null);
@@ -1687,6 +1692,39 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               "功效分析要求约 420 个种子，所以这里就是那个检验，在运行前写下：同样的规则和先验，在种子 1–180 上固定，只应用一次到 420 个新种子（361–780）上，大一级，预算 250。只有挽救多于损失且符号检验 p < 0.05 才算明确。",
             )}
           </p>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-achieved>
+            <p className="text-xs text-muted">
+              {t(
+                "Before running it: how likely was this design to come out clear? The 420 seeds give 81% power if seeds 181–360 measured the effect exactly (6 rescues and 1 loss in 180). Achieved power also counts that pilot's own noise: take the 6-and-1 rates as the truth, draw a fresh 180-seed pilot, size the test from it the same way, run that test on fresh seeds, and repeat.",
+                "运行之前：这个设计得出明确结果的可能性有多大？如果种子 181–360 精确测得了效应（180 个中挽救 6 个、丢 1 个），420 个种子给出 81% 的功效。实际功效 (achieved power) 还计入那个预实验自身的噪声：把 6 和 1 的比率当作真值，抽一个新的 180 种子预实验，用同样方式由它确定检验规模，在新种子上运行该检验，并重复。",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Out of 1,000 such pilots and tests, the test reaches p < 0.05 with more rescues…", "在 1,000 次这样的预实验和检验中，检验以更多挽救达到 p < 0.05……")}</span>
+              <select className={`${selectClass} max-w-full`} value={achPrediction} onChange={(e) => setAchPrediction(e.target.value as "80" | "60" | "40" | "")} aria-label={t("Achieved power prediction", "实际功效预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="80">{t("about 80% of the time, as planned", "约 80% 的时候，与计划一致")}</option>
+                <option value="60">{t("noticeably less, between 50% and 70%", "明显更少，在 50% 到 70% 之间")}</option>
+                <option value="40">{t("less than half the time", "不到一半的时候")}</option>
+              </select>
+            </label>
+            <button className={buttonClass} disabled={achPrediction === ""} onClick={() => achPrediction && setAchShown({ a: signAchievedPower(6 / 180, 1 / 180, 180), prediction: achPrediction })}>
+              {t("▶ Simulate 1,000 pilots and tests", "▶ 模拟 1,000 次预实验和检验")}
+            </button>
+            {achShown && (() => {
+              const a = achShown.a;
+              const got: "80" | "60" | "40" = a.fixed >= 0.7 ? "80" : a.fixed >= 0.5 ? "60" : "40";
+              return (
+                <p className={got === achShown.prediction ? "text-xs text-solution" : "text-xs text-warn"} data-select-achieved-result={`${round(100 * a.fixed, 1)}|${round(100 * a.testedShare, 1)}`}>
+                  {t(
+                    `The test passed in ${round(100 * a.fixed, 1)}% of ${a.studies.toLocaleString("en")} studies, and ${round(100 * (1 - a.testedShare), 1)}% of the fresh pilots showed no edge and planned no test at all.${got === achShown.prediction ? " — as you predicted." : " — not what you predicted."} Even if the effect is exactly what seeds 181–360 showed, a design sized this way comes out clear only about three times in five, so a clear result below was the likelier outcome, not a sure one, and a replication sized the same way could easily miss.`,
+                    `检验在 ${a.studies} 次研究中通过 ${round(100 * a.fixed, 1)}%，${round(100 * (1 - a.testedShare), 1)}% 的新预实验没有显示优势，根本没有计划检验。${got === achShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}即使效应正如种子 181–360 所示，这样确定规模的设计也只有约五分之三的时候得出明确结果，所以下面的明确结果是更可能的结局而非必然，同样规模的复现很可能失败。`,
+                  )}
+                </p>
+              );
+            })()}
+          </div>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
             <span>{t("On seeds 361–780 the fixed rule will…", "在种子 361–780 上，固定的规则会……")}</span>

@@ -1022,9 +1022,38 @@ test("achieved power for sign and sequential plans: the calculator, the locked p
   await pr2.getByRole("button", { name: "Compute" }).click();
   await expect(pr2.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "43.9|82.5");
   await expect(pr2.locator("[data-prereg-achieved]")).toContainText("stops for an effect 44% of the time");
+  // achieved power at pilots of 30 to 1,440: the cap keeps every pilot size below 80%
+  await pr2.getByRole("button", { name: "▶ Achieved power at pilots of 30 to 1,440" }).click();
+  const curve = pr2.locator("[data-achieved-curve]");
+  await expect(curve).toHaveAttribute("data-achieved-curve", "43.9|52.9|57.9|65.4|69.9|72|72.9");
+  await expect(curve).toHaveAttribute("data-achieved-first", "none");
+  await expect(curve.locator("[data-achieved-summary]")).toContainText("No pilot size can reach 80%: even a pilot that measured the truth exactly plans a test with 74% power");
+  await expect(curve.locator("[data-achieved-table] tbody tr")).toHaveCount(7);
+  // the chart opens under the pointer that clicked the button, so move it away before reading the keyboard tooltip
+  await page.mouse.move(0, 0);
+  await curve.locator('[data-achieved-point="6"]').focus();
+  await expect(curve.locator('[data-achieved-tip="6"]')).toContainText("Pilot of 1440 decisive instances: achieved power 72.9%");
   await pr2.getByLabel("Pilot decisive instances").fill("90");
   await pr2.getByRole("button", { name: "Compute" }).click();
   await expect(pr2.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", /^57\.9\|/);
+  // a new plan clears the old curve
+  await expect(pr2.locator("[data-achieved-curve]")).toHaveCount(0);
+});
+
+test("the meta lab's powered design: achieved power from a fresh 180-seed pilot is about 61%, not the planned 81%", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const a = p.locator("[data-priorcv] [data-select-achieved]");
+  const run = a.getByRole("button", { name: "▶ Simulate 1,000 pilots and tests" });
+  await expect(run).toBeDisabled();
+  await a.getByLabel("Achieved power prediction").selectOption("80");
+  await run.click();
+  const r = a.locator("[data-select-achieved-result]");
+  await expect(r).toHaveAttribute("data-select-achieved-result", "60.8|90.9");
+  await expect(r).toContainText("passed in 60.8% of 1,000 studies");
+  await expect(r).toContainText("not what you predicted");
 });
 
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {
@@ -1229,10 +1258,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirteen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: fourteen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(13);
+  await expect(page.locator("fieldset")).toHaveCount(14);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -1620,11 +1649,11 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "22|3|5|10|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(22);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "48|9|2.40|2");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "23|3|6|10|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(23);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "49|9|2.45|2");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(8);
+  await expect(f.locator("[data-finding]")).toHaveCount(9);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(14);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
