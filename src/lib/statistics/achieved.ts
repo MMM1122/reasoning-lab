@@ -333,13 +333,34 @@ export function sprtCapCurve(e: Evidence, a = 4, caps = SPRT_CAPS): { cap: numbe
  * be strong, so the share at the stop is biased away from 1/2. Order outcomes by when and how the test stopped (an
  * earlier stop for an effect is more extreme), and let f(p) be the chance, if the true share is p, of an outcome at
  * least as extreme as the one seen. The median-unbiased estimate solves f(p) = 1/2, and f(p) = 0.025 and 0.975 give
- * a 95% interval. Only for runs that stopped at a bound.
+ * a 95% interval. A run that reached its cap undecided sits between the two kinds of stop, ordered by its wins: then
+ * stoppedAt is the cap and `wins` the wins it ended with.
  */
-export function sprtStopEstimate(p1: number, decision: "effect" | "none", stoppedAt: number, alpha = 0.05, beta = 0.2): { estimate: number; lo: number; hi: number } {
+export function sprtStopEstimate(p1: number, decision: "effect" | "none" | "undecided", stoppedAt: number, alpha = 0.05, beta = 0.2, wins = 0): { estimate: number; lo: number; hi: number } {
   const up = Math.log((1 - beta) / alpha),
     down = Math.log(beta / (1 - alpha));
   const win = Math.log(2 * p1),
     lose = Math.log(2 * (1 - p1));
+  // an undecided run: P(stop for an effect at any time) + P(undecided at the cap with at least as many wins)
+  const atLeastAsHigh = (p: number) => {
+    let mass = [1],
+      effect = 0;
+    for (let k = 1; k <= stoppedAt; k++) {
+      const next = new Array<number>(k + 1).fill(0);
+      for (let w = 0; w < mass.length; w++) {
+        if (!mass[w]) continue;
+        next[w + 1] += mass[w] * p;
+        next[w] += mass[w] * (1 - p);
+      }
+      for (let w = 0; w <= k; w++) {
+        const llr = w * win + (k - w) * lose;
+        if (llr >= up - 1e-12) (effect += next[w]), (next[w] = 0);
+        else if (llr <= down + 1e-12) next[w] = 0;
+      }
+      mass = next;
+    }
+    return effect + mass.reduce((acc, m, w) => acc + (w >= wins ? m : 0), 0);
+  };
   // the chance of stopping at the given bound within k decisive instances, if the true share is p
   const stopBy = (p: number) => {
     let mass = [1],
@@ -361,7 +382,7 @@ export function sprtStopEstimate(p1: number, decision: "effect" | "none", stoppe
     return hit;
   };
   // f rises with p for an effect stop; for a stop at the lower bound the extreme side is small p
-  const f = (p: number) => (decision === "effect" ? stopBy(p) : 1 - stopBy(p));
+  const f = (p: number) => (decision === "undecided" ? atLeastAsHigh(p) : decision === "effect" ? stopBy(p) : 1 - stopBy(p));
   const solve = (target: number) => {
     let lo = 0,
       hi = 1;
@@ -424,4 +445,46 @@ export function sequenceBudget(tries: SequenceTry[], total = 0.025): { rows: Seq
     return { ...x, ownAlarm, passOwn, passSplit, anyPass: 1 - none };
   });
   return { rows, share };
+}
+
+/**
+ * A simulation check of sprtStopEstimate: run Wald's test many times at a known share, and count how often the
+ * corrected estimate falls at or below the truth (about half for a median-unbiased estimate; the outcomes are discrete,
+ * so not exactly), how often the naive share at the stop does, and how often the 95% interval covers the truth.
+ */
+export function stopEstimateCheck(p1: number, cap: number, pTrue: number, runs = 4000, seed = 58, alpha = 0.05, beta = 0.2): { below: number; naiveBelow: number; cover: number; runs: number } {
+  const rng = mulberry32(seed);
+  const up = Math.log((1 - beta) / alpha),
+    down = Math.log(beta / (1 - alpha));
+  const cache = new Map<string, { estimate: number; lo: number; hi: number }>();
+  let below = 0,
+    naiveBelow = 0,
+    cover = 0;
+  for (let r = 0; r < runs; r++) {
+    let llr = 0,
+      w = 0,
+      k = 0,
+      dec: "effect" | "none" | "undecided" = "undecided";
+    for (k = 1; k <= cap; k++) {
+      const won = rng() < pTrue;
+      if (won) w++;
+      llr += won ? Math.log(2 * p1) : Math.log(2 * (1 - p1));
+      if (llr >= up - 1e-12) {
+        dec = "effect";
+        break;
+      }
+      if (llr <= down + 1e-12) {
+        dec = "none";
+        break;
+      }
+    }
+    const at = dec === "undecided" ? cap : k;
+    const key = `${dec}|${at}|${w}`;
+    if (!cache.has(key)) cache.set(key, sprtStopEstimate(p1, dec, at, alpha, beta, w));
+    const e = cache.get(key)!;
+    if (e.estimate <= pTrue) below++;
+    if (w / at <= pTrue) naiveBelow++;
+    if (e.lo <= pTrue && pTrue <= e.hi) cover++;
+  }
+  return { below: below / runs, naiveBelow: naiveBelow / runs, cover: cover / runs, runs };
 }

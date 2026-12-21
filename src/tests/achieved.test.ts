@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, sequenceBudget, sprtCapCurve, sprtStopEstimate, SPRT_CAPS, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, sequenceBudget, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, SPRT_CAPS, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
 import { betaCdf, betaQuantile, lnGamma, normalQuantile, ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower, sprtOperating, sprtPower } from "@/lib/statistics/power";
 import { mulberry32 } from "@/lib/random/rng";
@@ -324,6 +324,30 @@ describe("after the sequential pass: an estimate corrected for stopping early, a
     expect(sprtStopEstimate(40 / 54, "effect", 12).estimate).toBeLessThan(e.estimate);
     // a stop for no effect pulls the estimate below 1/2
     expect(sprtStopEstimate(40 / 54, "none", 6).estimate).toBeLessThan(0.5);
+  });
+
+  it("an SPRT that ends undecided still gets an interval, ordered by its wins at the cap, and the estimate is median-unbiased in simulation", () => {
+    const cap = 37;
+    const mid = sprtStopEstimate(40 / 54, "undecided", cap, 0.05, 0.2, 22);
+    expect(mid.lo).toBeLessThan(mid.estimate);
+    expect(mid.estimate).toBeLessThan(mid.hi);
+    // more wins at the cap rank the run higher, so the estimate rises
+    expect(sprtStopEstimate(40 / 54, "undecided", cap, 0.05, 0.2, 25).estimate).toBeGreaterThan(mid.estimate);
+    // an undecided run lies between any stop for no effect and any stop for an effect
+    // (22 wins is the fewest an undecided run can have at 37, so it ties with a stop for no effect at the cap)
+    expect(mid.estimate).toBeGreaterThanOrEqual(sprtStopEstimate(40 / 54, "none", cap).estimate);
+    expect(mid.estimate).toBeGreaterThan(sprtStopEstimate(40 / 54, "none", 20).estimate);
+    expect(mid.estimate).toBeLessThan(sprtStopEstimate(40 / 54, "effect", cap).estimate);
+    // the corrected estimate falls below the truth about half the time; the naive share does not
+    for (const pTrue of [0.5, 0.6, 0.74]) {
+      const c = stopEstimateCheck(40 / 54, cap, pTrue, 2000);
+      expect(c.runs).toBe(2000);
+      expect(Math.abs(c.below - 0.5)).toBeLessThan(0.1);
+      expect(Math.abs(c.naiveBelow - 0.5)).toBeGreaterThan(Math.abs(c.below - 0.5));
+      expect(c.cover).toBeGreaterThan(0.93);
+    }
+    // seeded: the same call gives the same numbers
+    expect(stopEstimateCheck(40 / 54, cap, 0.6, 500)).toEqual(stopEstimateCheck(40 / 54, cap, 0.6, 500));
   });
 
   it("four tries at their own 5%: up to 10.9% that one passes by chance, and none passes an even share of 2.5% one way", () => {

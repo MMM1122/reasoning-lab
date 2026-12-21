@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { NextReplicationView, ReplicationResult, SequentialReplicationResult, TrySequenceView } from "@/labs/meta-reasoning/ReplicationViews";
+import { NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { DEFAULT_PORTFOLIO, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 
@@ -65,6 +66,26 @@ describe("the meta lab's replication in Chinese mode", () => {
       expect(text).toContain("误报");
       expect(leftovers(text, ALLOWED)).toEqual([]);
     }
+  });
+
+  it("the rule's whole story lists every test in order, with numbers from the records, and no English outside the kept terms", () => {
+    const text = visible(createElement(RuleStory, { go: () => undefined }));
+    expect(text).toContain("完整经过");
+    expect(leftovers(text, ALLOWED)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(RuleStory, { go: () => undefined }));
+    const steps = [...html.matchAll(/data-select-story-step="([^"]+)" data-numbers="([^"]+)"/g)].map((m) => `${m[1]}=${m[2]}`);
+    expect(steps).toEqual([
+      "tuned=10 / 0",
+      "fresh=4 / 2",
+      "prereg=6 / 1 · p = 0.125",
+      "achieved=81% → 60.8%",
+      "powered=14 / 3 · p = 0.013",
+      "guard=600",
+      "replication=16 / 6 · p = 0.052",
+      "next=950 · SPRT ≈ 459",
+      "sequential=8 / 0 · 0.92 (0.63–1)",
+      "sequence=10.9%",
+    ]);
   });
 
   it("the panel's controls and introductions leave no English outside the kept terms", () => {

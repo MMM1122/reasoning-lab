@@ -5,7 +5,7 @@ import { SEQUENTIAL_START, signTestP, type PreregisteredReport, type SequentialR
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
-import { nextReplication, sequenceBudget, shrinkSweep, sprtCapCurve, sprtStopEstimate } from "@/lib/statistics/achieved";
+import { nextReplication, sequenceBudget, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
 
 /**
@@ -14,6 +14,7 @@ import { RateChart } from "@/labs/planning/PlanTestResults";
  */
 type PreregOutcome = "clear" | "direction" | "reversed";
 
+const pct1 = (x: number) => `${round(100 * x, 1)}%`;
 const pm = (x: { mean: number; half: number } | null) => (x === null ? "—" : `${x.mean > 0 ? "+" : ""}${round(x.mean, 1)} ± ${Number.isFinite(x.half) ? round(x.half, 1) : "∞"}`);
 
 /** Both pre-registered tests at budget 250 pooled: the evidence the replication was planned from. */
@@ -226,13 +227,14 @@ export function SequentialReplicationResult({ report: r, prediction, a, p1 }: { 
         )}
         {verdict}
       </p>
-      {r.decision !== "undecided" && (() => {
-        const est = sprtStopEstimate(p1, r.decision, r.looks.length);
+      {(() => {
+        const est = sprtStopEstimate(p1, r.decision, r.looks.length, 0.05, 0.2, r.rescues);
+        const chk = stopEstimateCheck(p1, nextReplication(ALL_THREE, a)?.maxDecisive ?? r.looks.length, p1);
         return (
-          <p className="text-xs text-muted" data-select-seqrep-estimate={`${round(est.estimate, 3)}|${round(est.lo, 3)}|${round(est.hi, 3)}`}>
+          <p className="text-xs text-muted" data-select-seqrep-estimate={`${round(est.estimate, 3)}|${round(est.lo, 3)}|${round(est.hi, 3)}`} data-check={`${round(100 * chk.below, 1)}|${round(100 * chk.naiveBelow, 1)}|${round(100 * chk.cover, 1)}`}>
             {t(
-              `Corrected for stopping early: ordering outcomes by when and where the test stopped, the median-unbiased estimate of the rescue share is ${round(est.estimate, 2)} (95% interval ${round(est.lo, 2)} to ${round(est.hi, 2)}), against the naive ${round(share, 2)} (${r.rescues} of ${r.looks.length}). The correction pulls the estimate in, but ${r.looks.length} disagreements still leave it wide; the three earlier tests together put the share near 0.77.`,
-              `校正提前停止：按检验停止的时间和位置给结果排序，挽救比例的中位数无偏估计 (median-unbiased estimate) 为 ${round(est.estimate, 2)}（95% 区间 ${round(est.lo, 2)} 到 ${round(est.hi, 2)}），而朴素估计为 ${round(share, 2)}（${r.looks.length} 次中 ${r.rescues} 次）。校正把估计拉近，但 ${r.looks.length} 次分歧仍让它很宽；前三次检验合起来把比例放在 0.77 附近。`,
+              `Corrected for stopping early: ordering outcomes by when and where the test stopped, the median-unbiased estimate of the rescue share is ${round(est.estimate, 2)} (95% interval ${round(est.lo, 2)} to ${round(est.hi, 2)}), against the naive ${round(share, 2)} (${r.rescues} of ${r.looks.length}). The correction pulls the estimate in, but ${r.looks.length} disagreements still leave it wide; the three earlier tests together put the share near 0.77. A check by simulation (${chk.runs.toLocaleString("en-US")} runs of this test at a true share of ${round(p1, 3)}): the corrected estimate fell at or below the truth in ${pct1(chk.below)} of runs, the naive share in only ${pct1(chk.naiveBelow)}, and the interval covered the truth in ${pct1(chk.cover)} (the outcomes are discrete, so these are near 50% and above 95% rather than exact).`,
+              `校正提前停止：按检验停止的时间和位置给结果排序，挽救比例的中位数无偏估计 (median-unbiased estimate) 为 ${round(est.estimate, 2)}（95% 区间 ${round(est.lo, 2)} 到 ${round(est.hi, 2)}），而朴素估计为 ${round(share, 2)}（${r.looks.length} 次中 ${r.rescues} 次）。校正把估计拉近，但 ${r.looks.length} 次分歧仍让它很宽；前三次检验合起来把比例放在 0.77 附近。模拟检查（在真实比例 ${round(p1, 3)} 下运行这个检验 ${chk.runs.toLocaleString("en-US")} 次）：校正后的估计在 ${pct1(chk.below)} 的运行中不高于真值，朴素比例只有 ${pct1(chk.naiveBelow)}，区间覆盖真值的比例为 ${pct1(chk.cover)}（结果是离散的，所以这些只是接近 50%、高于 95%，而非精确）。`,
             )}
           </p>
         );
@@ -309,6 +311,73 @@ export function TrySequenceView({ prediction }: { prediction: SeqBudgetOutcome }
         {t(
           `Each try kept its own 5% rule, but the chance that some try passes when nothing works grew with every one: ${b.rows.map((x) => pct(x.anyPass)).join(", ")}, reaching ${pct(last.anyPass)} after the sequential replication. Had an overall one-way 2.5% (a two-sided 5%) been split evenly over these four tries from the start, ${passSplit === 0 ? "none of them would pass" : `${passSplit} would pass`}: the powered test's p = 0.0127 just misses its 1.25% two-sided share, and the sequential test, stopped after 8 rescues, would have needed about 13 in a row to cross a bound set for ${round(100 * b.share, 3)}%, so whether it would have got there is unknown.${got === prediction ? " — as you predicted." : " — not what you predicted."} A budget split after the fact proves nothing; the point is that the number of tries belongs in the plan before the first one.`,
           `每次尝试都守住了自己的 5% 规则，但在什么都无效时某次尝试通过的机会随每次尝试增长：${b.rows.map((x) => pct(x.anyPass)).join("、")}，序贯复现之后达到 ${pct(last.anyPass)}。如果从一开始就把总的单方向 2.5%（双侧 5%）平均分给这四次尝试，${passSplit === 0 ? "没有一次能通过" : `有 ${passSplit} 次能通过`}：足够功效检验的 p = 0.0127 刚好没达到它 1.25% 的双侧份额；序贯检验在 8 次挽救后停止，而按 ${round(100 * b.share, 3)}% 设定的界值大约需要连续 13 次才能越过，所以它能否到达是未知的。${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}事后分配预算什么也证明不了；要点是尝试的次数应该在第一次之前就写进计划。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+type StoryStep = { id: string; block: string; tag: { en: string; zh: string }; numbers: string; en: string; zh: string };
+
+/**
+ * The rule's whole story on one card: every test of the one-split selection rule on larger towers at budget 250, in the
+ * order it was run, with its numbers and a button to the block that reruns it. Numbers come from the recorded tests and
+ * the same planning functions the blocks use; the one simulated figure (achieved power) is the block's own output.
+ */
+export function RuleStory({ go }: { go: (block: string) => void }) {
+  const { t } = useT();
+  const by = (id: string) => SELECTION_TESTS.find((x) => x.id === id)!;
+  const p = (id: string) => signTestP(by(id).rescued, by(id).lost);
+  const nr = nextReplication(ALL_THREE, 4)!;
+  const seq = by("sequential");
+  const est = sprtStopEstimate(nr.p1, "effect", seq.rescued + seq.lost, 0.05, 0.2, seq.rescued);
+  const b = sequenceBudget([
+    { id: "prereg", kind: "fixed", rescued: by("prereg").rescued, lost: by("prereg").lost },
+    { id: "powered", kind: "fixed", rescued: by("powered").rescued, lost: by("powered").lost },
+    { id: "replication", kind: "fixed", rescued: by("replication").rescued, lost: by("replication").lost },
+    { id: "sequential", kind: "sprt", rescued: seq.rescued, lost: seq.lost, looks: Array(seq.rescued).fill(1), p1: nr.p1, maxDecisive: nr.maxDecisive },
+  ]);
+  const any = b.rows[b.rows.length - 1].anyPass;
+  const rl = (id: string) => `${by(id).rescued} / ${by(id).lost}`;
+  const pp = (id: string) => `p = ${round(p(id), 3)}`;
+  const steps: StoryStep[] = [
+    { id: "tuned", block: "data-select", tag: { en: "exploratory", zh: "探索性" }, numbers: rl("tuned"), en: "Tuned on seeds 1–90, the rule looked perfect, but it was chosen on those very seeds.", zh: "在种子 1–90 上调参后规则看起来完美，但它正是在这些种子上选出来的。" },
+    { id: "fresh", block: "data-select-rep", tag: { en: "shrank", zh: "缩水" }, numbers: rl("fresh"), en: "On fresh seeds 91–180 the edge shrank to 4 against 2.", zh: "在新种子 91–180 上优势缩到 4 对 2。" },
+    { id: "prereg", block: "data-select-prereg", tag: { en: "inconclusive", zh: "无结论" }, numbers: `${rl("prereg")} · ${pp("prereg")}`, en: "The first pre-registered test on seeds 181–360 pointed the right way but was too small to be clear.", zh: "种子 181–360 上的第一次预注册检验方向正确，但规模太小，结果不明确。" },
+    { id: "achieved", block: "data-select-achieved", tag: { en: "warning", zh: "警示" }, numbers: "81% → 60.8%", en: "Sizing the next test from that pilot promised 81% power; counting the pilot's own noise, the simulation in the block gives about 61%.", zh: "用那个预实验确定下一次检验的规模，计划功效为 81%；计入预实验自身的噪声后，该区块的模拟给出约 61%。" },
+    { id: "powered", block: "data-select-powered", tag: { en: "clear", zh: "明确" }, numbers: `${rl("powered")} · ${pp("powered")}`, en: "The powered test on 420 fresh seeds came out clear.", zh: "420 个新种子上的足够功效检验得出明确结果。" },
+    { id: "guard", block: "data-select-guard", tag: { en: "plan", zh: "计划" }, numbers: "600", en: "The replication was sized at 600 seeds from the two pilots pooled; the guard warned that a share shrunk towards a coin flip would need more.", zh: "复现按两次预实验合并确定为 600 个种子；防范提醒说，向抛硬币收缩后的比例需要更多种子。" },
+    { id: "replication", block: "data-select-replication", tag: { en: "failed", zh: "未通过" }, numbers: `${rl("replication")} · ${pp("replication")}`, en: "The pre-registered replication on seeds 781–1380 missed its own threshold by a hair, so by its rule it failed.", zh: "种子 781–1380 上的预注册复现以毫厘之差没达到自己的阈值，按其规则不通过。" },
+    { id: "next", block: "data-select-next", tag: { en: "plan", zh: "计划" }, numbers: `${nr.n} · SPRT ≈ ${Math.round(nr.truths[0].sprtSeeds)}`, en: `Planned from all three tests, a fixed replication needed ${nr.n} seeds; a sequential test (SPRT) expected about ${Math.round(nr.truths[0].sprtSeeds)} for the same power.`, zh: `由全部三次检验规划，固定复现需要 ${nr.n} 个种子；序贯检验 (SPRT) 以同样功效预计约需 ${Math.round(nr.truths[0].sprtSeeds)} 个。` },
+    { id: "sequential", block: "data-select-seqrep", tag: { en: "passed", zh: "通过" }, numbers: `${rl("sequential")} · ${round(est.estimate, 2)} (${round(est.lo, 2)}–${round(est.hi, 2)})`, en: "The sequential replication stopped for an effect after 8 straight rescues on seeds 1381–1532; corrected for stopping early, the share is still uncertain.", zh: "序贯复现在种子 1381–1532 上连续 8 次挽救后停于有效应；按提前停止校正后，比例仍不确定。" },
+    { id: "sequence", block: "data-select-sequence", tag: { en: "budget", zh: "预算" }, numbers: `${round(100 * any, 1)}%`, en: `Four tries at 5% each give a ${round(100 * any, 1)}% chance that some try passes with no effect at all, and no plan split that budget in advance.`, zh: `四次各 5% 的尝试，在完全无效应时某次尝试通过的概率为 ${round(100 * any, 1)}%，而事先没有计划分配这个预算。` },
+  ];
+  return (
+    <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-select-story>
+      <div className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("The rule's whole story", "这条规则的完整经过")}</div>
+      <p className="text-xs text-muted">
+        {t(
+          "Every test of the one-split selection rule on larger towers at budget 250, in the order it was run. Each step links to the block below that reruns it; the numbers are rescued / lost and, for the pre-registered tests, the sign-test p-value.",
+          "在预算 250 的较大积木塔上对单切分选择规则做的每一次检验，按运行顺序排列。每一步都链接到下方可重新运行它的区块；数字为挽救 / 损失，预注册检验还给出符号检验 (sign test) 的 p 值。",
+        )}
+      </p>
+      <ol className="space-y-1 text-xs">
+        {steps.map((s, i) => (
+          <li key={s.id} className="flex flex-wrap items-baseline gap-x-2" data-select-story-step={s.id} data-numbers={s.numbers}>
+            <span className="font-mono text-[11px] text-muted">{i + 1}.</span>
+            <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t(s.tag.en, s.tag.zh)}</span>
+            <span className="font-mono text-[11px]">{s.numbers}</span>
+            <span className="min-w-0 basis-full sm:basis-auto sm:flex-1">{t(s.en, s.zh)}</span>
+            <button className="font-mono text-[11px] text-accent underline-offset-2 hover:underline" onClick={() => go(s.block)} aria-label={t(`go to block: step ${i + 1}`, `前往区块：第 ${i + 1} 步`)}>
+              {t("go to block", "前往区块")}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted" data-select-story-close>
+        {t(
+          "Where it stands: two clear results, one near miss and one early stop, all pointing the same way, and a first estimate that every later test cut down. That fits a small real effect at this one budget, but the evidence is weaker than any single clear p-value suggests, because no try was planned as part of a sequence. A further try should be registered with its share of a planned false-alarm budget (the notebook's calculator can do that).",
+          "目前的状况：两个明确结果、一次险些通过、一次提前停止，方向都一致，而最初的估计被之后每一次检验削减。这符合在这一个预算下存在一个小而真实的效应，但证据比任何单个明确的 p 值看起来都弱，因为没有一次尝试是作为序列的一部分计划的。再做一次尝试应当连同它在计划好的误报预算中的份额一起注册（笔记本的计算器可以做到）。",
         )}
       </p>
     </div>

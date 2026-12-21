@@ -817,6 +817,57 @@ test("a pre-registered notebook entry: plan, size it from a pilot, lock it, then
   await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue("14 rescued, 3 lost, p = 0.013.");
 });
 
+test("a pre-registration planned as one of several tries spends its share of a 5% budget", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The selection rule solves more instances than the prior.");
+  await pr.getByLabel("Test and outcome measure").fill("Paired sign test on fresh seeds, two-sided.");
+  await pr.getByLabel("Decision rule").fill("Support if p is below this try's share of the budget, with more rescues than losses.");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  const at5 = Number((await pr.locator("[data-prereg-plan]").textContent())!.match(/needs (\d+) instances/)![1]);
+  await pr.getByLabel("Part of a planned sequence of tries").check();
+  const b = pr.locator("[data-prereg-budget]");
+  await expect(b).toHaveAttribute("data-prereg-budget", /^\d+\|\d+\|even\|/);
+  await pr.getByRole("spinbutton", { name: "Planned tries" }).fill("4");
+  await pr.getByRole("spinbutton", { name: "This try" }).fill("2");
+  await pr.getByLabel("Spending rule").selectOption("front");
+  await expect(b).toHaveAttribute("data-prereg-budget", "4|2|front|0.0125");
+  await expect(b).toContainText("1.25% left for later tries");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  const plan = pr.locator("[data-prereg-plan]");
+  await expect(plan).toContainText("Try 2 of 4 in a planned 5% budget, front-loaded (halving)");
+  const n = Number((await plan.textContent())!.match(/needs (\d+) instances/)![1]);
+  // a smaller α asks for more instances from the same pilot
+  expect(n).toBeGreaterThan(at5);
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr).toHaveAttribute("data-prereg", "locked");
+  await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", `sign|${n}`);
+  await expect(pr).toContainText("1.25% is left for the later tries");
+  // an interval plan keeps α = 0.05
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr2 = page.locator("[data-prereg]").first();
+  await pr2.getByLabel("Power calculation").selectOption("ratio");
+  await pr2.getByLabel("Part of a planned sequence of tries").check();
+  await expect(pr2.locator("[data-prereg-budget]")).toHaveAttribute("data-prereg-budget", "ratio");
+});
+
+test("the rule's whole story lists every test in order and links each to its block", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const st = page.locator("[data-portfolio] [data-priorcv] [data-select-story]");
+  const steps = st.locator("[data-select-story-step]");
+  await expect(steps).toHaveCount(10);
+  await expect(steps.nth(6)).toHaveAttribute("data-numbers", "16 / 6 · p = 0.052");
+  await expect(steps.nth(8)).toHaveAttribute("data-numbers", "8 / 0 · 0.92 (0.63–1)");
+  await expect(steps.nth(9)).toHaveAttribute("data-numbers", "10.9%");
+  await st.getByRole("button", { name: "go to block: step 7" }).click();
+  await expect(page.locator("[data-select-replication]").first()).toBeInViewport();
+  await st.getByRole("button", { name: "go to block: step 10" }).click();
+  await expect(page.locator("[data-select-sequence]").first()).toBeInViewport();
+});
+
 test("a locked pre-registration travels in a share link and is shown in the shared preview", async ({ page, browser }) => {
   await page.goto("/notebook");
   await page.getByRole("button", { name: "+ New pre-registered entry" }).click();

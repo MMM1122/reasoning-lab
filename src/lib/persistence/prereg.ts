@@ -9,7 +9,7 @@ export type { MarginKind };
  */
 export type PreregPlan =
   /** rescue and loss: the pilot's per-instance rates the size was planned for (kept so the planned power can be shown later) */
-  | { kind: "sign"; n: number; alpha: number; rescue?: number; loss?: number; pilotN?: number; target?: number }
+  | { kind: "sign"; n: number; alpha: number; rescue?: number; loss?: number; pilotN?: number; target?: number; budget?: AlphaBudget }
   /**
    * meanLog and sdLog: the pilot the size was planned for. margin: an equivalence or non-inferiority margin m, so that
    * ratios between 1/(1+m) and 1+m count as "no difference that matters". reestimate: after the first half of n
@@ -18,7 +18,33 @@ export type PreregPlan =
    */
   | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind; reestimate?: boolean; cap?: number; pilotN?: number; target?: number }
   /** Wald's sequential sign test: stop when the evidence for a rescue share p1 (against 1/2) crosses a bound, or at n instances */
-  | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number; pilotN?: number };
+  | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number; pilotN?: number; budget?: AlphaBudget };
+
+/**
+ * A false-alarm budget planned across several tries of the same hypothesis: an overall 5% split over `tries` tests,
+ * evenly or front-loaded (halving: 2.5%, 1.25%, …, the last two equal), with this plan the `index`-th try. The plan's α
+ * is its share; what is left belongs to the later tries.
+ */
+export interface AlphaBudget {
+  tries: number;
+  index: number;
+  rule: "even" | "front";
+}
+
+export const BUDGET_TOTAL = 0.05;
+
+/** The α of the index-th of `tries` tries under a spending rule, out of `total`; the shares always add up to total. */
+export function spendAlpha(tries: number, index: number, rule: AlphaBudget["rule"], total = BUDGET_TOTAL): number {
+  if (rule === "even") return total / tries;
+  return index < tries ? total / 2 ** index : total / 2 ** (tries - 1);
+}
+
+/** What is left of the budget for the tries after this one. */
+export const budgetRemaining = (b: AlphaBudget, total = BUDGET_TOTAL) => {
+  let used = 0;
+  for (let i = 1; i <= b.index; i++) used += spendAlpha(b.tries, i, b.rule, total);
+  return Math.max(0, total - used);
+};
 
 /** What happened, entered after locking: counts for a sign test, or the ratio and its 95% interval. */
 export type PreregOutcome =
@@ -70,7 +96,9 @@ export function preregFingerprint(p: Prereg): string {
   const pilot = pl.pilotN !== undefined ? `|p${pl.pilotN}` : "";
   // a planned power other than 80% (sign and ratio plans; a sequential plan's is 1 − β, already in its print)
   const target = pl.kind !== "sprt" && pl.target !== undefined ? `|t${pl.target}` : "";
-  return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}${pilot}${target}`);
+  // a planned budget across tries
+  const budget = pl.kind !== "ratio" && pl.budget ? `|b${pl.budget.tries}.${pl.budget.index}.${pl.budget.rule}` : "";
+  return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}${pilot}${target}${budget}`);
 }
 
 /** 32-bit FNV-1a over UTF-16 code units (equal to the byte version for ASCII text). */
@@ -108,10 +136,10 @@ export const resultsOpen = (p: Prereg | undefined) => !p || !!p.lockedAt;
  * rates; returns the power of a test on the pilot's size and the instances needed for 80% power (null if none
  * within 4,000, or if wins do not exceed losses).
  */
-export function signTestPlan(wins: number, losses: number, pilotN: number, target = 0.8): { rescue: number; loss: number; powerAtPilot: number; need: number | null } {
+export function signTestPlan(wins: number, losses: number, pilotN: number, target = 0.8, alpha = 0.05): { rescue: number; loss: number; powerAtPilot: number; need: number | null } {
   const rescue = wins / pilotN,
     loss = losses / pilotN;
-  return { rescue, loss, powerAtPilot: signTestPower(pilotN, rescue, loss), need: seedsForPower(rescue, loss, target) };
+  return { rescue, loss, powerAtPilot: signTestPower(pilotN, rescue, loss, alpha), need: seedsForPower(rescue, loss, target, alpha) };
 }
 
 /**
@@ -335,6 +363,14 @@ export function validPrereg(x: unknown): Prereg | null {
     if (pl.pilotN !== undefined && !(isNum(pl.pilotN) && Number.isInteger(pl.pilotN) && pl.pilotN >= 5 && pl.pilotN <= 4000)) return null;
     // a planned power, when given, lies between 50% and 99% (sign and ratio plans only)
     if (pl.target !== undefined && (pl.kind === "sprt" || !(isNum(pl.target) && pl.target >= 0.5 && pl.target <= 0.99))) return null;
+    // a budget across tries: sign and sequential plans only, a whole number of tries from 2 to 20, and α equal to this try's share
+    let budget: AlphaBudget | undefined;
+    if (pl.budget !== undefined) {
+      const b = pl.budget as Record<string, unknown>;
+      if (pl.kind === "ratio" || typeof b !== "object" || b === null || !isNum(b.tries) || !isNum(b.index) || !Number.isInteger(b.tries) || !Number.isInteger(b.index) || b.tries < 2 || b.tries > 20 || b.index < 1 || b.index > b.tries || (b.rule !== "even" && b.rule !== "front")) return null;
+      budget = { tries: b.tries, index: b.index, rule: b.rule };
+      if (Math.abs((pl.alpha as number) - spendAlpha(budget.tries, budget.index, budget.rule)) > 1e-12) return null;
+    }
     if (pl.kind === "sign" && opt("rescue") && opt("loss")) {
       out.plan = { kind: "sign", n: pl.n, alpha: pl.alpha };
       if (isNum(pl.rescue) && isNum(pl.loss)) Object.assign(out.plan, { rescue: pl.rescue, loss: pl.loss });
@@ -353,6 +389,7 @@ export function validPrereg(x: unknown): Prereg | null {
     else return null;
     if (isNum(pl.pilotN)) Object.assign(out.plan, { pilotN: pl.pilotN });
     if (isNum(pl.target)) Object.assign(out.plan, { target: pl.target });
+    if (budget) Object.assign(out.plan, { budget });
   }
   if (r.outcome !== undefined) {
     const oc = r.outcome as Record<string, unknown>;

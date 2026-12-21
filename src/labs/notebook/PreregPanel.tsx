@@ -8,7 +8,7 @@ import { planAchieved, ACHIEVED_PILOTS, PLANNED_TARGETS, type AchievedCurve, typ
 import { ACHIEVED_CANCELLED, useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
 import { RateChart, type RateSeries } from "@/labs/planning/PlanTestResults";
-import { lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
+import { budgetRemaining, spendAlpha, type AlphaBudget, lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const LABELS: Record<(typeof PREREG_FIELDS)[number], { en: string; zh: string; hint: { en: string; zh: string } }> = {
@@ -245,7 +245,16 @@ const achievedAttr = (a: AchievedPower) => `${Math.round(1000 * a.fixed) / 10}|$
 // a planned power other than 80% is named in the plan line (a sequential plan's shows as β)
 const targetLine = (plan: PreregPlan, t: T) => (plan.kind !== "sprt" && plan.target !== undefined && plan.target !== 0.8 ? t(` Sized for ${pct(plan.target)} power.`, ` 按 ${pct(plan.target)} 功效确定规模。`) : "");
 
-const planLine = (plan: PreregPlan, t: T) => basePlanLine(plan, t) + targetLine(plan, t) + reestimateLine(plan, t);
+const budgetLine = (plan: PreregPlan, t: T) => {
+  if (plan.kind === "ratio" || !plan.budget) return "";
+  const b = plan.budget;
+  const left = round(100 * budgetRemaining(b), 3);
+  return b.rule === "even"
+    ? t(` Try ${b.index} of ${b.tries} in a planned 5% budget split evenly: α is this try's share, and ${left}% is left for the later tries.`, ` 计划的 5% 预算平均分给 ${b.tries} 次尝试，这是第 ${b.index} 次：α 是本次的份额，留给之后尝试 ${left}%。`)
+    : t(` Try ${b.index} of ${b.tries} in a planned 5% budget, front-loaded (halving): α is this try's share, and ${left}% is left for the later tries.`, ` 计划的 5% 预算前重（逐次减半）分给 ${b.tries} 次尝试，这是第 ${b.index} 次：α 是本次的份额，留给之后尝试 ${left}%。`);
+};
+
+const planLine = (plan: PreregPlan, t: T) => basePlanLine(plan, t) + targetLine(plan, t) + budgetLine(plan, t) + reestimateLine(plan, t);
 
 const basePlanLine = (plan: PreregPlan, t: T) =>
   plan.kind === "sign"
@@ -368,33 +377,42 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
   const [ratioPilotN, setRatioPilotN] = useState(30);
   const [sprtPilotN, setSprtPilotN] = useState(30);
   const [target, setTarget] = useState(0.8);
+  const [budgetOn, setBudgetOn] = useState(false);
+  const [tries, setTries] = useState(3);
+  const [tryIndex, setTryIndex] = useState(1);
+  const [rule, setRule] = useState<AlphaBudget["rule"]>("even");
   const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null; achieved?: AchievedPower; reestimated?: boolean } | null>(null);
+  // a planned budget across tries sets this plan's α (sign and sequential plans); otherwise α = 0.05
+  const budget: AlphaBudget | null = budgetOn && kind !== "ratio" ? { tries, index: Math.min(tryIndex, tries), rule } : null;
+  const alpha = budget ? spendAlpha(budget.tries, budget.index, budget.rule) : 0.05;
+  const aTxt = String(round(alpha, 6));
   const compute = () => {
     // the planned power: 80% unless chosen otherwise, recorded on the plan only when it differs
     const tp = pct(target);
     const tag = target === 0.8 ? {} : { target };
+    const btag = budget ? { budget } : {};
     if (kind === "sign") {
-      const p = signTestPlan(wins, losses, pilotN, target);
-      const pl: PreregPlan | null = p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05, rescue: p.rescue, loss: p.loss, pilotN, ...tag };
+      const p = signTestPlan(wins, losses, pilotN, target, alpha);
+      const pl: PreregPlan | null = p.need === null ? null : { kind: "sign", n: p.need, alpha, rescue: p.rescue, loss: p.loss, pilotN, ...tag, ...btag };
       setPlan({
         plan: pl,
         achieved: pl ? (planAchieved(pl) ?? undefined) : undefined,
         text: t(
-          `Pilot ${wins} wins / ${losses} losses in ${pilotN}: a test of ${pilotN} instances has ${Math.round(100 * p.powerAtPilot)}% power; ${tp} power needs ${p.need === null ? "more than 4,000 instances (or the pilot shows no edge)" : `${p.need} instances`} (exact paired sign test, two-sided, α = 0.05).`,
-          `预实验 ${pilotN} 个中胜 ${wins} 负 ${losses}：${pilotN} 个实例的检验功效为 ${Math.round(100 * p.powerAtPilot)}%；${tp} 功效需要${p.need === null ? "超过 4,000 个实例（或预实验没有优势）" : ` ${p.need} 个实例`}（精确配对符号检验，双侧，α = 0.05）。`,
-        ),
+          `Pilot ${wins} wins / ${losses} losses in ${pilotN}: a test of ${pilotN} instances has ${Math.round(100 * p.powerAtPilot)}% power; ${tp} power needs ${p.need === null ? "more than 4,000 instances (or the pilot shows no edge)" : `${p.need} instances`} (exact paired sign test, two-sided, α = ${aTxt}).`,
+          `预实验 ${pilotN} 个中胜 ${wins} 负 ${losses}：${pilotN} 个实例的检验功效为 ${Math.round(100 * p.powerAtPilot)}%；${tp} 功效需要${p.need === null ? "超过 4,000 个实例（或预实验没有优势）" : ` ${p.need} 个实例`}（精确配对符号检验，双侧，α = ${aTxt}）。`,
+        ) + (pl ? budgetLine(pl, t) : ""),
       });
     } else if (kind === "sprt") {
       const beta = Math.round(100 * (1 - target)) / 100;
-      const b = sprtBounds(p1, 0.05, beta);
-      const pl: PreregPlan = { kind: "sprt", n: maxN, alpha: 0.05, beta, p1, pilotN: sprtPilotN };
+      const b = sprtBounds(p1, alpha, beta);
+      const pl: PreregPlan = { kind: "sprt", n: maxN, alpha, beta, p1, pilotN: sprtPilotN, ...btag };
       setPlan({
         plan: pl,
         achieved: planAchieved(pl) ?? undefined,
         text: t(
-          `SPRT for a win share of ${round(p1, 3)} against 1/2 (α = 0.05, β = ${beta}), at most ${maxN} instances: each win adds ${round(b.win, 3)} to the log-likelihood ratio and each loss ${round(b.lose, 3)}; stop for an effect at ${round(b.up, 3)} and for no effect at ${round(b.down, 3)}. Record every look in order.`,
-          `SPRT，胜率 ${round(p1, 3)} 对 1/2（α = 0.05，β = ${beta}），至多 ${maxN} 个实例：每次胜使对数似然比加 ${round(b.win, 3)}，每次负加 ${round(b.lose, 3)}；达到 ${round(b.up, 3)} 时因有效果而停止，达到 ${round(b.down, 3)} 时因无效果而停止。按顺序记录每次查看。`,
-        ),
+          `SPRT for a win share of ${round(p1, 3)} against 1/2 (α = ${aTxt}, β = ${beta}), at most ${maxN} instances: each win adds ${round(b.win, 3)} to the log-likelihood ratio and each loss ${round(b.lose, 3)}; stop for an effect at ${round(b.up, 3)} and for no effect at ${round(b.down, 3)}. Record every look in order.`,
+          `SPRT，胜率 ${round(p1, 3)} 对 1/2（α = ${aTxt}，β = ${beta}），至多 ${maxN} 个实例：每次胜使对数似然比加 ${round(b.win, 3)}，每次负加 ${round(b.lose, 3)}；达到 ${round(b.up, 3)} 时因有效果而停止，达到 ${round(b.down, 3)} 时因无效果而停止。按顺序记录每次查看。`,
+        ) + budgetLine(pl, t),
       });
     } else {
       // a re-estimated plan keeps the same first size and adds the interim rule to the plan and its text
@@ -511,6 +529,31 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
                 ))}
               </select>
             </label>
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={budgetOn} onChange={(e) => setBudgetOn(e.target.checked)} aria-label={t("Part of a planned sequence of tries", "属于计划中的一系列尝试")} />
+              {t("one of several planned tries", "计划中多次尝试之一")}
+            </label>
+            {budgetOn && (
+              <span className="flex flex-wrap items-center gap-1" data-prereg-budget={kind === "ratio" ? "ratio" : `${tries}|${Math.min(tryIndex, tries)}|${rule}|${aTxt}`}>
+                <label className="flex items-center gap-1">
+                  {t("tries", "尝试次数")}
+                  <input type="number" min={2} max={20} className="w-14 border border-line bg-bg px-1 py-0.5 font-mono text-[12px] text-fg" value={tries} onChange={(e) => setTries(Math.max(2, Math.min(20, Math.round(Number(e.target.value)) || 2)))} aria-label={t("Planned tries", "计划尝试次数")} />
+                </label>
+                <label className="flex items-center gap-1">
+                  {t("this is try", "这是第几次")}
+                  <input type="number" min={1} max={tries} className="w-14 border border-line bg-bg px-1 py-0.5 font-mono text-[12px] text-fg" value={Math.min(tryIndex, tries)} onChange={(e) => setTryIndex(Math.max(1, Math.round(Number(e.target.value)) || 1))} aria-label={t("This try", "本次尝试")} />
+                </label>
+                <select className={selectClass} value={rule} onChange={(e) => setRule(e.target.value as AlphaBudget["rule"])} aria-label={t("Spending rule", "分配规则")}>
+                  <option value="even">{t("even shares", "平均分配")}</option>
+                  <option value="front">{t("front-loaded (halving)", "前重（逐次减半）")}</option>
+                </select>
+                <span className="font-mono text-[11px] text-muted">
+                  {kind === "ratio"
+                    ? t("(interval plans keep α = 0.05)", "（区间计划保持 α = 0.05）")
+                    : t(`α = ${aTxt} of 5%; ${round(100 * budgetRemaining(budget!), 3)}% left for later tries`, `α = ${aTxt}（共 5%）；留给之后尝试 ${round(100 * budgetRemaining(budget!), 3)}%`)}
+                </span>
+              </span>
+            )}
             <button className={buttonClass} onClick={compute} disabled={kind === "sign" && wins + losses > pilotN}>
               {t("Compute", "计算")}
             </button>

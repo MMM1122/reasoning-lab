@@ -346,9 +346,9 @@ function ExperimentLink({ draft, set }: { draft: QuestionDraft; set: (p: Partial
   }
 
   return (
-    <fieldset className="space-y-2 border border-line p-3">
+    <fieldset className="min-w-0 max-w-full space-y-2 border border-line p-3">
       <legend className={`${label} px-1`}>{t("Linked experiment (optional)", "关联实验（可选）")}</legend>
-      <select className={selectClass} value={draft.experimentId} onChange={(e) => set({ experimentId: e.target.value, answerSource: null })} aria-label={t("Linked experiment", "关联实验")}>
+      <select className={`${selectClass} max-w-full`} value={draft.experimentId} onChange={(e) => set({ experimentId: e.target.value, answerSource: null })} aria-label={t("Linked experiment", "关联实验")}>
         <option value="">{entries.length ? t("— none —", "— 无 —") : t("— no saved experiments yet —", "— 还没有保存的实验 —")}</option>
         {entries.map((e) => (
           <option key={e.id} value={e.id}>

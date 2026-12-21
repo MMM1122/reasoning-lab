@@ -3,7 +3,7 @@ import { familyReport, outcomeFromRows, parseLooks, registeredReport, validPrere
 import { sequentialSignTest } from "@/lib/statistics/power";
 import { decodeShare, encodeShare, toSharedEntry } from "@/lib/persistence/share";
 import { signTestP } from "@/lib/statistics/power";
-import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan } from "@/lib/persistence/prereg";
+import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan, spendAlpha, budgetRemaining, BUDGET_TOTAL } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const filled = { hypothesis: "The rule solves more", test: "Sign test on seeds 361–780", sampleSize: "420", decisionRule: "p < 0.05 and wins > losses" };
@@ -45,6 +45,49 @@ describe("the notebook's pre-registration", () => {
     expect(s.need).toBe(420);
     expect(signTestPlan(1, 1, 180).need).toBeNull();
     expect(ratioTestPlan(-0.1, 0.2)).toBe(32);
+  });
+});
+
+describe("a false-alarm budget planned across tries", () => {
+  it("each rule's shares add up to the whole 5%, and front-loading halves until the last two", () => {
+    for (const tries of [2, 3, 4, 7, 20])
+      for (const rule of ["even", "front"] as const) {
+        let sum = 0;
+        for (let i = 1; i <= tries; i++) sum += spendAlpha(tries, i, rule);
+        expect(sum).toBeCloseTo(BUDGET_TOTAL, 12);
+        expect(budgetRemaining({ tries, index: tries, rule })).toBeCloseTo(0, 12);
+      }
+    expect([1, 2, 3, 4].map((i) => spendAlpha(4, i, "front"))).toEqual([0.025, 0.0125, 0.00625, 0.00625]);
+    expect(spendAlpha(4, 2, "even")).toBe(0.0125);
+    expect(budgetRemaining({ tries: 4, index: 2, rule: "front" })).toBeCloseTo(0.0125, 12);
+  });
+
+  it("a smaller α asks for more instances from the same pilot", () => {
+    const at5 = signTestPlan(14, 3, 420).need!;
+    const at125 = signTestPlan(14, 3, 420, 0.8, spendAlpha(4, 2, "front")).need!;
+    expect(at125).toBeGreaterThan(at5);
+    expect(signTestPlan(14, 3, 420, 0.8, 0.0125).powerAtPilot).toBeLessThan(signTestPlan(14, 3, 420).powerAtPilot);
+  });
+
+  it("joins the fingerprint only when present, survives a round trip, and is rejected when α is not its share", () => {
+    const plan = { kind: "sign" as const, n: 900, alpha: 0.0125 };
+    const base = { ...emptyPrereg(), ...filled, plan };
+    const withB = { ...base, plan: { ...plan, budget: { tries: 4, index: 2, rule: "front" as const } } };
+    expect(preregFingerprint(withB)).not.toBe(preregFingerprint(base));
+    expect(preregFingerprint({ ...withB, plan: { ...withB.plan, budget: { tries: 4, index: 2, rule: "even" as const } } })).not.toBe(preregFingerprint(withB));
+    const l = lockPrereg(withB, "", 1000);
+    expect(validPrereg(JSON.parse(JSON.stringify(l)))).toEqual(l);
+    // α must be this try's share
+    expect(validPrereg({ ...l, plan: { ...l.plan, alpha: 0.05 } })).toBeNull();
+    // no budget on a ratio plan, and tries and index must make sense
+    expect(validPrereg({ ...l, plan: { kind: "ratio", n: 30, alpha: 0.0125, budget: { tries: 4, index: 2, rule: "front" } } })).toBeNull();
+    expect(validPrereg({ ...l, plan: { ...l.plan, budget: { tries: 4, index: 5, rule: "front" } } })).toBeNull();
+    expect(validPrereg({ ...l, plan: { ...l.plan, budget: { tries: 1, index: 1, rule: "even" } } })).toBeNull();
+    expect(validPrereg({ ...l, plan: { ...l.plan, budget: { tries: 4, index: 2, rule: "late" } } })).toBeNull();
+    // a sequential plan can carry one too
+    const sp = { kind: "sprt" as const, n: 37, alpha: spendAlpha(3, 3, "even"), beta: 0.2, p1: 0.741, budget: { tries: 3, index: 3, rule: "even" as const } };
+    const ls = lockPrereg({ ...emptyPrereg(), ...filled, plan: sp }, "", 1000);
+    expect(validPrereg(JSON.parse(JSON.stringify(ls)))).toEqual(ls);
   });
 });
 
