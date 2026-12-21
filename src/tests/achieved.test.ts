@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, achievedCurve, planAchieved, signAchievedPower, sprtAchievedPower } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, achievedCurve, plannedFor, planAchieved, runAchievedJob, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
-import { seedsForPower, signTestPower, sprtPower } from "@/lib/statistics/power";
-import { emptyPrereg, preregFingerprint, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { normalQuantile, ratioTestSize, seedsForPower, signTestPower, sprtPower } from "@/lib/statistics/power";
+import { emptyPrereg, planPower, preregFingerprint, reestimatedSize, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
+import { SELECTION_TESTS } from "@/data/findings";
 import { minFont, tickStride } from "@/hooks/useSvgScale";
 
 describe("achieved power for sign-test and sequential plans", () => {
@@ -95,6 +96,68 @@ describe("achieved power against pilot size", () => {
 
   it("a ratio plan without its pilot's mean and SD has no curve", () => {
     expect(achievedCurve({ kind: "ratio", n: 58, alpha: 0.05 })).toBeNull();
+  });
+});
+
+describe("planning for more than 80% power", () => {
+  const ach = (r: ReturnType<typeof targetSearch>) => r!.rows.map((x) => (x.achieved === null ? null : Math.round(1000 * x.achieved) / 10));
+  it("the normal quantile matches tabled values, and ratio tests size by hand at 90%", () => {
+    expect(normalQuantile(0.8)).toBeCloseTo(0.841621, 6);
+    expect(normalQuantile(0.9)).toBeCloseTo(1.281552, 6);
+    expect(normalQuantile(0.95)).toBeCloseTo(1.644854, 6);
+    expect(normalQuantile(0.975)).toBeCloseTo(1.959964, 6);
+    expect(normalQuantile(0.01)).toBeCloseTo(-2.326348, 6);
+    expect(normalQuantile(0)).toBeNaN();
+    // ((1.959964 + 1.281552) × 0.2 / 0.1)² = 6.483² = 42.03 → 43
+    expect(ratioTestSize(-0.1, 0.2, 400, 0.9)).toBe(43);
+    expect(ratioTestSize(-0.1, 0.2)).toBe(32);
+  });
+
+  it("re-sizes each kind of plan for a planned power, recording it only when it is not 80%", () => {
+    const sign: PreregPlan = { kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, pilotN: 180 };
+    expect(plannedFor(sign, 0.9)).toEqual({ ...sign, n: 530, target: 0.9 });
+    expect(plannedFor({ ...sign, target: 0.9 }, 0.8)).toEqual(sign);
+    expect(planPower(plannedFor(sign, 0.9)!)!).toBeGreaterThanOrEqual(0.9);
+    const sprt: PreregPlan = { kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6 };
+    expect(plannedFor(sprt, 0.9)).toEqual({ ...sprt, beta: 0.1 });
+    expect(plannedFor({ kind: "sign", n: 10, alpha: 0.05, rescue: 0.1, loss: 0.2 }, 0.9)).toBeNull();
+    // a re-estimated plan keeps its planned power at the interim
+    const re: PreregPlan = { kind: "ratio", n: 43, alpha: 0.05, meanLog: -0.1, sdLog: 0.2, reestimate: true, target: 0.9 };
+    expect(reestimatedSize(re, 0.2)).toBe(43);
+    expect(reestimatedSize({ ...re, target: undefined }, 0.2)).toBe(32);
+  });
+
+  it("raising the planned power cannot rescue the meta lab's 6-1 pilot, but does rescue a ratio plan", () => {
+    const sign = targetSearch({ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, pilotN: 180 })!;
+    expect(sign.rows.map((r) => r.n)).toEqual([420, 460, 530, 630]);
+    expect(ach(sign)).toEqual([60.8, 65.7, 70.9, 74.7]);
+    expect(sign.first).toBeNull();
+    const ratio = targetSearch({ kind: "ratio", n: 32, alpha: 0.05, meanLog: -0.1, sdLog: 0.2, pilotN: 30 })!;
+    expect(ratio.rows.map((r) => r.n)).toEqual([32, 36, 43, 52]);
+    expect(ach(ratio)).toEqual([76.6, 78, 80.7, 83.7]);
+    expect(ratio.first).toBe(0.9);
+    const sprt = targetSearch({ kind: "sprt", n: 420, alpha: 0.05, beta: 0.2, p1: 6 / 7, pilotN: 30 })!;
+    expect(sprt.first).toBe(0.8);
+    expect(targetSearch({ kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6 })).toBeNull();
+    expect(runAchievedJob({ kind: "targets", plan: { kind: "sprt", n: 420, alpha: 0.05, beta: 0.2, p1: 6 / 7, pilotN: 30 } })).toEqual({ kind: "targets", search: sprt });
+  });
+
+  it("a replication planned from both pre-registered tests needs 470 seeds at 80% and achieves 80% only when planned for 90%", () => {
+    const pre = SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered");
+    const [w, l] = [pre.reduce((a, x) => a + x.rescued, 0), pre.reduce((a, x) => a + x.lost, 0)];
+    expect([w, l]).toEqual([20, 4]);
+    const r = targetSearch({ kind: "sign", n: 420, alpha: 0.05, rescue: w / 600, loss: l / 600, pilotN: 600 })!;
+    expect(r.rows.map((x) => `${x.n}:${Math.round(1000 * x.achieved!) / 10}`)).toEqual(["470:73.9", "520:78", "600:83.9", "720:88.5"]);
+    expect(r.first).toBe(0.9);
+  }, 60_000);
+
+  it("the planned power joins the fingerprint only when present, and is checked", () => {
+    const base = { ...emptyPrereg(), hypothesis: "h", test: "t", sampleSize: "s", decisionRule: "d" };
+    const plan: PreregPlan = { kind: "sign", n: 530, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180 };
+    expect(preregFingerprint({ ...base, plan: { ...plan, target: 0.9 } })).not.toBe(preregFingerprint({ ...base, plan }));
+    expect(validPrereg({ ...base, plan: { ...plan, target: 0.9 } })!.plan).toEqual({ ...plan, target: 0.9 });
+    for (const bad of [0.4, 1]) expect(validPrereg({ ...base, plan: { ...plan, target: bad } })).toBeNull();
+    expect(validPrereg({ ...base, plan: { kind: "sprt", n: 200, alpha: 0.05, beta: 0.1, p1: 0.6, target: 0.9 } as PreregPlan })).toBeNull();
   });
 });
 

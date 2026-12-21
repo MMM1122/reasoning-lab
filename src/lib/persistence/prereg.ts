@@ -9,14 +9,14 @@ export type { MarginKind };
  */
 export type PreregPlan =
   /** rescue and loss: the pilot's per-instance rates the size was planned for (kept so the planned power can be shown later) */
-  | { kind: "sign"; n: number; alpha: number; rescue?: number; loss?: number; pilotN?: number }
+  | { kind: "sign"; n: number; alpha: number; rescue?: number; loss?: number; pilotN?: number; target?: number }
   /**
    * meanLog and sdLog: the pilot the size was planned for. margin: an equivalence or non-inferiority margin m, so that
    * ratios between 1/(1+m) and 1+m count as "no difference that matters". reestimate: after the first half of n
    * instances, re-measure the SD and recompute the size with the pilot's mean kept (never below the interim); needs
    * meanLog and sdLog. cap: the most instances a re-estimated plan may grow to (400 when left out).
    */
-  | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind; reestimate?: boolean; cap?: number; pilotN?: number }
+  | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind; reestimate?: boolean; cap?: number; pilotN?: number; target?: number }
   /** Wald's sequential sign test: stop when the evidence for a rescue share p1 (against 1/2) crosses a bound, or at n instances */
   | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number; pilotN?: number };
 
@@ -68,7 +68,9 @@ export function preregFingerprint(p: Prereg): string {
         ? pl.rescue !== undefined ? `|r${pl.rescue}|l${pl.loss}` : ""
         : `${pl.meanLog !== undefined ? `|m${pl.meanLog}|s${pl.sdLog}` : ""}${pl.margin !== undefined ? `|e${pl.margin}|${pl.marginKind}` : ""}${pl.reestimate ? "|re" : ""}${pl.cap !== undefined ? `|c${pl.cap}` : ""}`;
   const pilot = pl.pilotN !== undefined ? `|p${pl.pilotN}` : "";
-  return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}${pilot}`);
+  // a planned power other than 80% (sign and ratio plans; a sequential plan's is 1 − β, already in its print)
+  const target = pl.kind !== "sprt" && pl.target !== undefined ? `|t${pl.target}` : "";
+  return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}${pilot}${target}`);
 }
 
 /** 32-bit FNV-1a over UTF-16 code units (equal to the byte version for ASCII text). */
@@ -106,18 +108,18 @@ export const resultsOpen = (p: Prereg | undefined) => !p || !!p.lockedAt;
  * rates; returns the power of a test on the pilot's size and the instances needed for 80% power (null if none
  * within 4,000, or if wins do not exceed losses).
  */
-export function signTestPlan(wins: number, losses: number, pilotN: number): { rescue: number; loss: number; powerAtPilot: number; need: number | null } {
+export function signTestPlan(wins: number, losses: number, pilotN: number, target = 0.8): { rescue: number; loss: number; powerAtPilot: number; need: number | null } {
   const rescue = wins / pilotN,
     loss = losses / pilotN;
-  return { rescue, loss, powerAtPilot: signTestPower(pilotN, rescue, loss), need: seedsForPower(rescue, loss) };
+  return { rescue, loss, powerAtPilot: signTestPower(pilotN, rescue, loss), need: seedsForPower(rescue, loss, target) };
 }
 
 /**
  * Sample size for a test of a mean log ratio (normal approximation, 95% interval, 80% power): without a margin, for the
  * interval to exclude 1; with one, for it to fall inside the margin (equivalence) or below its top (non-inferiority).
  */
-export const ratioTestPlan = (meanLog: number, sdLog: number, margin?: number, kind: MarginKind = "equivalence", cap = 400) =>
-  margin === undefined ? ratioTestSize(meanLog, sdLog, cap) : marginTestSize(meanLog, sdLog, margin, kind, cap);
+export const ratioTestPlan = (meanLog: number, sdLog: number, margin?: number, kind: MarginKind = "equivalence", cap = 400, target = 0.8) =>
+  margin === undefined ? ratioTestSize(meanLog, sdLog, cap, target) : marginTestSize(meanLog, sdLog, margin, kind, cap, target);
 
 /** Where a re-estimated plan looks: after the first half of its planned instances (rounded up). */
 export const reestimateInterim = (plan: { n: number }) => Math.ceil(plan.n / 2);
@@ -129,7 +131,7 @@ export const reestimateInterim = (plan: { n: number }) => Math.ceil(plan.n / 2);
  */
 export function reestimatedSize(plan: PreregPlan, interimSdLog: number): number | null {
   if (plan.kind !== "ratio" || plan.meanLog === undefined) return null;
-  return Math.max(reestimateInterim(plan), ratioTestPlan(plan.meanLog, interimSdLog, plan.margin, plan.marginKind, plan.cap ?? 400));
+  return Math.max(reestimateInterim(plan), ratioTestPlan(plan.meanLog, interimSdLog, plan.margin, plan.marginKind, plan.cap ?? 400, plan.target ?? 0.8));
 }
 
 /** The ratios a margin m accepts as "no difference that matters": 1/(1+m) to 1+m. */
@@ -328,6 +330,8 @@ export function validPrereg(x: unknown): Prereg | null {
     const opt = (k: string) => pl[k] === undefined || isNum(pl[k]);
     // a pilot size, when given, is a whole number of at least 5 (the calculator's smallest)
     if (pl.pilotN !== undefined && !(isNum(pl.pilotN) && Number.isInteger(pl.pilotN) && pl.pilotN >= 5 && pl.pilotN <= 4000)) return null;
+    // a planned power, when given, lies between 50% and 99% (sign and ratio plans only)
+    if (pl.target !== undefined && (pl.kind === "sprt" || !(isNum(pl.target) && pl.target >= 0.5 && pl.target <= 0.99))) return null;
     if (pl.kind === "sign" && opt("rescue") && opt("loss")) {
       out.plan = { kind: "sign", n: pl.n, alpha: pl.alpha };
       if (isNum(pl.rescue) && isNum(pl.loss)) Object.assign(out.plan, { rescue: pl.rescue, loss: pl.loss });
@@ -345,6 +349,7 @@ export function validPrereg(x: unknown): Prereg | null {
     else if (pl.kind === "sprt" && isNum(pl.beta) && isNum(pl.p1) && pl.p1 > 0.5 && pl.p1 < 1) out.plan = { kind: "sprt", n: pl.n, alpha: pl.alpha, beta: pl.beta, p1: pl.p1 };
     else return null;
     if (isNum(pl.pilotN)) Object.assign(out.plan, { pilotN: pl.pilotN });
+    if (isNum(pl.target)) Object.assign(out.plan, { target: pl.target });
   }
   if (r.outcome !== undefined) {
     const oc = r.outcome as Record<string, unknown>;

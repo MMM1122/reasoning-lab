@@ -998,6 +998,21 @@ test("achieved power for sign and sequential plans: the calculator, the locked p
   await expect(pr.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "60.8|90.9");
   await expect(pr.locator("[data-prereg-achieved]")).toContainText("if the pilot's win and loss rates were the truth");
   await expect(pr.locator("[data-prereg-achieved]")).toContainText("passed in 61% of 1,000 studies");
+  // which planned power achieves 80%? none for this pilot, run in the background worker
+  await pr.getByRole("button", { name: "▶ Which planned power achieves 80%?" }).click();
+  const search = pr.locator("[data-target-search]");
+  await expect(search).toHaveAttribute("data-target-search", "60.8|65.7|70.9|74.7", { timeout: 30000 });
+  await expect(search).toHaveAttribute("data-target-first", "none");
+  await expect(pr.locator("[data-achieved-curve-block]")).toHaveAttribute("data-achieved-worker", "1");
+  await expect(search.locator('[data-target-row="0.9"]')).toContainText("530");
+  await expect(search.locator("[data-target-summary]")).toContainText("show no edge and plan no test");
+  // planning for 90% records the target and sizes for it
+  await pr.getByLabel("Planned power").selectOption("0.9");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("90% power needs 530 instances");
+  await expect(pr.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "70.9|91.4");
+  await pr.getByLabel("Planned power").selectOption("0.8");
+  await pr.getByRole("button", { name: "Compute" }).click();
   await pr.getByRole("button", { name: "↓ Use this size" }).click();
   await pr.getByLabel("Decision rule").fill("p < 0.05 with more wins.");
   await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
@@ -1054,6 +1069,15 @@ test("the meta lab's powered design: achieved power from a fresh 180-seed pilot 
   await expect(r).toHaveAttribute("data-select-achieved-result", "60.8|90.9");
   await expect(r).toContainText("passed in 60.8% of 1,000 studies");
   await expect(r).toContainText("not what you predicted");
+  // a replication planned from both pre-registered tests, in the background worker
+  const rp = p.locator("[data-priorcv] [data-select-replan]");
+  await rp.getByLabel("Replication size prediction").selectOption("more");
+  await rp.getByRole("button", { name: "▶ Plan the replication at 80%, 85%, 90% and 95% power" }).click();
+  const res = rp.locator("[data-select-replan-result]");
+  await expect(res).toHaveAttribute("data-select-replan-result", "470:73.9|520:78|600:83.9|720:88.5", { timeout: 60000 });
+  await expect(res).toHaveAttribute("data-first", "0.9");
+  await expect(res).toContainText("as you predicted");
+  await expect(res).toContainText("winner's curse");
 });
 
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {

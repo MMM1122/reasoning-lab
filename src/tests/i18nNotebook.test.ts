@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers as leftoversOf, visible } from "./zhRender";
-import { AchievedCurveView, PreregPanel, PreregSummary } from "@/labs/notebook/PreregPanel";
-import type { AchievedCurve } from "@/lib/statistics/achieved";
+import { AchievedCurveView, PreregPanel, PreregSummary, TargetSearchView } from "@/labs/notebook/PreregPanel";
+import type { AchievedCurve, TargetSearch } from "@/lib/statistics/achieved";
 import { ReportTour } from "@/labs/notebook/ReportTour";
 import { emptyPrereg, lockPrereg, type Prereg, type PreregPlan } from "@/lib/persistence/prereg";
 import type { NotebookEntry } from "@/store/notebook";
@@ -52,6 +52,14 @@ describe("the notebook's pre-registration, report and tour in Chinese mode", () 
       [{ points: pts, first: null, target: 0.8, ceiling: 0.81, studies: 2000 }, "ratio"],
     ];
     for (const [curve, kind] of curves) texts.push(visible(createElement(AchievedCurveView, { curve, kind, n: 200, unit: kind === "sprt" ? "个分出胜负的实例" : "个实例" })));
+    // the planned-power search: one that reaches 80%, a sequential plan held back by its cap, and pilots that plan no test
+    const rows = [0.8, 0.85, 0.9, 0.95].map((target, i) => ({ target, n: 420 + 40 * i, planned: target + 0.01, achieved: 0.6 + 0.07 * i, testedShare: 0.9 }));
+    const searches: [TargetSearch, PreregPlan["kind"]][] = [
+      [{ rows, first: 0.95 }, "ratio"],
+      [{ rows: rows.map((r) => ({ ...r, achieved: 0.5 })), first: null }, "sprt"],
+      [{ rows: rows.map((r) => ({ ...r, achieved: 0.6 })), first: null }, "sign"],
+    ];
+    for (const [search, kind] of searches) texts.push(visible(createElement(TargetSearchView, { search, kind, pilotN: 30, unit: kind === "sprt" ? "个分出胜负的实例" : "个实例" })));
     const bad = texts.map(leftovers).filter((l) => l.length);
     expect(bad).toEqual([]);
   });

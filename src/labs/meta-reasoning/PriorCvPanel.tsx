@@ -10,7 +10,8 @@ import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
-import { signAchievedPower } from "@/lib/statistics/achieved";
+import { signAchievedPower, type TargetSearch } from "@/lib/statistics/achieved";
+import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import type { AchievedPower } from "@/lib/statistics/reestimateSim";
 
 type SelOutcome = "more" | "cheaper" | "neither";
@@ -113,6 +114,12 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   // achieved power of the powered design: the 6-and-1 pilot rates taken as the truth, pilot and test both redrawn
   const [achPrediction, setAchPrediction] = useState<"80" | "60" | "40" | "">("");
   const [achShown, setAchShown] = useState<{ a: AchievedPower; prediction: "80" | "60" | "40" } | null>(null);
+  // a replication planned from both pre-registered tests at budget 250, run in the achieved-power worker
+  const achJobs = useAchievedJobs();
+  const [repPlanPrediction, setRepPlanPrediction] = useState<"fewer" | "about" | "more" | "">("");
+  const [repPlan, setRepPlan] = useState<{ search: TargetSearch; prediction: "fewer" | "about" | "more" } | null>(null);
+  const prePooled = SELECTION_TESTS.filter((x) => x.id === "prereg" || x.id === "powered").reduce((a, x) => ({ rescued: a.rescued + x.rescued, lost: a.lost + x.lost }), { rescued: 0, lost: 0 });
+  const pooledSeeds = 180 + 420;
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
   const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
   const [bnd, setBnd] = useState<{ report: BoundaryReport; key: string; prediction: BoundaryOutcome } | null>(null);
@@ -1722,6 +1729,73 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                     `检验在 ${a.studies} 次研究中通过 ${round(100 * a.fixed, 1)}%，${round(100 * (1 - a.testedShare), 1)}% 的新预实验没有显示优势，根本没有计划检验。${got === achShown.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}即使效应正如种子 181–360 所示，这样确定规模的设计也只有约五分之三的时候得出明确结果，所以下面的明确结果是更可能的结局而非必然，同样规模的复现很可能失败。`,
                   )}
                 </p>
+              );
+            })()}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-replan>
+            <p className="text-xs text-muted">
+              {t(
+                `Planning a replication: pool both pre-registered tests at budget 250 (seeds 181–360 and 361–780), ${prePooled.rescued} rescues and ${prePooled.lost} losses in ${pooledSeeds} seeds, size a fresh replication from those rates at each planned power, and check its achieved power from evidence of the same size.`,
+                `规划复现：合并预算 250 下的两次预注册检验（种子 181–360 和 361–780），${pooledSeeds} 个种子中挽救 ${prePooled.rescued} 个、丢 ${prePooled.lost} 个，按每个计划功效由这些比率确定新复现的规模，并检查在同样规模的证据下它的实际功效 (achieved power)。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Sized for 80% power from the pooled rates, the replication needs…", "按合并比率以 80% 功效确定规模，复现需要……")}</span>
+              <select className={`${selectClass} max-w-full`} value={repPlanPrediction} onChange={(e) => setRepPlanPrediction(e.target.value as "fewer" | "about" | "more" | "")} aria-label={t("Replication size prediction", "复现规模预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="fewer">{t("fewer seeds than the 420 of the powered test", "比足够功效检验的 420 个种子更少")}</option>
+                <option value="about">{t("about the same (within 10% of 420)", "大致相同（420 的 10% 以内）")}</option>
+                <option value="more">{t("more than 420 seeds", "多于 420 个种子")}</option>
+              </select>
+            </label>
+            <button
+              className={buttonClass}
+              disabled={repPlanPrediction === "" || achJobs.busy !== null}
+              onClick={() => {
+                const prediction = repPlanPrediction;
+                if (!prediction) return;
+                achJobs.run({ kind: "targets", plan: { kind: "sign", n: 420, alpha: 0.05, rescue: prePooled.rescued / pooledSeeds, loss: prePooled.lost / pooledSeeds, pilotN: pooledSeeds } }).then((r) => {
+                  if (r.kind === "targets" && r.search) setRepPlan({ search: r.search, prediction });
+                });
+              }}
+            >
+              {achJobs.busy ? (achJobs.progress ? t(`Computing… ${achJobs.progress.done} of ${achJobs.progress.total}`, `计算中… ${achJobs.progress.done} / ${achJobs.progress.total}`) : t("Computing…", "计算中…")) : t("▶ Plan the replication at 80%, 85%, 90% and 95% power", "▶ 按 80%、85%、90% 和 95% 功效规划复现")}
+            </button>
+            {repPlan && (() => {
+              const rows = repPlan.search.rows;
+              const r80 = rows[0];
+              const got: "fewer" | "about" | "more" = r80.n === null || r80.n > 462 ? "more" : r80.n < 378 ? "fewer" : "about";
+              const hit = repPlan.search.first === null ? null : rows.find((x) => x.target === repPlan.search.first)!;
+              return (
+                <div className="space-y-1" data-select-replan-result={rows.map((x) => `${x.n}:${x.achieved === null ? "" : round(100 * x.achieved, 1)}`).join("|")} data-first={repPlan.search.first ?? "none"}>
+                  <table className="font-mono text-[11px] text-muted">
+                    <thead>
+                      <tr>
+                        <th className="pr-3 text-left font-normal">{t("planned power", "计划功效")}</th>
+                        <th className="pr-3 text-right font-normal">{t("seeds", "种子")}</th>
+                        <th className="pr-3 text-right font-normal">{t("power if the rates were exact", "比率精确时的功效")}</th>
+                        <th className="text-right font-normal">{t("achieved", "实际功效")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((x) => (
+                        <tr key={x.target}>
+                          <td className="pr-3">{round(100 * x.target, 0)}%</td>
+                          <td className="pr-3 text-right">{x.n ?? "—"}</td>
+                          <td className="pr-3 text-right">{x.planned === null ? "—" : `${round(100 * x.planned, 1)}%`}</td>
+                          <td className="text-right">{x.achieved === null ? "—" : `${round(100 * x.achieved, 1)}%`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className={got === repPlan.prediction ? "text-xs text-solution" : "text-xs text-warn"}>
+                    {t(
+                      `Sized for 80% power the replication needs ${r80.n ?? "more than 4,000"} seeds, and it achieves ${r80.achieved === null ? "—" : `${round(100 * r80.achieved, 1)}%`} once the pooled evidence's own noise is counted.${got === repPlan.prediction ? " — as you predicted." : " — not what you predicted."} ${hit ? `Planning for ${round(100 * hit.target, 0)}% power (${hit.n} seeds) is the first to achieve 80% (${round(100 * hit.achieved!, 1)}%).` : "None of the planned powers up to 95% achieves 80%."} ${pooledSeeds} seeds of evidence plan better than the 180-seed pilot did (60.8% achieved), but aiming above 80% is still what buys an 80% chance. One caution: the pool includes the powered test whose clear result is being replicated, so if that result was lucky the pooled rates overstate the effect (the winner's curse) and every number here is optimistic.`,
+                      `按 80% 功效确定规模，复现需要 ${r80.n ?? "超过 4,000"} 个种子，计入合并证据自身的噪声后实际功效为 ${r80.achieved === null ? "—" : `${round(100 * r80.achieved, 1)}%`}。${got === repPlan.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${hit ? `按 ${round(100 * hit.target, 0)}% 功效计划（${hit.n} 个种子）是第一个实现 80% 的（${round(100 * hit.achieved!, 1)}%）。` : "直到 95% 的计划功效都实现不了 80%。"}${pooledSeeds} 个种子的证据比 180 种子的预实验规划得更好（后者实际功效 60.8%），但瞄准高于 80% 仍是获得 80% 机会的办法。一个提醒：合并中包含了正要复现其明确结果的足够功效检验，如果那个结果是运气，合并比率会高估效应（赢家诅咒, winner's curse），这里的每个数字都偏乐观。`,
+                    )}
+                  </p>
+                </div>
               );
             })()}
           </div>

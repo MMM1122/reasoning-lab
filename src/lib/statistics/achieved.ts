@@ -1,7 +1,7 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { lnFactorial, seedsForPower, signTestP, sprtPower } from "@/lib/statistics/power";
 import { achievedPower, type AchievedPower } from "@/lib/statistics/reestimateSim";
-import { planPower, type PreregPlan } from "@/lib/persistence/prereg";
+import { planPower, ratioTestPlan, type PreregPlan } from "@/lib/persistence/prereg";
 
 /**
  * Achieved power for sign-test plans, by simulation: take the pilot's per-instance win and loss rates as the truth,
@@ -9,7 +9,7 @@ import { planPower, type PreregPlan } from "@/lib/persistence/prereg";
  * on fresh instances, and count a pass when p < alpha with more wins than losses. A pilot that shows no edge, or asks
  * for more than 4,000 instances, runs no test. Sizes are cached by pilot counts, which repeat often.
  */
-export function signAchievedPower(rescue: number, loss: number, pilotN: number, studies = 1000, seed = 49, alpha = 0.05): AchievedPower {
+export function signAchievedPower(rescue: number, loss: number, pilotN: number, studies = 1000, seed = 49, alpha = 0.05, target = 0.8): AchievedPower {
   const rng = mulberry32(seed);
   const sizes = new Map<string, number | null>();
   const draw = () => {
@@ -27,7 +27,7 @@ export function signAchievedPower(rescue: number, loss: number, pilotN: number, 
       else if (o === -1) l++;
     }
     const key = `${w}|${l}`;
-    if (!sizes.has(key)) sizes.set(key, seedsForPower(w / pilotN, l / pilotN));
+    if (!sizes.has(key)) sizes.set(key, seedsForPower(w / pilotN, l / pilotN, target, alpha));
     const n = sizes.get(key)!;
     if (n === null) continue;
     tested++;
@@ -75,9 +75,9 @@ export function planAchieved(plan: PreregPlan): AchievedPower | null {
   const key = JSON.stringify(plan);
   if (cache.has(key)) return cache.get(key)!;
   let out: AchievedPower | null = null;
-  if (plan.kind === "sign" && plan.rescue !== undefined && plan.loss !== undefined) out = signAchievedPower(plan.rescue, plan.loss, plan.pilotN, 1000, 49, plan.alpha);
+  if (plan.kind === "sign" && plan.rescue !== undefined && plan.loss !== undefined) out = signAchievedPower(plan.rescue, plan.loss, plan.pilotN, 1000, 49, plan.alpha, plan.target ?? 0.8);
   else if (plan.kind === "ratio" && plan.meanLog !== undefined && plan.sdLog !== undefined)
-    out = achievedPower(plan.meanLog, plan.sdLog, plan.margin, plan.marginKind ?? "equivalence", plan.reestimate ? (plan.cap ?? 400) : 400, plan.pilotN);
+    out = achievedPower(plan.meanLog, plan.sdLog, plan.margin, plan.marginKind ?? "equivalence", plan.reestimate ? (plan.cap ?? 400) : 400, plan.pilotN, 2000, 48, plan.target ?? 0.8);
   else if (plan.kind === "sprt") out = sprtAchievedPower(plan.p1, plan.n, plan.pilotN, plan.alpha, plan.beta);
   cache.set(key, out);
   return out;
@@ -111,15 +111,81 @@ export interface AchievedCurve {
  * plans) and can never be pushed far above it. A ceiling below the target means no pilot size can reach it, as when a
  * sequential plan's cap costs power.
  */
-export function achievedCurve(plan: PreregPlan, pilots = ACHIEVED_PILOTS, target = 0.8): AchievedCurve | null {
+export function achievedCurve(plan: PreregPlan, pilots = ACHIEVED_PILOTS, target = 0.8, onProgress?: (done: number, total: number) => void): AchievedCurve | null {
   const points: AchievedCurvePoint[] = [];
   let studies = 0;
   for (const pilotN of pilots) {
     const a = planAchieved({ ...plan, pilotN });
+    onProgress?.(points.length + 1, pilots.length);
     if (!a) return null;
     studies = a.studies;
     points.push({ pilotN, rate: plan.kind === "ratio" && plan.reestimate ? a.adjusted : a.fixed, testedShare: a.testedShare });
   }
   const hit = points.find((p) => p.rate >= target);
   return { points, first: hit ? hit.pilotN : null, target, ceiling: planPower(plan), studies };
+}
+
+/** The planned powers the calculator offers, and the search for the one whose achieved power reaches 80%. */
+export const PLANNED_TARGETS = [0.8, 0.85, 0.9, 0.95];
+
+/**
+ * The same plan sized for another planned power, from the same pilot effect: a sign plan needs more instances, a ratio
+ * plan too (up to its cap), and a sequential plan keeps its cap and lowers β to 1 − target. Null when the pilot shows
+ * no edge or the plan lacks its pilot's effect. The target is recorded only when it is not the usual 80%.
+ */
+export function plannedFor(plan: PreregPlan, target: number): PreregPlan | null {
+  const tag = target === 0.8 ? {} : { target };
+  if (plan.kind === "sprt") return { ...plan, beta: Math.round(10000 * (1 - target)) / 10000 };
+  const { target: _old, ...rest } = plan;
+  void _old;
+  if (plan.kind === "sign") {
+    if (plan.rescue === undefined || plan.loss === undefined) return null;
+    const n = seedsForPower(plan.rescue, plan.loss, target, plan.alpha);
+    return n === null ? null : { ...rest, kind: "sign", n, ...tag };
+  }
+  if (plan.meanLog === undefined || plan.sdLog === undefined) return null;
+  const n = ratioTestPlan(plan.meanLog, plan.sdLog, plan.margin, plan.marginKind ?? "equivalence", plan.cap ?? 400, target);
+  return { ...rest, kind: "ratio", n, ...tag };
+}
+
+export interface TargetSearch {
+  rows: TargetRow[];
+  first: number | null;
+}
+
+export interface TargetRow {
+  target: number;
+  n: number | null;
+  /** power at that size if the pilot's effect is exact */
+  planned: number | null;
+  /** achieved power from fresh pilots of the plan's size */
+  achieved: number | null;
+  /** the share of those fresh pilots that planned a test at all */
+  testedShare: number | null;
+}
+
+/**
+ * For each planned power, the size it asks for, its power if the pilot were exact, and its achieved power from fresh
+ * pilots of the plan's own size; and the smallest planned power whose achieved power reaches 80% (null if none of
+ * those offered does). Needs the plan's pilot size.
+ */
+export function targetSearch(plan: PreregPlan, targets = PLANNED_TARGETS, onProgress?: (done: number, total: number) => void): TargetSearch | null {
+  if (plan.pilotN === undefined) return null;
+  const rows = targets.map((target, i): TargetRow => {
+    const p = plannedFor(plan, target);
+    onProgress?.(i + 1, targets.length);
+    if (!p) return { target, n: null, planned: null, achieved: null, testedShare: null };
+    const a = planAchieved(p);
+    return { target, n: p.n, planned: planPower(p), achieved: a ? (p.kind === "ratio" && p.reestimate ? a.adjusted : a.fixed) : null, testedShare: a ? a.testedShare : null };
+  });
+  const hit = rows.find((r) => r.achieved !== null && r.achieved >= 0.8);
+  return { rows, first: hit ? hit.target : null };
+}
+
+/** A request for the achieved-power worker: the curve over pilot sizes, or the search over planned powers. */
+export type AchievedJob = { kind: "curve"; plan: PreregPlan } | { kind: "targets"; plan: PreregPlan };
+export type AchievedJobResult = { kind: "curve"; curve: AchievedCurve | null } | { kind: "targets"; search: TargetSearch | null };
+
+export function runAchievedJob(job: AchievedJob, onProgress?: (done: number, total: number) => void): AchievedJobResult {
+  return job.kind === "curve" ? { kind: "curve", curve: achievedCurve(job.plan, ACHIEVED_PILOTS, 0.8, onProgress) } : { kind: "targets", search: targetSearch(job.plan, PLANNED_TARGETS, onProgress) };
 }

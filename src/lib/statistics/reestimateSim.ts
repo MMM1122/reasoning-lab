@@ -20,7 +20,7 @@ export interface ReestimateSimResult {
   adjustedMeanN: number;
 }
 
-export function simulateReestimation(trueMeanLog: number, sdLog: number, margin: number, studies = 4000, seed = 45, cap = 200, pilotN = 30, kind: MarginKind | "none" = "noninferiority"): ReestimateSimResult {
+export function simulateReestimation(trueMeanLog: number, sdLog: number, margin: number, studies = 4000, seed = 45, cap = 200, pilotN = 30, kind: MarginKind | "none" = "noninferiority", target = 0.8): ReestimateSimResult {
   const rng = mulberry32(seed);
   const top = Math.log(1 + margin);
   const stats = (xs: number[]) => {
@@ -37,7 +37,7 @@ export function simulateReestimation(trueMeanLog: number, sdLog: number, margin:
     if (kind === "equivalence") return m - h > -top && m + h < top;
     return trueMeanLog < 0 ? m + h < 0 : m - h > 0;
   };
-  const size = (m: number, s: number) => (kind === "none" ? ratioTestSize(m, s, cap) : marginTestSize(m, s, margin, kind, cap));
+  const size = (m: number, s: number) => (kind === "none" ? ratioTestSize(m, s, cap, target) : marginTestSize(m, s, margin, kind, cap, target));
   const power = (m: number, s: number, n: number) => (kind === "none" ? ratioPower(m, s, n) : ratioPower(m, s, n, margin, kind));
   let tested = 0,
     fixedPasses = 0,
@@ -50,7 +50,7 @@ export function simulateReestimation(trueMeanLog: number, sdLog: number, margin:
     const planned = size(p.m, p.s);
     // the test data are drawn whether or not a test runs, so every study uses the generator the same way
     const data = Array.from({ length: cap }, () => gaussian(rng, trueMeanLog, sdLog));
-    if (power(p.m, p.s, planned) < 0.8) continue;
+    if (power(p.m, p.s, planned) < target) continue;
     tested++;
     const interim = Math.ceil(planned / 2);
     const s2 = stats(data.slice(0, interim)).s;
@@ -113,7 +113,7 @@ export interface AchievedPower {
  * size each test the same way (80% power, at most `cap`), and count how often it passes. The planned power assumes the
  * pilot was exact; this shows what sizing from a pilot of that size delivers.
  */
-export function achievedPower(meanLog: number, sdLog: number, margin: number | undefined, kind: MarginKind, cap = 400, pilotN = 30, studies = 2000, seed = 48): AchievedPower {
-  const r = simulateReestimation(meanLog, sdLog, margin ?? 0, studies, seed, cap, pilotN, margin === undefined ? "none" : kind);
+export function achievedPower(meanLog: number, sdLog: number, margin: number | undefined, kind: MarginKind, cap = 400, pilotN = 30, studies = 2000, seed = 48, target = 0.8): AchievedPower {
+  const r = simulateReestimation(meanLog, sdLog, margin ?? 0, studies, seed, cap, pilotN, margin === undefined ? "none" : kind, target);
   return { studies, pilotN, testedShare: r.tested / studies, fixed: r.fixedPasses / studies, adjusted: r.adjustedPasses / studies };
 }

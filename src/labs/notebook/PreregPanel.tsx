@@ -4,7 +4,8 @@ import { useNotebook } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import type { AchievedPower } from "@/lib/statistics/reestimateSim";
-import { achievedCurve, planAchieved, ACHIEVED_PILOTS, type AchievedCurve } from "@/lib/statistics/achieved";
+import { planAchieved, ACHIEVED_PILOTS, PLANNED_TARGETS, type AchievedCurve, type TargetSearch } from "@/lib/statistics/achieved";
+import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { RateChart, type RateSeries } from "@/labs/planning/PlanTestResults";
 import { lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
@@ -76,28 +77,86 @@ function achievedSentence(kind: PreregPlan["kind"], a: AchievedPower, reestimate
 }
 
 /**
- * Achieved power at pilots of 30 to 1,440 for the computed plan, on demand (a sign plan's simulations take a few
- * seconds), as a line chart with a table, and the smallest of those pilots that reaches 80%.
+ * Achieved-power tools for the computed plan, run in a Web Worker on demand (a sign plan's simulations take a few
+ * seconds): the curve over pilots of 30 to 1,440, and the search for the planned power whose achieved power reaches 80%.
  */
-function AchievedCurveBlock({ plan }: { plan: PreregPlan }) {
+function AchievedTools({ plan }: { plan: PreregPlan }) {
   const { t } = useT();
+  const jobs = useAchievedJobs();
   const [curve, setCurve] = useState<AchievedCurve | null>(null);
-  const [busy, setBusy] = useState(false);
-  const run = () => {
-    setBusy(true);
-    // let the busy label paint before the simulations hold the main thread
-    setTimeout(() => {
-      setCurve(achievedCurve(plan));
-      setBusy(false);
-    }, 30);
+  const [search, setSearch] = useState<TargetSearch | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const go = (kind: "curve" | "targets") => {
+    setError(null);
+    jobs
+      .run({ kind, plan })
+      .then((r) => (r.kind === "curve" ? setCurve(r.curve) : setSearch(r.search)))
+      .catch((e: Error) => setError(e.message));
   };
   const unit = plan.kind === "sprt" ? t("decisive instances", "个分出胜负的实例") : t("instances", "个实例");
+  const busyLabel = jobs.progress ? t(`Computing… ${jobs.progress.done} of ${jobs.progress.total}`, `计算中… ${jobs.progress.done} / ${jobs.progress.total}`) : t("Computing…", "计算中…");
   return (
-    <div className="w-full space-y-1" data-achieved-curve-block>
-      <button className={buttonClass} onClick={run} disabled={busy}>
-        {busy ? t("Computing…", "计算中…") : t(`▶ Achieved power at pilots of ${ACHIEVED_PILOTS[0]} to ${ACHIEVED_PILOTS[ACHIEVED_PILOTS.length - 1].toLocaleString("en")}`, `▶ 预实验规模 ${ACHIEVED_PILOTS[0]} 到 ${ACHIEVED_PILOTS[ACHIEVED_PILOTS.length - 1]} 时的实际功效 (achieved power)`)}
-      </button>
+    <div className="w-full space-y-1" data-achieved-curve-block data-achieved-worker={jobs.inWorker === null ? "" : jobs.inWorker ? "1" : "0"}>
+      <div className="flex flex-wrap gap-2">
+        <button className={buttonClass} onClick={() => go("curve")} disabled={jobs.busy !== null}>
+          {jobs.busy === "curve" ? busyLabel : t(`▶ Achieved power at pilots of ${ACHIEVED_PILOTS[0]} to ${ACHIEVED_PILOTS[ACHIEVED_PILOTS.length - 1].toLocaleString("en")}`, `▶ 预实验规模 ${ACHIEVED_PILOTS[0]} 到 ${ACHIEVED_PILOTS[ACHIEVED_PILOTS.length - 1]} 时的实际功效 (achieved power)`)}
+        </button>
+        <button className={buttonClass} onClick={() => go("targets")} disabled={jobs.busy !== null}>
+          {jobs.busy === "targets" ? busyLabel : t("▶ Which planned power achieves 80%?", "▶ 哪个计划功效 (planned power) 能实现 80%？")}
+        </button>
+      </div>
+      {error && <p className="text-xs text-warn">{error}</p>}
       {curve && <AchievedCurveView curve={curve} kind={plan.kind} n={plan.n} unit={unit} />}
+      {search && <TargetSearchView search={search} kind={plan.kind} pilotN={plan.pilotN ?? 0} unit={unit} />}
+    </div>
+  );
+}
+
+/** The planned-power search as a table and a sentence: the size each planned power asks for, and what it achieves. */
+export function TargetSearchView({ search, kind, pilotN, unit }: { search: TargetSearch; kind: PreregPlan["kind"]; pilotN: number; unit: string }) {
+  const { t } = useT();
+  const rows = search.rows;
+  const hit = search.first === null ? null : rows.find((r) => r.target === search.first)!;
+  const last = rows[rows.length - 1];
+  const summary = hit
+    ? t(
+        `Planning for ${pct(hit.target)} power${kind === "sprt" ? ` (β = ${round(1 - hit.target, 2)})` : ` (${hit.n} instances)`} brings achieved power to ${round(100 * hit.achieved!, 1)}% from fresh ${pilotN}-${unit === "instances" ? "instance" : "decisive-instance"} pilots: aiming higher pays for the pilot's noise.`,
+        `按 ${pct(hit.target)} 功效计划${kind === "sprt" ? `（β = ${round(1 - hit.target, 2)}）` : `（${hit.n} 个实例）`}，可使新的 ${pilotN} ${unit}预实验下的实际功效达到 ${round(100 * hit.achieved!, 1)}%：瞄得更高，是为预实验的噪声付费。`,
+      )
+    : kind === "sprt"
+      ? t(
+          `No planned power up to ${pct(last.target)} reaches 80% achieved power: with the cap at the planned maximum, even an exact pilot gives at most ${last.planned === null ? "—" : pct(last.planned)}. Raise the cap.`,
+          `计划功效直到 ${pct(last.target)} 都达不到 80% 实际功效：在计划上限处截断时，即使预实验精确，功效至多为 ${last.planned === null ? "—" : pct(last.planned)}。应提高上限。`,
+        )
+      : t(
+          `No planned power up to ${pct(last.target)} reaches 80% achieved power from fresh ${pilotN}-instance pilots${last.testedShare !== null && last.testedShare < 0.95 ? `: ${round(100 * (1 - last.testedShare), 1)}% of those pilots show no edge and plan no test, and a bigger planned size cannot rescue them` : ": pilots that misjudge the effect still plan the wrong size"}. A larger pilot helps where a higher target cannot.`,
+          `计划功效直到 ${pct(last.target)}，在新的 ${pilotN} 实例预实验下都达不到 80% 实际功效${last.testedShare !== null && last.testedShare < 0.95 ? `：其中 ${round(100 * (1 - last.testedShare), 1)}% 的预实验显示不出优势、不计划检验，更大的计划规模救不了它们` : "：误判效应的预实验仍会计划错误的规模"}。更大的预实验能帮上更高目标帮不了的忙。`,
+        );
+  return (
+    <div className="space-y-1" data-target-search={rows.map((r) => (r.achieved === null ? "" : round(100 * r.achieved, 1))).join("|")} data-target-first={search.first ?? "none"}>
+      <table className="font-mono text-[11px] text-muted" data-target-table>
+        <thead>
+          <tr>
+            <th className="pr-3 text-left font-normal">{t("planned power", "计划功效")}</th>
+            <th className="pr-3 text-right font-normal">{kind === "sprt" ? "β" : t("size", "规模")}</th>
+            <th className="pr-3 text-right font-normal">{t("power if the pilot were exact", "预实验精确时的功效")}</th>
+            <th className="text-right font-normal">{t("achieved", "实际功效")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.target} data-target-row={r.target}>
+              <td className="pr-3">{pct(r.target)}</td>
+              <td className="pr-3 text-right">{kind === "sprt" ? round(1 - r.target, 2) : r.n ?? "—"}</td>
+              <td className="pr-3 text-right">{r.planned === null ? "—" : `${round(100 * r.planned, 1)}%`}</td>
+              <td className="text-right">{r.achieved === null ? "—" : `${round(100 * r.achieved, 1)}%`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="font-mono text-muted" data-target-summary>
+        {summary}
+      </p>
     </div>
   );
 }
@@ -298,55 +357,60 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
   const [cap, setCap] = useState(400);
   const [ratioPilotN, setRatioPilotN] = useState(30);
   const [sprtPilotN, setSprtPilotN] = useState(30);
+  const [target, setTarget] = useState(0.8);
   const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null; achieved?: AchievedPower; reestimated?: boolean } | null>(null);
   const compute = () => {
+    // the planned power: 80% unless chosen otherwise, recorded on the plan only when it differs
+    const tp = pct(target);
+    const tag = target === 0.8 ? {} : { target };
     if (kind === "sign") {
-      const p = signTestPlan(wins, losses, pilotN);
-      const pl: PreregPlan | null = p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05, rescue: p.rescue, loss: p.loss, pilotN };
+      const p = signTestPlan(wins, losses, pilotN, target);
+      const pl: PreregPlan | null = p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05, rescue: p.rescue, loss: p.loss, pilotN, ...tag };
       setPlan({
         plan: pl,
         achieved: pl ? (planAchieved(pl) ?? undefined) : undefined,
         text: t(
-          `Pilot ${wins} wins / ${losses} losses in ${pilotN}: a test of ${pilotN} instances has ${Math.round(100 * p.powerAtPilot)}% power; 80% power needs ${p.need === null ? "more than 4,000 instances (or the pilot shows no edge)" : `${p.need} instances`} (exact paired sign test, two-sided, α = 0.05).`,
-          `预实验 ${pilotN} 个中胜 ${wins} 负 ${losses}：${pilotN} 个实例的检验功效为 ${Math.round(100 * p.powerAtPilot)}%；80% 功效需要${p.need === null ? "超过 4,000 个实例（或预实验没有优势）" : ` ${p.need} 个实例`}（精确配对符号检验，双侧，α = 0.05）。`,
+          `Pilot ${wins} wins / ${losses} losses in ${pilotN}: a test of ${pilotN} instances has ${Math.round(100 * p.powerAtPilot)}% power; ${tp} power needs ${p.need === null ? "more than 4,000 instances (or the pilot shows no edge)" : `${p.need} instances`} (exact paired sign test, two-sided, α = 0.05).`,
+          `预实验 ${pilotN} 个中胜 ${wins} 负 ${losses}：${pilotN} 个实例的检验功效为 ${Math.round(100 * p.powerAtPilot)}%；${tp} 功效需要${p.need === null ? "超过 4,000 个实例（或预实验没有优势）" : ` ${p.need} 个实例`}（精确配对符号检验，双侧，α = 0.05）。`,
         ),
       });
     } else if (kind === "sprt") {
-      const b = sprtBounds(p1, 0.05, 0.2);
-      const pl: PreregPlan = { kind: "sprt", n: maxN, alpha: 0.05, beta: 0.2, p1, pilotN: sprtPilotN };
+      const beta = Math.round(100 * (1 - target)) / 100;
+      const b = sprtBounds(p1, 0.05, beta);
+      const pl: PreregPlan = { kind: "sprt", n: maxN, alpha: 0.05, beta, p1, pilotN: sprtPilotN };
       setPlan({
         plan: pl,
         achieved: planAchieved(pl) ?? undefined,
         text: t(
-          `SPRT for a win share of ${round(p1, 3)} against 1/2 (α = 0.05, β = 0.2), at most ${maxN} instances: each win adds ${round(b.win, 3)} to the log-likelihood ratio and each loss ${round(b.lose, 3)}; stop for an effect at ${round(b.up, 3)} and for no effect at ${round(b.down, 3)}. Record every look in order.`,
-          `SPRT，胜率 ${round(p1, 3)} 对 1/2（α = 0.05，β = 0.2），至多 ${maxN} 个实例：每次胜使对数似然比加 ${round(b.win, 3)}，每次负加 ${round(b.lose, 3)}；达到 ${round(b.up, 3)} 时因有效果而停止，达到 ${round(b.down, 3)} 时因无效果而停止。按顺序记录每次查看。`,
+          `SPRT for a win share of ${round(p1, 3)} against 1/2 (α = 0.05, β = ${beta}), at most ${maxN} instances: each win adds ${round(b.win, 3)} to the log-likelihood ratio and each loss ${round(b.lose, 3)}; stop for an effect at ${round(b.up, 3)} and for no effect at ${round(b.down, 3)}. Record every look in order.`,
+          `SPRT，胜率 ${round(p1, 3)} 对 1/2（α = 0.05，β = ${beta}），至多 ${maxN} 个实例：每次胜使对数似然比加 ${round(b.win, 3)}，每次负加 ${round(b.lose, 3)}；达到 ${round(b.up, 3)} 时因有效果而停止，达到 ${round(b.down, 3)} 时因无效果而停止。按顺序记录每次查看。`,
         ),
       });
     } else {
       // a re-estimated plan keeps the same first size and adds the interim rule to the plan and its text
       const setRatio = (x: { plan: PreregPlan; text: string }) => {
         // the cap is recorded only when it differs from the default of 400, and never below the first size
-        const pl: PreregPlan = { ...(reestimate ? { ...x.plan, reestimate: true, ...(cap !== 400 ? { cap: Math.max(cap, x.plan.n) } : {}) } : x.plan), pilotN: ratioPilotN };
+        const pl: PreregPlan = { ...(reestimate ? { ...x.plan, reestimate: true, ...(cap !== 400 ? { cap: Math.max(cap, x.plan.n) } : {}) } : x.plan), pilotN: ratioPilotN, ...tag };
         // achieved power: the same sizing from fresh pilots, with the pilot's mean and SD taken as the truth
         setPlan({ plan: pl, text: x.text + reestimateLine(pl, t), achieved: planAchieved(pl) ?? undefined, reestimated: reestimate });
       };
       const m = marginKind === "none" ? undefined : marginPct / 100;
       const capN = reestimate ? cap : 400;
-      const n = ratioTestPlan(meanLog, sdLog, m, marginKind === "none" ? undefined : marginKind, capN);
+      const n = ratioTestPlan(meanLog, sdLog, m, marginKind === "none" ? undefined : marginKind, capN, target);
       if (m !== undefined && marginKind !== "none") {
         const b = marginBounds(m);
-        const reached = planPower({ kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind })! >= 0.8;
+        const reached = planPower({ kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind })! >= target;
         setRatio({
           plan: { kind: "ratio", n, alpha: 0.05, meanLog, sdLog, margin: m, marginKind },
           text:
             marginKind === "equivalence"
               ? t(
-                  `Equivalence margin ${marginPct}% (ratios ×${round(b.lo, 3)}–×${round(b.hi, 3)} count as no difference that matters); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the whole 95% interval to land inside needs ${reached ? `${n} instances` : `more than ${capN} instances (capped at ${capN}; the pilot sits too close to or outside the margin)`} (two one-sided tests at 2.5% each, normal approximation).`,
-                  `等效界值 ${marginPct}%（比率 ×${round(b.lo, 3)}–×${round(b.hi, 3)} 视为没有要紧的差异）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让整个 95% 区间落入界值内，需要${reached ? ` ${n} 个实例` : `超过 ${capN} 个实例（上限 ${capN}；预实验离界值太近或在界值外）`}（两个各 2.5% 的单侧检验，正态近似）。`,
+                  `Equivalence margin ${marginPct}% (ratios ×${round(b.lo, 3)}–×${round(b.hi, 3)} count as no difference that matters); pilot mean log ratio ${meanLog}, SD ${sdLog}: ${tp} power for the whole 95% interval to land inside needs ${reached ? `${n} instances` : `more than ${capN} instances (capped at ${capN}; the pilot sits too close to or outside the margin)`} (two one-sided tests at 2.5% each, normal approximation).`,
+                  `等效界值 ${marginPct}%（比率 ×${round(b.lo, 3)}–×${round(b.hi, 3)} 视为没有要紧的差异）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 ${tp} 功效让整个 95% 区间落入界值内，需要${reached ? ` ${n} 个实例` : `超过 ${capN} 个实例（上限 ${capN}；预实验离界值太近或在界值外）`}（两个各 2.5% 的单侧检验，正态近似）。`,
                 )
               : t(
-                  `Non-inferiority margin ${marginPct}% (the new method may be at most ×${round(b.hi, 3)} as costly); pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power for the 95% interval's top to stay below ×${round(b.hi, 3)} needs ${reached ? `${n} instances` : `more than ${capN} instances (capped at ${capN})`} (one-sided at 2.5%, normal approximation).`,
-                  `非劣效界值 ${marginPct}%（新方法的代价至多为 ×${round(b.hi, 3)}）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 80% 功效让 95% 区间上端低于 ×${round(b.hi, 3)}，需要${reached ? ` ${n} 个实例` : `超过 ${capN} 个实例（上限 ${capN}）`}（单侧 2.5%，正态近似）。`,
+                  `Non-inferiority margin ${marginPct}% (the new method may be at most ×${round(b.hi, 3)} as costly); pilot mean log ratio ${meanLog}, SD ${sdLog}: ${tp} power for the 95% interval's top to stay below ×${round(b.hi, 3)} needs ${reached ? `${n} instances` : `more than ${capN} instances (capped at ${capN})`} (one-sided at 2.5%, normal approximation).`,
+                  `非劣效界值 ${marginPct}%（新方法的代价至多为 ×${round(b.hi, 3)}）；预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：要以 ${tp} 功效让 95% 区间上端低于 ×${round(b.hi, 3)}，需要${reached ? ` ${n} 个实例` : `超过 ${capN} 个实例（上限 ${capN}）`}（单侧 2.5%，正态近似）。`,
                 ),
         });
         return;
@@ -354,8 +418,8 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
       setRatio({
         plan: { kind: "ratio", n, alpha: 0.05, meanLog, sdLog },
         text: t(
-          `Pilot mean log ratio ${meanLog}, SD ${sdLog}: 80% power needs ${n} instances (normal approximation, two-sided, α = 0.05${n >= capN ? `; capped at ${capN}` : ""}).`,
-          `预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：80% 功效需要 ${n} 个实例（正态近似，双侧，α = 0.05${n >= capN ? `；上限 ${capN}` : ""}）。`,
+          `Pilot mean log ratio ${meanLog}, SD ${sdLog}: ${tp} power needs ${n} instances (normal approximation, two-sided, α = 0.05${n >= capN ? `; capped at ${capN}` : ""}).`,
+          `预实验对数比率均值 ${meanLog}，标准差 ${sdLog}：${tp} 功效需要 ${n} 个实例（正态近似，双侧，α = 0.05${n >= capN ? `；上限 ${capN}` : ""}）。`,
         ),
       });
     }
@@ -427,6 +491,16 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
                 )}
               </>
             )}
+            <label className="flex items-center gap-1">
+              {t("power", "功效")}
+              <select className={selectClass} value={target} onChange={(e) => setTarget(Number(e.target.value))} aria-label={t("Planned power", "计划功效")}>
+                {PLANNED_TARGETS.map((x) => (
+                  <option key={x} value={x}>
+                    {pct(x)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button className={buttonClass} onClick={compute} disabled={kind === "sign" && wins + losses > pilotN}>
               {t("Compute", "计算")}
             </button>
@@ -439,7 +513,7 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
                   {achievedSentence(plan.plan.kind, plan.achieved, !!plan.reestimated, t)}
                 </span>
               )}
-              {plan.achieved && plan.plan && <AchievedCurveBlock key={JSON.stringify(plan.plan)} plan={plan.plan} />}
+              {plan.achieved && plan.plan && <AchievedTools key={JSON.stringify(plan.plan)} plan={plan.plan} />}
               <button className={buttonClass} onClick={() => onChange({ ...prereg, sampleSize: prereg.sampleSize ? `${prereg.sampleSize}\n${plan.text}` : plan.text, plan: plan.plan ?? undefined })}>
                 {t("↓ Use this size", "↓ 使用这个样本量")}
               </button>
