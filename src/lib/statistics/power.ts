@@ -24,7 +24,7 @@ export function signTestP(a: number, b: number): number {
  * Binomial(D, rescue / (rescue + loss)).
  */
 const LN_FACT: number[] = [0];
-function lnFactorial(m: number): number {
+export function lnFactorial(m: number): number {
   for (let i = LN_FACT.length; i <= m; i++) LN_FACT.push(LN_FACT[i - 1] + Math.log(i));
   return LN_FACT[m];
 }

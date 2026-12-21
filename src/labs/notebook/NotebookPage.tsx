@@ -19,6 +19,7 @@ import { decodeShareAny, MAX_SHARE_ITEMS, shareFromHash, toSharedEntry, type Sha
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
+import { planAchieved } from "@/lib/statistics/achieved";
 import { ReportTour } from "./ReportTour";
 import { emptyPrereg, familyReport, planPower, planSensitivity, preregStatus, sensitivityShort, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
@@ -50,7 +51,9 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
         const margin = pl.kind === "ratio" && pl.margin !== undefined ? `, ${pl.marginKind} margin ${Math.round(100 * pl.margin)}%` : "";
         const re = pl.kind === "ratio" && pl.reestimate ? `, SD re-estimated after ${Math.ceil(pl.n / 2)}` : "";
         const sens = planSensitivity(pl);
-        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${re}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
+        const ach = planAchieved(pl);
+        const achText = ach ? `, achieved power ${Math.round(100 * (pl.kind === "ratio" && pl.reestimate ? ach.adjusted : ach.fixed))}% from fresh ${ach.pilotN}-instance pilots (${ach.studies ? "simulated" : "exact"})` : "";
+        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${re}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${achText}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
       }
       const rr = registeredReport(e.prereg);
       if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}${rr.reestimatedN != null ? ` (re-estimated size ${rr.reestimatedN})` : ""}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}${rr.sensitivity ? `; detects (80% power) ${sensitivityShort(rr.sensitivity)}` : ""}`);

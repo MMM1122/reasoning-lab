@@ -2,19 +2,23 @@ import { holmAdjust, marginTestSize, ratioPower, ratioTestSize, seedsForPower, s
 
 export type { MarginKind };
 
-/** The structured part of a plan, set by the calculator: which test, on how many instances, at which level. */
+/**
+ * The structured part of a plan, set by the calculator: which test, on how many instances, at which level. pilotN, on
+ * any kind: the size of the pilot the plan was sized from (decisive instances for a sequential plan), which lets the
+ * achieved power be recomputed wherever the plan is shown.
+ */
 export type PreregPlan =
   /** rescue and loss: the pilot's per-instance rates the size was planned for (kept so the planned power can be shown later) */
-  | { kind: "sign"; n: number; alpha: number; rescue?: number; loss?: number }
+  | { kind: "sign"; n: number; alpha: number; rescue?: number; loss?: number; pilotN?: number }
   /**
    * meanLog and sdLog: the pilot the size was planned for. margin: an equivalence or non-inferiority margin m, so that
    * ratios between 1/(1+m) and 1+m count as "no difference that matters". reestimate: after the first half of n
    * instances, re-measure the SD and recompute the size with the pilot's mean kept (never below the interim); needs
    * meanLog and sdLog. cap: the most instances a re-estimated plan may grow to (400 when left out).
    */
-  | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind; reestimate?: boolean; cap?: number }
+  | { kind: "ratio"; n: number; alpha: number; meanLog?: number; sdLog?: number; margin?: number; marginKind?: MarginKind; reestimate?: boolean; cap?: number; pilotN?: number }
   /** Wald's sequential sign test: stop when the evidence for a rescue share p1 (against 1/2) crosses a bound, or at n instances */
-  | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number };
+  | { kind: "sprt"; n: number; alpha: number; beta: number; p1: number; pilotN?: number };
 
 /** What happened, entered after locking: counts for a sign test, or the ratio and its 95% interval. */
 export type PreregOutcome =
@@ -63,7 +67,8 @@ export function preregFingerprint(p: Prereg): string {
       : pl.kind === "sign"
         ? pl.rescue !== undefined ? `|r${pl.rescue}|l${pl.loss}` : ""
         : `${pl.meanLog !== undefined ? `|m${pl.meanLog}|s${pl.sdLog}` : ""}${pl.margin !== undefined ? `|e${pl.margin}|${pl.marginKind}` : ""}${pl.reestimate ? "|re" : ""}${pl.cap !== undefined ? `|c${pl.cap}` : ""}`;
-  return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}`);
+  const pilot = pl.pilotN !== undefined ? `|p${pl.pilotN}` : "";
+  return fnv1a(`${text}\u241e${p.plan.kind}|${p.plan.n}|${p.plan.alpha}${extra}${pilot}`);
 }
 
 /** 32-bit FNV-1a over UTF-16 code units (equal to the byte version for ASCII text). */
@@ -321,6 +326,8 @@ export function validPrereg(x: unknown): Prereg | null {
     const pl = r.plan as Record<string, unknown>;
     if (typeof pl !== "object" || pl === null || !isNum(pl.n) || !isNum(pl.alpha)) return null;
     const opt = (k: string) => pl[k] === undefined || isNum(pl[k]);
+    // a pilot size, when given, is a whole number of at least 5 (the calculator's smallest)
+    if (pl.pilotN !== undefined && !(isNum(pl.pilotN) && Number.isInteger(pl.pilotN) && pl.pilotN >= 5 && pl.pilotN <= 4000)) return null;
     if (pl.kind === "sign" && opt("rescue") && opt("loss")) {
       out.plan = { kind: "sign", n: pl.n, alpha: pl.alpha };
       if (isNum(pl.rescue) && isNum(pl.loss)) Object.assign(out.plan, { rescue: pl.rescue, loss: pl.loss });
@@ -337,6 +344,7 @@ export function validPrereg(x: unknown): Prereg | null {
     }
     else if (pl.kind === "sprt" && isNum(pl.beta) && isNum(pl.p1) && pl.p1 > 0.5 && pl.p1 < 1) out.plan = { kind: "sprt", n: pl.n, alpha: pl.alpha, beta: pl.beta, p1: pl.p1 };
     else return null;
+    if (isNum(pl.pilotN)) Object.assign(out.plan, { pilotN: pl.pilotN });
   }
   if (r.outcome !== undefined) {
     const oc = r.outcome as Record<string, unknown>;

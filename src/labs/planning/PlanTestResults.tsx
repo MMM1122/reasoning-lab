@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
+import { minFont, tickStride, useSvgScale } from "@/hooks/useSvgScale";
 import { round } from "@/lib/statistics/stats";
 import type { ReestimateCurvePoint, ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
@@ -125,12 +126,15 @@ export function SpreadChart({ r }: { r: PlanSpreadReport }) {
   const { t } = useT();
   // the window whose tooltip shows: set by hovering a dot or by moving keyboard focus to it
   const [active, setActive] = useState<number | null>(null);
-  const W = 480,
-    left = 64,
+  // on a phone the 480-unit viewBox shrinks to ~350 px: keep labels at 11 px or more, and grow the rows and margins with them
+  const W = 480;
+  const [svgRef, scale] = useSvgScale(W);
+  const fs = minFont(10, 11, scale),
+    left = Math.max(64, Math.round(fs * 4.9)),
     right = 16,
-    rowH = 22,
-    top = 18,
-    H = top + rowH * r.windows.length + 30;
+    rowH = Math.max(22, Math.round(fs * 2)),
+    top = Math.max(18, Math.round(fs * 2)),
+    H = top + rowH * r.windows.length + Math.max(30, Math.round(fs * 2.8));
   const top1 = 1 + r.margin;
   const lo = Math.min(1, r.minRatio, r.pooled.lo) - 0.03,
     hi = Math.max(top1, r.maxRatio, r.pooled.hi) + 0.03;
@@ -139,6 +143,7 @@ export function SpreadChart({ r }: { r: PlanSpreadReport }) {
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(Math.round(v * 100) / 100);
   const axisY = top + rowH * r.windows.length + 6;
+  const stride = ticks.length > 1 ? tickStride(x(ticks[1]) - x(ticks[0]), fs, 5) : 1;
   const rowY = (i: number) => top + rowH * i + rowH / 2 - 4;
   const label = t(
     `Dot plot: six pilot windows on ${r.cell}, ratios from ×${round(r.minRatio, 3)} to ×${round(r.maxRatio, 3)}; pooled ×${round(r.pooled.ratio, 3)} (${round(r.pooled.lo, 2)}–${round(r.pooled.hi, 2)}); margin ×${round(top1, 2)}. Tab to a dot for its window.`,
@@ -152,26 +157,26 @@ export function SpreadChart({ r }: { r: PlanSpreadReport }) {
   const aw = active === null ? null : r.windows[active];
   return (
     <div className="relative w-full max-w-xl" onMouseLeave={() => setActive(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} data-spread-chart>
+      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} data-spread-chart>
         <rect x={x(r.pooled.lo)} y={top - 6} width={Math.max(1, x(r.pooled.hi) - x(r.pooled.lo))} height={rowH * r.windows.length + 4} fill="var(--accent)" opacity={0.14} />
-        <text x={(x(r.pooled.lo) + x(r.pooled.hi)) / 2} y={top - 9} textAnchor="middle" fontSize={10} fill="var(--muted)">
+        <text x={(x(r.pooled.lo) + x(r.pooled.hi)) / 2} y={top - 0.9 * fs} textAnchor="middle" fontSize={fs} fill="var(--muted)">
           {t(`pooled ×${round(r.pooled.ratio, 3)}`, `合并 ×${round(r.pooled.ratio, 3)}`)}
         </text>
         <line x1={x(1)} x2={x(1)} y1={top - 6} y2={axisY} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
         <line x1={x(top1)} x2={x(top1)} y1={top - 6} y2={axisY} stroke="var(--warning)" strokeWidth={1.5} />
-        <text x={x(top1) + 3} y={axisY - 4} fontSize={10} fill="var(--warning)">
+        <text x={x(top1) + 3} y={axisY - 4} fontSize={fs} fill="var(--warning)">
           {t("margin", "界值")}
         </text>
         {r.windows.map((w, i) => {
           const cy = rowY(i);
           return (
             <g key={w.seeds[0]}>
-              <text x={left - 8} y={cy + 3.5} textAnchor="end" fontSize={10} fill="var(--muted)">
+              <text x={left - 8} y={cy + fs * 0.35} textAnchor="end" fontSize={fs} fill="var(--muted)">
                 {w.seeds[0]}–{w.seeds[1]}
               </text>
               <line x1={left} x2={W - right} y1={cy} y2={cy} stroke="var(--border)" strokeWidth={0.5} />
               {i === 0 && (
-                <text x={x(w.ratio) + 9} y={cy + 3.5} fontSize={10} fill="var(--text)">
+                <text x={x(w.ratio) + 9} y={cy + fs * 0.35} fontSize={fs} fill="var(--text)">
                   {t("pilot used", "所用预实验")}
                 </text>
               )}
@@ -201,11 +206,13 @@ export function SpreadChart({ r }: { r: PlanSpreadReport }) {
           );
         })}
         <line x1={left} x2={W - right} y1={axisY} y2={axisY} stroke="var(--border)" />
-        {ticks.map((v) => (
-          <text key={v} x={x(v)} y={axisY + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
-            ×{v.toFixed(2)}
-          </text>
-        ))}
+        {ticks.map((v, k) =>
+          k % stride === 0 ? (
+            <text key={v} x={x(v)} y={axisY + fs + 4} textAnchor="middle" fontSize={fs} fill="var(--muted)" data-spread-tick>
+              ×{v.toFixed(2)}
+            </text>
+          ) : null,
+        )}
       </svg>
       {aw && active !== null && (
         <div
@@ -411,18 +418,26 @@ export function CurveChart({ points, margin, basis = "tested" }: { points: Reest
 export function RateChart({ ratios, series, margin, tip, label, data }: { ratios: number[]; series: RateSeries[]; margin: number; tip: (i: number) => string; label: string; data: string }) {
   const { t } = useT();
   const [active, setActive] = useState<number | null>(null);
-  const W = 480,
-    H = 236,
-    left = 50,
-    right = 28,
-    top = 28,
-    bottom = 34;
+  // labels keep at least 11 px when the chart shrinks to a phone; the margins grow with them
+  const W = 480;
+  const [svgRef, scale] = useSvgScale(W);
+  const fs = minFont(11, 11, scale),
+    tickFs = minFont(12, 11.5, scale),
+    // the end tick labels are centred on the first and last ratios, so the side margins hold half a label
+    halfTick = Math.round((tickFs * 0.62 * Math.max(...ratios.map((v) => `×${Number(v.toFixed(3))}`.length))) / 2) + 4,
+    left = Math.max(50, Math.round(fs * 3.6), halfTick),
+    right = Math.max(28, halfTick),
+    top = Math.max(28, Math.round(fs * 2)),
+    bottom = Math.max(34, Math.round(fs * 2.6)),
+    H = 236 + (top - 28) + (bottom - 34);
   const lo = ratios[0],
     hi = ratios[ratios.length - 1];
   const x = (v: number) => left + ((v - lo) / (hi - lo || 1)) * (W - left - right);
   const y = (rate: number) => top + (1 - rate) * (H - top - bottom);
   const path = (rates: number[]) => rates.map((r, i) => `${i ? "L" : "M"}${x(ratios[i]).toFixed(1)},${y(r).toFixed(1)}`).join(" ");
   const colW = (W - left - right) / Math.max(1, ratios.length - 1);
+  // label every tick when the labels fit side by side, otherwise every second or third
+  const stride = tickStride(colW, tickFs, Math.max(...ratios.map((v) => `×${Number(v.toFixed(3))}`.length)));
   const attr = (k: string, v: string | number) => ({ [`data-${data}-${k}`]: v });
   return (
     <div className="relative w-full max-w-xl" onMouseLeave={() => setActive(null)}>
@@ -437,21 +452,21 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
           </span>
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} {...attr("chart", "")}>
+      <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={label} {...attr("chart", "")}>
         {[0, 0.25, 0.5, 0.75, 1].map((g) => (
           <g key={g}>
             <line x1={left} x2={W - right} y1={y(g)} y2={y(g)} stroke="var(--border)" strokeWidth={0.5} />
-            <text x={left - 6} y={y(g) + 3.5} textAnchor="end" fontSize={11} fill="var(--muted)">
+            <text x={left - 6} y={y(g) + fs * 0.32} textAnchor="end" fontSize={fs} fill="var(--muted)">
               {Math.round(100 * g)}%
             </text>
           </g>
         ))}
         <line x1={left} x2={W - right} y1={y(0.8)} y2={y(0.8)} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
-        <text x={x(hi) - 8} y={y(0.8) - 4} textAnchor="end" fontSize={11} fill="var(--muted)">
+        <text x={x(hi) - 8} y={y(0.8) - 4} textAnchor="end" fontSize={fs} fill="var(--muted)">
           {t("planned 80%", "计划 80%")}
         </text>
         <line x1={x(1 + margin)} x2={x(1 + margin)} y1={top} y2={H - bottom} stroke="var(--warning)" strokeWidth={1.5} />
-        <text x={x(1 + margin) - 4} y={top - 6} textAnchor="end" fontSize={11} fill="var(--warning)">
+        <text x={x(1 + margin) - 4} y={top - 0.55 * fs} textAnchor="end" fontSize={fs} fill="var(--warning)">
           {t("margin", "界值")}
         </text>
         {active !== null && <line x1={x(ratios[active])} x2={x(ratios[active])} y1={top} y2={H - bottom} stroke="var(--muted)" strokeWidth={1} />}
@@ -476,18 +491,18 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
           </g>
         ))}
         <line x1={left} x2={W - right} y1={H - bottom} y2={H - bottom} stroke="var(--border)" />
-        {/* every ratio gets a tick; every other one a label, so the labels stay legible when the chart shrinks to a phone */}
+        {/* every ratio gets a tick; labels are thinned only when they would collide */}
         {ratios.map((ratio, i) => (
           <g key={`t-${ratio}`}>
             <line x1={x(ratio)} x2={x(ratio)} y1={H - bottom} y2={H - bottom + 4} stroke="var(--border)" />
-            {i % 2 === 0 && (
-              <text x={x(ratio)} y={H - bottom + 16} textAnchor="middle" fontSize={12} fill="var(--muted)" {...attr("tick", ratio)}>
+            {i % stride === 0 && (
+              <text x={x(ratio)} y={H - bottom + tickFs + 4} textAnchor="middle" fontSize={tickFs} fill="var(--muted)" {...attr("tick", ratio)}>
                 ×{Number(ratio.toFixed(3))}
               </text>
             )}
           </g>
         ))}
-        <text x={(left + W - right) / 2} y={H - 3} textAnchor="middle" fontSize={11} fill="var(--muted)">
+        <text x={(left + W - right) / 2} y={H - 3} textAnchor="middle" fontSize={fs} fill="var(--muted)">
           {t("true ratio (new cost ÷ old)", "真实比率（新代价 ÷ 旧代价）")}
         </text>
       </svg>

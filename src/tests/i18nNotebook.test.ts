@@ -26,6 +26,10 @@ const PLANS: [PreregPlan, Prereg["outcome"]][] = [
   [{ kind: "ratio", n: 58, alpha: 0.05, meanLog: 0.034, sdLog: 0.166, margin: 0.1, marginKind: "noninferiority", reestimate: true }, { kind: "ratio", ratio: 1.0, lo: 0.95, hi: 1.04, n: 200, interimSdLog: 0.34 }],
   [{ kind: "ratio", n: 58, alpha: 0.05, meanLog: 0.034, sdLog: 0.166, margin: 0.1, marginKind: "noninferiority", reestimate: true }, { kind: "ratio", ratio: 1.0, lo: 0.95, hi: 1.04, n: 242, interimSdLog: 0.34 }],
   [{ kind: "ratio", n: 58, alpha: 0.05, meanLog: 0.034, sdLog: 0.166, reestimate: true }, { kind: "ratio", ratio: 1.0, lo: 0.95, hi: 1.04, n: 58 }],
+  // plans that record their pilot's size, so the locked line and the report carry achieved power
+  [{ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, pilotN: 180 }, { kind: "sign", wins: 9, losses: 3, n: 420 }],
+  [{ kind: "sprt", n: 200, alpha: 0.05, beta: 0.2, p1: 0.6, pilotN: 30 }, { kind: "sprt", looks: "+ + - 0 + + + -", n: 8 }],
+  [{ kind: "ratio", n: 58, alpha: 0.05, meanLog: 0.034, sdLog: 0.166, margin: 0.1, marginKind: "noninferiority", reestimate: true, pilotN: 30 }, { kind: "ratio", ratio: 1.0, lo: 0.95, hi: 1.04, n: 242, interimSdLog: 0.34 }],
 ];
 
 describe("the notebook's pre-registration, report and tour in Chinese mode", () => {
@@ -45,6 +49,6 @@ describe("the notebook's pre-registration, report and tour in Chinese mode", () 
 
   it("keep the English terms visible beside their translations", () => {
     const all = PLANS.map(([plan, outcome]) => visible(createElement(PreregPanel, { prereg: lockedWith(plan, outcome), results: "", onChange: noop, onResults: noop }))).join(" ");
-    for (const term of ["Pre-registration", "registered report", "planned power", "sensitivity", "non-inferiority margin", "equivalence margin", "SPRT", "re-estimation", "interim SD"]) expect(all, term).toContain(term);
+    for (const term of ["Pre-registration", "registered report", "planned power", "sensitivity", "non-inferiority margin", "equivalence margin", "SPRT", "re-estimation", "interim SD", "achieved power"]) expect(all, term).toContain(term);
   });
 });

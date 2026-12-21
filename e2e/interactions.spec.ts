@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 
 const stored = (page: Page, key: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), key);
@@ -965,6 +966,9 @@ test("a re-estimated plan: the calculator adds the interim rule, and the report 
   await expect(pr.locator("[data-prereg-achieved]")).toContainText("passed in 65% of 2,000 studies (67% with re-estimation)");
   await pr.getByRole("button", { name: "↓ Use this size" }).click();
   await expect(pr.locator("[data-prereg-structured]")).toContainText("Re-estimation: after 29 instances");
+  // the stored plan keeps its pilot size, so its line repeats the achieved power, re-estimation included
+  await expect(pr.locator("[data-locked-achieved]")).toHaveAttribute("data-locked-achieved", "65.2|87.9");
+  await expect(pr.locator("[data-locked-achieved]")).toContainText("(67% with re-estimation)");
   await pr.getByLabel("Decision rule").fill("Non-inferior if the interval's top stays below 1.1.");
   await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
   const report = pr.locator("[data-prereg-report]");
@@ -980,6 +984,47 @@ test("a re-estimated plan: the calculator adds the interim rule, and the report 
   await report.getByLabel("Outcome n").fill("242");
   await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
   await expect(report).toHaveAttribute("data-prereg-report", "non-inferior");
+});
+
+test("achieved power for sign and sequential plans: the calculator, the locked plan, the report and the Markdown export", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Achieved sign test");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The rule solves more.");
+  await pr.getByLabel("Test and outcome measure").fill("Paired sign test.");
+  // the default pilot: 6 wins and 1 loss in 180
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "60.8|90.9");
+  await expect(pr.locator("[data-prereg-achieved]")).toContainText("if the pilot's win and loss rates were the truth");
+  await expect(pr.locator("[data-prereg-achieved]")).toContainText("passed in 61% of 1,000 studies");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("p < 0.05 with more wins.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr.locator("[data-locked-achieved]")).toHaveAttribute("data-locked-achieved", "60.8|90.9");
+  const n = (await pr.locator("[data-prereg-structured]").getAttribute("data-prereg-structured"))!.split("|")[1];
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome wins").fill("14");
+  await report.getByLabel("Outcome losses").fill("3");
+  await report.getByLabel("Outcome n").fill(n);
+  await expect(report.locator("[data-report-power]")).toContainText("Achieved power, counting the pilot's own noise (fresh 180-instance pilots): 61%.");
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "⤓ Markdown", exact: true }).click();
+  const md = readFileSync((await (await dl).path())!, "utf8");
+  expect(md).toContain("achieved power 61% from fresh 180-instance pilots (simulated)");
+  // a sequential plan: exact over every possible pilot of 30 decisive instances
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr2 = page.locator("[data-prereg]");
+  await pr2.getByLabel("Power calculation").selectOption("sprt");
+  await pr2.getByLabel("Planned win share").fill("0.6");
+  await pr2.getByLabel("Most instances").fill("200");
+  await expect(pr2.getByLabel("Pilot decisive instances")).toHaveValue("30");
+  await pr2.getByRole("button", { name: "Compute" }).click();
+  await expect(pr2.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "43.9|82.5");
+  await expect(pr2.locator("[data-prereg-achieved]")).toContainText("stops for an effect 44% of the time");
+  await pr2.getByLabel("Pilot decisive instances").fill("90");
+  await pr2.getByRole("button", { name: "Compute" }).click();
+  await expect(pr2.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", /^57\.9\|/);
 });
 
 test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {
@@ -1753,6 +1798,38 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
+test("hand-drawn charts keep 11-pixel labels on a phone, thin their ticks, and the decision tree scrolls sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const ni = page.locator("[data-planinferior]");
+  await ni.getByLabel("Non-inferiority problem").selectOption("road-5");
+  const sp = ni.locator("[data-planspread]");
+  await sp.getByLabel("Pilot spread prediction").selectOption("wide");
+  await sp.getByRole("button", { name: "▶ Six disjoint 30-instance pilots" }).click();
+  await expect(sp.locator("[data-planspread-result]")).toHaveAttribute("data-range", "0.231", { timeout: 60000 });
+  const chart = sp.locator("[data-spread-chart]");
+  // every label renders at 11 px or more (an SVG text box is about 1.2 em tall), and no two tick labels overlap
+  await expect
+    .poll(async () => Math.min(...(await chart.locator("text").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().height)))))
+    .toBeGreaterThanOrEqual(12.5);
+  const ticks = await chart.locator("[data-spread-tick]").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect()).map((r) => [r.left, r.right]));
+  expect(ticks.length).toBeGreaterThanOrEqual(3);
+  for (let i = 1; i < ticks.length; i++) expect(ticks[i][0]).toBeGreaterThan(ticks[i - 1][1]);
+  const box = (await chart.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // the decision tree keeps its width and scrolls inside its own focusable region instead of shrinking its labels
+  await page.goto("/decision");
+  const tree = page.getByRole("region", { name: /Decision tree/ });
+  await expect(tree).toBeVisible();
+  const [sw, cw] = await tree.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+  expect(sw).toBeGreaterThan(cw);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const h = await tree.locator("svg text").first().evaluate((t) => t.getBoundingClientRect().height);
+  expect(h).toBeGreaterThanOrEqual(12);
+});
+
 test("the planning lab's SVG charts fit a phone screen and keep their lines apart under forced colours", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/planning");
@@ -1778,4 +1855,9 @@ test("the planning lab's SVG charts fit a phone screen and keep their lines apar
   await expect(chart.locator("circle")).toHaveCount(7);
   await expect(chart.locator("rect[width='7']")).toHaveCount(7);
   await expect(pc.locator("[data-pilot-legend] svg line[stroke-dasharray]")).toHaveCount(2);
+  // on a phone the tick labels grow to 11 px and thin out so neighbours never touch
+  const ticks = await pc.locator("[data-pilot-tick]").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect()).map((r) => [r.left, r.right, r.height]));
+  expect(ticks.length).toBeLessThan(7);
+  for (let i = 1; i < ticks.length; i++) expect(ticks[i][0]).toBeGreaterThan(ticks[i - 1][1]);
+  for (const t of ticks) expect(t[2]).toBeGreaterThanOrEqual(12.5);
 });

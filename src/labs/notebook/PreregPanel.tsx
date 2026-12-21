@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNotebook } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
-import { achievedPower, type AchievedPower } from "@/lib/statistics/reestimateSim";
+import type { AchievedPower } from "@/lib/statistics/reestimateSim";
+import { planAchieved } from "@/lib/statistics/achieved";
 import { lockPrereg, marginBounds, reestimateInterim, outcomeFromRows, parseLooks, planPower, planSensitivity, type Sensitivity, preregComplete, preregStatus, ratioTestPlan, registeredReport, signTestPlan, sprtBounds, PREREG_FIELDS, type MarginKind, type Prereg, type PreregOutcome, type PreregPlan, type PreregStatus } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
@@ -59,6 +60,22 @@ const reestimateLine = (plan: PreregPlan, t: T) =>
       )
     : "";
 
+/** Achieved power as a sentence: the plan's own sizing repeated from fresh pilots, with the pilot's effect taken as the truth. */
+function achievedSentence(kind: PreregPlan["kind"], a: AchievedPower, reestimated: boolean, t: T): string {
+  if (kind === "sprt")
+    return t(
+      `Achieved power (exact): if the win share really is the pilot's, an SPRT planned from a fresh pilot of ${a.pilotN} decisive instances stops for an effect ${pct(a.fixed)} of the time; ${pct(a.testedShare)} of those pilots show a share above 1/2 and plan a test at all. The planned power assumes the pilot's share was exact; this counts the pilot's own noise.`,
+      `实际功效 (achieved power)（精确）：若胜率确为预实验的值，用新的 ${a.pilotN} 个分出胜负的预实验实例规划的 SPRT 有 ${pct(a.fixed)} 的概率因有效果而停止；其中 ${pct(a.testedShare)} 的预实验胜率高于 1/2，才会规划检验。计划功效假定预实验的胜率是精确的；这里计入了预实验自身的噪声。`,
+    );
+  const truth = kind === "sign" ? t("win and loss rates", "胜负比例") : t("mean and SD", "均值和标准差");
+  return t(
+    `Achieved power (simulated): if the pilot's ${truth} were the truth, a test sized this way from a fresh ${a.pilotN}-instance pilot passed in ${pct(a.fixed)} of ${a.studies.toLocaleString("en")} studies${reestimated ? ` (${pct(a.adjusted)} with re-estimation)` : ""}; ${pct(a.testedShare)} of the pilots planned a test within reach. The planned power assumes the pilot was exact; this counts the pilot's own noise.`,
+    `实际功效 (achieved power)（模拟）：若预实验的${truth}就是真值，用新的 ${a.pilotN} 实例预实验按同样方式确定规模的检验，在 ${a.studies} 次研究中通过 ${pct(a.fixed)}${reestimated ? `（重估时为 ${pct(a.adjusted)}）` : ""}；${pct(a.testedShare)} 的预实验计划出了可达的检验。计划功效假定预实验是精确的；这里计入了预实验自身的噪声。`,
+  );
+}
+
+const achievedAttr = (a: AchievedPower) => `${Math.round(1000 * a.fixed) / 10}|${Math.round(1000 * a.testedShare) / 10}`;
+
 const planLine = (plan: PreregPlan, t: T) => basePlanLine(plan, t) + reestimateLine(plan, t);
 
 const basePlanLine = (plan: PreregPlan, t: T) =>
@@ -87,6 +104,9 @@ function reportLines(prereg: Prereg, t: T): { size: string | null; test: string 
     observed = t(`${outs.length} looks recorded, ${w} wins and ${l} losses`, `记录了 ${outs.length} 次查看，胜 ${w} 负 ${l}`);
   }
   const used = o.kind === "sprt" ? parseLooks(o.looks)!.length : o.n;
+  const ach = plan ? planAchieved(plan) : null;
+  const achRate = ach && plan ? (plan.kind === "ratio" && plan.reestimate ? ach.adjusted : ach.fixed) : null;
+  const achTail = achRate === null || !ach ? "" : t(` Achieved power, counting the pilot's own noise (fresh ${ach.pilotN}-instance pilots): ${pct(achRate)}.`, ` 实际功效 (achieved power)，计入预实验自身的噪声（新的 ${ach.pilotN} 实例预实验）：${pct(achRate)}。`);
   return {
     size: plan && r.stopAt !== undefined
       ? r.sizeReached
@@ -103,8 +123,8 @@ function reportLines(prereg: Prereg, t: T): { size: string | null; test: string 
       r.plannedPower == null
         ? null
         : r.powerUsed == null || o.kind === "sprt" || Math.abs(r.powerUsed - r.plannedPower) < 0.005
-          ? t(`Power: ${pct(r.plannedPower)} as planned.`, `功效 (power)：按计划为 ${pct(r.plannedPower)}。`)
-          : t(`Power: ${pct(r.plannedPower)} planned, ${pct(r.powerUsed)} at the ${o.n} instances used (under the pilot's effect).`, `功效 (power)：计划 ${pct(r.plannedPower)}，按实际使用的 ${o.n} 个实例为 ${pct(r.powerUsed)}（在预实验的效果下）。`),
+          ? t(`Power: ${pct(r.plannedPower)} as planned.`, `功效 (power)：按计划为 ${pct(r.plannedPower)}。`) + achTail
+          : t(`Power: ${pct(r.plannedPower)} planned, ${pct(r.powerUsed)} at the ${o.n} instances used (under the pilot's effect).`, `功效 (power)：计划 ${pct(r.plannedPower)}，按实际使用的 ${o.n} 个实例为 ${pct(r.powerUsed)}（在预实验的效果下）。`) + achTail,
     sensitivity: r.sensitivity
       ? r.verdict === "inconclusive"
         ? t(`Sensitivity: at ${o.kind === "sprt" ? `the planned maximum of ${plan?.n}` : `the ${o.n}`} instances the test had 80% power only for ${sensitivityPhrase(r.sensitivity, t)}, so this result does not rule out a smaller effect.`, `灵敏度 (sensitivity)：在${o.kind === "sprt" ? `计划上限 ${plan?.n} 个` : ` ${o.n} 个`}实例上，检验只对${sensitivityPhrase(r.sensitivity, t)}有 80% 功效，所以这个结果不能排除更小的效果。`)
@@ -177,12 +197,15 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
   const [reestimate, setReestimate] = useState(false);
   const [cap, setCap] = useState(400);
   const [ratioPilotN, setRatioPilotN] = useState(30);
+  const [sprtPilotN, setSprtPilotN] = useState(30);
   const [plan, setPlan] = useState<{ text: string; plan: PreregPlan | null; achieved?: AchievedPower; reestimated?: boolean } | null>(null);
   const compute = () => {
     if (kind === "sign") {
       const p = signTestPlan(wins, losses, pilotN);
+      const pl: PreregPlan | null = p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05, rescue: p.rescue, loss: p.loss, pilotN };
       setPlan({
-        plan: p.need === null ? null : { kind: "sign", n: p.need, alpha: 0.05, rescue: p.rescue, loss: p.loss },
+        plan: pl,
+        achieved: pl ? (planAchieved(pl) ?? undefined) : undefined,
         text: t(
           `Pilot ${wins} wins / ${losses} losses in ${pilotN}: a test of ${pilotN} instances has ${Math.round(100 * p.powerAtPilot)}% power; 80% power needs ${p.need === null ? "more than 4,000 instances (or the pilot shows no edge)" : `${p.need} instances`} (exact paired sign test, two-sided, α = 0.05).`,
           `预实验 ${pilotN} 个中胜 ${wins} 负 ${losses}：${pilotN} 个实例的检验功效为 ${Math.round(100 * p.powerAtPilot)}%；80% 功效需要${p.need === null ? "超过 4,000 个实例（或预实验没有优势）" : ` ${p.need} 个实例`}（精确配对符号检验，双侧，α = 0.05）。`,
@@ -190,8 +213,10 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
       });
     } else if (kind === "sprt") {
       const b = sprtBounds(p1, 0.05, 0.2);
+      const pl: PreregPlan = { kind: "sprt", n: maxN, alpha: 0.05, beta: 0.2, p1, pilotN: sprtPilotN };
       setPlan({
-        plan: { kind: "sprt", n: maxN, alpha: 0.05, beta: 0.2, p1 },
+        plan: pl,
+        achieved: planAchieved(pl) ?? undefined,
         text: t(
           `SPRT for a win share of ${round(p1, 3)} against 1/2 (α = 0.05, β = 0.2), at most ${maxN} instances: each win adds ${round(b.win, 3)} to the log-likelihood ratio and each loss ${round(b.lose, 3)}; stop for an effect at ${round(b.up, 3)} and for no effect at ${round(b.down, 3)}. Record every look in order.`,
           `SPRT，胜率 ${round(p1, 3)} 对 1/2（α = 0.05，β = 0.2），至多 ${maxN} 个实例：每次胜使对数似然比加 ${round(b.win, 3)}，每次负加 ${round(b.lose, 3)}；达到 ${round(b.up, 3)} 时因有效果而停止，达到 ${round(b.down, 3)} 时因无效果而停止。按顺序记录每次查看。`,
@@ -201,10 +226,9 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
       // a re-estimated plan keeps the same first size and adds the interim rule to the plan and its text
       const setRatio = (x: { plan: PreregPlan; text: string }) => {
         // the cap is recorded only when it differs from the default of 400, and never below the first size
-        const pl = reestimate ? { ...x.plan, reestimate: true, ...(cap !== 400 ? { cap: Math.max(cap, x.plan.n) } : {}) } : x.plan;
+        const pl: PreregPlan = { ...(reestimate ? { ...x.plan, reestimate: true, ...(cap !== 400 ? { cap: Math.max(cap, x.plan.n) } : {}) } : x.plan), pilotN: ratioPilotN };
         // achieved power: the same sizing from fresh pilots, with the pilot's mean and SD taken as the truth
-        const achieved = achievedPower(meanLog, sdLog, marginKind === "none" ? undefined : marginPct / 100, marginKind === "none" ? "equivalence" : marginKind, capN, ratioPilotN);
-        setPlan({ plan: pl, text: x.text + reestimateLine(pl, t), achieved, reestimated: reestimate });
+        setPlan({ plan: pl, text: x.text + reestimateLine(pl, t), achieved: planAchieved(pl) ?? undefined, reestimated: reestimate });
       };
       const m = marginKind === "none" ? undefined : marginPct / 100;
       const capN = reestimate ? cap : 400;
@@ -237,6 +261,8 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
     }
   };
   const numClass = "w-20 border border-line bg-bg px-1 py-0.5 font-mono text-[12px] text-fg";
+  // achieved power of the stored plan, when it records its pilot's size (cached per plan)
+  const lockedAchieved = useMemo(() => (prereg.plan ? planAchieved(prereg.plan) : null), [prereg.plan]);
   return (
     <section className="space-y-2 border border-line p-3" data-prereg={status}>
       <div className="flex flex-wrap items-center gap-2">
@@ -266,6 +292,7 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
               <>
                 <label className="flex items-center gap-1">p₁<input type="number" step={0.01} min={0.51} max={0.99} className={numClass} value={round(p1, 4)} onChange={(e) => setP1(Math.min(0.99, Math.max(0.51, Number(e.target.value))))} aria-label={t("Planned win share", "计划胜率")} /></label>
                 <label className="flex items-center gap-1">{t("at most", "至多")}<input type="number" min={1} className={numClass} value={maxN} onChange={(e) => setMaxN(Math.max(1, Number(e.target.value)))} aria-label={t("Most instances", "最多实例数")} /></label>
+                <label className="flex items-center gap-1">{t("pilot of", "预实验")}<input type="number" min={5} max={400} className={numClass} value={sprtPilotN} onChange={(e) => setSprtPilotN(Math.min(400, Math.max(5, Math.round(Number(e.target.value)))))} aria-label={t("Pilot decisive instances", "预实验分出胜负的实例数")} /></label>
               </>
             ) : kind === "sign" ? (
               <>
@@ -307,12 +334,9 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
           {plan && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-mono text-muted" data-prereg-plan>{plan.text}</span>
-              {plan.achieved && (
-                <span className="w-full font-mono text-muted" data-prereg-achieved={`${Math.round(1000 * plan.achieved.fixed) / 10}|${Math.round(1000 * plan.achieved.testedShare) / 10}`}>
-                  {t(
-                    `Achieved power (simulated): if the pilot's mean and SD were the truth, a test sized this way from a fresh ${plan.achieved.pilotN}-instance pilot passed in ${pct(plan.achieved.fixed)} of ${plan.achieved.studies.toLocaleString("en")} studies${plan.reestimated ? ` (${pct(plan.achieved.adjusted)} with re-estimation)` : ""}; ${pct(plan.achieved.testedShare)} of the pilots planned a test within reach. The planned power assumes the pilot was exact; this counts the pilot's own noise.`,
-                    `实际功效 (achieved power)（模拟）：若预实验的均值和标准差就是真值，用新的 ${plan.achieved.pilotN} 实例预实验按同样方式确定规模的检验，在 ${plan.achieved.studies} 次研究中通过 ${pct(plan.achieved.fixed)}${plan.reestimated ? `（重估时为 ${pct(plan.achieved.adjusted)}）` : ""}；${pct(plan.achieved.testedShare)} 的预实验计划出了可达的检验。计划功效假定预实验是精确的；这里计入了预实验自身的噪声。`,
-                  )}
+              {plan.achieved && plan.plan && (
+                <span className="w-full font-mono text-muted" data-prereg-achieved={achievedAttr(plan.achieved)}>
+                  {achievedSentence(plan.plan.kind, plan.achieved, !!plan.reestimated, t)}
                 </span>
               )}
               <button className={buttonClass} onClick={() => onChange({ ...prereg, sampleSize: prereg.sampleSize ? `${prereg.sampleSize}\n${plan.text}` : plan.text, plan: plan.plan ?? undefined })}>
@@ -326,6 +350,11 @@ export function PreregPanel({ prereg, results, onChange, onResults }: { prereg: 
       {prereg.plan && (
         <p className="font-mono text-[11.5px] text-muted" data-prereg-structured={`${prereg.plan.kind}|${prereg.plan.n}`} data-planned-power={planPower(prereg.plan) === null ? "" : Math.round(100 * planPower(prereg.plan)!)}>
           {[planLine(prereg.plan, t), powerLine(prereg.plan, t)].filter(Boolean).join(" ")}
+          {lockedAchieved && (
+            <span className="block" data-locked-achieved={achievedAttr(lockedAchieved)}>
+              {achievedSentence(prereg.plan.kind, lockedAchieved, prereg.plan.kind === "ratio" && !!prereg.plan.reestimate, t)}
+            </span>
+          )}
         </p>
       )}
       {locked && <ReportEditor prereg={prereg} onChange={onChange} onResults={onResults} />}
