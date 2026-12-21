@@ -178,6 +178,14 @@ export const FINDINGS: Finding[] = [
     replication: "untried",
   },
   {
+    id: "replan",
+    block: "data-select-replan",
+    question: { en: "How large should a replication of the powered selection test be, and how much does the answer rest on discounting the selected result?", zh: "足够功效选择检验的复现应该多大？答案在多大程度上取决于对被选出结果的折扣？" },
+    result: { en: "Sized for 80% from both pre-registered tests pooled (20 rescues, 4 losses in 600 seeds) it needs 470 seeds and achieves 73.9%; planned for 90% (600 seeds) it achieves 83.9%. Under the pool shrunk toward no effect (Beta(4, 4)) 470 seeds give only 51.3% and the estimate asks for 850. The size rests on how much one discounts a selected result, which is a choice, not a finding.", zh: "由两次预注册检验合并（600 个种子中挽救 20、丢 4）按 80% 确定规模需要 470 个种子，实际功效 73.9%；按 90% 计划（600 个种子）实际功效 83.9%。在向无效应收缩的合并（Beta(4, 4)）下，470 个种子只有 51.3%，该估计要求 850 个。规模取决于对被选出结果打多少折扣，这是一个选择，而不是一个发现。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },

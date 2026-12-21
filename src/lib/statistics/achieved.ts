@@ -231,3 +231,18 @@ export function replicationGuard(sources: Evidence[], sizes: number[]): GuardRow
     return { ...e, share: e.rescued / (e.rescued + e.lost), need: seedsForPower(r, l), powerAt: sizes.map((n) => signTestPower(n, r, l)) };
   });
 }
+
+/** The shrinkage strengths the guard's chart sweeps: from none (the pool as it is) to a heavy discount. */
+export const SHRINK_STRENGTHS = [0, 1, 2, 4, 6, 8, 12, 16];
+
+/**
+ * The power of each candidate replication size if the truth is the evidence shrunk with strength a, for each a: how
+ * steeply the plan's power depends on how much one discounts a selected result.
+ */
+export function shrinkSweep(e: Evidence, sizes: number[], strengths = SHRINK_STRENGTHS): { a: number; share: number; need: number | null; powerAt: number[] }[] {
+  return strengths.map((a) => {
+    const s = shrinkEvidence(e, a);
+    const row = replicationGuard([s], sizes)[0];
+    return { a, share: s.share, need: row.need, powerAt: row.powerAt };
+  });
+}

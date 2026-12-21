@@ -25,7 +25,7 @@ import { round } from "@/lib/statistics/stats";
 import { lockPrereg, planSensitivity, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
 import { marginTestSize, ratioPower } from "@/lib/statistics/power";
 import { pilotSizeCurves } from "@/lib/statistics/reestimateSim";
-import { signAchievedPower } from "@/lib/statistics/achieved";
+import { signAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { pilotGain } from "@/labs/planning/PlanTestResults";
 
 const ans = (id: string) => QUESTIONS.find((q) => q.id === id)!.answer as number;
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are fourteen, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map((n) => `meta-reasoning-${n}`));
+  it("are fifteen, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -261,11 +261,17 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     const ach = signAchievedPower(6 / 180, 1 / 180, 180);
     expect([Math.round(1000 * ach.fixed) / 10, Math.round(1000 * (1 - ach.testedShare)) / 10]).toEqual([60.8, 9.1]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-14")!.answer).toBe(0);
+    // question 15 quotes the replication's planned-power search
+    const rep = targetSearch({ kind: "sign", n: 420, alpha: 0.05, rescue: 20 / 600, loss: 4 / 600, pilotN: 600 })!;
+    expect(rep.rows.map((r) => `${r.n}:${Math.round(1000 * r.achieved!) / 10}`)).toEqual(["470:73.9", "520:78", "600:83.9", "720:88.5"]);
+    expect(rep.first).toBe(0.9);
+    const q15 = QUESTIONS.find((q) => q.id === "meta-reasoning-15")!;
+    expect(q15.kind === "mcq" && q15.options![q15.answer as number].en).toContain("90%");
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);
     expect(ratioPower(0.034, 0.3, 59, 0.1, "noninferiority")).toBeCloseTo(0.35, 2);
-  });
+  }, 60_000);
   it("numeric answers agree with the lab's statistics code", () => {
     expect(signTestP(6, 1)).toBeCloseTo(ans("meta-reasoning-1"), 12);
     expect(ratioTestSize(-0.1, 0.2)).toBe(ans("meta-reasoning-2"));

@@ -328,4 +328,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The pilot and the test seeds come from the same distribution, and the pilot's rates are the truth.", "预实验和检验种子来自同一分布，且预实验的比率就是真值。"),
     misconception: B("The planned power of a test is its chance of passing. It is that chance only if the effect it was sized from is exact; with a noisy pilot the achieved power is lower.", "检验的计划功效就是它通过的机会。只有当用来确定规模的效应是精确的时才如此；预实验有噪声时，实际功效更低。"),
   },
+  {
+    id: "meta-reasoning-15",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "calculation"],
+    prompt: B(
+      "A replication is planned from 600 seeds of evidence (20 rescues, 4 losses). Sized for 80% power it needs 470 seeds, but counting the evidence's own noise it achieves only 73.9%. The lab re-sizes it for higher planned powers and simulates each. Which is the first plan whose achieved power reaches 80%?",
+      "一次复现由 600 个种子的证据（挽救 20、丢 4）规划。按 80% 功效确定规模需要 470 个种子，但计入证据自身的噪声后实际功效只有 73.9%。实验室按更高的计划功效重新确定规模并逐一模拟。实际功效首先达到 80% 的是哪个计划？",
+    ),
+    options: [
+      B("Sized for 85% power (520 seeds)", "按 85% 功效确定规模（520 个种子）"),
+      B("Sized for 90% power (600 seeds)", "按 90% 功效确定规模（600 个种子）"),
+      B("The 470-seed test, rerun on new seeds until it passes", "470 个种子的检验，在新种子上重跑直到通过"),
+      B("None: no planned power up to 95% gets there", "没有：直到 95% 的计划功效都达不到"),
+    ],
+    answer: 1,
+    why: B(
+      "Planning for 90% asks for 600 seeds, and from evidence of the same size that plan passes 83.9% of the time; 85% (520 seeds) reaches only 78.0%. Aiming above 80% pays for the evidence's noise: some samples of the evidence overstate the effect and plan too small a test, and a larger planned size leaves room for them.",
+      "按 90% 计划需要 600 个种子，在同样规模的证据下该计划有 83.9% 的时候通过；85%（520 个种子）只达到 78.0%。瞄准高于 80% 是为证据的噪声付费：有些证据样本高估效应，计划出过小的检验，更大的计划规模为它们留出余地。",
+    ),
+    whyNot: B(
+      "85% falls short at 78.0%. Rerunning until a test passes is peeking: it inflates the false-alarm rate and is not a plan with a power at all. Planning for 95% (720 seeds) achieves 88.5%, so 'none' is wrong here, although it is right for the 180-seed pilot with 6 rescues and 1 loss, where 9% of pilots plan no test.",
+      "85% 只有 78.0%，不够。重跑直到通过是偷看：它抬高误报率，根本不是一个有功效的计划。按 95% 计划（720 个种子）实际功效为 88.5%，所以这里“没有”是错的；不过对挽救 6、丢 1 的 180 种子预实验来说它是对的，那里 9% 的预实验不计划检验。",
+    ),
+    assumption: B("The evidence's rates are the truth, and a fresh sample of the same size is drawn for each simulated plan.", "证据的比率就是真值，每个模拟计划都抽取同样规模的新样本。"),
+    misconception: B("Sizing for 80% power gives an 80% chance of success. With an estimated effect one must aim higher to achieve it.", "按 80% 功效确定规模就有 80% 的成功机会。效应是估计出来的时候，必须瞄得更高才能实现。"),
+  },
 ];

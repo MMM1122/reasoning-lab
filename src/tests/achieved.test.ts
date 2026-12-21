@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, achievedCurve, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
 import { normalQuantile, ratioTestSize, seedsForPower, signTestPower, sprtPower } from "@/lib/statistics/power";
 import { emptyPrereg, familyReport, lockPrereg, planPower, preregFingerprint, reestimatedSize, sizedFor, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
@@ -175,6 +175,21 @@ describe("guarding a replication plan against the winner's curse", () => {
     const rows = replicationGuard([pool, { id: "prereg", rescued: 6, lost: 1, seeds: 180 }, { id: "powered", rescued: 14, lost: 3, seeds: 420 }, shrinkEvidence(pool, 4, "shrunk")], [470, 600]);
     expect(rows.map((r) => `${r.id}:${r.need}:${Math.round(1000 * r.powerAt[0]) / 10}:${Math.round(1000 * r.powerAt[1]) / 10}`)).toEqual(["pool:470:81:90.4", "prereg:420:86.2:93.9", "powered:490:78.6:88.5", "shrunk:850:51.3:63.2"]);
     expect(rows[0].powerAt[0]).toBeCloseTo(signTestPower(470, 20 / 600, 4 / 600), 12);
+  });
+
+  it("sweeps the shrinkage strength: none gives the pool's power, and every step down discounts it further", () => {
+    const pool = { id: "pool", rescued: 20, lost: 4, seeds: 600 };
+    const sw = shrinkSweep(pool, [470, 600]);
+    expect(sw.map((x) => x.a)).toEqual(SHRINK_STRENGTHS);
+    expect(sw[0].powerAt[0]).toBeCloseTo(signTestPower(470, 20 / 600, 4 / 600), 12);
+    expect(sw[0].need).toBe(470);
+    const at4 = sw.find((x) => x.a === 4)!;
+    expect([at4.need, Math.round(1000 * at4.powerAt[0]) / 10, Math.round(1000 * at4.powerAt[1]) / 10]).toEqual([850, 51.3, 63.2]);
+    for (let i = 1; i < sw.length; i++) {
+      expect(sw[i].share).toBeLessThan(sw[i - 1].share);
+      expect(sw[i].powerAt[0]).toBeLessThan(sw[i - 1].powerAt[0]);
+      expect(sw[i].powerAt[1]).toBeGreaterThan(sw[i].powerAt[0]);
+    }
   });
 });
 

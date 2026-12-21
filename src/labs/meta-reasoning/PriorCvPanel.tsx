@@ -10,7 +10,9 @@ import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
-import { replicationGuard, shrinkEvidence, type GuardRow, type TargetSearch } from "@/lib/statistics/achieved";
+import { plannedFor, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
+import { RateChart } from "@/labs/planning/PlanTestResults";
+import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
 import type { AchievedPower } from "@/lib/statistics/reestimateSim";
@@ -123,7 +125,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const pooledSeeds = 180 + 420;
   // the winner's-curse guard: the same replication sizes judged under each source of evidence, and under a shrunken pool
   const [guardPrediction, setGuardPrediction] = useState<"high" | "mid" | "low" | "">("");
-  const [guard, setGuard] = useState<{ rows: GuardRow[]; prediction: "high" | "mid" | "low" } | null>(null);
+  const [guard, setGuard] = useState<{ prediction: "high" | "mid" | "low" } | null>(null);
+  // the shrinkage strength a of the guard's Beta(a, a) prior; the table follows it live once the guard has run
+  const [shrinkA, setShrinkA] = useState(4);
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
   const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
   const [bnd, setBnd] = useState<{ report: BoundaryReport; key: string; prediction: BoundaryOutcome } | null>(null);
@@ -1812,6 +1816,34 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                       `按 80% 功效确定规模，复现需要 ${r80.n ?? "超过 4,000"} 个种子，计入合并证据自身的噪声后实际功效为 ${r80.achieved === null ? "—" : `${round(100 * r80.achieved, 1)}%`}。${got === repPlan.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}${hit ? `按 ${round(100 * hit.target, 0)}% 功效计划（${hit.n} 个种子）是第一个实现 80% 的（${round(100 * hit.achieved!, 1)}%）。` : "直到 95% 的计划功效都实现不了 80%。"}${pooledSeeds} 个种子的证据比 180 种子的预实验规划得更好（后者实际功效 60.8%），但瞄准高于 80% 仍是获得 80% 机会的办法。一个提醒：合并中包含了正要复现其明确结果的足够功效检验，如果那个结果是运气，合并比率会高估效应（赢家诅咒, winner's curse），这里的每个数字都偏乐观。`,
                     )}
                   </p>
+                  {(() => {
+                    // the plan to save: the first planned power that achieves 80%, or the highest offered when none does
+                    const pick = hit ?? rows[rows.length - 1];
+                    const base = { kind: "sign" as const, n: 420, alpha: 0.05, rescue: prePooled.rescued / pooledSeeds, loss: prePooled.lost / pooledSeeds, pilotN: pooledSeeds };
+                    const pl = plannedFor(base, pick.target);
+                    if (!pl) return null;
+                    const pctT = round(100 * pick.target, 0);
+                    return (
+                      <div data-select-replan-save={`${pl.n}|${pctT}`}>
+                        <SaveToNotebook
+                          label={t(`Save the ${pl.n}-seed replication as a ready-to-lock pre-registration`, `把 ${pl.n} 个种子的复现保存为可锁定的预注册`)}
+                          build={() => ({
+                            name: `Replication plan · powered selection test, ${pl.n} seeds`,
+                            module: "meta-reasoning",
+                            configuration: { test: "selectreplication", evidence: { rescued: prePooled.rescued, lost: prePooled.lost, seeds: pooledSeeds }, target: pick.target, seeds: [781, 780 + pl.n] },
+                            prereg: {
+                              ...emptyPrereg(),
+                              hypothesis: "The selection rule fixed on seeds 1–180 solves more of the larger towers at budget 250 than the prior's first choice, on fresh seeds it has never seen.",
+                              test: "Paired exact sign test on the instances exactly one of the two solves (rescues against losses), two-sided, α = 0.05.",
+                              sampleSize: `${pl.n} fresh seeds (781–${780 + pl.n}), sized for ${pctT}% power from both pre-registered tests pooled (${prePooled.rescued} rescues, ${prePooled.lost} losses in ${pooledSeeds} seeds); achieved power from evidence of that size ${pick.achieved === null ? "not computed" : `${round(100 * pick.achieved, 1)}%`}. The pool includes the result being replicated, so these numbers may be optimistic.`,
+                              decisionRule: "Support if rescues outnumber losses with sign test p < 0.05 on all the seeds above; otherwise the replication failed. No early stopping and no extra seeds.",
+                              plan: pl,
+                            },
+                          })}
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })()}
@@ -1836,27 +1868,30 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             <button
               className={buttonClass}
               disabled={guardPrediction === ""}
-              onClick={() => {
-                if (!guardPrediction) return;
-                const byId = (id: string) => SELECTION_TESTS.find((x) => x.id === id)!;
-                const pool = { id: "pool", rescued: prePooled.rescued, lost: prePooled.lost, seeds: pooledSeeds };
-                const rows = replicationGuard(
-                  [pool, { id: "prereg", rescued: byId("prereg").rescued, lost: byId("prereg").lost, seeds: 180 }, { id: "powered", rescued: byId("powered").rescued, lost: byId("powered").lost, seeds: 420 }, shrinkEvidence(pool, 4, "shrunk")],
-                  [470, 600],
-                );
-                setGuard({ rows, prediction: guardPrediction });
-              }}
+              onClick={() => guardPrediction && setGuard({ prediction: guardPrediction })}
             >
               {t("▶ Judge 470 and 600 seeds under each piece of evidence", "▶ 在每份证据下评判 470 和 600 个种子")}
             </button>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span>{t(`Shrinkage strength a = ${shrinkA} (as if ${2 * shrinkA} more disagreements split evenly)`, `收缩强度 a = ${shrinkA}（如同再看到 ${2 * shrinkA} 次平分的分歧）`)}</span>
+              <input type="range" min={0} max={16} step={1} value={shrinkA} onChange={(e) => setShrinkA(Number(e.target.value))} aria-label={t("Shrinkage strength a", "收缩强度 a")} className="w-40" />
+            </label>
             {guard && (() => {
+              const byId = (id: string) => SELECTION_TESTS.find((x) => x.id === id)!;
+              const pool = { id: "pool", rescued: prePooled.rescued, lost: prePooled.lost, seeds: pooledSeeds };
+              const rows = replicationGuard(
+                [pool, { id: "prereg", rescued: byId("prereg").rescued, lost: byId("prereg").lost, seeds: 180 }, { id: "powered", rescued: byId("powered").rescued, lost: byId("powered").lost, seeds: 420 }, shrinkEvidence(pool, shrinkA, "shrunk")],
+                [470, 600],
+              );
+              const sweep = shrinkSweep(pool, [470, 600]);
+              const g = { rows, prediction: guard.prediction };
               const name = (id: string) =>
-                id === "pool" ? t("both pre-registered tests, pooled", "两次预注册检验合并") : id === "prereg" ? t("the pilot alone (seeds 181–360)", "只看预实验（种子 181–360）") : id === "powered" ? t("the powered test alone (seeds 361–780)", "只看足够功效检验（种子 361–780）") : t("the pool, shrunk toward no effect", "向无效应收缩的合并");
-              const shrunk = guard.rows.find((r) => r.id === "shrunk")!;
+                id === "pool" ? t("both pre-registered tests, pooled", "两次预注册检验合并") : id === "prereg" ? t("the pilot alone (seeds 181–360)", "只看预实验（种子 181–360）") : id === "powered" ? t("the powered test alone (seeds 361–780)", "只看足够功效检验（种子 361–780）") : t(`the pool, shrunk toward no effect (a = ${shrinkA})`, `向无效应收缩的合并（a = ${shrinkA}）`);
+              const shrunk = g.rows.find((r) => r.id === "shrunk")!;
               const p470 = shrunk.powerAt[0];
               const got: "high" | "mid" | "low" = p470 > 0.7 ? "high" : p470 >= 0.5 ? "mid" : "low";
               return (
-                <div className="space-y-1" data-select-guard-result={guard.rows.map((r) => `${r.id}:${r.need ?? ""}:${round(100 * r.powerAt[0], 1)}:${round(100 * r.powerAt[1], 1)}`).join("|")}>
+                <div className="space-y-1" data-select-guard-result={g.rows.map((r) => `${r.id}:${r.need ?? ""}:${round(100 * r.powerAt[0], 1)}:${round(100 * r.powerAt[1], 1)}`).join("|")}>
                   <table className="font-mono text-[11px] text-muted">
                     <thead>
                       <tr>
@@ -1868,7 +1903,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                       </tr>
                     </thead>
                     <tbody>
-                      {guard.rows.map((r) => (
+                      {g.rows.map((r) => (
                         <tr key={r.id} data-guard-row={r.id}>
                           <td className="pr-3">{name(r.id)}</td>
                           <td className="pr-3 text-right">{round(r.share, 3)}</td>
@@ -1879,10 +1914,31 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                       ))}
                     </tbody>
                   </table>
-                  <p className={got === guard.prediction ? "text-xs text-solution" : "text-xs text-warn"}>
+                  <RateChart
+                    ratios={sweep.map((x) => x.a)}
+                    series={[
+                      { name: t("470-seed replication", "470 个种子的复现"), color: "var(--series-1)", rates: sweep.map((x) => x.powerAt[0]) },
+                      { name: t("600-seed replication", "600 个种子的复现"), color: "var(--series-2)", rates: sweep.map((x) => x.powerAt[1]) },
+                    ]}
+                    tip={(i) =>
+                      t(
+                        `a = ${sweep[i].a}: rescue share ${round(sweep[i].share, 3)}; power ${round(100 * sweep[i].powerAt[0], 1)}% at 470 seeds and ${round(100 * sweep[i].powerAt[1], 1)}% at 600; 80% needs ${sweep[i].need ?? "more than 4,000"} seeds`,
+                        `a = ${sweep[i].a}：挽救比例 ${round(sweep[i].share, 3)}；470 个种子时功效 ${round(100 * sweep[i].powerAt[0], 1)}%，600 个时 ${round(100 * sweep[i].powerAt[1], 1)}%；80% 需要 ${sweep[i].need ?? "超过 4,000"} 个种子`,
+                      )
+                    }
+                    label={t(
+                      `Line chart: power of 470- and 600-seed replications if the truth is the pooled evidence shrunk with strength a, for a = ${SHRINK_STRENGTHS.join(", ")}; the dashed line is 80%. Tab to a strength for its values; the table above follows the slider.`,
+                      `折线图：若真值是以强度 a 收缩的合并证据，470 和 600 个种子的复现功效，a = ${SHRINK_STRENGTHS.join("、")}；虚线为 80%。用制表键 (Tab) 移到某个强度可查看数值；上方表格随滑块变化。`,
+                    )}
+                    data="shrink"
+                    tickLabel={(i) => String(sweep[i].a)}
+                    xLabel={t("shrinkage strength a (Beta(a, a) prior on the rescue share)", "收缩强度 a（挽救比例的 Beta(a, a) 先验）")}
+                    refLine={{ rate: 0.8, label: "80%" }}
+                  />
+                  <p className={got === g.prediction ? "text-xs text-solution" : "text-xs text-warn"}>
                     {t(
-                      `Under the shrunken pool the 470-seed replication has ${round(100 * p470, 1)}% power, and even 600 seeds give only ${round(100 * shrunk.powerAt[1], 1)}%; that estimate asks for ${shrunk.need ?? "more than 4,000"} seeds.${got === guard.prediction ? " — as you predicted." : " — not what you predicted."} The evidence alone disagrees less than the shrinkage does: the pilot alone would give the 470-seed replication ${round(100 * guard.rows[1].powerAt[0], 1)}%, the powered test alone ${round(100 * guard.rows[2].powerAt[0], 1)}%. How large a replication to run rests on how much one discounts a selected result, which no calculation here can settle; the shrinkage strength is a choice, not a finding.`,
-                      `在收缩后的合并下，470 个种子的复现功效为 ${round(100 * p470, 1)}%，即使 600 个种子也只有 ${round(100 * shrunk.powerAt[1], 1)}%；这个估计要求 ${shrunk.need ?? "超过 4,000"} 个种子。${got === guard.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}各份证据单独看时分歧小于收缩带来的差别：只看预实验时 470 个种子的复现功效为 ${round(100 * guard.rows[1].powerAt[0], 1)}%，只看足够功效检验时为 ${round(100 * guard.rows[2].powerAt[0], 1)}%。复现该做多大，取决于对一个被选出的结果打多少折扣，这里没有计算能决定；收缩强度是一个选择，而不是一个发现。`,
+                      `Under the pool shrunk with a = ${shrinkA} the 470-seed replication has ${round(100 * p470, 1)}% power, and even 600 seeds give only ${round(100 * shrunk.powerAt[1], 1)}%; that estimate asks for ${shrunk.need ?? "more than 4,000"} seeds.${got === g.prediction ? " — as you predicted." : " — not what you predicted."} The evidence alone disagrees less than the shrinkage does: the pilot alone would give the 470-seed replication ${round(100 * g.rows[1].powerAt[0], 1)}%, the powered test alone ${round(100 * g.rows[2].powerAt[0], 1)}%. How large a replication to run rests on how much one discounts a selected result, which no calculation here can settle; the shrinkage strength is a choice, not a finding.`,
+                      `在以 a = ${shrinkA} 收缩的合并下，470 个种子的复现功效为 ${round(100 * p470, 1)}%，即使 600 个种子也只有 ${round(100 * shrunk.powerAt[1], 1)}%；这个估计要求 ${shrunk.need ?? "超过 4,000"} 个种子。${got === g.prediction ? "——与你的预测一致。" : "——与你的预测不同。"}各份证据单独看时分歧小于收缩带来的差别：只看预实验时 470 个种子的复现功效为 ${round(100 * g.rows[1].powerAt[0], 1)}%，只看足够功效检验时为 ${round(100 * g.rows[2].powerAt[0], 1)}%。复现该做多大，取决于对一个被选出的结果打多少折扣，这里没有计算能决定；收缩强度是一个选择，而不是一个发现。`,
                     )}
                   </p>
                 </div>
