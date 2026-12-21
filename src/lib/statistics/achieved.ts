@@ -1,5 +1,5 @@
 import { mulberry32 } from "@/lib/random/rng";
-import { betaQuantile, lnFactorial, seedsForPower, signTestP, signTestPower, sprtOperating, sprtPower, type SprtOperating } from "@/lib/statistics/power";
+import { betaQuantile, lnFactorial, seedsForPower, sequentialSignTest, signTestP, signTestPower, sprtOperating, sprtPower, type SprtOperating } from "@/lib/statistics/power";
 import { achievedPower, type AchievedPower } from "@/lib/statistics/reestimateSim";
 import { planPower, ratioTestPlan, type PreregPlan } from "@/lib/persistence/prereg";
 
@@ -326,4 +326,102 @@ export function sprtCapCurve(e: Evidence, a = 4, caps = SPRT_CAPS): { cap: numbe
       no = sprtOperating(nr.p1, 0.5, cap);
     return { cap, power: sh.effect, undecided: sh.undecided, alarm: no.effect, seeds: sh.expected / nr.rate, seedsNone: no.expected / nr.rate };
   });
+}
+
+/**
+ * An estimate of the share that corrects for stopping early: Wald's test stops on runs where the evidence happens to
+ * be strong, so the share at the stop is biased away from 1/2. Order outcomes by when and how the test stopped (an
+ * earlier stop for an effect is more extreme), and let f(p) be the chance, if the true share is p, of an outcome at
+ * least as extreme as the one seen. The median-unbiased estimate solves f(p) = 1/2, and f(p) = 0.025 and 0.975 give
+ * a 95% interval. Only for runs that stopped at a bound.
+ */
+export function sprtStopEstimate(p1: number, decision: "effect" | "none", stoppedAt: number, alpha = 0.05, beta = 0.2): { estimate: number; lo: number; hi: number } {
+  const up = Math.log((1 - beta) / alpha),
+    down = Math.log(beta / (1 - alpha));
+  const win = Math.log(2 * p1),
+    lose = Math.log(2 * (1 - p1));
+  // the chance of stopping at the given bound within k decisive instances, if the true share is p
+  const stopBy = (p: number) => {
+    let mass = [1],
+      hit = 0;
+    for (let k = 1; k <= stoppedAt; k++) {
+      const next = new Array<number>(k + 1).fill(0);
+      for (let w = 0; w < mass.length; w++) {
+        if (!mass[w]) continue;
+        next[w + 1] += mass[w] * p;
+        next[w] += mass[w] * (1 - p);
+      }
+      for (let w = 0; w <= k; w++) {
+        const llr = w * win + (k - w) * lose;
+        if (llr >= up - 1e-12) (hit += decision === "effect" ? next[w] : 0), (next[w] = 0);
+        else if (llr <= down + 1e-12) (hit += decision === "none" ? next[w] : 0), (next[w] = 0);
+      }
+      mass = next;
+    }
+    return hit;
+  };
+  // f rises with p for an effect stop; for a stop at the lower bound the extreme side is small p
+  const f = (p: number) => (decision === "effect" ? stopBy(p) : 1 - stopBy(p));
+  const solve = (target: number) => {
+    let lo = 0,
+      hi = 1;
+    for (let i = 0; i < 60; i++) {
+      const mid = (lo + hi) / 2;
+      if (f(mid) < target) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  return { estimate: solve(0.5), lo: solve(0.025), hi: solve(0.975) };
+}
+
+export interface SequenceTry {
+  id: string;
+  kind: "fixed" | "sprt";
+  rescued: number;
+  lost: number;
+  /** a sequential try's recorded disagreements, its alternative and cap */
+  looks?: (1 | -1)[];
+  p1?: number;
+  maxDecisive?: number;
+}
+
+export interface SequenceRow extends SequenceTry {
+  /** the try's one-way false-alarm rate under its own rule (fixed two-sided 5%: 2.5% each way; sequential: exact) */
+  ownAlarm: number;
+  /** did it pass its own rule, and would it pass with an even share of the overall budget (null: the run stopped too soon to tell) */
+  passOwn: boolean;
+  passSplit: boolean | null;
+  /** the chance that at least one try so far passes when nothing works */
+  anyPass: number;
+}
+
+/**
+ * The false-alarm budget a sequence of tries spends. Each try passing its own 5% rule leaves a chance that at least one
+ * of them passes when nothing works, 1 − ∏(1 − αᵢ), and it grows with every try. Against that, an overall one-way
+ * budget (2.5%, a two-sided 5%) split evenly over the tries: a fixed try passes if rescues lead with two-sided p below
+ * twice its share, a sequential try if Wald's test with that α crosses its upper bound on the recorded looks. Applied
+ * after the fact it does not fix anything; it shows what the sequence of tries cost.
+ */
+export function sequenceBudget(tries: SequenceTry[], total = 0.025): { rows: SequenceRow[]; share: number } {
+  const share = total / tries.length;
+  let none = 1;
+  const rows = tries.map((x) => {
+    let ownAlarm: number, passOwn: boolean, passSplit: boolean | null;
+    if (x.kind === "fixed") {
+      ownAlarm = 0.025;
+      const pv = signTestP(x.rescued, x.lost);
+      passOwn = x.rescued > x.lost && pv < 0.05;
+      passSplit = x.rescued > x.lost && pv < 2 * share;
+    } else {
+      ownAlarm = sprtOperating(x.p1!, 0.5, x.maxDecisive!).effect;
+      const own = sequentialSignTest(x.looks!, x.p1!);
+      passOwn = own.decision === "effect";
+      const split = sequentialSignTest(x.looks!, x.p1!, share);
+      passSplit = split.decision === "effect" ? true : split.decision === "none" ? false : null;
+    }
+    none *= 1 - ownAlarm;
+    return { ...x, ownAlarm, passOwn, passSplit, anyPass: 1 - none };
+  });
+  return { rows, share };
 }

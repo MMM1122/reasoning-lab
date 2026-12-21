@@ -382,6 +382,8 @@ export interface RateSeries {
   name: string;
   color: string;
   rates: number[];
+  /** which dash pattern and marker shape to use (defaults to the series' position), so one series can look the same across charts */
+  style?: number;
 }
 
 /** Pass rate of both plans against the true ratio; each ratio is a focusable column with a crosshair tooltip. */
@@ -474,8 +476,8 @@ export function RateChart({
         {series.map((s, k) => (
           <span key={s.name} className="flex items-center gap-1">
             <svg width="22" height="10" aria-hidden="true">
-              <line x1="0" x2="22" y1="5" y2="5" stroke={s.color} strokeWidth="2" strokeDasharray={DASHES[k % DASHES.length]} />
-              <Marker shape={k % 3} cx={11} cy={5} color={s.color} />
+              <line x1="0" x2="22" y1="5" y2="5" stroke={s.color} strokeWidth="2" strokeDasharray={DASHES[(s.style ?? k) % DASHES.length]} />
+              <Marker shape={(s.style ?? k) % 3} cx={11} cy={5} color={s.color} />
             </svg>
             {s.name}
           </span>
@@ -504,9 +506,9 @@ export function RateChart({
         )}
         {active !== null && <line x1={x(ratios[active])} x2={x(ratios[active])} y1={top} y2={H - bottom} stroke="var(--muted)" strokeWidth={1} />}
         {series.map((s, k) => (
-          <path key={s.name} d={path(s.rates)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={DASHES[k % DASHES.length]} {...attr("line", k)} />
+          <path key={s.name} d={path(s.rates)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={DASHES[(s.style ?? k) % DASHES.length]} {...attr("line", k)} />
         ))}
-        {series.map((s, k) => s.rates.map((r, i) => <Marker key={`${s.name}-${i}`} shape={k % 3} cx={x(ratios[i])} cy={y(r)} color={s.color} />))}
+        {series.map((s, k) => s.rates.map((r, i) => <Marker key={`${s.name}-${i}`} shape={(s.style ?? k) % 3} cx={x(ratios[i])} cy={y(r)} color={s.color} />))}
         {ratios.map((ratio, i) => (
           <g
             key={`col-${ratio}`}

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
-import { NextReplicationView, ReplicationResult, SequentialReplicationResult } from "@/labs/meta-reasoning/ReplicationViews";
+import { NextReplicationView, ReplicationResult, SequentialReplicationResult, TrySequenceView } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { DEFAULT_PORTFOLIO, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 
@@ -55,6 +55,14 @@ describe("the meta lab's replication in Chinese mode", () => {
     for (const decision of ["effect", "none", "undecided"] as const) {
       const text = visible(createElement(SequentialReplicationResult, { report: { ...base, decision }, prediction: "effect", a: 4, p1: 40 / 54 }));
       expect(text).toContain("序贯复现");
+      expect(leftovers(text, ALLOWED)).toEqual([]);
+    }
+  });
+
+  it("the budget of the four tries leaves no English outside the kept terms", () => {
+    for (const prediction of ["none", "one", "more"] as const) {
+      const text = visible(createElement(TrySequenceView, { prediction }));
+      expect(text).toContain("误报");
       expect(leftovers(text, ALLOWED)).toEqual([]);
     }
   });

@@ -1196,6 +1196,14 @@ test("the sequential next replication: saved and locked, run from seed 1381, sto
   await nx.locator('[data-seqcap-point="6"]').focus();
   await expect(nx.locator('[data-seqcap-tip="6"]')).toContainText("cap 48 disagreements: passes 81.4% if the shrunken share is true");
   await expect(nx.locator("[data-select-next-caps]")).toContainText("a cap of 48 is the first to reach 80%");
+  // under forced colours the lines keep apart by dash, and the no-effect series looks the same in both charts
+  await page.emulateMedia({ forcedColors: "active" });
+  const dash = (sel: string) => nx.locator(sel).getAttribute("stroke-dasharray");
+  const capDashes = await Promise.all([0, 1, 2].map((k) => dash(`[data-seqcap-line="${k}"]`)));
+  expect(new Set(capDashes).size).toBe(3);
+  expect(await dash('[data-seqseeds-line="1"]')).toBe(capDashes[2]);
+  expect(await dash('[data-seqseeds-line="0"]')).toBe(capDashes[0]);
+  await page.emulateMedia({ forcedColors: "none" });
   await expect(nx.locator("[data-select-next-save]")).toHaveAttribute("data-select-next-save", "37|0.741");
   await nx.getByRole("button", { name: "✎ Save the sequential replication as a ready-to-lock pre-registration" }).click();
   await page.goto("/notebook");
@@ -1220,6 +1228,16 @@ test("the sequential next replication: saved and locked, run from seed 1381, sto
   await expect(v).toHaveAttribute("data-seeds", "1381-1532");
   await expect(v).toContainText("not what you predicted");
   await expect(sq.locator("[data-select-seqrep-caveat]")).toContainText("is not a 5% procedure");
+  // corrected for stopping early: 0.5^(1/8) ≈ 0.917 instead of 8 of 8
+  await expect(sq.locator("[data-select-seqrep-estimate]")).toHaveAttribute("data-select-seqrep-estimate", "0.917|0.631|0.997");
+  // the four tries and the budget they spent
+  const ts = p.locator("[data-priorcv] [data-select-sequence]");
+  await ts.getByLabel("False-alarm budget prediction").selectOption("one");
+  await ts.getByRole("button", { name: "▶ Count the false-alarm budget of the four tries" }).click();
+  const tr = ts.locator("[data-select-sequence-result]");
+  await expect(tr).toHaveAttribute("data-select-sequence-result", "prereg:0:0:2.5|powered:1:0:4.9|replication:0:0:7.3|sequential:1:?:10.9");
+  await expect(tr).toContainText("not what you predicted");
+  await expect(tr).toContainText("the number of tries belongs in the plan before the first one");
   await sq.getByRole("button", { name: "✎ Save the sequential replication's looks to the notebook (they can fill the registered report)" }).click();
 
   await page.goto("/notebook");
@@ -1429,6 +1447,8 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   await expect(panel.locator('[data-report-row="Powered test"]')).toHaveAttribute("data-survives", "true");
   await expect(panel.locator('[data-report-row="Powered test"]')).toHaveAttribute("data-holm", "0.0255");
   await expect(panel.locator('[data-report-row="Smaller test"]')).toHaveAttribute("data-holm", "0.125");
+  // two locked tries at 5% each: up to 9.75% that one passes when neither hypothesis is true
+  await expect(panel.locator("[data-reports-anyfalse]")).toHaveAttribute("data-reports-anyfalse", "2|9.8");
   await panel.getByRole("button", { name: /^Show only these/ }).click();
   await expect(page.getByRole("button", { name: /^Untitled experiment/ })).toHaveCount(0);
   const dl = page.waitForEvent("download");
@@ -1774,11 +1794,13 @@ test("selection in the other domains: nothing to rescue on the robot, a constant
   await f.getByLabel("Forest prediction").selectOption("shrinks");
   await f.getByRole("button", { name: "▶ Show every test of the rule" }).click();
   await expect(f.locator("[data-select-forest-verdict]")).toHaveAttribute("data-select-forest-verdict", "shrinks");
-  await expect(f.locator("[data-select-forest-row]")).toHaveCount(11);
+  await expect(f.locator("[data-select-forest-row]")).toHaveCount(12);
+  await expect(f.locator('[data-select-forest-row="sequential"]')).toHaveAttribute("data-share", "1");
   await expect(f.locator('[data-select-forest-row="powered"]')).toHaveAttribute("data-share", "0.824");
   await expect(f.locator('[data-select-forest-row="replication"]')).toHaveAttribute("data-share", "0.727");
   await expect(f.locator("[data-select-forest-pooled]")).toHaveAttribute("data-select-forest-pooled", "0.771|0.643|0.877");
   await expect(f.locator("[data-select-forest-verdict]")).toContainText("it is not a test anyone registered");
+  await expect(f.locator("[data-select-forest-verdict]")).toContainText("left out of the pool");
   await expect(f.locator("[data-select-forest-verdict]")).toContainText("the replication's only just");
   const rd = p.locator("[data-priorcv] [data-select-road]");
   await rd.getByLabel("Road price prediction").selectOption("part");
@@ -1831,13 +1853,13 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "27|4|9|10|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(27);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "53|10|2.65|2");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "28|4|9|11|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(28);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "54|10|2.70|2");
   await f.getByLabel("Findings filter").selectOption("gain");
   await expect(f.locator("[data-finding]")).toHaveCount(13);
   await f.getByLabel("Findings filter").selectOption("rest");
-  await expect(f.locator("[data-finding]")).toHaveCount(14);
+  await expect(f.locator("[data-finding]")).toHaveCount(15);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-regime]").first()).toBeInViewport();
 });

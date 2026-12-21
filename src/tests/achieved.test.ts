@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, sprtCapCurve, SPRT_CAPS, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
+import { ACHIEVED_PILOTS, SHRINK_STRENGTHS, achievedCurve, nextReplication, pooledShare, sequenceBudget, sprtCapCurve, sprtStopEstimate, SPRT_CAPS, plannedFor, planAchieved, replicationGuard, runAchievedJob, shrinkEvidence, shrinkSweep, signAchievedPower, sprtAchievedPower, targetSearch } from "@/lib/statistics/achieved";
 import { achievedPower } from "@/lib/statistics/reestimateSim";
-import { betaCdf, betaQuantile, lnGamma, normalQuantile, ratioTestSize, seedsForPower, signTestPower, sprtOperating, sprtPower } from "@/lib/statistics/power";
+import { betaCdf, betaQuantile, lnGamma, normalQuantile, ratioTestSize, seedsForPower, sequentialSignTest, signTestP, signTestPower, sprtOperating, sprtPower } from "@/lib/statistics/power";
 import { mulberry32 } from "@/lib/random/rng";
 import { emptyPrereg, familyReport, lockPrereg, planPower, preregFingerprint, reestimatedSize, sizedFor, validPrereg, type PreregPlan } from "@/lib/persistence/prereg";
 import { SELECTION_TESTS } from "@/data/findings";
@@ -311,5 +311,34 @@ describe("the sequential replication's cap", () => {
     // the planned cap's row is the comparison's sequential test
     const nr = nextReplication({ id: "all", rescued: 36, lost: 10, seeds: 1200 }, 4)!;
     expect(c.find((x) => x.cap === 37)!.power).toBeCloseTo(nr.truths[0].sprt.effect, 12);
+  });
+});
+
+describe("after the sequential pass: an estimate corrected for stopping early, and the budget of the tries", () => {
+  it("8 straight rescues: the median-unbiased share solves p⁸ = 1/2, and the interval p⁸ = 0.025 and 0.975", () => {
+    const e = sprtStopEstimate(40 / 54, "effect", 8);
+    expect(e.estimate).toBeCloseTo(0.5 ** (1 / 8), 9);
+    expect(e.lo).toBeCloseTo(0.025 ** (1 / 8), 9);
+    expect(e.hi).toBeCloseTo(0.975 ** (1 / 8), 9);
+    // a later stop for an effect is less extreme, so its estimate is lower
+    expect(sprtStopEstimate(40 / 54, "effect", 12).estimate).toBeLessThan(e.estimate);
+    // a stop for no effect pulls the estimate below 1/2
+    expect(sprtStopEstimate(40 / 54, "none", 6).estimate).toBeLessThan(0.5);
+  });
+
+  it("four tries at their own 5%: up to 10.9% that one passes by chance, and none passes an even share of 2.5% one way", () => {
+    const b = sequenceBudget([
+      { id: "prereg", kind: "fixed", rescued: 6, lost: 1 },
+      { id: "powered", kind: "fixed", rescued: 14, lost: 3 },
+      { id: "replication", kind: "fixed", rescued: 16, lost: 6 },
+      { id: "sequential", kind: "sprt", rescued: 8, lost: 0, looks: Array(8).fill(1), p1: 40 / 54, maxDecisive: 37 },
+    ]);
+    expect(b.share).toBeCloseTo(0.00625, 12);
+    expect(b.rows.map((x) => `${x.id}:${x.passOwn ? 1 : 0}:${x.passSplit === null ? "?" : x.passSplit ? 1 : 0}:${Math.round(1000 * x.anyPass) / 10}`)).toEqual(["prereg:0:0:2.5", "powered:1:0:4.9", "replication:0:0:7.3", "sequential:1:?:10.9"]);
+    expect(b.rows[3].anyPass).toBeCloseTo(1 - 0.975 ** 3 * (1 - sprtOperating(40 / 54, 0.5, 37).effect), 12);
+    // the powered test's p just misses its 1.25% two-sided share; the stricter sequential bound needs 13 rescues in a row
+    expect(signTestP(14, 3)).toBeGreaterThan(0.0125);
+    expect(sequentialSignTest(Array(12).fill(1), 40 / 54, 0.00625).decision).toBe("undecided");
+    expect(sequentialSignTest(Array(13).fill(1), 40 / 54, 0.00625).decision).toBe("effect");
   });
 });

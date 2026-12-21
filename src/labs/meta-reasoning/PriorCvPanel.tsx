@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, NextReplicationView, ReplicationResult, SequentialReplicationResult, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { ALL_THREE, NextReplicationView, ReplicationResult, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -126,6 +126,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [nextPrediction, setNextPrediction] = useState<"half" | "most" | "more" | "">("");
   const [seqRep, setSeqRep] = useState<{ report: SequentialReplication; key: string; prediction: "effect" | "none" | "undecided"; a: number; p1: number } | null>(null);
   const [seqRepPrediction, setSeqRepPrediction] = useState<"effect" | "none" | "undecided" | "">("");
+  const [tries, setTries] = useState<"none" | "one" | "more" | null>(null);
+  const [triesPrediction, setTriesPrediction] = useState<"none" | "one" | "more" | "">("");
   const [seqPrediction, setSeqPrediction] = useState<SeqOutcome | "">("");
   const [seqShown, setSeqShown] = useState<{ report: PreregisteredReport; prediction: SeqOutcome } | null>(null);
   const [bnd, setBnd] = useState<{ report: BoundaryReport; key: string; prediction: BoundaryOutcome } | null>(null);
@@ -2083,6 +2085,28 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </div>
             {seqRep && seqRep.key === msKey && <SequentialReplicationResult report={seqRep.report} prediction={seqRep.prediction} a={seqRep.a} p1={seqRep.p1} />}
           </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-sequence>
+            <p className="text-xs text-muted">
+              {t(
+                "The whole sequence of tries: four pre-registered tower tests of the same rule, each judged by its own 5% rule, and each run after seeing how the last one came out. What did the sequence spend of the false-alarm budget, and what would have passed had the budget been fixed for all four tries at the start?",
+                "整个尝试序列：同一规则的四次预注册积木塔检验，每次都按自身的 5% 规则判断，而且每次都是在看到上一次结果之后才运行的。这个序列花掉了多少误报预算？如果一开始就为全部四次尝试固定预算，哪些会通过？",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("With 5% split evenly over the four tries, the number that pass is…", "把 5% 平均分给四次尝试，能通过的次数是……")}</span>
+              <select className={`${selectClass} max-w-full`} value={triesPrediction} onChange={(e) => setTriesPrediction(e.target.value as "none" | "one" | "more" | "")} aria-label={t("False-alarm budget prediction", "误报预算预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="none">{t("none", "零次")}</option>
+                <option value="one">{t("one", "一次")}</option>
+                <option value="more">{t("two or more", "两次或更多")}</option>
+              </select>
+            </label>
+            <button className={buttonClass} disabled={triesPrediction === ""} onClick={() => triesPrediction && setTries(triesPrediction)}>
+              {t("▶ Count the false-alarm budget of the four tries", "▶ 计算四次尝试的误报预算")}
+            </button>
+            {tries && <TrySequenceView prediction={tries} />}
+          </div>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
             <span>{t("On seeds 361–780 the fixed rule will…", "在种子 361–780 上，固定的规则会……")}</span>
@@ -2509,8 +2533,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                 </div>
                 <p className={outcome === forestShown ? "text-solution" : "text-warn"} data-select-forest-verdict={outcome}>
                   {t(
-                    `On the towers the share falls from ${round(tuned, 2)} on the tuned seeds to ${round(powered, 2)} in the powered test.${outcome === forestShown ? " — as you predicted." : " — not what you predicted."} The first estimate was inflated by tuning on the same seeds (a winner's curse); the pre-registered tests point to a smaller effect. On the towers the powered test's interval stays clear of 0.5 and the replication's only just (these intervals are approximate: its exact sign test gives p ≈ 0.052, short of the 0.05 its plan required). At larger budgets every interval covers 0.5, and the road row, though far from 0.5, measures a constant rule rather than selection. The last row pools the three pre-registered tower tests as a description: a uniform Beta(1, 1) prior updated with ${pool.rescued} rescues and ${pool.lost} losses gives a share of ${round(pool.mean, 2)} (95% credible interval ${round(pool.lo, 2)} to ${round(pool.hi, 2)}). It summarises; it is not a test anyone registered, and it cannot overturn the replication's verdict.`,
-                    `在积木塔上，比例从调过的种子上的 ${round(tuned, 2)} 降到足够功效检验中的 ${round(powered, 2)}。${outcome === forestShown ? "——与你的预测一致。" : "——与你的预测不同。"}第一个估计因在同一批种子上调参而被夸大（赢家诅咒, winner's curse）；预注册的检验指向一个更小的效应。在积木塔上，足够功效检验的区间完全高于 0.5，复现的区间也只是勉强高于（这些区间是近似的：它的精确符号检验给出 p ≈ 0.052，没有达到计划要求的 0.05）。在更大预算下每个区间都覆盖 0.5；道路那一行虽然离 0.5 很远，测的却是常数规则，而不是选择。最后一行把三次预注册的积木塔检验合并作为描述：均匀 Beta(1, 1) 先验加上 ${pool.rescued} 次挽救和 ${pool.lost} 次损失，得到比例 ${round(pool.mean, 2)}（95% 可信区间 ${round(pool.lo, 2)} 到 ${round(pool.hi, 2)}）。它是总结，不是任何人注册过的检验，不能推翻复现的结论。`,
+                    `On the towers the share falls from ${round(tuned, 2)} on the tuned seeds to ${round(powered, 2)} in the powered test.${outcome === forestShown ? " — as you predicted." : " — not what you predicted."} The first estimate was inflated by tuning on the same seeds (a winner's curse); the pre-registered tests point to a smaller effect. On the towers the powered test's interval stays clear of 0.5 and the replication's only just (these intervals are approximate: its exact sign test gives p ≈ 0.052, short of the 0.05 its plan required). At larger budgets every interval covers 0.5, and the road row, though far from 0.5, measures a constant rule rather than selection. The last row pools the three pre-registered tower tests as a description: a uniform Beta(1, 1) prior updated with ${pool.rescued} rescues and ${pool.lost} losses gives a share of ${round(pool.mean, 2)} (95% credible interval ${round(pool.lo, 2)} to ${round(pool.hi, 2)}). It summarises; it is not a test anyone registered, and it cannot overturn the replication's verdict. The sequential replication is listed but left out of the pool: a share read at an early stop is biased upward.`,
+                    `在积木塔上，比例从调过的种子上的 ${round(tuned, 2)} 降到足够功效检验中的 ${round(powered, 2)}。${outcome === forestShown ? "——与你的预测一致。" : "——与你的预测不同。"}第一个估计因在同一批种子上调参而被夸大（赢家诅咒, winner's curse）；预注册的检验指向一个更小的效应。在积木塔上，足够功效检验的区间完全高于 0.5，复现的区间也只是勉强高于（这些区间是近似的：它的精确符号检验给出 p ≈ 0.052，没有达到计划要求的 0.05）。在更大预算下每个区间都覆盖 0.5；道路那一行虽然离 0.5 很远，测的却是常数规则，而不是选择。最后一行把三次预注册的积木塔检验合并作为描述：均匀 Beta(1, 1) 先验加上 ${pool.rescued} 次挽救和 ${pool.lost} 次损失，得到比例 ${round(pool.mean, 2)}（95% 可信区间 ${round(pool.lo, 2)} 到 ${round(pool.hi, 2)}）。它是总结，不是任何人注册过的检验，不能推翻复现的结论。序贯复现列在表中但不计入合并：在提前停止时读出的比例偏高。`,
                   )}
                 </p>
               </div>

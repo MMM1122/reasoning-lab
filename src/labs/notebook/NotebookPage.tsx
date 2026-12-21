@@ -429,6 +429,19 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
           `Holm 校正作用于 ${family.length} 份在结果之前锁定且有符号检验 p 值的报告；校正后仍有 ${rows.filter((r) => r.survives).length} 份支持其假设。事后的、被改动的和未锁定的计划会列出，但不计入这一族；区间报告只按其区间判断。计划功效是计划找到其设定效果的概率（箭头给出按实际样本量的功效）；功效低的计划得出“不确定”，说明不了什么。“可检测 (detects)”是检验在实际样本量下有 80% 功效的最小效果：节省或非劣效时是不高于它的比率，等效时是一个范围，符号检验和序贯检验时是胜率。你每注册一个新检验，都会抬高所有检验的门槛。`,
         )}
       </p>
+      {(() => {
+        const locked = entries.filter((e) => e.prereg && preregStatus(e.prereg) === "locked");
+        if (locked.length < 2) return null;
+        const chance = 1 - locked.reduce((q, e) => q * (1 - (e.prereg!.plan?.alpha ?? 0.05)), 1);
+        return (
+          <p className="mt-1 text-xs text-muted" data-reports-anyfalse={`${locked.length}|${round(100 * chance, 1)}`}>
+            {t(
+              `The tries add up: if none of the ${locked.length} locked hypotheses were true, the chance that at least one would still pass at its own α is up to ${round(100 * chance, 1)}% (1 − ∏(1 − α)). To keep it at 5% overall, decide how many tries there will be before the first, and give each a share of the 5%.`,
+              `尝试会累加：如果 ${locked.length} 个已锁定的假设都不成立，至少一个仍按其自身 α 通过的概率最高可达 ${round(100 * chance, 1)}%（1 − ∏(1 − α)）。要让总体保持在 5%，应在第一次之前决定尝试的次数，并给每次分配 5% 的一份。`,
+            )}
+          </p>
+        );
+      })()}
     </section>
   );
 }

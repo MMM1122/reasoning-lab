@@ -211,6 +211,14 @@ export const FINDINGS: Finding[] = [
     replication: "partly",
   },
   {
+    id: "sequence",
+    block: "data-select-sequence",
+    question: { en: "What did the four pre-registered tower tests of the rule spend of the false-alarm budget, taken as one sequence of tries?", zh: "把规则的四次预注册积木塔检验看作一个尝试序列，它们花掉了多少误报预算？" },
+    result: { en: "Each kept its own 5% rule, but the chance that some try passes when nothing works grew to 10.9% after four tries. With a one-way 2.5% split evenly over them from the start, none would pass: the powered test's p = 0.0127 just misses its 1.25% share, and the sequential test stopped before it could cross the stricter bound. The number of tries belongs in the plan.", zh: "每次都守住了自身的 5% 规则，但在什么都无效时某次尝试通过的机会在四次之后增长到 10.9%。如果从一开始就把单方向 2.5% 平均分给它们，没有一次能通过：足够功效检验的 p = 0.0127 刚好没达到它 1.25% 的份额，序贯检验在越过更严格的界值之前就停止了。尝试的次数应写进计划。" },
+    verdict: "none",
+    replication: "untried",
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -516,6 +524,7 @@ export const SELECTION_TESTS: { id: string; label: { en: string; zh: string }; r
   { id: "prereg", label: { en: "towers, seeds 181–360, pre-registered", zh: "积木塔，种子 181–360，预注册" }, rescued: 6, lost: 1, kind: "preregistered" },
   { id: "powered", label: { en: "towers, seeds 361–780, pre-registered and powered", zh: "积木塔，种子 361–780，预注册且功效足够" }, rescued: 14, lost: 3, kind: "preregistered" },
   { id: "replication", label: { en: "towers, seeds 781–1380, pre-registered replication", zh: "积木塔，种子 781–1380，预注册复现" }, rescued: 16, lost: 6, kind: "preregistered" },
+  { id: "sequential", label: { en: "towers, seeds 1381–1532, pre-registered sequential replication (stopped early)", zh: "积木塔，种子 1381–1532，预注册序贯复现（提前停止）" }, rescued: 8, lost: 0, kind: "preregistered" },
   { id: "b375", label: { en: "the same seeds and rule at budget 375", zh: "同样的种子和规则，预算 375" }, rescued: 7, lost: 4, kind: "preregistered" },
   { id: "b500", label: { en: "… at budget 500", zh: "……预算 500" }, rescued: 8, lost: 4, kind: "preregistered" },
   { id: "b750", label: { en: "… at budget 750", zh: "……预算 750" }, rescued: 5, lost: 4, kind: "preregistered" },

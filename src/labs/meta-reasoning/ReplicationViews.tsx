@@ -5,7 +5,7 @@ import { SEQUENTIAL_START, signTestP, type PreregisteredReport, type SequentialR
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
-import { nextReplication, shrinkSweep, sprtCapCurve } from "@/lib/statistics/achieved";
+import { nextReplication, sequenceBudget, shrinkSweep, sprtCapCurve, sprtStopEstimate } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
 
 /**
@@ -159,7 +159,8 @@ export function NextReplicationView({ a, prediction }: { a: number; prediction: 
               ratios={idx}
               series={[
                 { name: t("seeds on average if the shrunken share is true", "收缩后比例为真时的平均种子"), color: "var(--series-1)", rates: curve.map((x) => x.seeds) },
-                { name: t("seeds on average with no effect", "无效应时的平均种子"), color: "var(--series-3)", rates: curve.map((x) => x.seedsNone) },
+                // the same look as the no-effect line in the chart above
+                { name: t("seeds on average with no effect", "无效应时的平均种子"), color: "var(--series-3)", rates: curve.map((x) => x.seedsNone), style: 2 },
               ]}
               tip={tip}
               label={t(
@@ -225,6 +226,17 @@ export function SequentialReplicationResult({ report: r, prediction, a, p1 }: { 
         )}
         {verdict}
       </p>
+      {r.decision !== "undecided" && (() => {
+        const est = sprtStopEstimate(p1, r.decision, r.looks.length);
+        return (
+          <p className="text-xs text-muted" data-select-seqrep-estimate={`${round(est.estimate, 3)}|${round(est.lo, 3)}|${round(est.hi, 3)}`}>
+            {t(
+              `Corrected for stopping early: ordering outcomes by when and where the test stopped, the median-unbiased estimate of the rescue share is ${round(est.estimate, 2)} (95% interval ${round(est.lo, 2)} to ${round(est.hi, 2)}), against the naive ${round(share, 2)} (${r.rescues} of ${r.looks.length}). The correction pulls the estimate in, but ${r.looks.length} disagreements still leave it wide; the three earlier tests together put the share near 0.77.`,
+              `校正提前停止：按检验停止的时间和位置给结果排序，挽救比例的中位数无偏估计 (median-unbiased estimate) 为 ${round(est.estimate, 2)}（95% 区间 ${round(est.lo, 2)} 到 ${round(est.hi, 2)}），而朴素估计为 ${round(share, 2)}（${r.looks.length} 次中 ${r.rescues} 次）。校正把估计拉近，但 ${r.looks.length} 次分歧仍让它很宽；前三次检验合起来把比例放在 0.77 附近。`,
+            )}
+          </p>
+        );
+      })()}
       <p className="text-xs text-muted" data-select-seqrep-caveat>
         {t(
           `Read it with two cautions. A sequential test stops when the evidence runs strong, so the share at the stop (${round(share, 2)} of disagreements, against the planned ${round(p1, 3)} from a = ${a}) overstates the effect: early stops are the lucky runs. And this is the fourth test of the same rule, run because the third failed: each extra try at about 2.5–4% one-way false alarms raises the chance that some try passes when nothing works (two tries give about 6%), so "replicate until one passes" is not a 5% procedure. ${r.decision === "effect" ? "Counting this one, two of the rule's four pre-registered tower tests came out clear (the powered test and this one), one was too small to tell (seeds 181–360) and one narrowly failed (seeds 781–1380): evidence for a small effect on these towers at this budget, not a settled one." : "The record of the rule's pre-registered tests stays mixed."}`,
@@ -242,6 +254,63 @@ export function SequentialReplicationResult({ report: r, prediction, a, p1 }: { 
           resultRows: [{ test: "sequential replication", looks, wins: r.rescues, losses: r.losses, n: r.looks.length }],
         })}
       />
+    </div>
+  );
+}
+
+type SeqBudgetOutcome = "none" | "one" | "more";
+
+/** Every pre-registered tower test of the rule in the order it was run, and the false-alarm budget the tries spent. */
+export function TrySequenceView({ prediction }: { prediction: SeqBudgetOutcome }) {
+  const { t } = useT();
+  const by = (id: string) => SELECTION_TESTS.find((x) => x.id === id)!;
+  const seq = by("sequential");
+  const b = sequenceBudget([
+    { id: "prereg", kind: "fixed", rescued: by("prereg").rescued, lost: by("prereg").lost },
+    { id: "powered", kind: "fixed", rescued: by("powered").rescued, lost: by("powered").lost },
+    { id: "replication", kind: "fixed", rescued: by("replication").rescued, lost: by("replication").lost },
+    { id: "sequential", kind: "sprt", rescued: seq.rescued, lost: seq.lost, looks: Array(seq.rescued).fill(1), p1: nextReplication(ALL_THREE, 4)!.p1, maxDecisive: nextReplication(ALL_THREE, 4)!.maxDecisive },
+  ]);
+  const passSplit = b.rows.filter((x) => x.passSplit === true).length;
+  const got: SeqBudgetOutcome = passSplit === 0 ? "none" : passSplit === 1 ? "one" : "more";
+  const last = b.rows[b.rows.length - 1];
+  const name = (id: string) => t(by(id).label.en, by(id).label.zh);
+  const pct = (x: number) => `${round(100 * x, 1)}%`;
+  const yes = (v: boolean | null) => (v === null ? t("not yet at its stop", "在停止时尚未越界") : v ? t("passes", "通过") : t("does not pass", "不通过"));
+  return (
+    <div className="space-y-1" data-select-sequence-result={b.rows.map((x) => `${x.id}:${x.passOwn ? 1 : 0}:${x.passSplit === null ? "?" : x.passSplit ? 1 : 0}:${round(100 * x.anyPass, 1)}`).join("|")}>
+      <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("Every pre-registered tower test and the false-alarm budget", "每次预注册积木塔检验与误报预算")}>
+        <table className="font-mono text-[11px] text-muted">
+          <thead>
+            <tr>
+              <th className="pr-3 text-left font-normal">{t("try", "尝试")}</th>
+              <th className="pr-3 text-right font-normal">{t("rescued / lost", "挽救 / 损失")}</th>
+              <th className="pr-3 text-right font-normal">{t("false alarm (one way)", "误报（单方向）")}</th>
+              <th className="pr-3 text-right font-normal">{t("own rule", "自身规则")}</th>
+              <th className="pr-3 text-right font-normal">{t(`even share (${round(100 * b.share, 3)}% one way)`, `平均分配（单方向 ${round(100 * b.share, 3)}%）`)}</th>
+              <th className="text-right font-normal">{t("some try passes by chance", "某次尝试偶然通过")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {b.rows.map((x) => (
+              <tr key={x.id} data-sequence-row={x.id}>
+                <td className="pr-3">{name(x.id)}</td>
+                <td className="pr-3 text-right">{x.rescued} / {x.lost}</td>
+                <td className="pr-3 text-right">{pct(x.ownAlarm)}</td>
+                <td className="pr-3 text-right">{yes(x.passOwn)}</td>
+                <td className="pr-3 text-right">{yes(x.passSplit)}</td>
+                <td className="text-right">{pct(x.anyPass)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={got === prediction ? "text-xs text-solution" : "text-xs text-warn"}>
+        {t(
+          `Each try kept its own 5% rule, but the chance that some try passes when nothing works grew with every one: ${b.rows.map((x) => pct(x.anyPass)).join(", ")}, reaching ${pct(last.anyPass)} after the sequential replication. Had an overall one-way 2.5% (a two-sided 5%) been split evenly over these four tries from the start, ${passSplit === 0 ? "none of them would pass" : `${passSplit} would pass`}: the powered test's p = 0.0127 just misses its 1.25% two-sided share, and the sequential test, stopped after 8 rescues, would have needed about 13 in a row to cross a bound set for ${round(100 * b.share, 3)}%, so whether it would have got there is unknown.${got === prediction ? " — as you predicted." : " — not what you predicted."} A budget split after the fact proves nothing; the point is that the number of tries belongs in the plan before the first one.`,
+          `每次尝试都守住了自己的 5% 规则，但在什么都无效时某次尝试通过的机会随每次尝试增长：${b.rows.map((x) => pct(x.anyPass)).join("、")}，序贯复现之后达到 ${pct(last.anyPass)}。如果从一开始就把总的单方向 2.5%（双侧 5%）平均分给这四次尝试，${passSplit === 0 ? "没有一次能通过" : `有 ${passSplit} 次能通过`}：足够功效检验的 p = 0.0127 刚好没达到它 1.25% 的双侧份额；序贯检验在 8 次挽救后停止，而按 ${round(100 * b.share, 3)}% 设定的界值大约需要连续 13 次才能越过，所以它能否到达是未知的。${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}事后分配预算什么也证明不了；要点是尝试的次数应该在第一次之前就写进计划。`,
+        )}
+      </p>
     </div>
   );
 }
