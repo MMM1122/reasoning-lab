@@ -293,6 +293,7 @@ export function ReestimateCurveView({ points, margin, prediction }: { points: Re
   const { diff, got } = curveShift(points, margin);
   const at = points[points.length - 1];
   const pc = (x: number) => `${round(100 * x, 1)}%`;
+  const [basis, setBasis] = useState<Basis>("tested");
   return (
     <div className="space-y-1" data-reestimate-curve data-shift={round(100 * diff, 1)} data-at-margin={`${round(100 * at.fixedRate, 1)}|${round(100 * at.adjustedRate, 1)}`}>
       <p className={got === prediction ? "text-solution text-xs" : "text-warn text-xs"}>
@@ -301,7 +302,8 @@ export function ReestimateCurveView({ points, margin, prediction }: { points: Re
           `在界值以下，重估计划平均多通过 ${round(100 * diff, 1)} 个百分点${got === prediction ? "——与你的预测一致" : "——与你的预测不同"}，代价是多用几个实例；在界值处（×${round(at.ratio, 2)}）两者都通过约 ${pc(at.adjustedRate)}，接近单侧 2.5%。除了明显节省的情形，两条曲线都达不到计划的 80%，因为每个计划都来自有噪声的 30 实例预实验，而碰巧看起来好的预实验计划出的检验对真实情况来说太小。`,
         )}
       </p>
-      <CurveChart points={points} margin={margin} />
+      <BasisSwitch basis={basis} setBasis={setBasis} />
+      <CurveChart points={points} margin={margin} basis={basis} />
       <details className="text-xs">
         <summary className="cursor-pointer text-muted">{t("Table view", "表格视图")}</summary>
         <table className="mt-1 font-mono text-[11px]" data-curve-table>
@@ -335,6 +337,39 @@ export function ReestimateCurveView({ points, margin, prediction }: { points: Re
   );
 }
 
+/** Which studies a pass rate is counted over: those whose pilot planned a test within reach, or every study. */
+export type Basis = "tested" | "all";
+
+/** A tested-only pass rate restated over every study (a study that ran no test counts as no pass). */
+export const basisRate = (p: { tested: number; studies: number }, rate: number, basis: Basis) => (basis === "tested" ? rate : (p.tested * rate) / p.studies);
+
+/** Two pressed-state buttons that choose the basis of the curve charts. */
+export function BasisSwitch({ basis, setBasis }: { basis: Basis; setBasis: (b: Basis) => void }) {
+  const { t } = useT();
+  const opt = (b: Basis, en: string, zh: string) => (
+    <button type="button" aria-pressed={basis === b} onClick={() => setBasis(b)} className={`border px-2 py-0.5 ${basis === b ? "border-accent text-fg" : "border-line text-muted"}`} data-basis={b}>
+      {t(en, zh)}
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[11.5px]" role="group" aria-label={t("Count passes among", "通过率的计算范围")}>
+      <span className="text-muted">{t("Count passes among:", "通过率计算范围：")}</span>
+      {opt("tested", "studies that ran a test", "进行了检验的研究")}
+      {opt("all", "every study", "全部研究")}
+    </div>
+  );
+}
+
+/** Dash patterns by series, so lines stay apart where colour cannot separate them (forced colours, print, colour vision). */
+export const DASHES = [undefined, "6 3", "2 3"];
+
+/** A point marker: circle, square or triangle by series, with a 2px surface ring. */
+function Marker({ shape, cx, cy, color }: { shape: number; cx: number; cy: number; color: string }) {
+  if (shape === 1) return <rect x={cx - 3.5} y={cy - 3.5} width={7} height={7} fill={color} stroke="var(--surface)" strokeWidth={1.5} />;
+  if (shape === 2) return <path d={`M${cx},${cy - 4.5} L${cx + 4.5},${cy + 3.5} L${cx - 4.5},${cy + 3.5} Z`} fill={color} stroke="var(--surface)" strokeWidth={1.5} />;
+  return <circle cx={cx} cy={cy} r={4} fill={color} stroke="var(--surface)" strokeWidth={2} />;
+}
+
 /** One line of a rate chart: its name, colour token and one rate per true ratio. */
 export interface RateSeries {
   name: string;
@@ -343,18 +378,23 @@ export interface RateSeries {
 }
 
 /** Pass rate of both plans against the true ratio; each ratio is a focusable column with a crosshair tooltip. */
-export function CurveChart({ points, margin }: { points: ReestimateCurvePoint[]; margin: number }) {
+export function CurveChart({ points, margin, basis = "tested" }: { points: ReestimateCurvePoint[]; margin: number; basis?: Basis }) {
   const { t } = useT();
+  const on = (p: ReestimateCurvePoint, rate: number) => basisRate(p, rate, basis);
   const tip = (i: number) => {
     const p = points[i];
     return t(
-      `True ×${p.ratio.toFixed(3)}: fixed ${round(100 * p.fixedRate, 1)}%, re-estimated ${round(100 * p.adjustedRate, 1)}% of ${p.tested} tested studies (of ${p.studies}); mean n ${round(p.fixedMeanN, 0)} and ${round(p.adjustedMeanN, 0)}`,
-      `真实 ×${p.ratio.toFixed(3)}：在 ${p.tested} 次被检验的研究中（共 ${p.studies} 次），固定计划通过 ${round(100 * p.fixedRate, 1)}%，重估计划 ${round(100 * p.adjustedRate, 1)}%；平均 n 为 ${round(p.fixedMeanN, 0)} 和 ${round(p.adjustedMeanN, 0)}`,
+      basis === "tested"
+        ? `True ×${p.ratio.toFixed(3)}: fixed ${round(100 * p.fixedRate, 1)}%, re-estimated ${round(100 * p.adjustedRate, 1)}% of ${p.tested} tested studies (of ${p.studies}); mean n ${round(p.fixedMeanN, 0)} and ${round(p.adjustedMeanN, 0)}`
+        : `True ×${p.ratio.toFixed(3)}: fixed ${round(100 * on(p, p.fixedRate), 1)}%, re-estimated ${round(100 * on(p, p.adjustedRate), 1)}% of all ${p.studies} studies (${p.studies - p.tested} never ran a test)`,
+      basis === "tested"
+        ? `真实 ×${p.ratio.toFixed(3)}：在 ${p.tested} 次被检验的研究中（共 ${p.studies} 次），固定计划通过 ${round(100 * p.fixedRate, 1)}%，重估计划 ${round(100 * p.adjustedRate, 1)}%；平均 n 为 ${round(p.fixedMeanN, 0)} 和 ${round(p.adjustedMeanN, 0)}`
+        : `真实 ×${p.ratio.toFixed(3)}：在全部 ${p.studies} 次研究中（${p.studies - p.tested} 次没有进行检验），固定计划通过 ${round(100 * on(p, p.fixedRate), 1)}%，重估计划 ${round(100 * on(p, p.adjustedRate), 1)}%`,
     );
   };
   const series: RateSeries[] = [
-    { name: t("fixed plan", "固定计划"), color: "var(--series-1)", rates: points.map((p) => p.fixedRate) },
-    { name: t("re-estimated plan", "重估计划"), color: "var(--series-2)", rates: points.map((p) => p.adjustedRate) },
+    { name: t("fixed plan", "固定计划"), color: "var(--series-1)", rates: points.map((p) => on(p, p.fixedRate)) },
+    { name: t("re-estimated plan", "重估计划"), color: "var(--series-2)", rates: points.map((p) => on(p, p.adjustedRate)) },
   ];
   const label = t(
     `Line chart: pass rate of the fixed and re-estimated plans at ${points.length} true ratios from ×${points[0].ratio} to ×${points[points.length - 1].ratio}; the margin is ×${round(1 + margin, 2)}. Tab to a ratio for its values; the table view below has every number.`,
@@ -372,11 +412,11 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
   const { t } = useT();
   const [active, setActive] = useState<number | null>(null);
   const W = 480,
-    H = 230,
+    H = 236,
     left = 50,
     right = 28,
     top = 28,
-    bottom = 30;
+    bottom = 34;
   const lo = ratios[0],
     hi = ratios[ratios.length - 1];
   const x = (v: number) => left + ((v - lo) / (hi - lo || 1)) * (W - left - right);
@@ -387,10 +427,11 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
   return (
     <div className="relative w-full max-w-xl" onMouseLeave={() => setActive(null)}>
       <div className="flex flex-wrap gap-3 text-[11px] text-fg" {...attr("legend", series.length)}>
-        {series.map((s) => (
+        {series.map((s, k) => (
           <span key={s.name} className="flex items-center gap-1">
-            <svg width="16" height="8" aria-hidden="true">
-              <line x1="0" x2="16" y1="4" y2="4" stroke={s.color} strokeWidth="2" />
+            <svg width="22" height="10" aria-hidden="true">
+              <line x1="0" x2="22" y1="5" y2="5" stroke={s.color} strokeWidth="2" strokeDasharray={DASHES[k % DASHES.length]} />
+              <Marker shape={k % 3} cx={11} cy={5} color={s.color} />
             </svg>
             {s.name}
           </span>
@@ -400,24 +441,24 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
         {[0, 0.25, 0.5, 0.75, 1].map((g) => (
           <g key={g}>
             <line x1={left} x2={W - right} y1={y(g)} y2={y(g)} stroke="var(--border)" strokeWidth={0.5} />
-            <text x={left - 6} y={y(g) + 3.5} textAnchor="end" fontSize={10} fill="var(--muted)">
+            <text x={left - 6} y={y(g) + 3.5} textAnchor="end" fontSize={11} fill="var(--muted)">
               {Math.round(100 * g)}%
             </text>
           </g>
         ))}
         <line x1={left} x2={W - right} y1={y(0.8)} y2={y(0.8)} stroke="var(--muted)" strokeDasharray="3 3" strokeWidth={1} />
-        <text x={x(hi) - 8} y={y(0.8) - 4} textAnchor="end" fontSize={10} fill="var(--muted)">
+        <text x={x(hi) - 8} y={y(0.8) - 4} textAnchor="end" fontSize={11} fill="var(--muted)">
           {t("planned 80%", "计划 80%")}
         </text>
         <line x1={x(1 + margin)} x2={x(1 + margin)} y1={top} y2={H - bottom} stroke="var(--warning)" strokeWidth={1.5} />
-        <text x={x(1 + margin) - 4} y={top - 6} textAnchor="end" fontSize={10} fill="var(--warning)">
+        <text x={x(1 + margin) - 4} y={top - 6} textAnchor="end" fontSize={11} fill="var(--warning)">
           {t("margin", "界值")}
         </text>
         {active !== null && <line x1={x(ratios[active])} x2={x(ratios[active])} y1={top} y2={H - bottom} stroke="var(--muted)" strokeWidth={1} />}
-        {series.map((s) => (
-          <path key={s.name} d={path(s.rates)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" />
+        {series.map((s, k) => (
+          <path key={s.name} d={path(s.rates)} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={DASHES[k % DASHES.length]} {...attr("line", k)} />
         ))}
-        {series.map((s) => s.rates.map((r, i) => <circle key={`${s.name}-${i}`} cx={x(ratios[i])} cy={y(r)} r={4} fill={s.color} stroke="var(--surface)" strokeWidth={2} />))}
+        {series.map((s, k) => s.rates.map((r, i) => <Marker key={`${s.name}-${i}`} shape={k % 3} cx={x(ratios[i])} cy={y(r)} color={s.color} />))}
         {ratios.map((ratio, i) => (
           <g
             key={`col-${ratio}`}
@@ -435,12 +476,18 @@ export function RateChart({ ratios, series, margin, tip, label, data }: { ratios
           </g>
         ))}
         <line x1={left} x2={W - right} y1={H - bottom} y2={H - bottom} stroke="var(--border)" />
-        {ratios.map((ratio) => (
-          <text key={`t-${ratio}`} x={x(ratio)} y={H - bottom + 14} textAnchor="middle" fontSize={10} fill="var(--muted)">
-            ×{ratio.toFixed(3)}
-          </text>
+        {/* every ratio gets a tick; every other one a label, so the labels stay legible when the chart shrinks to a phone */}
+        {ratios.map((ratio, i) => (
+          <g key={`t-${ratio}`}>
+            <line x1={x(ratio)} x2={x(ratio)} y1={H - bottom} y2={H - bottom + 4} stroke="var(--border)" />
+            {i % 2 === 0 && (
+              <text x={x(ratio)} y={H - bottom + 16} textAnchor="middle" fontSize={12} fill="var(--muted)" {...attr("tick", ratio)}>
+                ×{Number(ratio.toFixed(3))}
+              </text>
+            )}
+          </g>
         ))}
-        <text x={(left + W - right) / 2} y={H - 3} textAnchor="middle" fontSize={10} fill="var(--muted)">
+        <text x={(left + W - right) / 2} y={H - 3} textAnchor="middle" fontSize={11} fill="var(--muted)">
           {t("true ratio (new cost ÷ old)", "真实比率（新代价 ÷ 旧代价）")}
         </text>
       </svg>
@@ -473,12 +520,18 @@ export function PilotSizeView({ curves, margin, prediction }: { curves: { pilotN
   const ratios = curves[0].points.map((p) => p.ratio);
   const last = ratios.length - 1;
   const pc = (x: number) => `${round(100 * x, 1)}%`;
-  const series: RateSeries[] = curves.map((c, k) => ({ name: t(`${c.pilotN}-instance pilot`, `${c.pilotN} 实例预实验`), color: `var(--series-${k + 1})`, rates: c.points.map((p) => p.fixedRate) }));
+  const [basis, setBasis] = useState<Basis>("tested");
+  const series: RateSeries[] = curves.map((c, k) => ({ name: t(`${c.pilotN}-instance pilot`, `${c.pilotN} 实例预实验`), color: `var(--series-${k + 1})`, rates: c.points.map((p) => basisRate(p, p.fixedRate, basis)) }));
   const tip = (i: number) =>
-    t(
-      `True ×${ratios[i].toFixed(3)}, fixed plan: ${curves.map((c) => `${c.pilotN} → ${pc(c.points[i].fixedRate)} of ${c.points[i].tested}`).join("; ")}`,
-      `真实 ×${ratios[i].toFixed(3)}，固定计划：${curves.map((c) => `${c.pilotN} → ${c.points[i].tested} 次中 ${pc(c.points[i].fixedRate)}`).join("；")}`,
-    );
+    basis === "tested"
+      ? t(
+          `True ×${ratios[i].toFixed(3)}, fixed plan: ${curves.map((c) => `${c.pilotN} → ${pc(c.points[i].fixedRate)} of ${c.points[i].tested}`).join("; ")}`,
+          `真实 ×${ratios[i].toFixed(3)}，固定计划：${curves.map((c) => `${c.pilotN} → ${c.points[i].tested} 次中 ${pc(c.points[i].fixedRate)}`).join("；")}`,
+        )
+      : t(
+          `True ×${ratios[i].toFixed(3)}, fixed plan over all ${curves[0].points[i].studies} studies: ${curves.map((c) => `${c.pilotN} → ${pc(basisRate(c.points[i], c.points[i].fixedRate, "all"))}`).join("; ")}`,
+          `真实 ×${ratios[i].toFixed(3)}，固定计划在全部 ${curves[0].points[i].studies} 次研究中：${curves.map((c) => `${c.pilotN} → ${pc(basisRate(c.points[i], c.points[i].fixedRate, "all"))}`).join("；")}`,
+        );
   const atMargin = curves.map((c) => c.points[last]);
   // false passes counted over every study, tested or not
   const overall = Math.max(...atMargin.map((p) => (p.tested * p.fixedRate) / p.studies));
@@ -494,6 +547,7 @@ export function PilotSizeView({ curves, margin, prediction }: { curves: { pilotN
           `没有真实差异时，使用 ${curves.map((c) => c.pilotN).join("、")} 实例预实验的固定计划在被检验的研究中分别通过 ${at1.map(pc).join("、")}${got === prediction ? "——与你的预测一致" : "——与你的预测不同"}：更大的预实验给出噪声更小的估计来确定规模，所以更少的检验被计划得太小。在界值处，更大的预实验也筛掉更多研究（${atMargin[0].studies} 次中分别有 ${atMargin.map((p) => p.tested).join("、")} 次进行了检验），所以少数被检验研究中的错误率有噪声（${atMargin.map((p) => pc(p.fixedRate)).join("、")}）；按所有研究计算，错误通过至多为 ${pc(overall)}。`,
         )}
       </p>
+      <BasisSwitch basis={basis} setBasis={setBasis} />
       <RateChart ratios={ratios} series={series} margin={margin} tip={tip} label={label} data="pilot" />
     </div>
   );

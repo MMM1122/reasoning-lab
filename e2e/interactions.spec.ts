@@ -960,6 +960,9 @@ test("a re-estimated plan: the calculator adds the interim rule, and the report 
   await pr.getByRole("button", { name: "Compute" }).click();
   await expect(pr.locator("[data-prereg-plan]")).toContainText("needs 58 instances");
   await expect(pr.locator("[data-prereg-plan]")).toContainText("Re-estimation: after 29 instances");
+  // achieved power: the same sizing from fresh 30-instance pilots, with the pilot taken as the truth
+  await expect(pr.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "65.2|87.9");
+  await expect(pr.locator("[data-prereg-achieved]")).toContainText("passed in 65% of 2,000 studies (67% with re-estimation)");
   await pr.getByRole("button", { name: "↓ Use this size" }).click();
   await expect(pr.locator("[data-prereg-structured]")).toContainText("Re-estimation: after 29 instances");
   await pr.getByLabel("Decision rule").fill("Non-inferior if the interval's top stays below 1.1.");
@@ -1052,6 +1055,12 @@ test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%,
   await expect(pw.locator('[data-curve-tip="3"]')).toContainText("True ×1.025");
   await pw.getByText("Table view").click();
   await expect(pw.locator("[data-curve-table] tbody tr")).toHaveCount(7);
+  // counted over every study, the studies whose pilot ruled the test out count as no pass
+  await pw.getByRole("button", { name: "every study" }).click();
+  await expect(pw.getByRole("button", { name: "every study" })).toHaveAttribute("aria-pressed", "true");
+  await pw.locator('[data-curve-point="2"]').focus();
+  await expect(pw.locator('[data-curve-tip="2"]')).toContainText("True ×1.000: fixed 61.2%");
+  await expect(pw.locator('[data-curve-tip="2"]')).toContainText("of all 1500 studies (205 never ran a test)");
   const pc = re.locator("[data-pilot-check]");
   await pc.getByLabel("Pilot size prediction").selectOption("closer");
   await pc.getByRole("button", { name: "▶ Power curves with 30-, 60- and 90-instance pilots" }).click();
@@ -1743,3 +1752,30 @@ for (const theme of ["dark", "light"] as const) {
     expect(charts).toBeGreaterThanOrEqual(4);
   });
 }
+
+test("the planning lab's SVG charts fit a phone screen and keep their lines apart under forced colours", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pc = page.locator("[data-pilot-check]");
+  await pc.getByLabel("Pilot size prediction").selectOption("closer");
+  await pc.getByRole("button", { name: "▶ Power curves with 30-, 60- and 90-instance pilots" }).click();
+  const chart = pc.locator("[data-pilot-chart]");
+  await expect(chart).toBeVisible({ timeout: 30000 });
+  const box = (await chart.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // the tooltip of the last ratio opens to the left and stays on screen
+  await pc.locator('[data-pilot-point="6"]').focus();
+  const tip = (await pc.locator('[data-pilot-tip="6"]').boundingBox())!;
+  expect(tip.x).toBeGreaterThanOrEqual(0);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(390);
+  // under forced colours every line becomes one system colour, so dashes and marker shapes carry the identity
+  await page.emulateMedia({ forcedColors: "active" });
+  const dashes = await pc.locator("[data-pilot-line]").evaluateAll((ls) => ls.map((l) => l.getAttribute("stroke-dasharray") ?? "solid"));
+  expect(dashes).toEqual(["solid", "6 3", "2 3"]);
+  await expect(chart.locator("circle")).toHaveCount(7);
+  await expect(chart.locator("rect[width='7']")).toHaveCount(7);
+  await expect(pc.locator("[data-pilot-legend] svg line[stroke-dasharray]")).toHaveCount(2);
+});

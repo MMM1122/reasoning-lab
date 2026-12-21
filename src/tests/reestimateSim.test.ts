@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CURVE_RATIOS, PILOT_SIZES, pilotSizeCurves, reestimationCurve, simulateReestimation } from "@/lib/statistics/reestimateSim";
-import { curveShift, pilotGain } from "@/labs/planning/PlanTestResults";
+import { CURVE_RATIOS, PILOT_SIZES, achievedPower, pilotSizeCurves, reestimationCurve, simulateReestimation } from "@/lib/statistics/reestimateSim";
+import { basisRate, curveShift, pilotGain } from "@/labs/planning/PlanTestResults";
 
 describe("sample-size re-estimation with the truth known", () => {
   it("at the margin, neither plan's false-pass rate rises above the one-sided 2.5% level by much", () => {
@@ -69,5 +69,24 @@ describe("sample-size re-estimation with the truth known", () => {
       const m = c.points[c.points.length - 1];
       expect((m.tested * m.fixedRate) / m.studies).toBeLessThan(0.005);
     }
+  });
+
+  it("restates a tested-only rate over every study", () => {
+    const p = { tested: 1295, studies: 1500 };
+    expect(basisRate(p, 0.709, "tested")).toBe(0.709);
+    expect(basisRate(p, 918 / 1295, "all")).toBeCloseTo(918 / 1500, 12);
+  });
+
+  it("achieved power: sizing from a fresh pilot falls short of the planned 80%, less so with a larger pilot", () => {
+    // the notebook calculator's default ratio plan (mean −0.1, SD 0.2, no margin): two-sided difference test
+    const def = achievedPower(-0.1, 0.2, undefined, "equivalence");
+    expect([def.fixed, def.adjusted, def.testedShare]).toEqual([0.7655, 0.786, 0.9695]);
+    // the towers' non-inferiority plan, from 30 and from 90 pilot instances
+    const t30 = achievedPower(0.034, 0.166, 0.1, "noninferiority");
+    const t90 = achievedPower(0.034, 0.166, 0.1, "noninferiority", 400, 90);
+    expect([t30.fixed, t90.fixed]).toEqual([0.6515, 0.78]);
+    expect(t90.testedShare).toBeGreaterThan(t30.testedShare);
+    // equivalence plans are simulated with their own pass rule
+    expect(achievedPower(0, 0.2, 0.1, "equivalence").fixed).toBeCloseTo(0.818, 3);
   });
 });
