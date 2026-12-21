@@ -1,0 +1,555 @@
+import { holmAdjust } from "@/lib/statistics/power";
+export { holmAdjust };
+import { signTestP } from "@/lib/algorithms/portfolio";
+
+/**
+ * The record of the meta-lab's portfolio experiments: every question asked so far, what the instances we tried
+ * showed, and whether it held up on new seeds or other domains. Each entry names the data attribute of the block
+ * where it can be rerun. These are observations on the lab's generated domains, not general claims.
+ */
+export type FindingVerdict = "gain" | "weak" | "none" | "loss";
+export type FindingReplication = "yes" | "partly" | "no" | "untried";
+export interface Finding {
+  id: string;
+  /** data attribute of the block that reruns it, e.g. "data-regime" */
+  block: string;
+  question: { en: string; zh: string };
+  result: { en: string; zh: string };
+  verdict: FindingVerdict;
+  replication: FindingReplication;
+  /** rows that report a paired sign test: rescues, losses, and whether the rule was fixed before the test seeds were seen */
+  test?: { rescued: number; lost: number; preregistered: boolean };
+}
+
+export const FINDINGS: Finding[] = [
+  {
+    id: "portfolio",
+    block: "data-portfolio",
+    question: { en: "Does a meta-controller beat a fixed search and round-robin on one budget?", zh: "在同一预算下，元控制器能胜过固定搜索和轮转吗？" },
+    result: { en: "Round-robin solves as many instances with less work; with costly evaluation the meta-controller solves fewer than h_FF alone.", zh: "轮转以更少的工作解出同样多的实例；评估昂贵时，元控制器解出的比单用 h_FF 还少。" },
+    verdict: "loss",
+    replication: "untried",
+  },
+  {
+    id: "prior",
+    block: "data-priorrep",
+    question: { en: "Does a prior that depends on the instance (per-bin) beat one global prior?", zh: "依赖实例的先验（分箱）能胜过一个全局先验吗？" },
+    result: { en: "A small saving on towers seeds 1–90 (−2.5 ± 2.1) that vanished on fresh seeds (−0.4 ± 0.6); on the robot and road both priors choose identically.", zh: "在积木塔种子 1–90 上有小幅节省（−2.5 ± 2.1），在新种子上消失（−0.4 ± 0.6）；在机器人和道路上两种先验选择完全相同。" },
+    verdict: "weak",
+    replication: "no",
+  },
+  {
+    id: "features",
+    block: "data-priorscreen",
+    question: { en: "Would another starting feature change which search runs first?", zh: "换一个起始特征会改变先运行哪个搜索吗？" },
+    result: { en: "Almost never: the screen found no cell where a different feature changes the first search in a way that pays.", zh: "几乎不会：筛查没有找到任何格，其中换特征以划算的方式改变了第一个搜索。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "switchpoint",
+    block: "data-switchpoint",
+    question: { en: "Is a fixed switch point, with no meta-level evaluation, better than the learned controller?", zh: "不做元层评估的固定切换点比学习控制器更好吗？" },
+    result: { en: "Clearly cheaper on all four cells, and the point chosen is almost always never: the gain comes from dropping the meta level.", zh: "在全部四个格上都明确更便宜，而选出的切换点几乎总是从不：收益来自去掉元层。" },
+    verdict: "gain",
+    replication: "yes",
+  },
+  {
+    id: "metasweep",
+    block: "data-metasweep",
+    question: { en: "Would cheaper or rarer evaluation let the meta level pay?", zh: "更便宜或更少的评估能让元层划算吗？" },
+    result: { en: "No: even with free evaluation it never clearly beats never switching; the loss comes from the switches themselves.", zh: "不能：即使评估免费，它也从未明确胜过永不切换；损失来自切换本身。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "margin",
+    block: "data-margin",
+    question: { en: "Would switching only for a clearly cheaper alternative help?", zh: "只在替代方案明显更便宜时才切换会有帮助吗？" },
+    result: { en: "No margin helps: 348 of 352 switches follow stagnation, which no margin stops.", zh: "没有任何阈值有帮助：352 次切换中有 348 次发生在停滞之后，阈值拦不住。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "stagnation",
+    block: "data-stagnation",
+    question: { en: "Would waiting longer before writing a search off help?", zh: "在放弃一个搜索前等得更久会有帮助吗？" },
+    result: { en: "It cuts road's loss (+131.8 to +73.6) but no threshold beats never switching.", zh: "它减少了道路上的损失（+131.8 降到 +73.6），但没有任何阈值胜过永不切换。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "combined",
+    block: "data-combined",
+    question: { en: "Do both fixes together make the controller pay?", zh: "两个修正一起能让控制器划算吗？" },
+    result: { en: "They bring it level with never switching on the towers and robot but road still loses: the best meta level is one that is nearly switched off.", zh: "它们让积木塔和机器人上与永不切换持平，但道路仍然输：最好的元层是几乎关掉的元层。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "estimate",
+    block: "data-estimate",
+    question: { en: "Would a smoother estimate of remaining cost avoid bad switches?", zh: "更平滑的剩余代价估计能避免糟糕的切换吗？" },
+    result: { en: "With enough smoothing it never switches at all, and loses exactly its evaluation cost.", zh: "平滑足够时它根本不切换，损失的恰好是它的评估代价。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "split",
+    block: "data-split",
+    question: { en: "Is sharing effort between two searches better than switching?", zh: "在两个搜索之间分配努力比切换更好吗？" },
+    result: { en: "Clearly dearer on every cell, even with free evaluation and switching; on road it fails 74 instances never switching solves.", zh: "在每个格上都明确更贵，即使评估和切换免费；在道路上它失败了 74 个永不切换能解出的实例。" },
+    verdict: "loss",
+    replication: "yes",
+  },
+  {
+    id: "regime",
+    block: "data-regime",
+    question: { en: "Is there any budget and size where the meta level pays?", zh: "是否存在某个预算和规模，使元层划算？" },
+    result: { en: "None of 12 cells: even where the first search fails 38 of 90 times, switching rescues 1 and loses 11.", zh: "12 个格中一个也没有：即使第一个搜索在 90 次中失败 38 次，切换也只救回 1 个、丢掉 11 个。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "member",
+    block: "data-regime",
+    question: { en: "Would a different third member do better than any controller?", zh: "换一个第三成员会比任何控制器做得更好吗？" },
+    result: { en: "Greedy search on h_add never fails in any cell: a better member did what no meta-level controller did.", zh: "h_add 贪心搜索在任何格中都不失败：一个更好的成员做到了任何元层控制器都没做到的事。" },
+    verdict: "gain",
+    replication: "yes",
+  },
+  {
+    id: "oracle",
+    block: "data-regime-oracle",
+    question: { en: "How much could a perfect, free meta level have won?", zh: "一个完美、免费的元层最多能赢多少？" },
+    result: { en: "Little: 26 of 1,080 instances to rescue and under 11% to save except in one cell. The nulls are mostly a ceiling effect.", zh: "很少：1,080 个实例中只有 26 个可挽救，除一个格外节省不到 11%。零结果主要是天花板效应。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "select",
+    block: "data-select",
+    question: { en: "Does choosing one search at the start, from the start state, beat the prior's choice?", zh: "根据起始状态在起点选定一个搜索，能胜过先验的选择吗？" },
+    result: { en: "10 rescued and none lost on larger towers at 250 (seeds 1–90), but only 4 against 2 on fresh seeds and 7 against 0 pooled over 180.", zh: "在预算 250 的较大积木塔上救回 10 个、一个不丢（种子 1–90），但新种子上只有 4 对 2，合并 180 个种子为 7 对 0。" },
+    verdict: "weak",
+    replication: "partly",
+    test: { rescued: 10, lost: 0, preregistered: false },
+  },
+  {
+    id: "prereg",
+    block: "data-select-prereg",
+    question: { en: "Does the selection rule hold in a pre-registered test on fresh seeds?", zh: "选择规则在新种子上的预注册检验中站得住吗？" },
+    result: { en: "The right direction (6 rescued, 1 lost) but not clear (p = 0.125): a small effect at most.", zh: "方向对（救回 6 个、丢 1 个）但不明确（p = 0.125）：至多是个小效应。" },
+    verdict: "weak",
+    replication: "partly",
+    test: { rescued: 6, lost: 1, preregistered: true },
+  },
+  {
+    id: "fallback",
+    block: "data-select-fallback",
+    question: { en: "Does a timed fallback fix selection's extra failures?", zh: "定时回退能修正选择多出的失败吗？" },
+    result: { en: "No switch point beats selection alone: the budget spent before a switch is thrown away.", zh: "没有任何切换点胜过单纯选择：切换前花掉的预算被扔掉了。" },
+    verdict: "loss",
+    replication: "untried",
+  },
+  {
+    id: "splitstart",
+    block: "data-select-split",
+    question: { en: "Does splitting effort from the start avoid that waste?", zh: "从起点就分配努力能避免这种浪费吗？" },
+    result: { en: "At 1,000 a 10% split never failed (0 of 180) but spent more on average; at 250 every split lost. Insurance, not a free gain.", zh: "在 1,000 下分 10% 从未失败（180 个中 0 个），但平均花得更多；在 250 下每种分配都输。是保险，不是免费的收益。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
+    id: "powered",
+    block: "data-select-powered",
+    question: { en: "Does the selection rule pass a pre-registered test of the size the power analysis asked for (420 fresh seeds)?", zh: "选择规则能通过按功效分析要求的规模（420 个新种子）做的预注册检验吗？" },
+    result: { en: "Yes, narrowly: 14 rescued against 3 lost on seeds 361–780 (p ≈ 0.013), a net 11 of 420 on larger towers at budget 250; the spend interval includes zero. A 600-seed replication on seeds 781–1380 went the same way but missed (16 against 6, p ≈ 0.052).", zh: "是的，但很窄：在种子 361–780 上救回 14 个、丢 3 个（p ≈ 0.013），在预算 250 的较大积木塔上 420 个中净多 11 个；花费区间包含零。在种子 781–1380 上 600 个种子的复现方向相同但没有达到（16 对 6，p ≈ 0.052）。" },
+    verdict: "gain",
+    replication: "partly",
+    test: { rescued: 14, lost: 3, preregistered: true },
+  },
+  {
+    id: "achieved",
+    block: "data-select-achieved",
+    question: { en: "How likely was the powered design to come out clear, counting the noise in the 180-seed pilot it was sized from?", zh: "计入用来确定规模的 180 种子预实验的噪声，这个足够功效的设计得出明确结果的可能性有多大？" },
+    result: { en: "With the pilot's 6-and-1 rates as the truth, redrawing the pilot and re-sizing the test each time, it passed in 60.8% of 1,000 simulated studies, not the planned 81%; 9.1% of pilots planned no test. Larger pilots help slowly (74.0% at 360 seeds, 79.1% at 1,440). The clear result on seeds 361–780 was the likelier outcome, not a sure one.", zh: "把预实验 6 和 1 的比率当作真值，每次重抽预实验并重新确定检验规模，在 1,000 次模拟研究中通过 60.8%，而不是计划的 81%；9.1% 的预实验没有计划检验。更大的预实验帮助很慢（360 个种子时 74.0%，1,440 个时 79.1%）。种子 361–780 上的明确结果是更可能的结局，而非必然。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
+    id: "replan",
+    block: "data-select-replan",
+    question: { en: "How large should a replication of the powered selection test be, and how much does the answer rest on discounting the selected result?", zh: "足够功效选择检验的复现应该多大？答案在多大程度上取决于对被选出结果的折扣？" },
+    result: { en: "Sized for 80% from both pre-registered tests pooled (20 rescues, 4 losses in 600 seeds) it needs 470 seeds and achieves 73.9%; planned for 90% (600 seeds) it achieves 83.9%. Under the pool shrunk toward no effect (Beta(4, 4)) 470 seeds give only 51.3% and the estimate asks for 850. The size rests on how much one discounts a selected result, which is a choice, not a finding.", zh: "由两次预注册检验合并（600 个种子中挽救 20、丢 4）按 80% 确定规模需要 470 个种子，实际功效 73.9%；按 90% 计划（600 个种子）实际功效 83.9%。在向无效应收缩的合并（Beta(4, 4)）下，470 个种子只有 51.3%，该估计要求 850 个。规模取决于对被选出结果打多少折扣，这是一个选择，而不是一个发现。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
+    id: "replication",
+    block: "data-select-replication",
+    question: { en: "Does the saved 600-seed replication of the powered selection test come out clear on fresh seeds 781–1380?", zh: "保存的 600 个种子的足够功效选择检验复现，在新种子 781–1380 上能得出明确结果吗？" },
+    result: { en: "No, narrowly: 16 rescued against 6 lost (p ≈ 0.052), so by its locked decision rule the replication failed. The rescue share (0.727) is below the pooled 0.833 the plan was sized from and close to the pool shrunk with a = 6, as the winner's-curse guard warned.", zh: "没有，差一点：挽救 16 个、丢 6 个（p ≈ 0.052），所以按锁定的决策规则复现失败。挽救比例（0.727）低于计划所依据的合并比例 0.833，接近以 a = 6 收缩的合并，正如赢家诅咒防范所提醒的。" },
+    verdict: "weak",
+    replication: "no",
+    test: { rescued: 16, lost: 6, preregistered: true },
+  },
+  {
+    id: "nextrep",
+    block: "data-select-next",
+    question: { en: "After the failed replication, how large should the next one be, and would a sequential test save seeds?", zh: "复现失败之后，下一次应该多大？序贯检验能节省种子吗？" },
+    result: { en: "From all three pre-registered tests (36 rescues, 10 losses in 1,200 seeds) shrunk with a = 4, a fixed sign test needs 950 seeds for 80% power. A sequential test capped at the 37 disagreements the fixed test expects passes 77.7% of the time and runs 459 seeds on average, but 6.7% of runs end undecided and count as failures. Pooled as a description, the three tests give a rescue share of 0.77 (95% credible interval 0.64 to 0.88).", zh: "由全部三次预注册检验（1,200 个种子中挽救 36、丢 10）以 a = 4 收缩，固定符号检验需要 950 个种子才有 80% 功效。上限为固定检验预期看到的 37 次分歧的序贯检验有 77.7% 的时候通过，平均运行 459 个种子，但 6.7% 的运行以未决定结束，算作失败。作为描述合并时，三次检验给出挽救比例 0.77（95% 可信区间 0.64 到 0.88）。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
+    id: "seqrep",
+    block: "data-select-seqrep",
+    question: { en: "Does a locked sequential replication, run from seed 1381 after the failed fixed one, stop for an effect?", zh: "在固定复现失败之后，从种子 1381 开始运行的锁定序贯复现会因效应而停止吗？" },
+    result: { en: "Yes: 8 rescues and no losses in a row on seeds 1381–1532 (152 seeds) cross Wald's upper bound, so by its rule it supports the effect. The share at the stop overstates the effect, and it is a second try after a failure (roughly 6% false alarm over both tries), so the rule's record of pre-registered tests is mixed: two clear, one too small, one narrowly failed.", zh: "是的：种子 1381–1532（152 个种子）上连续 8 次挽救、0 次损失越过了 Wald 上界，所以按其规则支持这个效应。停止时的比例高估了效应，而且这是失败之后的第二次尝试（两次合起来误报约 6%），所以规则的预注册检验记录好坏参半：两次明确，一次太小，一次差一点失败。" },
+    verdict: "gain",
+    replication: "partly",
+  },
+  {
+    id: "sequence",
+    block: "data-select-sequence",
+    question: { en: "What did the four pre-registered tower tests of the rule spend of the false-alarm budget, taken as one sequence of tries?", zh: "把规则的四次预注册积木塔检验看作一个尝试序列，它们花掉了多少误报预算？" },
+    result: { en: "Each kept its own 5% rule, but the chance that some try passes when nothing works grew to 10.9% after four tries. With a one-way 2.5% split evenly over them from the start, none would pass: the powered test's p = 0.0127 just misses its 1.25% share, and the sequential test stopped before it could cross the stricter bound. The number of tries belongs in the plan.", zh: "每次都守住了自身的 5% 规则，但在什么都无效时某次尝试通过的机会在四次之后增长到 10.9%。如果从一开始就把单方向 2.5% 平均分给它们，没有一次能通过：足够功效检验的 p = 0.0127 刚好没达到它 1.25% 的份额，序贯检验在越过更严格的界值之前就停止了。尝试的次数应写进计划。" },
+    verdict: "none",
+    replication: "untried",
+  },
+  {
+    id: "fifth",
+    block: "data-select-fifth",
+    question: { en: "Does a fifth try, registered as the first of three sharing a fresh 5% budget (front-loaded, so α = 2.5%), pass on 1,120 fresh seeds?", zh: "第五次尝试注册为共享一份新 5% 预算的三次尝试中的第一次（前重分配，所以 α = 2.5%），它在 1,120 个新种子上能通过吗？" },
+    result: { en: "Yes: 48 rescues against 21 losses on seeds 1533–2652, p ≈ 0.0016, below its 2.5% share; it would also pass had 5% been split evenly over all five tries from the start (1% each). The share (0.70) is below the first estimates, as the shrunken plan expected. A small effect of choosing once at the start, at this one budget, now has a test planned as part of a sequence behind it.", zh: "能：在种子 1533–2652 上挽救 48、丢 21，p ≈ 0.0016，低于它 2.5% 的份额；即使从一开始就把 5% 平均分给全部五次尝试（每次 1%）它也会通过。比例（0.70）低于最初的估计，正如收缩后的计划所预期的。在起点选择一次带来的小效应，在这一个预算下，现在有了一次作为序列一部分计划的检验作支撑。" },
+    verdict: "gain",
+    replication: "yes",
+    test: { rescued: 48, lost: 21, preregistered: true },
+  },
+  {
+    id: "try2",
+    block: "data-select-try2",
+    question: { en: "Does the effect reach budget 300? Try 2 of the same planned sequence, at its 1.25% share, on 2,540 fresh seeds sized from a pilot at 300.", zh: "效应能延伸到预算 300 吗？同一计划序列的第 2 次尝试，按其 1.25% 的份额，在由预算 300 下预实验确定的 2,540 个新种子上运行。" },
+    result: { en: "Yes: 85 rescues against 32 losses on seeds 2653–5192, p ≈ 0.000001, far below its 1.25% share; weighted Holm within the sequence keeps both tries. The share (0.73) matches the shrunken pilot. The effect reaches at least 300, though by 375 the boundary test found no clear effect; where it ends between them is not known.", zh: "能：在种子 2653–5192 上挽救 85、丢 32，p ≈ 0.000001，远低于它 1.25% 的份额；序列内的加权 Holm 校正保留两次尝试。比例（0.73）与收缩后的预实验一致。效应至少延伸到 300，但到 375 时边界检验没有发现明确效应；它在两者之间何处结束尚不清楚。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 85, lost: 32, preregistered: true },
+  },
+  {
+    id: "boundary",
+    block: "data-select-boundary",
+    question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
+    result: { en: "Right after 250: on the same 420 seeds the fixed rule rescues 7 against 4 at 375, 8 against 4 at 500 and 3 against 3 at 1,000. The effect lives only where the budget is tight.", zh: "紧接 250 之后：在同样 420 个种子上，固定规则在 375 下挽救 7 对 4，在 500 下 8 对 4，在 1,000 下 3 对 3。效应只存在于预算紧张的地方。" },
+    verdict: "none",
+    replication: "untried",
+  },
+  {
+    id: "domains",
+    block: "data-select-domains",
+    question: { en: "Does the same kind of rule, fitted per domain, help on the robot and road delivery at the tight budget?", zh: "同类规则按领域拟合后，在预算紧张时对机器人和道路配送有帮助吗？" },
+    result: { en: "Robot: nothing to rescue, every instance is solved at 250. Road: 27 rescued, 0 lost (p < 0.001), but the rule is a constant (always goal count) beating the prior's first choice where 92% of instances fail either way.", zh: "机器人：没有可挽救的，250 下每个实例都能解出。道路：挽救 27 个、丢 0 个（p < 0.001），但规则是常数（总是 goal count），在两种做法都有 92% 实例失败的情况下胜过先验的第一选择。" },
+    verdict: "weak",
+    replication: "untried",
+    test: { rescued: 27, lost: 0, preregistered: true },
+  },
+  {
+    id: "road",
+    block: "data-select-road",
+    question: { en: "On road delivery, can a prior that prices failures, or a rule that really splits, match always goal count?", zh: "在道路配送上，给失败定价的先验或真正切分的规则，能赶上总是 goal count 吗？" },
+    result: { en: "No: pricing failures narrows the gap only from 27 to 23 lost instances, and the best splitting rule solves 0 more and 1 fewer. No other member solves an instance goal count fails, so there is nothing to select.", zh: "不能：给失败定价只把差距从丢 27 个缩小到 23 个，最佳切分规则多解 0 个、少解 1 个。没有其他成员能解出 goal count 失败的实例，所以没有可选择的。" },
+    verdict: "none",
+    replication: "untried",
+  },
+  {
+    id: "reconsider",
+    block: "data-select-reconsider",
+    question: { en: "Does reconsidering during search add anything to choosing once at the start?", zh: "在搜索中重新考虑，能给起点处的一次选择增加什么吗？" },
+    result: { en: "At 250 it rescues 3 and loses 50 (+17.3 spend per instance); at 1,000 it rescues 34 and loses 22 (p ≈ 0.14) while spending about 41 more per instance.", zh: "在 250 下挽救 3 个、丢 50 个（每实例多花 17.3）；在 1,000 下挽救 34 个、丢 22 个（p ≈ 0.14），每实例多花约 41。" },
+    verdict: "loss",
+    replication: "untried",
+  },
+];
+
+/**
+ * The same record for the planning lab: CDCL decision, phase, decay and restart settings, and merge-and-shrink
+ * shrink rules. Reads are literals read by unit propagation and conflict analysis; expansions are A* expansions.
+ */
+export const PLANNING_FINDINGS: Finding[] = [
+  {
+    id: "phase",
+    block: "data-cdclchoice",
+    question: { en: "Does phase saving make CDCL cheaper?", zh: "相位保存（phase saving）能让 CDCL 更便宜吗？" },
+    result: { en: "On 20 random 3-SAT formulas it reads 2,569,175 literals against 2,809,009; on the two-handed robot without restarts it reads more (711,992 against 571,737).", zh: "在 20 个随机 3-SAT 公式上读取 2,569,175 个文字，对比 2,809,009；在不重启的双手机器人上读得更多（711,992 对 571,737）。" },
+    verdict: "weak",
+    replication: "partly",
+  },
+  {
+    id: "phasescope",
+    block: "data-cdclchoice",
+    question: { en: "Are saved phases of fact variables or of action variables the costly ones?", zh: "代价高的是事实变量还是动作变量的保存相位？" },
+    result: { en: "Fact phases: with restarts, action phases alone read fewer than none on the robot (269,214 against 289,599) while fact phases read 419,466; Key and Door shows the same pattern.", zh: "是事实相位：带重启时，在机器人上仅保存动作相位比不保存读得更少（269,214 对 289,599），而事实相位读 419,466；Key and Door 也是同样的模式。" },
+    verdict: "weak",
+    replication: "partly",
+  },
+  {
+    id: "rephase",
+    block: "data-cdclchoice",
+    question: { en: "Does rephasing at restarts (to all-true, the best trail or a WalkSAT result) help?", zh: "在重启时 rephasing（重设为全真、最佳轨迹或 WalkSAT 结果）有帮助吗？" },
+    result: { en: "No: on the robot every target reads more than plain phase saving (best trail 384,409, walk 407,055 against 362,967), and the walk also loses on the random batch.", zh: "没有：在机器人上每种目标都比普通相位保存读得多（最佳轨迹 384,409、walk 407,055，对比 362,967），walk 在随机批次上也输。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "reuse",
+    block: "data-cdclchoice",
+    question: { en: "Do partial restarts (keeping the active decision levels) save work?", zh: "部分重启（保留活跃的决策层）能省工作吗？" },
+    result: { en: "A few per cent either way: robot 299,442 against 289,599 without phase saving and 356,234 against 362,967 with it; random batch +2.8% and +1.6%.", zh: "上下几个百分点：机器人无相位保存 299,442 对 289,599，有相位保存 356,234 对 362,967；随机批次 +2.8% 和 +1.6%。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "recent",
+    block: "data-cdclchoice",
+    question: { en: "Does saving phases only for recently bumped action variables beat action-only phase saving?", zh: "只为最近被提升的动作变量保存相位，能胜过仅动作相位保存吗？" },
+    result: { en: "Never, on five encodings with and without restarts: the 64-conflict window matches it and the 8-conflict window matches or loses (robot with restarts 293,436 against 269,214).", zh: "从不，在五种编码上、带或不带重启都是如此：64 次冲突窗口与之持平，8 次冲突窗口持平或更差（带重启的机器人 293,436 对 269,214）。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "decayprobe",
+    block: "data-cdclchoice",
+    question: { en: "Can a short probe pick the VSIDS decay per formula?", zh: "一个短探测能为每个公式选 VSIDS 衰减吗？" },
+    result: { en: "It reads 1.7 to 4 times as much as the fixed 0.95 everywhere we tried (robot 888,043 against 289,599), while the best decay in hindsight saves at most about a quarter.", zh: "在我们试过的所有地方，它读取的是固定 0.95 的 1.7 到 4 倍（机器人 888,043 对 289,599），而事后最佳衰减至多省约四分之一。" },
+    verdict: "loss",
+    replication: "yes",
+  },
+  {
+    id: "decayrace",
+    block: "data-cdclchoice",
+    question: { en: "Does racing the four decays side by side pay?", zh: "让四种衰减并行竞赛划算吗？" },
+    result: { en: "It costs 3.4 to 4 times the fixed 0.95 (robot 1,063,882 against 289,599): a race of k settings pays k times the fastest, and these decays are within a factor of about 1.6.", zh: "代价是固定 0.95 的 3.4 到 4 倍（机器人 1,063,882 对 289,599）：k 个设置的竞赛要付最快者的 k 倍，而这些衰减彼此相差约 1.6 倍以内。" },
+    verdict: "loss",
+    replication: "yes",
+  },
+  {
+    id: "adaptive",
+    block: "data-cdclchoice",
+    question: { en: "Do adaptive (LBD-based) restarts beat a fixed Luby schedule?", zh: "自适应（基于 LBD）重启能胜过固定的 Luby 计划吗？" },
+    result: { en: "The usual rule hardly restarts (robot 583,322 against 261,015 for Luby × 16); an eager version is cheapest on seeds 1–20 but ranks 8th of 14 on seeds 21–40.", zh: "常用规则几乎不重启（机器人 583,322，对比 Luby × 16 的 261,015）；激进版本在种子 1–20 上最便宜，但在种子 21–40 上排 14 个中的第 8。" },
+    verdict: "none",
+    replication: "no",
+  },
+  {
+    id: "restartci",
+    block: "data-restartci",
+    question: { en: "Which restart settings differ reliably from the default on 100 random formulas?", zh: "在 100 个随机公式上，哪些重启设置与默认设置有可靠差异？" },
+    result: { en: "Only Luby × 16 with phase saving is reliably cheaper (× 0.836, interval 0.711–0.972); the two settings that hardly restart are reliably dearer; ten cannot be told apart.", zh: "只有带相位保存的 Luby × 16 可靠地更便宜（× 0.836，区间 0.711–0.972）；两个几乎不重启的设置可靠地更贵；其余十个无法区分。" },
+    verdict: "gain",
+    replication: "partly",
+  },
+  {
+    id: "planrestart",
+    block: "data-planrestart",
+    question: { en: "Does that restart setting carry over to planning problems solved as SAT?", zh: "这个重启设置能迁移到作为 SAT 求解的规划问题上吗？" },
+    result: { en: "Only on the robot (× 0.918 and × 0.904); it is reliably dearer on the towers (× 1.089) and road (× 1.26). It depends on the problem's structure.", zh: "只在机器人上（× 0.918 和 × 0.904）；在积木塔（× 1.089）和道路（× 1.26）上可靠地更贵。它取决于问题的结构。" },
+    verdict: "weak",
+    replication: "partly",
+  },
+  {
+    id: "planselect",
+    block: "data-planselect",
+    question: { en: "Does picking a CDCL setting per problem family beat one global pick?", zh: "按问题族选 CDCL 设置能胜过一个全局选择吗？" },
+    result: { en: "With 15 training instances only the robot with 4 balls is reliably cheaper (× 0.905); with 30 both robot families are (× 0.921, × 0.909), while the global pick becomes dearer on road (× 1.19).", zh: "用 15 个训练实例时只有 4 球机器人可靠地更便宜（× 0.905）；用 30 个时两个机器人族都是（× 0.921、× 0.909），而全局选择在道路上变得更贵（× 1.19）。" },
+    verdict: "weak",
+    replication: "partly",
+  },
+  {
+    id: "planpowered",
+    block: "data-planpowered",
+    question: { en: "Does the per-family CDCL pick on the robot survive a pre-registered test of the size a power analysis asks for?", zh: "机器人上按类别的 CDCL 选择，能经受住功效分析所要求规模的预注册检验吗？" },
+    result: { en: "Yes: the pilot (× 0.909 on instances 31–60) asked for 25 fresh instances, and on 61–85 the pick read × 0.928 (0.88–0.97). With 3 balls the pilot (× 0.921) asked for 16, and on 61–76 it read × 0.939 (0.90–0.98). It wins on only 15 of 25 and 10 of 16 instances, so the saving is in the average, not in most instances.", zh: "能：预实验（实例 31–60 上 × 0.909）要求 25 个新实例，在 61–85 上这个选择读取 × 0.928（0.88–0.97）。3 个球时预实验（× 0.921）要求 16 个，在 61–76 上读取 × 0.939（0.90–0.98）。它只在 25 个中的 15 个、16 个中的 10 个实例上获胜，所以节省体现在平均值上，而不是多数实例上。" },
+    verdict: "gain",
+    replication: "yes",
+  },
+  {
+    id: "plansequential",
+    block: "data-plansequential",
+    question: { en: "Does the CDCL pick on the robot win on most instances, not only on average (a sequential sign test with the pilot's win share)?", zh: "机器人上的 CDCL 选择是否在多数实例上获胜，而不只是平均更省（用预实验胜率做序贯符号检验）？" },
+    result: { en: "Yes: with 4 balls the SPRT (p₁ = 0.6) stopped for a majority after 47 instances (33 wins, 14 losses); with 3 balls (p₁ = 0.67) after 39 (27 to 12). The fixed sign tests on 25 and 16 instances were too small for this question.", zh: "是：4 个球时 SPRT（p₁ = 0.6）在 47 个实例后因多数而停止（胜 33 负 14）；3 个球时（p₁ = 0.67）在 39 个后停止（27 比 12）。25 个和 16 个实例上的固定符号检验对这个问题来说太小。" },
+    verdict: "gain",
+    replication: "yes",
+  },
+  {
+    id: "planinferior",
+    block: "data-planinferior",
+    question: { en: "Could the robot's CDCL setting be used on every problem, at most 10% or 20% dearer than the default (a non-inferiority test sized from a pilot, on fresh instances from 301)?", zh: "机器人上的 CDCL 设置能否用于所有问题，且至多比默认贵 10% 或 20%（由预实验确定规模的非劣效检验，在从 301 开始的新实例上）？" },
+    result: { en: "Not at 10%: the towers stayed unclear on 59 instances (× 1.053, up to 1.13), the road was out of reach from its pilot (× 1.13), and even the robot with 4 balls came out unclear on 10 instances (× 0.967, up to 1.11) despite 95% planned power. At 20% the towers (× 1.009 on 10) and the robot with 4 balls pass, but the road does not: its pilot said × 1.13 and 197 fresh instances said × 1.215 (1.17–1.26).", zh: "10% 时不行：积木塔在 59 个实例上仍不明确（× 1.053，上端 1.13），道路从预实验看不可达（× 1.13），甚至 4 球机器人在 10 个实例上也不明确（× 0.967，上端 1.11），尽管计划功效为 95%。20% 时积木塔（10 个实例上 × 1.009）和 4 球机器人通过，但道路不行：预实验说 × 1.13，197 个新实例说 × 1.215（1.17–1.26）。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
+    id: "planreestimate",
+    block: "data-planreestimate",
+    question: { en: "If the pilot misjudged the spread, does re-measuring it halfway through the non-inferiority test (keeping the pilot's effect) change the verdict, and does the interim look cost error control?", zh: "如果预实验错估了离散，在非劣效检验进行到一半时重新测量离散（保持预实验的效果）会改变结论吗？中期查看会损害错误率控制吗？" },
+    result: { en: "Two of three verdicts changed: the towers at 10% (interim SD 0.34 against the pilot's 0.166, so 59 grew to 200) went from unclear to non-inferior (× 1.001), and the robot with 4 balls, also at 10%, from unclear to non-inferior on 20 instances; the road at 20% stayed unclear on 200. In 8,000 synthetic studies with the truth known, false passes at the margin were 15/591 fixed and 12/591 re-estimated, so the look did not inflate the error; with no true difference both plans passed only 71–74%, short of the planned 80%.", zh: "三个结论中有两个改变：10% 下的积木塔（中期标准差 0.34，预实验为 0.166，所以 59 增至 200）从不明确变为非劣（× 1.001），同为 10% 的 4 球机器人在 20 个实例上从不明确变为非劣；20% 下的道路在 200 个实例上仍不明确。在 8,000 次真相已知的合成研究中，界值处的错误通过为固定 15/591、重估 12/591，所以中期查看没有抬高错误率；没有真实差异时两种计划都只通过 71–74%，达不到计划的 80%。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
+    id: "pilotsize",
+    block: "data-pilot-check",
+    question: { en: "Why does a non-inferiority test sized for 80% power from a 30-instance pilot pass less often than planned, and does a larger pilot close the gap (synthetic log ratios, truth known)?", zh: "为什么根据 30 实例预实验按 80% 功效确定规模的非劣效检验，通过率低于计划？更大的预实验能缩小差距吗（合成对数比率，真相已知）？" },
+    result: { en: "With no true difference the fixed plan passed 70.9% of tested studies with a 30-instance pilot, 75.0% with 60 and 77.2% with 90, on the same seeds: the plan inherits the pilot's noise, and a pilot that happened to look good plans too small a test. Larger pilots also screen out more studies at the margin (229, 95 and 52 of 1,500 ran a test), and counted over every study false passes stayed at most 0.4%. Even 90 pilot instances left the plan short of 80%.", zh: "没有真实差异时，在相同种子上，固定计划在被检验的研究中的通过率：30 实例预实验为 70.9%，60 实例为 75.0%，90 实例为 77.2%：计划继承了预实验的噪声，碰巧看起来好的预实验会计划出过小的检验。在界值处更大的预实验也筛掉更多研究（1,500 次中分别有 229、95 和 52 次进行了检验），按所有研究计算错误通过至多 0.4%。即使 90 个预实验实例，计划仍达不到 80%。" },
+    verdict: "weak",
+    replication: "untried",
+  },
+  {
+    id: "labels",
+    block: "data-mas-league",
+    question: { en: "Can merge-and-shrink reduce labels only on the steps that shrink?", zh: "合并收缩（merge-and-shrink）能只在收缩的步骤上做标签约简吗？" },
+    result: { en: "On 10 robot instances at N = 64 it keeps the 37.6 expansions of reducing at every step with a third less label work (20,284 against 29,936 transitions read).", zh: "在 N = 64 的 10 个机器人实例上，它保持了每步都约简时的 37.6 次扩展，而标签工作少三分之一（读取 20,284 对 29,936 条转移）。" },
+    verdict: "gain",
+    replication: "untried",
+  },
+  {
+    id: "shrinkcheck",
+    block: "data-mas-league",
+    question: { en: "Can a rule per merge step (share forced together, spread, one- or two-step check) tell when bisimulation beats goal distance?", zh: "每个合并步骤的规则（被迫合并的比例、spread、一步或两步检查）能判断何时 bisimulation 胜过目标距离吗？" },
+    result: { en: "Partly: the spread rule wins on the robot at N = 4 (98.2 against 122.4) and the one-step check repairs N = 9, but road delivery at N = 4 stays worse (95.0 against 86.6) even two merges ahead.", zh: "部分可以：spread 规则在 N = 4 的机器人上获胜（98.2 对 122.4），一步检查修复了 N = 9，但 N = 4 的道路配送即使看两次合并也仍更差（95.0 对 86.6）。" },
+    verdict: "weak",
+    replication: "no",
+  },
+  {
+    id: "search",
+    block: "data-mas-league",
+    question: { en: "Does searching over the first four shrink choices find a better abstraction?", zh: "在前四次收缩选择上搜索能找到更好的抽象吗？" },
+    result: { en: "Scored by mean h it misses (road N = 4: 95.0); scored by A* on sampled sub-problems it finds it (84.7, towers 85.8 against 110.8) but costs thousands of expansions, paying only after 12 to 45 reuses.", zh: "用平均 h 打分会错过（道路 N = 4：95.0）；用采样子问题上的 A* 打分能找到（84.7，积木塔 85.8 对 110.8），但要花数千次扩展，复用 12 到 45 次后才划算。" },
+    verdict: "weak",
+    replication: "partly",
+  },
+  {
+    id: "vote",
+    block: "data-mas-vote",
+    question: { en: "Does one shrink plan voted on three instances work on held-out and larger instances?", zh: "在三个实例上投票得到的一个收缩计划，在留出实例和更大实例上有效吗？" },
+    result: { en: "Towers N = 4: 58.6 against 87.1 for goal distance, and 710.7 against 899.4 on 6-block towers; robot 72.6 against 87.9, and 299.7 against 352.3 with 5 balls.", zh: "积木塔 N = 4：58.6，对比目标距离的 87.1，6 块积木塔上 710.7 对 899.4；机器人 72.6 对 87.9，5 球时 299.7 对 352.3。" },
+    verdict: "gain",
+    replication: "yes",
+  },
+  {
+    id: "votesize",
+    block: "data-mas-vote-size",
+    question: { en: "Are more voters safer?", zh: "投票者越多越安全吗？" },
+    result: { en: "No: one voter gives the same plan as five on the towers and robot at N = 4 and 9 for a fourteenth of the scoring, and five voters raise the robot at N = 64 from 29.6 to 46.2.", zh: "不是：在 N = 4 和 9 的积木塔和机器人上，一个投票者给出与五个相同的计划，打分成本只有十四分之一；五个投票者把 N = 64 的机器人从 29.6 提高到 46.2。" },
+    verdict: "none",
+    replication: "yes",
+  },
+  {
+    id: "weighted",
+    block: "data-mas-vote-size",
+    question: { en: "Do weighted votes or plans voted at another bound help?", zh: "加权投票或在另一个界下投票得到的计划有帮助吗？" },
+    result: { en: "Weighting made road at N = 4 worse (85.4 against 76.2); plans moved between bounds fail (towers 4 to 9: 52.8 against 7.8; robot 4 to 64: 57.8 against 29.6).", zh: "加权使 N = 4 的道路更差（85.4 对 76.2）；在界之间移动的计划失败（积木塔 4 到 9：52.8 对 7.8；机器人 4 到 64：57.8 对 29.6）。" },
+    verdict: "loss",
+    replication: "yes",
+  },
+  {
+    id: "keys",
+    block: "data-mas-vote-size",
+    question: { en: "Do plans keyed by the fact merged, the set merged, or fact and depth transfer better?", zh: "按合并的事实、合并的集合或事实加深度作为键的计划迁移得更好吗？" },
+    result: { en: "Each key trades reach for safety: facts help the robot at N = 4 (83.0 against 89.4) but transfer badly; depth keys stop most bad transfers, yet the robot from N = 4 to 9 still loses (70.8 against 52.4).", zh: "每种键都在覆盖面与安全性之间取舍：事实键在 N = 4 帮助机器人（83.0 对 89.4）但迁移很差；深度键阻止了大部分糟糕迁移，但机器人从 N = 4 到 9 仍然输（70.8 对 52.4）。" },
+    verdict: "weak",
+    replication: "no",
+  },
+  {
+    id: "stump",
+    block: "data-mas-vote-size",
+    question: { en: "Does a one-split rule trained on which shrink each voter chose say when bisimulation pays?", zh: "用每个投票者选了哪种收缩来训练的单分裂规则，能说明何时 bisimulation 划算吗？" },
+    result: { en: "No: no split on the towers and road, and a degenerate one on the robot that is worse at N = 9 (85.4 against 52.4) and N = 64 (46.2 against 29.6).", zh: "不能：在积木塔和道路上找不到分裂，在机器人上是一个退化的分裂，在 N = 9（85.4 对 52.4）和 N = 64（46.2 对 29.6）都更差。" },
+    verdict: "loss",
+    replication: "yes",
+  },
+  {
+    id: "stumpexp",
+    block: "data-mas-vote-size",
+    question: { en: "Does choosing the rule by A* expansions on the voters' instances do better?", zh: "按投票者实例上的 A* 扩展次数来选规则会更好吗？" },
+    result: { en: "At its own bound it never lost on the instances we tried and found that bisimulation everywhere pays at N = 4 (robot 85.4 against 107.8); moved to another bound it failed (robot 4 to 64: 76.2 against 29.6).", zh: "在它自己的界下，我们试过的实例上从未输过，并发现在 N = 4 处处用 bisimulation 划算（机器人 85.4 对 107.8）；移到另一个界就失败了（机器人 4 到 64：76.2 对 29.6）。" },
+    verdict: "gain",
+    replication: "partly",
+  },
+  {
+    id: "bounds",
+    block: "data-mas-bounds",
+    question: { en: "Does a rule chosen at two bounds hold at the third?", zh: "在两个界下选出的规则在第三个界下成立吗？" },
+    result: { en: "Only when the new bound is larger than both: harmless at N = 64, as bad as the N = 4 rule at N = 9 (85.4 against 52.4), and it misses the gain at N = 4. Bound features change nothing.", zh: "只有当新界大于两者时：在 N = 64 无害，在 N = 9 与 N = 4 的规则一样差（85.4 对 52.4），在 N = 4 错过了收益。界特征什么也没改变。" },
+    verdict: "loss",
+    replication: "yes",
+  },
+];
+
+/** One flat row per finding, in both languages, for CSV export. */
+export function findingsRows(findings: readonly Finding[]): Record<string, string>[] {
+  return findings.map((f) => ({
+    id: f.id,
+    block: f.block,
+    verdict: f.verdict,
+    replication: f.replication,
+    question_en: f.question.en,
+    result_en: f.result.en,
+    question_zh: f.question.zh,
+    result_zh: f.result.zh,
+  }));
+}
+
+/** P(X ≥ k) for X ~ Binomial(n, q). */
+export function binomialTail(n: number, q: number, k: number): number {
+  let lnC = 0,
+    tail = 0;
+  for (let x = 0; x <= n; x++) {
+    if (x > 0) lnC += Math.log(n - x + 1) - Math.log(x);
+    if (x >= k) tail += Math.exp(lnC + x * Math.log(q) + (n - x) * Math.log(1 - q));
+  }
+  return Math.min(1, tail);
+}
+
+/**
+ * How many of the recorded gains could be luck? Across both records: the questions asked, the clear gains, how many
+ * clear gains chance alone would give if every question had a `rate` chance of a false one, and Holm's correction over
+ * the sign tests that were pre-registered.
+ */
+export function chanceReport(records: readonly (readonly Finding[])[], rate = 0.05) {
+  const all = records.flat();
+  const gains = all.filter((f) => f.verdict === "gain");
+  const tested = all.filter((f) => f.test?.preregistered);
+  const ps = tested.map((f) => signTestP(f.test!.rescued, f.test!.lost));
+  const adj = holmAdjust(ps);
+  return {
+    questions: all.length,
+    gains: gains.length,
+    replicated: gains.filter((f) => f.replication === "yes").map((f) => f.id),
+    expected: all.length * rate,
+    pAtLeast: binomialTail(all.length, rate, gains.length),
+    preregistered: tested.map((f, i) => ({ id: f.id, p: ps[i], holm: adj[i] })),
+  };
+}
+
+/**
+ * Every sign test of the selection rule so far, in the order they were run. Each count is checked by a unit test in
+ * src/tests/portfolio.test.ts (selection, replication, pre-registered, powered, boundary and domain tests).
+ */
+export const SELECTION_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; kind: "exploratory" | "replication" | "preregistered" }[] = [
+  { id: "tuned", label: { en: "towers, seeds 1–90, rule tuned on them", zh: "积木塔，种子 1–90，规则在其上调过" }, rescued: 10, lost: 0, kind: "exploratory" },
+  { id: "fresh", label: { en: "towers, fresh seeds 91–180", zh: "积木塔，新种子 91–180" }, rescued: 4, lost: 2, kind: "replication" },
+  { id: "prereg", label: { en: "towers, seeds 181–360, pre-registered", zh: "积木塔，种子 181–360，预注册" }, rescued: 6, lost: 1, kind: "preregistered" },
+  { id: "powered", label: { en: "towers, seeds 361–780, pre-registered and powered", zh: "积木塔，种子 361–780，预注册且功效足够" }, rescued: 14, lost: 3, kind: "preregistered" },
+  { id: "replication", label: { en: "towers, seeds 781–1380, pre-registered replication", zh: "积木塔，种子 781–1380，预注册复现" }, rescued: 16, lost: 6, kind: "preregistered" },
+  { id: "sequential", label: { en: "towers, seeds 1381–1532, pre-registered sequential replication (stopped early)", zh: "积木塔，种子 1381–1532，预注册序贯复现（提前停止）" }, rescued: 8, lost: 0, kind: "preregistered" },
+  { id: "fifth", label: { en: "towers, seeds 1533–2652, try 1 of 3 in a planned budget (α = 2.5%)", zh: "积木塔，种子 1533–2652，计划预算中 3 次尝试的第 1 次（α = 2.5%）" }, rescued: 48, lost: 21, kind: "preregistered" },
+  { id: "try2", label: { en: "towers at budget 300, seeds 2653–5192, try 2 of 3 in the planned budget (α = 1.25%)", zh: "积木塔，预算 300，种子 2653–5192，计划预算中 3 次尝试的第 2 次（α = 1.25%）" }, rescued: 85, lost: 32, kind: "preregistered" },
+  { id: "b300pilot", label: { en: "the same rule at budget 300 on seeds 361–780 (pilot for try 2)", zh: "同样的规则，预算 300，种子 361–780（第 2 次尝试的预实验）" }, rescued: 10, lost: 2, kind: "exploratory" },
+  { id: "b375", label: { en: "the same seeds and rule at budget 375", zh: "同样的种子和规则，预算 375" }, rescued: 7, lost: 4, kind: "preregistered" },
+  { id: "b500", label: { en: "… at budget 500", zh: "……预算 500" }, rescued: 8, lost: 4, kind: "preregistered" },
+  { id: "b750", label: { en: "… at budget 750", zh: "……预算 750" }, rescued: 5, lost: 4, kind: "preregistered" },
+  { id: "b1000", label: { en: "… at budget 1,000", zh: "……预算 1,000" }, rescued: 3, lost: 3, kind: "preregistered" },
+  { id: "road", label: { en: "road delivery, seeds 361–780 (rule: always goal count)", zh: "道路配送，种子 361–780（规则：总是 goal count）" }, rescued: 27, lost: 0, kind: "preregistered" },
+  { id: "robot", label: { en: "robot, seeds 361–780 (nothing to rescue)", zh: "机器人，种子 361–780（没有可挽救的）" }, rescued: 0, lost: 0, kind: "preregistered" },
+];

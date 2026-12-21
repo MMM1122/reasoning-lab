@@ -5,7 +5,7 @@ import { Fade } from "@/components/layout/Fade";
 import { useEffect, useMemo, useState } from "react";
 import { useT, type Bi } from "@/hooks/useT";
 import { MODULES, moduleById } from "@/data/modules";
-import { QUESTIONS } from "@/data/questions/bank";
+import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { QuestionCard } from "@/components/assessment/QuestionCard";
 import { useProgress } from "@/store/progress";
 import { useMastery, MASTERY_LABEL } from "@/labs/knowledge-map/KnowledgeMap";
@@ -180,7 +180,7 @@ export function HomePage() {
   const h = day ? hashSeed(day) : 0;
   const featured = FEATURED[h % FEATURED.length];
   const rq = RESEARCH_QUESTIONS[(h >>> 3) % RESEARCH_QUESTIONS.length];
-  const challenge = QUESTIONS[(h >>> 5) % QUESTIONS.length];
+  const challenge = COURSE_QUESTIONS[(h >>> 5) % COURSE_QUESTIONS.length];
   const last = lastVisited ? moduleById(lastVisited) : null;
   const assessed = MODULES.filter((m) => m.assessed);
   const attempted = Object.values(questions).reduce((a, q) => a + q.attempts, 0);

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cdcl, cdclBatch, cdclChoiceBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
+import { round } from "@/lib/statistics/stats";
+import { cdcl, cdclBatch, cdclChoiceBatch, cdclDecayBatch, cdclRestartBatch, cdclRestartReliability, ratioInterval, cdclRephaseBatch, cdclVariants, dpll, luby, random3Sat, satisfies, type Clause } from "@/lib/algorithms/sat";
 import { encode, phaseMask, satPlan } from "@/lib/algorithms/satplan";
 import { keyAndDoor, packageDelivery, plan, sussmanAnomaly, type PlanningProblem } from "@/lib/algorithms/planning";
 import { mutexLevel } from "@/lib/algorithms/graphplan";
 import { blocksDomain, gripperDomain, groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { mulberry32 } from "@/lib/random/rng";
-import { cdclChoice, runPlanJob } from "@/lib/simulation/planJobs";
+import { cdclChoice, planNonInferiority, planPilotSpread, planReestimate, planPilot, planRestartCheck, planRestartPowered, planRestartSequential, planRestartSelection, ratioTestSize, runPlanJob, type SatSource } from "@/lib/simulation/planJobs";
 
 const brute = (n: number, cs: Clause[]) => {
   for (let m = 0; m < 1 << n; m++) {
@@ -461,12 +462,14 @@ describe("phase saving by variable kind", () => {
 
   it("two-handed robot, 3 balls, no restarts: fact phases read 847,878 literals, action phases 707,046, all 711,992, none 571,737", { timeout: 60000 }, () => {
     const r = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, false);
-    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046], ["skip-learned", 711992]]);
+    expect(r.scopes!.map((x) => [x.scope, x.reads])).toEqual([["none", 571737], ["all", 711992], ["facts", 847878], ["actions", 707046], ["skip-learned", 711992], ["recent-8", 763809], ["recent-64", 711992], ["actions-recent-8", 707046], ["actions-recent-64", 707046]]);
     // with restarts, action phases alone read fewer than none
     const rr = cdclChoice({ source: { cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, maxHorizon: 14 }, true);
     const by = Object.fromEntries(rr.scopes!.map((x) => [x.scope, x.reads]));
     expect([by.none, by.actions, by.facts]).toEqual([289599, 269214, 419466]);
-    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes).toBeUndefined();
+    // random formulas have no fact / action kinds: only the rephasing rows, and only with restarts
+    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, false).scopes).toBeUndefined();
+    expect(cdclChoice({ random: { n: 30, ratio: 4.26, seeds: [1, 2] } }, true).scopes!.map((x) => x.scope)).toEqual(["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all", "recent-8", "recent-64"]);
   });
 });
 
@@ -493,5 +496,418 @@ describe("phase saving that skips the last learned clause", () => {
     const n = by(false);
     expect(n["skip-learned"]).toBe(n.all);
     expect(n.all).toBe(711992);
+  });
+});
+
+describe("rephasing at restarts", () => {
+  it("stays sound, counts its resets, and does nothing without restarts", () => {
+    let resets = 0;
+    for (let k = 0; k < 80; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 2100 + k);
+      for (const mode of ["true", "best"] as const) {
+        const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, rephase: mode, rephaseEvery: 1 });
+        expect(r.sat).toBe(brute(n, cs));
+        if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+        expect(r.rephases).toBeLessThanOrEqual(r.restarts);
+        resets += r.rephases;
+        const a = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true }),
+          b = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, rephase: mode });
+        if (mode === "true") expect([b.conflicts, b.reads, b.rephases]).toEqual([a.conflicts, a.reads, 0]);
+        else expect(b.conflicts).toBe(a.conflicts);
+      }
+    }
+    expect(resets).toBeGreaterThan(0);
+  });
+
+  it("two-handed robot with restarts: rephasing every 4 restarts reads 363,348 (to true) and 384,409 (to the best), never below 289,599 for no phase saving", { timeout: 60000 }, () => {
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const by = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, true).scopes!.map((x) => [x.scope, x.reads]));
+    expect([by["rephase-true"], by["rephase-best"], by.none]).toEqual([363348, 384409, 289599]);
+    expect(by["rephase-walk"]).toBe(407055);
+    expect(cdclChoice({ source: src, maxHorizon: 14 }, false).scopes!.some((x) => x.scope.startsWith("rephase"))).toBe(false);
+  });
+});
+
+describe("rephasing to a WalkSAT result", () => {
+  it("stays sound, counts its flips and reads, and is reproducible for a seed", () => {
+    let flips = 0;
+    for (let k = 0; k < 80; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 3100 + k);
+      const opts = { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, rephase: "walk" as const, rephaseEvery: 1, walkSeed: k };
+      const r = cdcl(n, cs, opts);
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      expect(r.walkFlips).toBeLessThanOrEqual(r.rephases * n);
+      if (r.rephases) {
+        const best = cdcl(n, cs, { ...opts, rephase: "best" });
+        // the walk reads at least every input clause once per rephase on top of what tracking the best costs
+        if (best.conflicts === r.conflicts && best.reads === r.reads) expect(r.otherReads).toBeGreaterThan(best.otherReads);
+      }
+      expect(cdcl(n, cs, opts)).toEqual(r);
+      flips += r.walkFlips;
+    }
+    expect(flips).toBeGreaterThan(0);
+  });
+
+  it("random batch (100 variables, ratio 4.26, 20 seeds) with restarts: no rephasing target beats plain phase saving at a reset every 4 restarts; the walk reads 2,768,955 against 2,569,175", { timeout: 60000 }, () => {
+    const by = Object.fromEntries(cdclRephaseBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1)).map((x) => [x.scope, x]));
+    expect([by.none.reads, by.all.reads, by["rephase-true"].reads, by["rephase-best"].reads, by["rephase-walk"].reads]).toEqual([2809009, 2569175, 2723440, 2756876, 2768955]);
+    expect(Object.values(by).every((x) => x.solved === 20)).toBe(true);
+    expect(by["rephase-walk"].walkFlips).toBe(2400);
+  });
+});
+
+describe("partial restarts", () => {
+  it("stay sound, keep no levels without restarts, and full restarts are the same as before", () => {
+    let kept = 0;
+    for (let k = 0; k < 80; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 4100 + k);
+      for (const phaseSaving of [false, true]) {
+        const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving, restarts: true, restartUnit: 1, restartReuse: true });
+        expect(r.sat).toBe(brute(n, cs));
+        if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+        kept += r.reusedLevels;
+        expect(cdcl(n, cs, { watched: true, heap: true, phaseSaving, restartReuse: true }).reusedLevels).toBe(0);
+        expect(cdcl(n, cs, { watched: true, heap: true, phaseSaving, restarts: true, restartUnit: 1 }).reusedLevels).toBe(0);
+      }
+    }
+    expect(kept).toBeGreaterThan(0);
+  });
+
+  it("robot and random batch: a few per cent either way (robot 299,442 against 289,599 without phase saving, 356,234 against 362,967 with it)", { timeout: 60000 }, () => {
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const by = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, true).scopes!.map((x) => [x.scope, x.reads]));
+    expect([by["reuse-none"], by.none, by["reuse-all"], by.all]).toEqual([299442, 289599, 356234, 362967]);
+    const rb = Object.fromEntries(cdclRephaseBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1)).map((x) => [x.scope, x.reads]));
+    expect([rb["reuse-none"], rb.none, rb["reuse-all"], rb.all]).toEqual([2886641, 2809009, 2610041, 2569175]);
+  });
+});
+
+describe("phase saving for recent conflict variables only", () => {
+  it("stays sound, and does nothing when phase saving is off", () => {
+    for (let k = 0; k < 60; k++) {
+      const n = 6 + (k % 9);
+      const cs = random3Sat(n, Math.round(n * 4.2), 5100 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, phaseRecent: 2 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      const off = cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1 });
+      expect(cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1, phaseRecent: 2 })).toEqual(off);
+    }
+  });
+
+  it("with restarts, the last 8 conflicts keep phase saving's gain on the random batch (2,572,435 against 2,569,175) and lose most of its cost on the robot (296,851 against 289,599 off and 362,967 on)", { timeout: 60000 }, () => {
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const by = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, true).scopes!.map((x) => [x.scope, x.reads]));
+    expect([by["recent-8"], by["recent-64"], by.none, by.all]).toEqual([296851, 362967, 289599, 362967]);
+    const rb = Object.fromEntries(cdclRephaseBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1)).map((x) => [x.scope, x.reads]));
+    expect([rb["recent-8"], rb["recent-64"], rb.all, rb.none]).toEqual([2572435, 2569186, 2569175, 2809009]);
+    // without restarts the short window hurts the robot
+    const nr = Object.fromEntries(cdclChoice({ source: src, maxHorizon: 14 }, false).scopes!.map((x) => [x.scope, x.reads]));
+    expect([nr["recent-8"], nr.all, nr.none]).toEqual([763809, 711992, 571737]);
+  });
+
+  it("VSIDS decay: 0.95 is the default; the phase rule that wins changes with the decay on the robot and the random batch", { timeout: 120000 }, () => {
+    for (let k = 0; k < 30; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 7300 + k);
+      expect(cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1, decay: 0.95 })).toEqual(cdcl(n, cs, { watched: true, heap: true, restarts: true, restartUnit: 1 }));
+      for (const decay of [0.8, 0.99, 1]) {
+        const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decay });
+        expect(r.sat).toBe(brute(n, cs));
+        if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      }
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const winners = (all: { decay: number | "probe" | "race"; phase: string; reads: number }[]) => {
+      const ds = all.filter((x) => typeof x.decay === "number");
+      return [...new Set(ds.map((x) => x.decay))].map((d) => ds.filter((x) => x.decay === d).reduce((w, x) => (x.reads < w.reads ? x : w)).phase);
+    };
+    const rr = cdclChoice({ source: src, maxHorizon: 14 }, true).decays;
+    expect(rr.filter((x) => x.decay === 0.95).map((x) => x.reads)).toEqual([289599, 362967, 269214]);
+    expect(winners(rr)).toEqual(["actions", "actions", "actions", "none"]);
+    expect(winners(cdclChoice({ source: src, maxHorizon: 14 }, false).decays)).toEqual(["actions", "all", "none", "all"]);
+    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true);
+    expect(rand.filter((x) => x.decay === 0.95).map((x) => x.reads)).toEqual([2809009, 2569175]);
+    expect(winners(rand)).toEqual(["all", "none", "all", "all"]);
+    expect(rand.every((x) => x.solved === 20)).toBe(true);
+  });
+
+  it("choosing the decay by a 100-conflict probe at each decay stays correct but reads 1.7–4 times as much as the fixed 0.95", { timeout: 120000 }, () => {
+    for (let k = 0; k < 40; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9100 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decayProbe: 3 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      expect([0.8, 0.9, 0.95, 0.99]).toContain(r.probeDecay);
+      // the probes' reads are part of the total
+      expect(r.reads + r.otherReads).toBeGreaterThanOrEqual(r.probeReads!);
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const probe = cdclChoice({ source: src, maxHorizon: 14 }, true).decays.filter((x) => x.decay === "probe");
+    expect(probe.map((x) => x.reads)).toEqual([888043, 1209202, 867573]);
+    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true, 100000, 100).filter((x) => x.decay === "probe");
+    expect(rand.map((x) => x.reads)).toEqual([5166485, 4981083]);
+    expect(rand.every((x) => x.solved === 20)).toBe(true);
+  });
+
+  it("racing the four decays side by side stays correct and costs about 3.4–4 times the fixed 0.95", { timeout: 180000 }, () => {
+    for (let k = 0; k < 40; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9500 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decayRace: true });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+      // the winner finished with the fewest conflicts of the four
+      const own = [0.8, 0.9, 0.95, 0.99].map((decay) => cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 1, decay }).conflicts);
+      expect(own[[0.8, 0.9, 0.95, 0.99].indexOf(r.probeDecay!)]).toBe(Math.min(...own));
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    expect(cdclChoice({ source: src, maxHorizon: 14 }, true).decays.filter((x) => x.decay === "race").map((x) => x.reads)).toEqual([1063882, 1346509, 1016489]);
+    const rand = cdclDecayBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1), true, 100000, undefined, true).filter((x) => x.decay === "race");
+    expect(rand.map((x) => x.reads)).toEqual([8920239, 8593565]);
+  });
+
+  it("restart schedules: with Luby × 16, phase saving on all variables is cheapest on the robot (261,015), while rarer restarts make no phase saving win", { timeout: 180000 }, () => {
+    for (let k = 0; k < 30; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9900 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartUnit: 2, restartGeometric: 1.5 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+    }
+    // geometric restarts grow: fewer restarts than Luby with the same unit on a long run
+    const cs = random3Sat(100, 426, 3);
+    const g = cdcl(100, cs, { watched: true, keepLearned: 0, heap: true, restarts: true, restartUnit: 32, restartGeometric: 1.2 });
+    const l = cdcl(100, cs, { watched: true, keepLearned: 0, heap: true, restarts: true, restartUnit: 32 });
+    expect(g.restarts / g.conflicts).toBeLessThan(l.restarts / l.conflicts);
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const sc = cdclChoice({ source: src, maxHorizon: 14 }, true).schedules;
+    const at = (id: string, ph: string) => sc.find((x) => x.schedule === id && x.phase === ph)!.reads;
+    expect([at("luby-16", "none"), at("luby-16", "all"), at("luby-16", "actions")]).toEqual([320029, 261015, 264217]);
+    // the default schedule reproduces the scope rows measured with restarts
+    expect([at("luby-32", "none"), at("luby-32", "all"), at("luby-32", "actions")]).toEqual([289599, 362967, 269214]);
+    expect([at("luby-100", "none"), at("luby-400", "none")]).toEqual([387445, 571737]);
+    const rand = cdclRestartBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(rand.filter((x) => x.schedule === "luby-16").map((x) => x.reads)).toEqual([2950863, 2393974]);
+    expect(rand.filter((x) => x.schedule === "luby-32").map((x) => x.reads)).toEqual([2809009, 2569175]);
+    expect(rand.every((x) => x.solved === 20)).toBe(true);
+  });
+
+  it("action-only phase saving limited to recent conflicts never beats action-only phase saving on the planning encodings", { timeout: 120000 }, () => {
+    const cases: [SatSource, boolean, number, number, number][] = [
+      // source, restarts, actions, actions-recent-8, actions-recent-64
+      [{ cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, true, 269214, 293436, 269214],
+      [{ cfg: { domain: "gripper", blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } }, false, 707046, 707046, 707046],
+      [{ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } }, true, 48967, 48967, 48967],
+      [{ cfg: { domain: "road", blocks: 3, balls: 2, locations: 5, trucks: 1, packages: 2 } }, false, 47536, 47536, 47536],
+    ];
+    for (const [source, restarts, actions, a8, a64] of cases) {
+      const by = Object.fromEntries(cdclChoice({ source, maxHorizon: 14 }, restarts).scopes!.map((x) => [x.scope, x.reads]));
+      expect([by.actions, by["actions-recent-8"], by["actions-recent-64"]]).toEqual([actions, a8, a64]);
+      expect(Math.min(by["actions-recent-8"], by["actions-recent-64"])).toBeGreaterThanOrEqual(by.actions);
+    }
+  });
+});
+
+describe("adaptive (glucose-style) restarts", () => {
+  it("are sound, barely fire at factor 0.8 on short runs, and the eager version's batch win does not hold on held-out seeds", { timeout: 300000 }, () => {
+    for (let k = 0; k < 30; k++) {
+      const n = 8 + (k % 7);
+      const cs = random3Sat(n, Math.round(n * 4.2), 9800 + k);
+      const r = cdcl(n, cs, { watched: true, heap: true, phaseSaving: true, restarts: true, restartGlucose: 1, restartWindow: 4 });
+      expect(r.sat).toBe(brute(n, cs));
+      if (r.sat) expect(satisfies(r.model!, cs)).toBe(true);
+    }
+    const src = { cfg: { domain: "gripper" as const, blocks: 3, balls: 3, locations: 5, trucks: 1, packages: 1 } };
+    const sc = cdclChoice({ source: src, maxHorizon: 14 }, true).schedules;
+    const row = (id: string, ph: string) => sc.find((x) => x.schedule === id && x.phase === ph)!;
+    // the usual factor never restarts on the robot's horizons
+    for (const ph of ["none", "all", "actions"]) expect(row("glucose-0.8", ph).restarts).toBe(0);
+    expect([row("glucose-1-w20", "none").reads, row("glucose-1-w20", "all").reads, row("glucose-1-w20", "actions").reads]).toEqual([351252, 413319, 310589]);
+    // no adaptive row beats Luby × 16 with phase saving on all variables on the robot
+    expect(Math.min(...sc.filter((x) => x.schedule.startsWith("glucose")).map((x) => x.reads))).toBeGreaterThan(row("luby-16", "all").reads);
+    const rs = cdclChoice({ random: { n: 100, ratio: 4.26, seeds: Array.from({ length: 20 }, (_, i) => i + 1) } }, true).schedules;
+    const best = rs.reduce((b, x) => (x.reads < b.reads ? x : b));
+    expect([best.schedule, best.phase, best.reads]).toEqual(["glucose-1-w20", "all", 2183173]);
+    // on seeds 21–40 the batch winner falls behind and geometric restarts with phase saving lead
+    const held = [...rs].sort((a, b) => a.heldOutReads! - b.heldOutReads!);
+    expect([held[0].schedule, held[0].phase, held[0].heldOutReads]).toEqual(["geometric-32x1.2", "all", 2845064]);
+    expect(held.indexOf(best) + 1).toBeGreaterThan(5);
+    expect(rs.filter((x) => x.schedule === "glucose-0.8").reduce((a, x) => a + x.restarts, 0)).toBe(1);
+  });
+});
+
+describe("which restart settings differ reliably from the default", () => {
+  it("on 100 formulas only Luby × 16 with phase saving is reliably cheaper, and the two settings that hardly restart are reliably dearer", { timeout: 300000 }, () => {
+    const rows = cdclRestartReliability(100, 4.26, Array.from({ length: 100 }, (_, i) => i + 1));
+    expect(rows).toHaveLength(14);
+    const def = rows.find((r) => r.verdict === "default")!;
+    expect([def.schedule, def.phase, def.ratio, def.lo, def.hi]).toEqual(["luby-32", "none", 1, 1, 1]);
+    for (const r of rows) expect(r.lo).toBeLessThanOrEqual(r.hi);
+    expect(rows.filter((r) => r.verdict === "cheaper").map((r) => `${r.schedule}|${r.phase}`)).toEqual(["luby-16|all"]);
+    expect(rows.filter((r) => r.verdict === "dearer").map((r) => `${r.schedule}|${r.phase}`)).toEqual(["luby-400|none", "glucose-0.8|none"]);
+    expect(round(rows.find((r) => r.schedule === "luby-16" && r.phase === "all")!.ratio, 3)).toBe(0.836);
+    // the first 20 formulas are the restart batch: the same totals
+    const first20 = cdclRestartReliability(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
+    const batch = cdclRestartBatch(100, 4.26, Array.from({ length: 20 }, (_, i) => i + 1));
+    expect(first20.map((r) => r.reads)).toEqual(batch.map((r) => r.reads));
+  });
+});
+
+describe("does the restart result carry over to planning formulas", () => {
+  it("the paired ratio interval is exact on constant ratios and brackets the geometric mean", () => {
+    expect(ratioInterval([2, 4, 8], [1, 2, 4])).toEqual({ ratio: 2, lo: 2, hi: 2 });
+    const r = ratioInterval([1, 4], [2, 2]);
+    expect(r.ratio).toBeCloseTo(Math.sqrt(0.5 * 2), 10);
+    expect(r.lo).toBeLessThanOrEqual(r.ratio);
+    expect(r.hi).toBeGreaterThanOrEqual(r.ratio);
+  });
+
+  it("Luby × 16 with phase saving is reliably cheaper on the robot but reliably dearer on towers and road", { timeout: 300000 }, () => {
+    const rows = planRestartCheck(Array.from({ length: 30 }, (_, i) => i + 1));
+    const v = (cell: string, s: string) => rows.find((r) => r.cell === cell && r.setting === s)!;
+    expect(["robot-3", "robot-4", "towers-5", "road-5"].map((c) => v(c, "luby-16-all").verdict)).toEqual(["cheaper", "cheaper", "dearer", "dearer"]);
+    expect(["robot-3", "robot-4", "towers-5", "road-5"].map((c) => round(v(c, "luby-16-all").ratio, 3))).toEqual([0.918, 0.904, 1.089, 1.26]);
+    // phase saving alone: helps the robot, hurts the road
+    expect([v("robot-3", "luby-32-all").verdict, v("road-5", "luby-32-all").verdict]).toEqual(["cheaper", "dearer"]);
+  });
+});
+
+describe("per-family choice of CDCL settings", () => {
+  it("picked on instances 1–15, the per-family setting is reliably cheaper on 16–30 only on the robot with 4 balls; the global pick nowhere", { timeout: 300000 }, () => {
+    const r = planRestartSelection(Array.from({ length: 15 }, (_, i) => i + 1), Array.from({ length: 15 }, (_, i) => i + 16));
+    expect(r.global).toBe("luby-32-all");
+    expect(r.rows.map((x) => x.picked)).toEqual(["luby-32-all", "luby-16-all", "luby-32-all", "default"]);
+    expect(r.rows.filter((x) => x.test.hi < 1).map((x) => x.cell)).toEqual(["robot-4"]);
+    expect(r.rows.filter((x) => x.globalTest.hi < 1)).toHaveLength(0);
+    // a pick of the default tests as exactly the default
+    expect(r.rows[3].test).toEqual({ ratio: 1, lo: 1, hi: 1 });
+    // resampling the training instances: only the robot with 3 balls has a steady pick
+    expect(r.rows.map((x) => round(x.pickShare[x.picked], 2))).toEqual([0.86, 0.39, 0.51, 0.82]);
+    for (const x of r.rows) expect(Object.values(x.pickShare).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+  });
+
+  it("with 30 training instances both robot families are reliably cheaper, and the towers and road stay coin flips", { timeout: 300000 }, () => {
+    const r = planRestartSelection(Array.from({ length: 30 }, (_, i) => i + 1), Array.from({ length: 30 }, (_, i) => i + 31));
+    expect(r.rows.map((x) => x.picked)).toEqual(["luby-16-all", "luby-16-all", "default", "luby-16-none"]);
+    expect(r.rows.filter((x) => x.test.hi < 1).map((x) => x.cell)).toEqual(["robot-3", "robot-4"]);
+    expect(r.rows.map((x) => round(x.pickShare[x.picked], 2))).toEqual([0.63, 0.77, 0.48, 0.53]);
+    // the one global pick is reliably dearer on road
+    expect(r.rows[3].globalTest.lo).toBeGreaterThan(1);
+  });
+});
+
+describe("a powered, pre-registered test of the per-family CDCL pick", () => {
+  it("the sample size formula matches a hand calculation and quadruples when the effect halves", () => {
+    // ((1.96 + 0.84) × 0.2 / 0.1)² = 5.6² ≈ 31.4 → 32
+    expect(ratioTestSize(-0.1, 0.2)).toBe(32);
+    expect(ratioTestSize(-0.05, 0.2)).toBe(126);
+    expect(ratioTestSize(-1, 0.1)).toBe(10);
+    expect(ratioTestSize(0, 0.2)).toBe(400);
+  });
+
+  it("on the robot with 4 balls the pilot asks for 25 instances and the pick stays reliably cheaper on 61–85, winning 15 and losing 10", { timeout: 300000 }, () => {
+    const r = planRestartPowered("robot-4");
+    expect(r.picked).toBe("luby-16-all");
+    expect(round(r.pilot.ratio, 3)).toBe(0.909);
+    expect(r.pilot.hi).toBeLessThan(1);
+    expect([r.need, r.needHalf]).toEqual([25, 99]);
+    expect(r.testSeeds).toEqual([61, 85]);
+    expect(round(r.test.ratio, 3)).toBe(0.928);
+    expect(r.test.hi).toBeLessThan(1);
+    expect([r.cheaper, r.dearer]).toEqual([15, 10]);
+    expect(r.signP).toBeGreaterThan(0.4);
+    expect(round(r.winRatio, 2)).toBe(0.85);
+    expect(r.lossRatio).toBeGreaterThan(1);
+    expect(r.lossRatio).toBeLessThan(1.07);
+  });
+
+  it("the same pipeline on the robot with 3 balls asks for 16 instances, and the pick holds on 61–76, winning 10 and losing 6", { timeout: 300000 }, () => {
+    const r = planRestartPowered("robot-3");
+    expect(r.picked).toBe("luby-16-all");
+    expect(round(r.pilot.ratio, 3)).toBe(0.921);
+    expect([r.need, r.needHalf]).toEqual([16, 63]);
+    expect(r.testSeeds).toEqual([61, 76]);
+    expect(round(r.test.ratio, 3)).toBe(0.939);
+    expect(r.test.hi).toBeLessThan(1);
+    expect([r.cheaper, r.dearer]).toEqual([10, 6]);
+    expect(round(r.signP, 2)).toBe(0.45);
+  });
+
+  it("the pilot alone gives the numbers a pre-registration needs, and rounding them for the notebook keeps the same size", { timeout: 300000 }, () => {
+    const p = planPilot("robot-4");
+    expect(p.picked).toBe("luby-16-all");
+    expect(round(p.pilot.ratio, 3)).toBe(0.909);
+    expect([round(p.meanLog, 3), round(p.sdLog, 3)]).toEqual([-0.095, 0.169]);
+    expect([p.wins, p.losses, p.pilotN]).toEqual([18, 12, 30]);
+    // the notebook's calculator sees the three-decimal values the lab prints
+    expect(ratioTestSize(round(p.meanLog, 3), round(p.sdLog, 3))).toBe(ratioTestSize(p.meanLog, p.sdLog));
+    expect(ratioTestSize(p.meanLog, p.sdLog)).toBe(25);
+  });
+
+  it("non-inferiority of the robot's setting on every problem: nowhere at 10%, the towers and the robot at 20%, never the road", { timeout: 300000 }, () => {
+    const towers10 = planNonInferiority("towers-5", 0.1);
+    expect([towers10.verdict, towers10.need, towers10.testSeeds]).toEqual(["unclear", 59, [301, 359]]);
+    expect(round(towers10.test!.ratio, 3)).toBe(1.053);
+    expect(towers10.test!.hi).toBeGreaterThan(1.1);
+    const road10 = planNonInferiority("road-5", 0.1);
+    expect([road10.verdict, road10.need, road10.test]).toEqual(["unreachable", 200, null]);
+    expect(round(road10.pilot.ratio, 3)).toBe(1.128);
+    const robot10 = planNonInferiority("robot-4", 0.1);
+    // planned power 95%, and still the top of the 10-instance interval passes 1.1
+    expect([robot10.verdict, robot10.need, round(robot10.power, 2)]).toEqual(["unclear", 10, 0.95]);
+    expect(round(robot10.test!.hi, 3)).toBe(1.109);
+    expect(planNonInferiority("robot-3", 0.1).verdict).toBe("better");
+    const towers20 = planNonInferiority("towers-5", 0.2);
+    expect([towers20.verdict, towers20.need, round(towers20.test!.ratio, 3)]).toEqual(["non-inferior", 10, 1.009]);
+    expect(planNonInferiority("robot-4", 0.2).verdict).toBe("non-inferior");
+    const road20 = planNonInferiority("road-5", 0.2);
+    expect([road20.verdict, road20.need, round(road20.test!.ratio, 3)]).toEqual(["unclear", 197, 1.215]);
+    expect(road20.test!.lo).toBeGreaterThan(1.1);
+  });
+
+  it("six disjoint 30-instance pilots on the road range from × 1.112 to × 1.343, and only half would plan a test within reach at 20%", { timeout: 300000 }, () => {
+    const r = planPilotSpread("road-5", 0.2);
+    expect(r.windows.map((w) => round(w.ratio, 3))).toEqual([1.128, 1.197, 1.343, 1.14, 1.133, 1.112]);
+    expect(r.windows[0].seeds).toEqual([31, 60]);
+    // the first window is the non-inferiority test's own pilot, with the same plan
+    expect([r.windows[0].need, r.windows[0].reachable]).toEqual([197, true]);
+    expect(r.windows.filter((w) => w.reachable).map((w) => w.need)).toEqual([197, 152, 90]);
+    expect(r.reachableShare).toBe(0.5);
+    expect(round(r.pooled.ratio, 3)).toBe(1.173);
+    // the pilot the test used sits near the low end: every later window but one measured more
+    expect(r.windows.slice(1).filter((w) => w.ratio > r.windows[0].ratio).length).toBe(4);
+    const robot = planPilotSpread("robot-4", 0.1);
+    expect([round(robot.minRatio, 3), round(robot.maxRatio, 3), robot.reachableShare]).toEqual([0.88, 0.94, 1]);
+  });
+
+  it("re-estimating the spread halfway rescues the towers at 10% and the robot, but not the road, whose effect was misjudged", { timeout: 300000 }, () => {
+    const towers = planReestimate("towers-5", 0.1);
+    expect([towers.planned, towers.interim, round(towers.interimSdLog, 3), towers.final]).toEqual([59, 30, 0.34, 200]);
+    // the fixed plan is the non-inferiority test's own result on 301–359
+    expect([towers.fixed.verdict, round(towers.fixed.ratio, 3)]).toEqual(["unclear", 1.053]);
+    expect([towers.adjusted.verdict, round(towers.adjusted.ratio, 3)]).toEqual(["non-inferior", 1.001]);
+    const robot = planReestimate("robot-4", 0.1);
+    expect([robot.planned, robot.final, robot.fixed.verdict, robot.adjusted.verdict]).toEqual([10, 20, "unclear", "non-inferior"]);
+    const road = planReestimate("road-5", 0.2);
+    expect([road.planned, road.final, road.fixed.verdict, road.adjusted.verdict]).toEqual([197, 200, "unclear", "unclear"]);
+    // the spread was not the problem on the road: the effect was (pilot × 1.128, final instances × 1.214)
+    expect([round(Math.exp(road.pilotMeanLog), 3), round(Math.exp(road.finalMeanLog), 3)]).toEqual([1.128, 1.214]);
+  });
+
+  it("the sequential sign test with the pilot's win share stops for a majority after 47 instances (4 balls) and 39 (3 balls)", { timeout: 300000 }, () => {
+    const a = planRestartSequential("robot-4", 200);
+    expect([a.pilotWins, a.pilotLosses, a.p1]).toEqual([18, 12, 0.6]);
+    expect([a.decision, a.stoppedAt, a.wins, a.losses, a.peek]).toEqual(["effect", 47, 33, 14, 42]);
+    const b = planRestartSequential("robot-3", 200);
+    expect([b.pilotWins, b.pilotLosses]).toEqual([20, 10]);
+    expect([b.decision, b.stoppedAt, b.wins, b.losses, b.peek]).toEqual(["effect", 39, 27, 12, 37]);
+    // the same pick and pilot as the fixed-size test
+    expect(a.picked).toBe(planRestartPowered("robot-4").picked);
   });
 });

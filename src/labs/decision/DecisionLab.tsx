@@ -8,6 +8,7 @@ import { DECISION_PRESETS, bestAction, certaintyEquivalent, evpi, expectedUtilit
 import { buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { TeX } from "@/components/mathematics/TeX";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const COLORS = ["var(--accent)", "var(--frontier)", "var(--current)", "var(--error)"];
 const NAMES: Record<string, { en: string; zh: string }> = {
@@ -137,11 +138,11 @@ export function DecisionLab() {
         <Panel title={t(`Sensitivity: EU as P(${p.states[0]}) varies`, `敏感性：EU 随 P(${p.states[0]}) 变化`)}>
           <div className="h-52">
             <ResponsiveContainer>
-              <LineChart data={sens}>
+              <LineChart data={sens} title={t(`Expected utility as P(${p.states[0]}) varies`, `EU 随 P(${p.states[0]}) 变化`)} desc={t("One line per action; the dashed line marks the current probability." + CHART_KEYS.en, "每个行动一条线；虚线标出当前概率。" + CHART_KEYS.zh)}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="p" stroke="var(--muted)" fontSize={10} />
                 <YAxis stroke="var(--muted)" fontSize={10} />
-                <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                <Tooltip {...tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <ReferenceLine x={Math.round(P[0] * 40) / 40} stroke="var(--muted)" strokeDasharray="3 3" />
                 {p.actions.map((a, i) => (
@@ -155,7 +156,9 @@ export function DecisionLab() {
       </div>
 
       <Panel title={t("Decision tree (□ decision, ○ chance; values are expected utilities)", "决策树（□ 决策，○ 机会；数值为期望效用）")}>
-        <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Decision tree">
+        {/* the tree is drawn in a 100-unit viewBox; on a phone it keeps a 560 px width (labels near 11 px) and scrolls sideways */}
+        <div className="overflow-x-auto" data-decision-tree-scroll tabIndex={0} role="region" aria-label={t("Decision tree (scrolls sideways on narrow screens)", "决策树 (decision tree)（窄屏上可横向滚动）")}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full min-w-[560px]" role="img" aria-label={t("Decision tree", "决策树 (decision tree)")}>
           <rect x={2} y={H / 2 - 2.5} width={5} height={5} fill="none" stroke="var(--accent)" strokeWidth={0.4} />
           <text x={4.5} y={H / 2 + 6} fontSize={2.2} textAnchor="middle" fill="var(--accent)" fontFamily="var(--font-mono)">
             {best.value.toFixed(1)}
@@ -193,6 +196,7 @@ export function DecisionLab() {
             );
           })}
         </svg>
+        </div>
       </Panel>
       <div className="flex gap-2">
         <button className={buttonClass} onClick={() => lab.save(`decision: ${preset} (${attitude})`, { p, attitude, scale }, `best ${p.actions[best.index]} EU=${best.value.toFixed(3)}; EVPI=${info.evpi.toFixed(3)}`)}>

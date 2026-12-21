@@ -4,6 +4,7 @@
  */
 import { B, type Question } from "./types";
 import { TRACING_QUESTIONS } from "./tracing";
+import { METHODS_QUESTIONS } from "./methods";
 
 const CORE_QUESTIONS: Question[] = [
   /* ---------------- Search ---------------- */
@@ -801,6 +802,9 @@ const CORE_QUESTIONS: Question[] = [
   },
 ];
 
-export const QUESTIONS: Question[] = [...CORE_QUESTIONS, ...TRACING_QUESTIONS];
+/** Questions on the course modules: these feed mixed and timed practice, the daily challenge and course mastery. */
+export const COURSE_QUESTIONS: Question[] = [...CORE_QUESTIONS, ...TRACING_QUESTIONS];
+/** Every question, including the research-methods questions of the meta-reasoning sandbox (topic practice only). */
+export const QUESTIONS: Question[] = [...COURSE_QUESTIONS, ...METHODS_QUESTIONS];
 
 export const questionsFor = (module: string) => QUESTIONS.filter((q) => q.module === module);

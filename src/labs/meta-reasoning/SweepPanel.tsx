@@ -10,6 +10,7 @@ import { Explanation, Panel } from "@/components/simulation/StatePanel";
 import { useNotebook } from "@/store/notebook";
 import { useToast } from "@/store/toast";
 import type { useMetaJobs } from "@/hooks/useMetaJobs";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 type Jobs = ReturnType<typeof useMetaJobs>;
 
@@ -191,11 +192,11 @@ export function SweepPanel({ ep, ap, nSeeds, jobs, onDone }: { ep: MetaEnvParams
                 </div>
                 <div className="h-52">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={chart} margin={{ top: 8, right: 12, bottom: 0, left: -10 }}>
+                    <LineChart data={chart} margin={{ top: 8, right: 12, bottom: 0, left: -10 }} title={t("Sweep results", "扫描结果")} desc={t("One line per agent across the swept parameter values." + CHART_KEYS.en, "在扫描的参数取值上每个智能体一条线。" + CHART_KEYS.zh)}>
                       <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                       <XAxis dataKey="value" stroke="var(--muted)" fontSize={11} />
                       <YAxis stroke="var(--muted)" fontSize={11} />
-                      <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                      <Tooltip {...tooltipStyle} />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
                       {(["fixed", "local", "meta"] as AgentKind[]).map((a) => (
                         <Line key={a} type="monotone" dataKey={`${a}-${m}`} name={NAMES[a]} stroke={COLORS[a]} strokeWidth={a === "meta" ? 2 : 1.5} dot={{ r: 2.5 }} isAnimationActive={false} />

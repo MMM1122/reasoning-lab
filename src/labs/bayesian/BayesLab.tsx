@@ -28,6 +28,7 @@ import { takeReopen } from "@/store/notebook";
 import { readPresetParam } from "@/lib/learning/presetParam";
 import { TeX } from "@/components/mathematics/TeX";
 import { clamp, freeSpot, keyAction } from "@/components/visualization/keyboard";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const MAX_VARS = 8;
 type Tool = "select" | "add" | "edge" | "delete" | "evidence";
@@ -529,11 +530,11 @@ export function BayesLab() {
           </div>
           <div className="mt-2 h-52">
             <ResponsiveContainer>
-              <LineChart data={rs.trace.filter((x) => Number.isFinite(x.estimate))}>
+              <LineChart data={rs.trace.filter((x) => Number.isFinite(x.estimate))} title={t("Sampling estimate against samples drawn", "抽样估计随样本数变化")} desc={t("The running estimate of the query probability as samples are drawn." + CHART_KEYS.en, "随着抽取样本，查询概率的累计估计。" + CHART_KEYS.zh)}>
                 <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
                 <XAxis dataKey="n" stroke="var(--muted)" fontSize={10} />
                 <YAxis domain={[0, 1]} stroke="var(--muted)" fontSize={10} />
-                <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+                <Tooltip {...tooltipStyle} />
                 <ReferenceLine y={exact.posterior} stroke="var(--current)" strokeDasharray="4 3" />
                 <Line dataKey="estimate" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
               </LineChart>
@@ -682,14 +683,15 @@ function SamplerControls({ samples, setSamples, seed, setSeed }: { samples: numb
 }
 
 function ConvergenceChart({ trace, exact }: { trace: { n: number; estimate: number }[]; exact: number }) {
+  const { t } = useT();
   return (
     <div className="mt-2 h-48">
       <ResponsiveContainer>
-        <LineChart data={trace.filter((x) => Number.isFinite(x.estimate))}>
+        <LineChart data={trace.filter((x) => Number.isFinite(x.estimate))} title={t("Sampling estimate against samples drawn", "抽样估计随样本数变化")} desc={t("The running estimate of the query probability as samples are drawn." + CHART_KEYS.en, "随着抽取样本，查询概率的累计估计。" + CHART_KEYS.zh)}>
           <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
           <XAxis dataKey="n" stroke="var(--muted)" fontSize={10} />
           <YAxis domain={[0, 1]} stroke="var(--muted)" fontSize={10} />
-          <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
+          <Tooltip {...tooltipStyle} />
           <ReferenceLine y={exact} stroke="var(--current)" strokeDasharray="4 3" />
           <Line dataKey="estimate" stroke="var(--accent)" dot={false} strokeWidth={1.5} isAnimationActive={false} />
         </LineChart>

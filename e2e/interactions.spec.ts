@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 
 const stored = (page: Page, key: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), key);
@@ -713,6 +714,952 @@ test("CDCL choosing: the heap repeats the scan's decisions for less work; phase 
   await expect(c.locator('[data-cdclchoice-scope="facts"]')).toHaveAttribute("data-reads", "847878");
   await expect(c.locator("[data-cdclchoice-skip]")).toHaveAttribute("data-cdclchoice-skip", "same");
   await expect(c.locator("[data-cdclchoice-skip]")).toContainText("without restarts it cannot");
+  // both phase rules together on the robot, no restarts: inert against action-only phase saving
+  await expect(c.locator("[data-cdclchoice-actions-recent]")).toHaveAttribute("data-cdclchoice-actions-recent", "0%|0%");
+  await expect(c.locator("[data-cdclchoice-actions-recent]")).toHaveAttribute("data-verdict", "inert");
+  // the decay sweep: the winning phase rule changes with the decay
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay", "actions|all|none|all");
+  await expect(c.locator("[data-cdclchoice-decay]")).toContainText("is not a property of phase saving alone");
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-probe", "+191%|+127%|+109%");
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-race", "+297%|+286%|+251%");
+  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-cdclchoice-restarts", "all|actions|none|none|actions|none|actions");
+  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-best", "luby-16|all");
+  await expect(c.locator("[data-cdclchoice-adaptive]")).toHaveAttribute("data-cdclchoice-adaptive", "loses");
+  await expect(c.locator("[data-cdclchoice-adaptive]")).toHaveAttribute("data-standard-restarts", "0");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toHaveCount(0);
+  // random batch with restarts: the three rephasing targets, WalkSAT included
+  await c.getByLabel("Choice formulas").selectOption("random");
+  await c.getByLabel("Luby restarts (choice)").check();
+  await c.getByLabel("Phase saving prediction").selectOption("fewer");
+  await go.click();
+  const rr = c.locator("[data-cdclchoice-rephase-random]");
+  await expect(rr.locator('[data-cdclchoice-scope="rephase-walk"]')).toHaveAttribute("data-reads", "2768955", { timeout: 60000 });
+  await expect(rr.locator('[data-cdclchoice-scope="all"]')).toHaveAttribute("data-reads", "2569175");
+  await expect(rr.locator("[data-cdclchoice-rephase]")).toHaveAttribute("data-cdclchoice-rephase", "between");
+  await expect(rr.locator("[data-cdclchoice-rephase]")).toContainText("It beats trying true every time but not plain phase saving");
+  await expect(rr.locator("[data-cdclchoice-rephase]")).toContainText("The WalkSAT target read 2,768,955");
+  await expect(rr.locator("[data-cdclchoice-reuse]")).toHaveAttribute("data-cdclchoice-reuse", "+2.8%|+1.6%");
+  await expect(rr.locator("[data-cdclchoice-recent]")).toHaveAttribute("data-cdclchoice-recent", "+0.1%");
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay", "all|none|all|all");
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-probe", "+84%|+94%");
+  await expect(c.locator("[data-cdclchoice-decay]")).toHaveAttribute("data-cdclchoice-decay-race", "+218%|+234%");
+  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-cdclchoice-restarts", "all|all|all|all|all|all|all");
+  await expect(c.locator("[data-cdclchoice-restarts]")).toHaveAttribute("data-best", "glucose-1-w20|all");
+  await expect(c.locator("[data-cdclchoice-adaptive]")).toHaveAttribute("data-cdclchoice-adaptive", "wins");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toHaveAttribute("data-cdclchoice-heldout", "geometric-32x1.2|all");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toHaveAttribute("data-batch-best-rank", "8");
+  await expect(c.locator("[data-cdclchoice-heldout]")).toContainText("The winner does not hold up");
+  const ci = c.locator("[data-restartci]");
+  await ci.getByLabel("Restart reliability prediction").selectOption("none");
+  await ci.getByRole("button", { name: "▶ 14 restart settings on 100 formulas" }).click();
+  await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-restartci-verdict", "few", { timeout: 120000 });
+  await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-cheaper", "luby-16|all");
+  await expect(ci.locator("[data-restartci-verdict]")).toHaveAttribute("data-dearer", "luby-400|none,glucose-0.8|none");
+  await expect(ci.locator('[data-restartci-row="luby-16|all"]')).toHaveAttribute("data-ratio", "0.836");
+  const pr = c.locator("[data-planrestart]");
+  await pr.getByLabel("Planning restart prediction").selectOption("all");
+  await pr.getByRole("button", { name: "▶ 3 settings on 4 planning problems × 30 instances" }).click();
+  await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-planrestart-verdict", "some", { timeout: 60000 });
+  await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-cheaper", "robot-3|robot-4");
+  await expect(pr.locator("[data-planrestart-verdict]")).toHaveAttribute("data-dearer", "towers-5|road-5");
+  await expect(pr.locator('[data-planrestart-row="road-5"] [data-setting="luby-16-all"]')).toHaveAttribute("data-ratio", "1.26");
+  const ps = c.locator("[data-planselect]");
+  await ps.getByLabel("Per-family choice prediction").selectOption("all");
+  await ps.getByRole("button", { name: "▶ Pick on 15, test on 15, per problem" }).click();
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-planselect-verdict", "some", { timeout: 60000 });
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-picks", "luby-32-all|luby-16-all|luby-32-all|default");
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-cheaper", "robot-4");
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-global-cheaper", "0");
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-shares", "0.86|0.39|0.51|0.82");
+  await ps.getByLabel("Training instances", { exact: true }).selectOption("30");
+  await ps.getByRole("button", { name: "▶ Pick on 30, test on 30, per problem" }).click();
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-n", "30", { timeout: 90000 });
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-cheaper", "robot-3|robot-4");
+  await expect(ps.locator("[data-planselect-verdict]")).toHaveAttribute("data-picks", "luby-16-all|luby-16-all|default|luby-16-none");
+  await expect(c.locator('[data-cdclchoice-decay-row="0.95"] [data-reads="2569175"]')).toHaveCount(1);
+});
+
+test("a pre-registered notebook entry: plan, size it from a pilot, lock it, then add results", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await expect(pr).toHaveAttribute("data-prereg", "draft");
+  const results = page.getByRole("textbox", { name: "Results", exact: true });
+  await expect(results).toBeDisabled();
+  const lock = pr.getByRole("button", { name: "🔒 Lock the pre-registration" });
+  await expect(lock).toBeDisabled();
+  await pr.getByLabel("Hypothesis to test").fill("The selection rule solves more instances than the prior.");
+  await pr.getByLabel("Test and outcome measure").fill("Paired sign test on seeds 361–780, two-sided, alpha 0.05.");
+  await pr.getByLabel("Decision rule").fill("Support if p < 0.05 with more rescues than losses; no looks before the end.");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("32% power; 80% power needs 420 instances");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await expect(pr.getByLabel("Sample size and how it was chosen")).toHaveValue(/420 instances/);
+  await lock.click();
+  await expect(pr).toHaveAttribute("data-prereg", "locked");
+  await expect(pr.getByLabel("Hypothesis to test")).not.toBeEditable();
+  await expect(results).toBeEnabled();
+  await results.fill("14 rescued, 3 lost, p = 0.013.");
+  await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", "sign|420");
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome wins").fill("14");
+  await report.getByLabel("Outcome losses").fill("3");
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-test]")).toHaveAttribute("data-report-test", "true");
+  await report.getByLabel("Outcome n").fill("180");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await report.getByLabel("Outcome n").fill("420");
+  await page.reload();
+  await expect(page.locator("[data-prereg]")).toHaveAttribute("data-prereg", "locked");
+  await expect(page.locator("[data-prereg-report]")).toHaveAttribute("data-prereg-report", "support");
+  // a textarea's initial text joins its label's text content after a reload, so find it by its accessible name
+  await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue("14 rescued, 3 lost, p = 0.013.");
+});
+
+test("a pre-registration planned as one of several tries spends its share of a 5% budget", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The selection rule solves more instances than the prior.");
+  await pr.getByLabel("Test and outcome measure").fill("Paired sign test on fresh seeds, two-sided.");
+  await pr.getByLabel("Decision rule").fill("Support if p is below this try's share of the budget, with more rescues than losses.");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  const at5 = Number((await pr.locator("[data-prereg-plan]").textContent())!.match(/needs (\d+) instances/)![1]);
+  await pr.getByLabel("Part of a planned sequence of tries").check();
+  const b = pr.locator("[data-prereg-budget]");
+  await expect(b).toHaveAttribute("data-prereg-budget", /^\d+\|\d+\|even\|/);
+  await pr.getByRole("spinbutton", { name: "Planned tries" }).fill("4");
+  await pr.getByRole("spinbutton", { name: "This try" }).fill("2");
+  await pr.getByLabel("Spending rule").selectOption("front");
+  await expect(b).toHaveAttribute("data-prereg-budget", "4|2|front|0.0125");
+  await expect(b).toContainText("1.25% left for later tries");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  const plan = pr.locator("[data-prereg-plan]");
+  await expect(plan).toContainText("Try 2 of 4 in a planned 5% budget, front-loaded (halving)");
+  const n = Number((await plan.textContent())!.match(/needs (\d+) instances/)![1]);
+  // a smaller α asks for more instances from the same pilot
+  expect(n).toBeGreaterThan(at5);
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr).toHaveAttribute("data-prereg", "locked");
+  await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", `sign|${n}`);
+  await expect(pr).toContainText("1.25% is left for the later tries");
+  // an interval plan keeps α = 0.05
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr2 = page.locator("[data-prereg]").first();
+  await pr2.getByLabel("Power calculation").selectOption("ratio");
+  await pr2.getByLabel("Part of a planned sequence of tries").check();
+  await expect(pr2.locator("[data-prereg-budget]")).toHaveAttribute("data-prereg-budget", "ratio");
+});
+
+test("tries named as one sequence: the calculator and the reports panel add up what it has spent and flag a repeated try", async ({ page }) => {
+  await page.goto("/notebook");
+  const register = async (index: string) => {
+    await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+    const pr = page.locator("[data-prereg]").first();
+    await pr.getByLabel("Hypothesis to test").fill("The selection rule solves more instances than the prior.");
+    await pr.getByLabel("Test and outcome measure").fill("Paired sign test on fresh seeds, two-sided.");
+    await pr.getByLabel("Decision rule").fill("Support if p is below this try's share, with more rescues than losses.");
+    await pr.getByLabel("Part of a planned sequence of tries").check();
+    await pr.getByRole("spinbutton", { name: "Planned tries" }).fill("3");
+    await pr.getByRole("spinbutton", { name: "This try" }).fill(index);
+    await pr.getByLabel("Spending rule").selectOption("front");
+    await pr.getByLabel("Sequence name").fill("selection rule");
+    return pr;
+  };
+  const first = await register("1");
+  await expect(first.locator("[data-prereg-sequence]")).toHaveAttribute("data-prereg-sequence", "0|2.5|");
+  await first.getByRole("button", { name: "Compute" }).click();
+  await expect(first.locator("[data-prereg-plan]")).toContainText('Sequence "selection rule". Try 1 of 3');
+  await first.getByRole("button", { name: "↓ Use this size" }).click();
+  await first.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(first).toHaveAttribute("data-prereg", "locked");
+  // the first try's outcome: weighted Holm within the sequence doubles its p (weight 1/2, the untried tries at p = 1)
+  const rep = first.locator("[data-prereg-report]");
+  await rep.getByLabel("Outcome wins").fill("48");
+  await rep.getByLabel("Outcome losses").fill("21");
+  await rep.getByLabel("Outcome n").fill("1120");
+  await expect(page.locator('[data-reports-sequence="selection rule"] [data-reports-sequence-holm]')).toHaveAttribute("data-reports-sequence-holm", "1:0.0031");
+  const second = await register("1");
+  const sq = second.locator("[data-prereg-sequence]");
+  await expect(sq).toHaveAttribute("data-prereg-sequence", "1|5|repeat");
+  await expect(sq).toContainText("try 1 is already locked");
+  await second.getByRole("spinbutton", { name: "This try" }).fill("2");
+  await expect(sq).toHaveAttribute("data-prereg-sequence", "1|3.75|");
+  await second.getByLabel("Spending rule").selectOption("even");
+  await expect(sq).toHaveAttribute("data-prereg-sequence", /^1\|4\.167\|rule$/);
+  const panel = page.locator('[data-reports-sequence="selection rule"]');
+  await expect(panel).toHaveAttribute("data-spent", "2.5");
+  await expect(panel).toHaveAttribute("data-problems", "");
+  await expect(panel).toContainText("3 tries, front-loaded");
+});
+
+test("the fifth try: planned at its 2.5% share of a fresh budget and run once on seeds 1533–2652", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const f = p.locator("[data-priorcv] [data-select-fifth]");
+  await expect(f.locator("[data-select-fifth-plan]")).toHaveAttribute("data-select-fifth-plan", /^1120\|0\.025\|1533\|2652\|80\./);
+  await f.getByLabel("Fifth try prediction").selectOption("direction");
+  await f.getByRole("button", { name: "▶ Run the fifth try once on 1120 fresh seeds (1533–2652)" }).click();
+  const v = f.locator("[data-select-fifth-verdict]");
+  await expect(v).toHaveAttribute("data-select-fifth-verdict", "clear", { timeout: 270000 });
+  await expect(v).toHaveAttribute("data-only", "48/21");
+  await expect(v).toContainText("not what you predicted");
+  await expect(v).toContainText("It would also pass had 5% been split evenly over all five tries");
+  // the exploratory look: every loss lies above the split
+  const where = f.locator("[data-select-where]");
+  await expect(where).toHaveAttribute("data-select-where", "22/0|26/21");
+  await expect(where).toHaveAttribute("data-pairs", "ff>gc:22/0,gc>ff:26/21");
+  await expect(where.locator('[data-where-row="6"]')).toHaveAttribute("data-only", "3/14");
+  await expect(where).toContainText("Most losses sit at h_FF = 6 (14 of 21)");
+});
+
+test("try 2: the pilot at budget 300 reproduces the recorded 10 against 2", async ({ page }) => {
+  test.setTimeout(200_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const t2 = p.locator("[data-priorcv] [data-select-try2]");
+  await expect(t2.locator("[data-select-try2-plan]")).toHaveAttribute("data-select-try2-plan", /^2540\|0\.0125\|2653\|5192\|80\./);
+  await t2.getByRole("button", { name: "▶ Pilot at 300 on seeds 361–780 (exploratory)" }).click();
+  await expect(t2.locator("[data-select-try2-pilot]")).toHaveAttribute("data-select-try2-pilot", "10/2", { timeout: 180000 });
+});
+
+test("try 2: the rule at budget 300 run once on seeds 2653–5192 passes its 1.25% share", async ({ page }) => {
+  test.setTimeout(420_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const t2 = p.locator("[data-priorcv] [data-select-try2]");
+  await t2.getByLabel("Try 2 prediction").selectOption("clear");
+  await t2.getByRole("button", { name: "▶ Run try 2 once on 2540 fresh seeds (2653–5192)" }).click();
+  const v = t2.locator("[data-select-try2-verdict]");
+  await expect(v).toHaveAttribute("data-select-try2-verdict", "clear", { timeout: 400000 });
+  await expect(v).toHaveAttribute("data-only", "85/32");
+  await expect(v).toHaveAttribute("data-holm", "0.0023|0");
+  await expect(v).toContainText("as you predicted");
+});
+
+test("the early-stopping estimate checked at nine true shares", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const c = page.locator("[data-portfolio] [data-priorcv] [data-select-coverage]");
+  await c.getByLabel("Coverage prediction").selectOption("mostly");
+  await c.getByRole("button", { name: "▶ Check the estimate at nine true shares (2,000 runs each)" }).click();
+  const r = c.locator("[data-select-coverage-result]");
+  await expect(r).toHaveAttribute("data-outcome", "mostly");
+  await expect(r).toHaveAttribute("data-select-coverage-result", /^0\.5:45\.9:73\.6:98\.1\|/);
+  await expect(r.locator("[data-coverage-row]")).toHaveCount(9);
+  await expect(r).toContainText("as you predicted");
+  await expect(r.locator("[data-seqcoverage-point]")).toHaveCount(9);
+});
+
+test("the rule's whole story lists every test in order and links each to its block", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const st = page.locator("[data-portfolio] [data-priorcv] [data-select-story]");
+  const steps = st.locator("[data-select-story-step]");
+  await expect(steps).toHaveCount(12);
+  await expect(steps.nth(11)).toHaveAttribute("data-numbers", "85 / 32 · p < 0.001");
+  await expect(steps.nth(10)).toHaveAttribute("data-numbers", "48 / 21 · p = 0.002");
+  await expect(steps.nth(6)).toHaveAttribute("data-numbers", "16 / 6 · p = 0.052");
+  await expect(steps.nth(8)).toHaveAttribute("data-numbers", "8 / 0 · 0.92 (0.63–1)");
+  await expect(steps.nth(9)).toHaveAttribute("data-numbers", "10.9%");
+  await st.getByRole("button", { name: "go to block: step 7" }).click();
+  await expect(page.locator("[data-select-replication]").first()).toBeInViewport();
+  await st.getByRole("button", { name: "go to block: step 10" }).click();
+  await expect(page.locator("[data-select-sequence]").first()).toBeInViewport();
+});
+
+test("a locked pre-registration travels in a share link and is shown in the shared preview", async ({ page, browser }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("Luby x 16 with phase saving reads fewer literals on the robot.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio on instances 61 onwards.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.0953");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("80% power needs 25 instances");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Support if the interval lies below 1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await expect(report.getByLabel("Outcome kind")).toHaveValue("ratio");
+  await report.getByLabel("Outcome ratio").fill("0.928");
+  await report.getByLabel("Outcome lo").fill("0.88");
+  await report.getByLabel("Outcome hi").fill("0.97");
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await report.getByRole("button", { name: "↓ Write the report into Results" }).click();
+  await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue(/Outcome: supports the hypothesis/);
+  await page.getByRole("button", { name: "⧉ Share link" }).click();
+  const url = await page.getByLabel("Share link").inputValue();
+  const other = await browser.newContext();
+  const p2 = await other.newPage();
+  await p2.goto(url);
+  const shared = p2.locator("[data-shared-prereg]");
+  await expect(shared).toHaveAttribute("data-shared-prereg", "locked");
+  await expect(shared).toContainText("Planned: 95% interval of the geometric-mean ratio on 25 instances");
+  await expect(shared).toContainText("Outcome: supports the hypothesis");
+  await other.close();
+});
+
+test("a registered report filled from the planning lab's saved powered test, and a sequential plan that stopped late", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The per-family pick reads fewer literals on the robot with 4 balls.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio, instances from 61.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.0953");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Support if the interval lies below 1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr.locator("[data-report-sources]")).toHaveCount(0);
+
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pp = page.locator("[data-planpowered]");
+  await pp.getByLabel("Planning power prediction").selectOption("few");
+  await pp.getByLabel("Planning powered test prediction").selectOption("holds");
+  await pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 4 balls" }).click();
+  await pp.getByRole("button", { name: "✎ Save the outcome to the notebook" }).click({ timeout: 60000 });
+
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^The per-family pick|^Pre-registered experiment/ }).first().click();
+  const report = page.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Powered CDCL pick test · robot-4, instances 61–85" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.getByLabel("Outcome hi")).toHaveValue("0.9722");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const sq = page.locator("[data-prereg]");
+  await sq.getByLabel("Hypothesis to test").fill("The rule wins more disagreements than it loses.");
+  await sq.getByLabel("Test and outcome measure").fill("SPRT on disagreements.");
+  await sq.getByLabel("Power calculation").selectOption("sprt");
+  await sq.getByRole("button", { name: "Compute" }).click();
+  await expect(sq.locator("[data-prereg-plan]")).toContainText("stop for an effect at 2.773");
+  await sq.getByRole("button", { name: "↓ Use this size" }).click();
+  await sq.getByLabel("Decision rule").fill("Stop at the first bound crossed.");
+  await sq.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const r2 = sq.locator("[data-prereg-report]");
+  await expect(r2.getByLabel("Outcome kind")).toHaveValue("sprt");
+  await r2.getByLabel("Outcome looks").fill("0 + + 0 + + + + +");
+  await expect(r2).toHaveAttribute("data-prereg-report", "support");
+  await expect(r2.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await expect(r2.locator("[data-report-size]")).toContainText("the plan said 8");
+});
+
+test("margins and planned power: equivalence out of reach at the robot's pilot, non-inferiority sized and reported with its power", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Non-inferiority test");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The pick costs at most 10% more than the default.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.095");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("equivalence");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("more than 400 instances");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("noninferiority");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("needs 10 instances");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  const structured = pr.locator("[data-prereg-structured]");
+  await expect(structured).toHaveAttribute("data-prereg-structured", "ratio|10");
+  await expect(structured).toContainText("non-inferiority margin 10%");
+  const power = Number(await structured.getAttribute("data-planned-power"));
+  expect(power).toBeGreaterThanOrEqual(80);
+  await pr.getByLabel("Decision rule").fill("Non-inferior if the interval's top stays below 1.1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome ratio").fill("0.99");
+  await report.getByLabel("Outcome lo").fill("0.92");
+  await report.getByLabel("Outcome hi").fill("1.06");
+  await expect(report).toHaveAttribute("data-prereg-report", "non-inferior");
+  await expect(report.locator("[data-report-margin]")).toHaveAttribute("data-report-margin", "true");
+  await expect(report.locator("[data-report-power]")).toHaveAttribute("data-report-power", `${power}|${power}`);
+  await report.getByLabel("Outcome n").fill("6");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await expect(report.locator("[data-report-power]")).toContainText("at the 6 instances used");
+  await report.getByLabel("Outcome hi").fill("1.15");
+  await expect(report).toHaveAttribute("data-prereg-report", "inconclusive");
+  await expect(report.locator("[data-report-margin]")).toHaveAttribute("data-report-margin", "false");
+  await expect(report.locator("[data-report-sensitivity]")).toHaveAttribute("data-report-sensitivity", "limits");
+  await expect(report.locator("[data-report-sensitivity]")).toContainText("does not rule out a smaller effect");
+  const row = page.locator('[data-report-row="Non-inferiority test"]');
+  await expect(row.locator("[data-report-planned-power]")).toHaveAttribute("data-report-planned-power", String(power));
+  await expect(row.locator("[data-report-planned-power]")).toContainText("→");
+  await expect(row.locator("[data-report-detects]")).toHaveAttribute("data-report-detects", /^≤ ×0\.\d{3}$/);
+});
+
+test("a re-estimated plan: the calculator adds the interim rule, and the report checks the size the interim SD called for", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Re-estimated test");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The pick costs at most 10% more on the towers.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("0.034");
+  await pr.getByLabel("Pilot SD").fill("0.166");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("noninferiority");
+  await pr.getByLabel("re-estimate the SD halfway").check();
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("needs 58 instances");
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("Re-estimation: after 29 instances");
+  // achieved power: the same sizing from fresh 30-instance pilots, with the pilot taken as the truth
+  await expect(pr.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "65.2|87.9");
+  await expect(pr.locator("[data-prereg-achieved]")).toContainText("passed in 65% of 2,000 studies (67% with re-estimation)");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await expect(pr.locator("[data-prereg-structured]")).toContainText("Re-estimation: after 29 instances");
+  // the stored plan keeps its pilot size, so its line repeats the achieved power, re-estimation included
+  await expect(pr.locator("[data-locked-achieved]")).toHaveAttribute("data-locked-achieved", "65.2|87.9");
+  await expect(pr.locator("[data-locked-achieved]")).toContainText("(67% with re-estimation)");
+  await pr.getByLabel("Decision rule").fill("Non-inferior if the interval's top stays below 1.1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome ratio").fill("1.0");
+  await report.getByLabel("Outcome lo").fill("0.95");
+  await report.getByLabel("Outcome hi").fill("1.04");
+  await report.getByLabel("Outcome n").fill("200");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "null");
+  await expect(report.locator("[data-report-size]")).toContainText("no interim SD was recorded");
+  await report.getByLabel("Outcome interim SD").fill("0.34");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "false");
+  await expect(report.locator("[data-report-size]")).toContainText("only 200 of the 242 instances");
+  await report.getByLabel("Outcome n").fill("242");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report).toHaveAttribute("data-prereg-report", "non-inferior");
+});
+
+test("achieved power for sign and sequential plans: the calculator, the locked plan, the report and the Markdown export", async ({ page }) => {
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Achieved sign test");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("The rule solves more.");
+  await pr.getByLabel("Test and outcome measure").fill("Paired sign test.");
+  // the default pilot: 6 wins and 1 loss in 180
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "60.8|90.9");
+  await expect(pr.locator("[data-prereg-achieved]")).toContainText("if the pilot's win and loss rates were the truth");
+  await expect(pr.locator("[data-prereg-achieved]")).toContainText("passed in 61% of 1,000 studies");
+  // which planned power achieves 80%? none for this pilot, run in the background worker
+  await pr.getByRole("button", { name: "▶ Which planned power achieves 80%?" }).click();
+  const search = pr.locator("[data-target-search]");
+  await expect(search).toHaveAttribute("data-target-search", "60.8|65.7|70.9|74.7", { timeout: 30000 });
+  await expect(search).toHaveAttribute("data-target-first", "none");
+  await expect(pr.locator("[data-achieved-curve-block]")).toHaveAttribute("data-achieved-worker", "1");
+  await expect(search.locator('[data-target-row="0.9"]')).toContainText("530");
+  await expect(search.locator("[data-target-summary]")).toContainText("show no edge and plan no test");
+  // planning for 90% records the target and sizes for it
+  await pr.getByLabel("Planned power").selectOption("0.9");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("90% power needs 530 instances");
+  await expect(pr.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "70.9|91.4");
+  await pr.getByLabel("Planned power").selectOption("0.8");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("p < 0.05 with more wins.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr.locator("[data-locked-achieved]")).toHaveAttribute("data-locked-achieved", "60.8|90.9");
+  const n = (await pr.locator("[data-prereg-structured]").getAttribute("data-prereg-structured"))!.split("|")[1];
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Outcome wins").fill("14");
+  await report.getByLabel("Outcome losses").fill("3");
+  await report.getByLabel("Outcome n").fill(n);
+  await expect(report.locator("[data-report-power]")).toContainText("Achieved power, counting the pilot's own noise (fresh 180-instance pilots): 61%.");
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "⤓ Markdown", exact: true }).click();
+  const md = readFileSync((await (await dl).path())!, "utf8");
+  expect(md).toContain("achieved power 61% from fresh 180-instance pilots (simulated)");
+  // a sequential plan: exact over every possible pilot of 30 decisive instances
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  const pr2 = page.locator("[data-prereg]");
+  await pr2.getByLabel("Power calculation").selectOption("sprt");
+  await pr2.getByLabel("Planned win share").fill("0.6");
+  await pr2.getByLabel("Most instances").fill("200");
+  await expect(pr2.getByLabel("Pilot decisive instances")).toHaveValue("30");
+  await pr2.getByRole("button", { name: "Compute" }).click();
+  await expect(pr2.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", "43.9|82.5");
+  await expect(pr2.locator("[data-prereg-achieved]")).toContainText("stops for an effect 44% of the time");
+  // achieved power at pilots of 30 to 1,440: the cap keeps every pilot size below 80%
+  await pr2.getByRole("button", { name: "▶ Achieved power at pilots of 30 to 1,440" }).click();
+  const curve = pr2.locator("[data-achieved-curve]");
+  await expect(curve).toHaveAttribute("data-achieved-curve", "43.9|52.9|57.9|65.4|69.9|72|72.9");
+  await expect(curve).toHaveAttribute("data-achieved-first", "none");
+  await expect(curve.locator("[data-achieved-summary]")).toContainText("No pilot size can reach 80%: even a pilot that measured the truth exactly plans a test with 74% power");
+  await expect(curve.locator("[data-achieved-table] tbody tr")).toHaveCount(7);
+  // the chart opens under the pointer that clicked the button, so move it away before reading the keyboard tooltip
+  await page.mouse.move(0, 0);
+  await curve.locator('[data-achieved-point="6"]').focus();
+  await expect(curve.locator('[data-achieved-tip="6"]')).toContainText("Pilot of 1440 decisive instances: achieved power 72.9%");
+  await pr2.getByLabel("Pilot decisive instances").fill("90");
+  await pr2.getByRole("button", { name: "Compute" }).click();
+  await expect(pr2.locator("[data-prereg-achieved]")).toHaveAttribute("data-prereg-achieved", /^57\.9\|/);
+  // a new plan clears the old curve
+  await expect(pr2.locator("[data-achieved-curve]")).toHaveCount(0);
+  // a sequential plan sized for 90% power sets β = 0.1, and the reports panel names the target
+  await pr2.getByLabel("Planned power").selectOption("0.9");
+  await pr2.getByRole("button", { name: "Compute" }).click();
+  await expect(pr2.locator("[data-prereg-plan]")).toContainText("β = 0.1");
+  await pr2.getByRole("button", { name: "↓ Use this size" }).click();
+  await page.getByRole("button", { name: "+ New entry" }).click();
+  await expect(page.locator("[data-reports-panel] [data-report-sized-for]")).toHaveAttribute("data-report-sized-for", "90");
+  await expect(page.locator("[data-reports-panel] [data-report-sized-for]")).toContainText("(sized for 90%)");
+});
+
+test("the meta lab's powered design: achieved power from a fresh 180-seed pilot is about 61%, not the planned 81%", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const a = p.locator("[data-priorcv] [data-select-achieved]");
+  const run = a.getByRole("button", { name: "▶ Simulate 1,000 pilots and tests" });
+  await expect(run).toBeDisabled();
+  await a.getByLabel("Achieved power prediction").selectOption("80");
+  await run.click();
+  const r = a.locator("[data-select-achieved-result]");
+  await expect(r).toHaveAttribute("data-select-achieved-result", "60.8|90.9");
+  await expect(r).toContainText("passed in 60.8% of 1,000 studies");
+  await expect(r).toContainText("not what you predicted");
+  // a replication planned from both pre-registered tests, in the background worker
+  const rp = p.locator("[data-priorcv] [data-select-replan]");
+  await rp.getByLabel("Replication size prediction").selectOption("more");
+  const plan = rp.getByRole("button", { name: "▶ Plan the replication at 80%, 85%, 90% and 95% power" });
+  // a running job can be cancelled: its worker is stopped and nothing is shown
+  await plan.click();
+  await rp.getByRole("button", { name: "■ Cancel" }).click();
+  await expect(plan).toBeEnabled();
+  await expect(rp.locator("[data-select-replan-result]")).toHaveCount(0);
+  await plan.click();
+  const res = rp.locator("[data-select-replan-result]");
+  await expect(res).toHaveAttribute("data-select-replan-result", "470:73.9|520:78|600:83.9|720:88.5", { timeout: 60000 });
+  await expect(res).toHaveAttribute("data-first", "0.9");
+  await expect(res).toContainText("as you predicted");
+  await expect(res).toContainText("winner's curse");
+  // the first plan that achieves 80% can be saved as a ready-to-lock pre-registration
+  await expect(res.locator("[data-select-replan-save]")).toHaveAttribute("data-select-replan-save", "600|90");
+  await res.getByRole("button", { name: "✎ Save the 600-seed replication as a ready-to-lock pre-registration" }).click();
+  // the guard: the same sizes judged under each piece of evidence and under a shrunken pool
+  const g = p.locator("[data-priorcv] [data-select-guard]");
+  await g.getByLabel("Winner's curse prediction").selectOption("low");
+  await g.getByRole("button", { name: "▶ Judge 470 and 600 seeds under each piece of evidence" }).click();
+  const gr = g.locator("[data-select-guard-result]");
+  await expect(gr).toHaveAttribute("data-select-guard-result", "pool:470:81:90.4|prereg:420:86.2:93.9|powered:490:78.6:88.5|shrunk:850:51.3:63.2");
+  await expect(gr).toContainText("not what you predicted");
+  await expect(gr).toContainText("the shrinkage strength is a choice, not a finding");
+  // with no shrinkage the shrunken row is the pool itself; the chart sweeps every strength
+  await g.getByLabel("Shrinkage strength a").fill("0");
+  await expect(g.locator("[data-select-guard-result]")).toHaveAttribute("data-select-guard-result", /\|shrunk:470:81:90\.4$/);
+  await expect(g.locator("[data-shrink-point]")).toHaveCount(8);
+  await page.mouse.move(0, 0);
+  await g.locator('[data-shrink-point="3"]').focus();
+  await expect(g.locator('[data-shrink-tip="3"]')).toContainText("a = 4: rescue share 0.75; power 51.3% at 470 seeds and 63.2% at 600; 80% needs 850 seeds");
+  // the same sweep in seeds: from 470 with no shrinkage to 2,540 at a = 16
+  await expect(g.locator("[data-shrinkneed-point]")).toHaveCount(8);
+  await expect(g.locator("[data-shrinkneed-chart]")).toHaveAttribute("aria-label", /470, 550, 650, 850, 1060, 1300, 1870, 2540/);
+  await g.locator('[data-shrinkneed-point="3"]').focus();
+  await expect(g.locator('[data-shrinkneed-tip="3"]')).toContainText("a = 4: rescue share 0.75; 80% power needs 850 seeds, 1.4× the 600 planned");
+  // the saved replication plan opens in the notebook, filled in and ready to lock
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Replication plan · powered selection test, 600 seeds Meta/ }).click();
+  const pr = page.locator("[data-prereg]");
+  await expect(pr).toHaveAttribute("data-prereg", "draft");
+  await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", "sign|600");
+  await expect(pr.locator("[data-prereg-structured]")).toContainText("Sized for 90% power.");
+  await expect(pr.getByRole("button", { name: "🔒 Lock the pre-registration" })).toBeEnabled();
+});
+
+test("the saved replication runs once on seeds 781–1380, misses p < 0.05, and fills its locked registered report as inconclusive", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  let p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const rp = p.locator("[data-priorcv] [data-select-replan]");
+  await rp.getByLabel("Replication size prediction").selectOption("more");
+  await rp.getByRole("button", { name: "▶ Plan the replication at 80%, 85%, 90% and 95% power" }).click();
+  await rp.getByRole("button", { name: "✎ Save the 600-seed replication as a ready-to-lock pre-registration" }).click({ timeout: 60000 });
+  // lock the plan before the replication runs
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Replication plan · powered selection test, 600 seeds Meta/ }).click();
+  await page.locator("[data-prereg]").getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(page.locator("[data-prereg]")).toHaveAttribute("data-prereg", "locked");
+
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const rr = p.locator("[data-priorcv] [data-select-replication]");
+  const run = rr.getByRole("button", { name: "▶ Run the replication once on 600 fresh seeds (781–1380)" });
+  await expect(run).toBeDisabled();
+  await rr.getByLabel("Replication prediction").selectOption("clear");
+  await run.click();
+  const v = rr.locator("[data-select-replication-verdict]");
+  await expect(v).toHaveAttribute("data-select-replication-verdict", "direction", { timeout: 240000 });
+  await expect(v).toHaveAttribute("data-only", "16/6");
+  await expect(v).toHaveAttribute("data-p", "0.0525");
+  await expect(v).toContainText("not what you predicted");
+  await expect(v).toContainText("the replication failed");
+  await expect(rr.locator("[data-select-replication-share]")).toHaveAttribute("data-select-replication-share", "0.727|0.833|6");
+  await expect(rr.locator("[data-select-replication-share]")).toContainText("cannot turn the failed replication into a success");
+  await rr.getByRole("button", { name: "✎ Save the replication's outcome to the notebook (it can fill the registered report)" }).click();
+  // the next replication: a fixed test from all three tests shrunk (a = 4) against a capped sequential one
+  const nx = p.locator("[data-priorcv] [data-select-next]");
+  await nx.getByLabel("Next replication prediction").selectOption("half");
+  await nx.getByRole("button", { name: "▶ Compare a fixed and a sequential replication" }).click();
+  const nres = nx.locator("[data-select-next-result]");
+  await expect(nres).toHaveAttribute("data-select-next-result", "950|37|shrunk:80.2:77.7:459|pooled:92.2:89.4:408|none:1.7:3.9:304");
+  await expect(nres).toContainText("as you predicted");
+  await expect(nres).toContainText("reach the cap undecided");
+
+  // the locked plan's registered report fills from the saved rows: 16 against 6 at n = 600 is inconclusive
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Replication plan · powered selection test, 600 seeds Meta/ }).click();
+  const report = page.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Replication · selection test, seeds 781–1380" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "inconclusive");
+  await expect(report.getByLabel("Outcome wins")).toHaveValue("16");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-test]")).toHaveAttribute("data-report-test", "true");
+});
+
+test("the sequential next replication: saved and locked, run from seed 1381, stops for an effect after 8 straight rescues, and its locked report supports it", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  let p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const nx = p.locator("[data-priorcv] [data-select-next]");
+  await nx.getByLabel("Next replication prediction").selectOption("most");
+  await nx.getByRole("button", { name: "▶ Compare a fixed and a sequential replication" }).click();
+  // the cap chart: power rises with the cap while the average seeds barely move
+  await expect(nx.locator("[data-select-next-caps]")).toHaveAttribute("data-select-next-caps", "8:9.1:202|12:23:280|16:42.6:339|24:63.1:411|32:73.6:446|37:77.7:459|48:81.4:472|64:83.2:479|96:83.8:480");
+  await expect(nx.locator("[data-seqcap-point]")).toHaveCount(9);
+  await page.mouse.move(0, 0);
+  await nx.locator('[data-seqcap-point="6"]').focus();
+  await expect(nx.locator('[data-seqcap-tip="6"]')).toContainText("cap 48 disagreements: passes 81.4% if the shrunken share is true");
+  await expect(nx.locator("[data-select-next-caps]")).toContainText("a cap of 48 is the first to reach 80%");
+  // under forced colours the lines keep apart by dash, and the no-effect series looks the same in both charts
+  await page.emulateMedia({ forcedColors: "active" });
+  const dash = (sel: string) => nx.locator(sel).getAttribute("stroke-dasharray");
+  const capDashes = await Promise.all([0, 1, 2].map((k) => dash(`[data-seqcap-line="${k}"]`)));
+  expect(new Set(capDashes).size).toBe(3);
+  expect(await dash('[data-seqseeds-line="1"]')).toBe(capDashes[2]);
+  expect(await dash('[data-seqseeds-line="0"]')).toBe(capDashes[0]);
+  await page.emulateMedia({ forcedColors: "none" });
+  await expect(nx.locator("[data-select-next-save]")).toHaveAttribute("data-select-next-save", "37|0.741");
+  await nx.getByRole("button", { name: "✎ Save the sequential replication as a ready-to-lock pre-registration" }).click();
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Sequential replication plan · selection test, from seed 1381 Meta/ }).click();
+  let pr = page.locator("[data-prereg]");
+  await expect(pr.locator("[data-prereg-structured]")).toHaveAttribute("data-prereg-structured", "sprt|37");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(pr).toHaveAttribute("data-prereg", "locked");
+
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const sq = p.locator("[data-priorcv] [data-select-seqrep]");
+  const run = sq.getByRole("button", { name: "▶ Run the sequential replication from seed 1381" });
+  await expect(run).toBeDisabled();
+  await sq.getByLabel("Sequential replication prediction").selectOption("undecided");
+  await run.click();
+  const v = sq.locator("[data-select-seqrep-verdict]");
+  await expect(v).toHaveAttribute("data-select-seqrep-verdict", "effect", { timeout: 200000 });
+  await expect(v).toHaveAttribute("data-looks", "++++++++");
+  await expect(v).toHaveAttribute("data-seeds", "1381-1532");
+  await expect(v).toContainText("not what you predicted");
+  await expect(sq.locator("[data-select-seqrep-caveat]")).toContainText("is not a 5% procedure");
+  // corrected for stopping early: 0.5^(1/8) ≈ 0.917 instead of 8 of 8
+  await expect(sq.locator("[data-select-seqrep-estimate]")).toHaveAttribute("data-select-seqrep-estimate", "0.917|0.631|0.997");
+  // the four tries and the budget they spent
+  const ts = p.locator("[data-priorcv] [data-select-sequence]");
+  await ts.getByLabel("False-alarm budget prediction").selectOption("one");
+  await ts.getByRole("button", { name: "▶ Count the false-alarm budget of the four tries" }).click();
+  const tr = ts.locator("[data-select-sequence-result]");
+  await expect(tr).toHaveAttribute("data-select-sequence-result", "prereg:0:0:2.5|powered:1:0:4.9|replication:0:0:7.3|sequential:1:?:10.9");
+  await expect(tr).toContainText("not what you predicted");
+  await expect(tr).toContainText("the number of tries belongs in the plan before the first one");
+  await sq.getByRole("button", { name: "✎ Save the sequential replication's looks to the notebook (they can fill the registered report)" }).click();
+
+  await page.goto("/notebook");
+  await page.getByRole("button", { name: /^Sequential replication plan · selection test, from seed 1381 Meta/ }).click();
+  pr = page.locator("[data-prereg]");
+  const report = pr.locator("[data-prereg-report]");
+  await expect(report.getByLabel("Outcome kind")).toHaveValue("sprt");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Sequential replication · selection test, seeds 1381–1532" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.getByLabel("Outcome looks")).toHaveValue("++++++++");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+});
+
+test("non-inferiority of the robot's CDCL setting: unclear on the towers at 10%, out of reach on the road, passed on the towers at 20%", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const ni = page.locator("[data-planinferior]");
+  const run = ni.getByRole("button", { name: "▶ Pilot, size, then the non-inferiority test" });
+  await expect(run).toBeDisabled();
+  await ni.getByLabel("Non-inferiority prediction").selectOption("not-shown");
+  await run.click();
+  const verdict = ni.locator("[data-planinferior-verdict]");
+  await expect(verdict).toHaveAttribute("data-planinferior-verdict", "unclear", { timeout: 60000 });
+  await expect(ni.locator("[data-planinferior-need]")).toHaveAttribute("data-planinferior-need", "59");
+  await expect(verdict).toHaveAttribute("data-test", "1.053");
+  await expect(verdict).toContainText("as you predicted");
+  await ni.getByLabel("Non-inferiority problem").selectOption("road-5");
+  await run.click();
+  await expect(verdict).toHaveAttribute("data-planinferior-verdict", "unreachable", { timeout: 60000 });
+  await expect(ni.getByRole("button", { name: "✎ Save the outcome to the notebook" })).toHaveCount(0);
+  await ni.getByLabel("Non-inferiority problem").selectOption("towers-5");
+  await ni.getByLabel("Non-inferiority margin").selectOption("0.2");
+  await run.click();
+  await expect(verdict).toHaveAttribute("data-planinferior-verdict", "non-inferior", { timeout: 60000 });
+  await expect(verdict).toHaveAttribute("data-test", "1.009");
+  await expect(verdict).toContainText("not what you predicted");
+  await ni.getByRole("button", { name: "✎ Save the outcome to the notebook" }).click();
+  const sp = ni.locator("[data-planspread]");
+  await ni.getByLabel("Non-inferiority problem").selectOption("road-5");
+  await sp.getByLabel("Pilot spread prediction").selectOption("wide");
+  await sp.getByRole("button", { name: "▶ Six disjoint 30-instance pilots" }).click();
+  const spread = sp.locator("[data-planspread-result]");
+  await expect(spread).toHaveAttribute("data-range", "0.231", { timeout: 60000 });
+  await expect(spread).toHaveAttribute("data-reachable", "3");
+  await expect(spread).toHaveAttribute("data-pooled", "1.173");
+  await expect(sp.locator('[data-spread-window="31"]')).toHaveAttribute("data-need", "197");
+  await expect(spread).toContainText("as you predicted");
+  await expect(sp.locator("[data-spread-chart] circle")).toHaveCount(6);
+  // keyboard: focusing a dot shows its window, and Tab moves to the next one
+  await sp.locator('[data-spread-dot="0"]').focus();
+  await expect(sp.locator('[data-spread-tip="0"]')).toContainText("Seeds 31–60: ×1.128; a test planned from it needs 197 instances");
+  await page.keyboard.press("Tab");
+  await expect(sp.locator('[data-spread-tip="1"]')).toContainText("Seeds 61–90");
+  await sp.locator('[data-spread-dot="2"]').hover();
+  await expect(sp.locator('[data-spread-tip="2"]')).toContainText("×1.343");
+  const re = ni.locator("[data-planreestimate]");
+  await ni.getByLabel("Non-inferiority problem").selectOption("towers-5");
+  await ni.getByLabel("Non-inferiority margin").selectOption("0.1");
+  await re.getByLabel("Re-estimation prediction").selectOption("different");
+  await re.getByRole("button", { name: "▶ Fixed plan against re-estimating the spread halfway" }).click();
+  const rr = re.locator("[data-planreestimate-result]");
+  await expect(rr).toHaveAttribute("data-final", "200", { timeout: 90000 });
+  await expect(rr).toHaveAttribute("data-fixed", "unclear");
+  await expect(rr).toHaveAttribute("data-adjusted", "non-inferior");
+  await expect(rr).toContainText("as you predicted");
+  await re.getByRole("button", { name: "✎ Save the re-estimated test to the notebook" }).click();
+  const chk = re.locator("[data-reestimate-check]");
+  await chk.getByLabel("Re-estimation error prediction").selectOption("same");
+  await chk.getByRole("button", { name: "▶ 8,000 synthetic studies with the truth known" }).click();
+  const simr = chk.locator("[data-reestimate-sim]");
+  await expect(simr).toHaveAttribute("data-fixed-rate", "2.5", { timeout: 30000 });
+  await expect(simr).toHaveAttribute("data-adjusted-rate", "2");
+  await expect(simr).toContainText("as you predicted");
+  const pw = re.locator("[data-reestimate-power]");
+  await pw.getByLabel("Power curve prediction").selectOption("higher");
+  await pw.getByRole("button", { name: "▶ Power curve at seven true ratios" }).click();
+  const curve = pw.locator("[data-reestimate-curve]");
+  await expect(curve).toHaveAttribute("data-shift", "2.3", { timeout: 30000 });
+  await expect(curve).toHaveAttribute("data-at-margin", "2.6|2.6");
+  await expect(curve).toContainText("as you predicted");
+  await pw.locator('[data-curve-point="2"]').focus();
+  await expect(pw.locator('[data-curve-tip="2"]')).toContainText("True ×1.000: fixed 70.9%, re-estimated 74.4% of 1295 tested studies");
+  await page.keyboard.press("Tab");
+  await expect(pw.locator('[data-curve-tip="3"]')).toContainText("True ×1.025");
+  await pw.getByText("Table view").click();
+  await expect(pw.locator("[data-curve-table] tbody tr")).toHaveCount(7);
+  // counted over every study, the studies whose pilot ruled the test out count as no pass
+  await pw.getByRole("button", { name: "every study" }).click();
+  await expect(pw.getByRole("button", { name: "every study" })).toHaveAttribute("aria-pressed", "true");
+  await pw.locator('[data-curve-point="2"]').focus();
+  await expect(pw.locator('[data-curve-tip="2"]')).toContainText("True ×1.000: fixed 61.2%");
+  await expect(pw.locator('[data-curve-tip="2"]')).toContainText("of all 1500 studies (205 never ran a test)");
+  const pc = re.locator("[data-pilot-check]");
+  await pc.getByLabel("Pilot size prediction").selectOption("closer");
+  await pc.getByRole("button", { name: "▶ Power curves with 30-, 60- and 90-instance pilots" }).click();
+  const ps = pc.locator("[data-pilot-size]");
+  await expect(ps).toHaveAttribute("data-at-one", "70.9|75|77.2", { timeout: 30000 });
+  await expect(ps).toHaveAttribute("data-tested-at-margin", "229|95|52");
+  await expect(ps).toContainText("as you predicted");
+  await expect(pc.locator("[data-pilot-legend]")).toHaveAttribute("data-pilot-legend", "3");
+  await pc.locator('[data-pilot-point="2"]').focus();
+  await expect(pc.locator('[data-pilot-tip="2"]')).toContainText("90 → 77.2% of 1437");
+  await page.goto("/notebook");
+  await expect(page.getByRole("button", { name: /^Non-inferiority test · towers-5, margin 20%, instances 301–310/ })).toHaveCount(1);
+  // the saved re-estimated test fills a registered report planned the same way, interim SD included
+  await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+  await page.getByLabel("Experiment name").fill("Towers re-estimated");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("At most 10% dearer on the towers.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean ratio, seeds from 301.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("0.034");
+  await pr.getByLabel("Pilot SD").fill("0.166");
+  await pr.getByLabel("Margin", { exact: true }).selectOption("noninferiority");
+  await pr.getByLabel("re-estimate the SD halfway").check();
+  await pr.getByLabel("Re-estimation cap").fill("200");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await expect(pr.locator("[data-prereg-plan]")).toContainText("at most 200");
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Non-inferior if the top stays below 1.1.");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  const report = pr.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Re-estimated test · towers-5, margin 10%, instances 301–500" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report.getByLabel("Outcome interim SD")).toHaveValue("0.3402");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-size]")).toContainText("200 of the 200 instances");
+  await expect(report).toHaveAttribute("data-prereg-report", "non-inferior");
+});
+
+test("the guided registered-report tour: pilot alone, plan and lock in the notebook, run and save the test, fill and write the report", async ({ page }) => {
+  await page.goto("/notebook#tour");
+  const tour = page.locator("[data-tour]");
+  await expect(tour).toHaveAttribute("data-tour", "0|start");
+  await tour.getByRole("button", { name: "+ Start" }).click();
+  await expect(tour).toHaveAttribute("data-tour", "1|pilot");
+
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pp = page.locator("[data-planpowered]");
+  await pp.getByRole("button", { name: "▶ Pilot only (no test instances)" }).click();
+  const pilot = pp.locator("[data-planpilot-mean]");
+  await expect(pilot).toHaveAttribute("data-planpilot-mean", "-0.095", { timeout: 60000 });
+  await expect(pilot).toHaveAttribute("data-planpilot-sd", "0.169");
+  await expect(pilot).toHaveAttribute("data-planpilot-signs", "18/12");
+  await expect(pp.locator("[data-planpowered-result]")).toHaveCount(0);
+
+  await page.goto("/notebook#tour");
+  await expect(tour).toHaveAttribute("data-tour", "1|pilot");
+  const pr = page.locator("[data-prereg]");
+  await pr.getByLabel("Hypothesis to test").fill("On fresh instances the pick reads fewer literals than the default.");
+  await pr.getByLabel("Test and outcome measure").fill("95% interval of the geometric-mean read ratio on instances from 61.");
+  await pr.getByLabel("Power calculation").selectOption("ratio");
+  await pr.getByLabel("Pilot mean log ratio").fill("-0.095");
+  await pr.getByLabel("Pilot SD").fill("0.169");
+  await pr.getByRole("button", { name: "Compute" }).click();
+  await pr.getByRole("button", { name: "↓ Use this size" }).click();
+  await pr.getByLabel("Decision rule").fill("Support if the whole interval lies below 1.");
+  await expect(tour).toHaveAttribute("data-tour", "3|lock");
+  await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+  await expect(tour).toHaveAttribute("data-tour", "4|run");
+
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  await pp.getByLabel("Planning power prediction").selectOption("few");
+  await pp.getByLabel("Planning powered test prediction").selectOption("holds");
+  await pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 4 balls" }).click();
+  await pp.getByRole("button", { name: "✎ Save the outcome to the notebook" }).click({ timeout: 60000 });
+
+  await page.goto("/notebook#tour");
+  await expect(tour).toHaveAttribute("data-tour", "5|fill");
+  await tour.getByRole("button", { name: "Open the entry" }).click();
+  const report = page.locator("[data-prereg-report]");
+  await report.getByLabel("Saved experiment for the outcome").selectOption({ label: "Powered CDCL pick test · robot-4, instances 61–85" });
+  await report.getByRole("button", { name: "↓ Fill" }).click();
+  await expect(report).toHaveAttribute("data-prereg-report", "support");
+  await expect(report.locator("[data-report-size]")).toHaveAttribute("data-report-size", "true");
+  await expect(report.locator("[data-report-power]")).toHaveAttribute("data-report-power", /^8\d\|/);
+  await expect(tour).toHaveAttribute("data-tour", "6|write");
+  await report.getByRole("button", { name: "↓ Write the report into Results" }).click();
+  await expect(tour).toHaveAttribute("data-tour", "7|done");
+  await expect(page.getByRole("textbox", { name: "Results", exact: true })).toHaveValue(/Power: 8\d% as planned/);
+});
+
+test("the notebook's registered reports: Holm's correction across two locked sign tests, a filter and an export", async ({ page }) => {
+  await page.goto("/notebook");
+  const register = async (name: string, wins: string, losses: string, n: string) => {
+    await page.getByRole("button", { name: "+ New pre-registered entry" }).click();
+    await page.getByLabel("Experiment name").fill(name);
+    const pr = page.locator("[data-prereg]");
+    await pr.getByLabel("Hypothesis to test").fill("The rule solves more.");
+    await pr.getByLabel("Test and outcome measure").fill("Paired sign test.");
+    await pr.getByLabel("Sample size and how it was chosen").fill(n);
+    await pr.getByLabel("Decision rule").fill("p < 0.05 with more wins.");
+    await pr.getByRole("button", { name: "🔒 Lock the pre-registration" }).click();
+    const report = pr.locator("[data-prereg-report]");
+    await report.getByLabel("Outcome wins").fill(wins);
+    await report.getByLabel("Outcome losses").fill(losses);
+    await report.getByLabel("Outcome n").fill(n);
+  };
+  await register("Powered test", "14", "3", "420");
+  await register("Smaller test", "6", "1", "180");
+  await page.getByRole("button", { name: "+ New entry" }).click();
+  const panel = page.locator("[data-reports-panel]");
+  await expect(panel).toHaveAttribute("data-reports-panel", "2|2|1");
+  await expect(panel.locator('[data-report-row="Powered test"]')).toHaveAttribute("data-survives", "true");
+  await expect(panel.locator('[data-report-row="Powered test"]')).toHaveAttribute("data-holm", "0.0255");
+  await expect(panel.locator('[data-report-row="Smaller test"]')).toHaveAttribute("data-holm", "0.125");
+  // two locked tries at 5% each: up to 9.75% that one passes when neither hypothesis is true
+  await expect(panel.locator("[data-reports-anyfalse]")).toHaveAttribute("data-reports-anyfalse", "2|9.8");
+  await panel.getByRole("button", { name: /^Show only these/ }).click();
+  await expect(page.getByRole("button", { name: /^Untitled experiment/ })).toHaveCount(0);
+  const dl = page.waitForEvent("download");
+  await panel.getByRole("button", { name: "⤓ Markdown (registered reports only)" }).click();
+  expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
+});
+
+test("the Exam Lab's research-methods topic: seventeen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+  await page.goto("/exam?topic=meta-reasoning");
+  await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
+  await expect(page.locator("fieldset")).toHaveCount(17);
+  const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
+  await sign.getByLabel("Numeric answer").fill("0.125");
+  await sign.getByRole("button", { name: "Check answer" }).click();
+  await expect(sign).toContainText("Correct.");
+  const holm = page.locator("fieldset", { hasText: "Holm's step-down correction" });
+  await holm.getByLabel("Numeric answer").fill("3");
+  await holm.getByRole("button", { name: "Check answer" }).click();
+  await expect(holm).toContainText("Incorrect.");
+  await expect(holm).toContainText("0.05 / 3");
+});
+
+test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sample size, then one pre-registered test", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pp = page.locator("[data-planpowered]");
+  const go = pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 4 balls" });
+  await pp.getByLabel("Planning power prediction").selectOption("mid");
+  await expect(go).toBeDisabled();
+  await pp.getByLabel("Planning powered test prediction").selectOption("holds");
+  await go.click();
+  await expect(pp.locator("[data-planpowered-need]")).toHaveAttribute("data-planpowered-need", "25", { timeout: 60000 });
+  await expect(pp.locator("[data-planpowered-need]")).toHaveAttribute("data-need-half", "99");
+  await expect(pp.locator("[data-planpowered-need]")).toContainText("not what you predicted");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-planpowered-verdict", "holds");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-test", "0.928");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-signs", "15/10");
+  await expect(pp.locator("[data-planpowered-verdict]")).toContainText("as you predicted");
+  const sq = pp.locator("[data-plansequential]");
+  await sq.getByLabel("Sequential planning prediction").selectOption("effect");
+  await sq.getByRole("button", { name: "▶ Run the sequential sign test (at most 200 instances)" }).click();
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-stopped", "47", { timeout: 60000 });
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-plansequential-verdict", "effect");
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-signs", "33/14");
+  await expect(sq.locator("[data-plansequential-verdict]")).toHaveAttribute("data-peek", "42");
+  await pp.getByLabel("Powered test problem").selectOption("robot-3");
+  await expect(pp.locator("[data-planpowered-result]")).toHaveCount(0);
+  await pp.getByRole("button", { name: "▶ Pilot, power analysis, then one test on the robot with 3 balls" }).click();
+  await expect(pp.locator("[data-planpowered-need]")).toHaveAttribute("data-planpowered-need", "16", { timeout: 60000 });
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-test", "0.939");
+  await expect(pp.locator("[data-planpowered-verdict]")).toHaveAttribute("data-signs", "10/6");
 });
 
 test("CDCL restarts and deletion: predict, solve one formula four ways, then a 30-formula batch", async ({ page }) => {
@@ -818,7 +1765,7 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator('[data-mas-league-row="h"]')).toHaveAttribute("data-expanded", "38.7");
   await expect(l.locator("[data-mas-shrink-note]")).toBeVisible();
   await l.getByLabel("Merge league axis").selectOption("step");
-  const step = l.getByRole("button", { name: "▶ 6 step rules on 10 random instances" });
+  const step = l.getByRole("button", { name: "▶ 12 step rules on 10 random instances" });
   await expect(step).toBeDisabled();
   await l.getByLabel("Step rule prediction").selectOption("fewer");
   await step.click();
@@ -827,6 +1774,275 @@ test("merge strategies on 10 random instances: look-ahead saves expansions and p
   await expect(l.locator('[data-mas-league-row="step-25"]')).toHaveAttribute("data-expanded", "43.9");
   await expect(l.locator('[data-mas-league-row="h-labels"] [data-label-work]')).toHaveAttribute("data-label-work", "29936");
   await expect(l.locator("[data-mas-spread]")).toHaveAttribute("data-mas-spread", "0 / 121");
+  await expect(l.locator("[data-mas-check2]")).toHaveAttribute("data-mas-check2", "37.6|1644");
+  await expect(l.locator("[data-mas-check-plan]")).toHaveAttribute("data-mas-check-plan", "37.6|132.5");
+  await expect(l.locator("[data-mas-check-plan]")).toContainText("more than A* then needs");
+  await expect(l.locator("[data-mas-search]")).toBeVisible();
+  await expect(l.locator("[data-mas-search-astar]")).toBeVisible();
+  // robot at N = 64: against goal distance with the same label reduction, only full A* scoring saves anything, and it needs thousands of searches
+  await expect(l.locator("[data-mas-breakeven-row]")).toHaveCount(3);
+  await expect(l.locator("[data-mas-breakeven]")).toHaveAttribute("data-mas-breakeven", "6,125|never|never");
+  // the honest shared plan: voted on instances 1–3, tested on 4–10 and on larger instances
+  const vt = l.locator("[data-mas-vote]");
+  await vt.getByLabel("Shared plan prediction").selectOption("fewer");
+  await vt.getByRole("button", { name: "▶ Vote on 3, test on 7 held-out and 10 larger" }).click();
+  await expect(vt.locator("[data-mas-vote-verdict]")).toHaveAttribute("data-mas-vote-verdict", "same", { timeout: 60000 });
+  await expect(vt.locator("[data-mas-vote-verdict]")).toHaveAttribute("data-held-out", "24.6|24.6|24");
+  await expect(vt.locator("[data-mas-vote-verdict]")).toContainText("not what you predicted");
+  await vt.getByLabel("Vote size prediction").selectOption("5");
+  await vt.getByRole("button", { name: "▶ Vote with 1, 3 and 5 training instances" }).click();
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-mas-vote-size-verdict", "1", { timeout: 60000 });
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-shared", "29.6|29.6|46.2");
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-weighted", "46.2");
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-transfer", "57.8");
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-fact", "29.6");
+  await expect(vt.locator("[data-mas-vote-size-verdict]")).toHaveAttribute("data-fact-transfer", "51.8");
+  await expect(vt.locator("[data-mas-vote-set]")).toHaveAttribute("data-set-transfer", "29.6");
+  await expect(vt.locator("[data-mas-vote-set]")).toHaveAttribute("data-set-matched", "73%");
+  await expect(vt.locator("[data-mas-vote-set]")).toHaveAttribute("data-fact-matched", "97%");
+  await expect(vt.locator("[data-mas-vote-set]")).toHaveAttribute("data-set-voted", "0");
+  await expect(vt.locator("[data-mas-vote-set]")).toContainText("the voted plan is goal distance everywhere");
+  await expect(vt.locator("[data-mas-vote-depth]")).toHaveAttribute("data-depth-transfer", "29.6");
+  await expect(vt.locator("[data-mas-vote-depth]")).toHaveAttribute("data-depth-matched", "86%");
+  await expect(vt.locator("[data-mas-vote-stump]")).toHaveAttribute("data-stump", "46.2");
+  await expect(vt.locator("[data-mas-vote-stump]")).toHaveAttribute("data-stump-transfer", "29.6");
+  await expect(vt.locator("[data-mas-vote-stump]")).toHaveAttribute("data-stump-rule", "forced|bisim|h");
+  await expect(vt.locator("[data-mas-vote-stump-exp]")).toHaveAttribute("data-stump-exp", "29.6");
+  await expect(vt.locator("[data-mas-vote-stump-exp]")).toHaveAttribute("data-stump-exp-transfer", "76.2");
+  await expect(vt.locator("[data-mas-vote-stump-exp]")).toHaveAttribute("data-stump-exp-transfer-rule", "all-bisim");
+  const bd = l.locator("[data-mas-bounds]");
+  await bd.getByLabel("Across-bounds prediction").selectOption("safe");
+  await bd.getByRole("button", { name: "▶ Choose at two bounds, test at the third" }).click();
+  await expect(bd.locator("[data-mas-bounds-verdict]")).toHaveAttribute("data-mas-bounds-verdict", "hurts", { timeout: 60000 });
+  await expect(bd.locator("[data-mas-bounds-verdict]")).toHaveAttribute("data-joint", "4:107.8/107.8,9:85.4/52.4,64:29.6/29.6");
+  await expect(bd.locator('[data-mas-bounds-row="64-4"]')).toHaveAttribute("data-shared", "76.2");
+  await expect(bd.locator("[data-mas-bounds-verdict]")).toHaveAttribute("data-bound-same", "1");
+  await expect(bd.locator('[data-mas-bounds-row="bound-9-4+64"]')).toHaveAttribute("data-shared", "85.4");
+  await expect(vt.locator("[data-mas-vote-variants]")).toContainText("does not carry over");
+});
+
+test("meta-level regimes: two budgets, two sizes and three domains, and nowhere does the meta level pay", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const rg = p.locator("[data-priorcv] [data-regime]");
+  await rg.getByLabel("Regime prediction").selectOption("pays");
+  await rg.getByRole("button", { name: "▶ 2 budgets × 2 sizes × 3 domains" }).click();
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-regime-verdict", "never", { timeout: 240000 });
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-worst", "blocks-larger-250:38");
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-solves-less", "13");
+  await expect(rg.locator("[data-regime-verdict]")).toContainText("rescues 5 of them");
+  await expect(rg.locator('[data-regime-row="blocks-larger-250"] [data-variant="split"]')).toHaveAttribute("data-only", "5/33");
+  await expect(rg.locator("[data-regime-oracle]")).toHaveAttribute("data-rescuable", "26");
+  await expect(rg.locator("[data-regime-oracle]")).toHaveAttribute("data-roomiest", "blocks-larger-1000:37%");
+  await expect(rg.locator('[data-regime-row="blocks-larger-1000"] [data-oracle]')).toHaveAttribute("data-oracle", "2|279.2|176.5");
+  await rg.getByLabel("Third member").selectOption("add");
+  await expect(rg.locator("[data-regime-result]")).toHaveCount(0);
+  await rg.getByRole("button", { name: "▶ 2 budgets × 2 sizes × 3 domains" }).click();
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-third", "add", { timeout: 240000 });
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-regime-verdict", "never");
+  await expect(rg.locator("[data-regime-verdict]")).toHaveAttribute("data-total-failed", "0");
+  await expect(rg.locator("[data-regime-oracle]")).toHaveAttribute("data-rescuable", "0");
+  await expect(rg.locator("[data-regime-oracle]")).toContainText("saves nothing in any cell");
+  await expect(rg.locator("[data-regime-verdict]")).toContainText("A better member did what no meta-level controller did");
+});
+
+test("algorithm selection: choosing one member at the start solves more one size up at 250, and the gain shrinks on fresh seeds", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const sl = p.locator("[data-priorcv] [data-select]");
+  await sl.getByLabel("Selection prediction").selectOption("neither");
+  await sl.getByRole("button", { name: "▶ Select per instance, one size up, 2 budgets" }).click();
+  await expect(sl.locator("[data-select-verdict]")).toHaveAttribute("data-select-verdict", "more", { timeout: 240000 });
+  await expect(sl.locator("[data-select-verdict]")).toHaveAttribute("data-chosen", "250:10/0,1000:2/7");
+  await expect(sl.locator('[data-select-row="250-oracle"]')).toHaveAttribute("data-only", "17/0");
+  await expect(sl.locator("[data-select-verdict]")).toContainText("not what you predicted");
+  const rp = sl.locator("[data-select-rep]");
+  await rp.getByLabel("Replication prediction").selectOption("holds");
+  await rp.getByRole("button", { name: "▶ Replicate on fresh seeds and other domains" }).click();
+  await expect(rp.locator("[data-select-rep-verdict]")).toHaveAttribute("data-select-rep-verdict", "weaker", { timeout: 240000 });
+  await expect(rp.locator('[data-select-rep-row="blocks-91-180"]')).toHaveAttribute("data-only", "4/2");
+  await expect(rp.locator('[data-select-rep-row="blocks-1-180"]')).toHaveAttribute("data-only", "7/0");
+  const pg = sl.locator("[data-select-prereg]");
+  await pg.getByLabel("Pre-registered prediction").selectOption("clear");
+  await pg.getByRole("button", { name: "▶ Fix the rule on 1–180, test once on 181–360" }).click();
+  await expect(pg.locator("[data-select-prereg-verdict]")).toHaveAttribute("data-select-prereg-verdict", "direction", { timeout: 120000 });
+  await expect(pg.locator("[data-select-prereg-verdict]")).toHaveAttribute("data-only", "6/1");
+  await expect(pg.locator("[data-select-prereg-rule]")).toHaveAttribute("data-select-prereg-rule", "ff|5.5|ff|gc");
+  const pw = pg.locator("[data-select-power]");
+  await pw.getByLabel("Power prediction").selectOption("enough");
+  await pw.getByRole("button", { name: "▶ Compute the sign test's power" }).click();
+  await expect(pw.locator("[data-select-power-verdict]")).toHaveAttribute("data-select-power-verdict", "few");
+  await expect(pw.locator('[data-select-power-row="test"]')).toHaveAttribute("data-need", "420");
+  await expect(pw.locator('[data-select-power-row="test"]')).toHaveAttribute("data-power", "0.315");
+  await expect(pw.locator('[data-select-power-row="train"]')).toHaveAttribute("data-power", "0.704");
+});
+
+test("the powered test on 420 fresh seeds comes out clear, and a sequential test would have stopped at instance 184", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const pw = p.locator("[data-priorcv] [data-select-powered]");
+  await pw.getByLabel("Powered test prediction").selectOption("direction");
+  await pw.getByRole("button", { name: "▶ Test once on 420 fresh seeds (361–780)" }).click();
+  await expect(pw.locator("[data-select-powered-verdict]")).toHaveAttribute("data-select-powered-verdict", "clear", { timeout: 270000 });
+  await expect(pw.locator("[data-select-powered-verdict]")).toHaveAttribute("data-only", "14/3");
+  await expect(pw.locator("[data-select-powered-verdict]")).toContainText("not what you predicted");
+  const sq = pw.locator("[data-select-sequential]");
+  await sq.getByLabel("Sequential prediction").selectOption("early");
+  await sq.getByRole("button", { name: "▶ Run the sequential test and simulate its error rates" }).click();
+  await expect(sq.locator("[data-select-sequential-verdict]")).toHaveAttribute("data-stopped", "184");
+  await expect(sq.locator("[data-select-sequential-verdict]")).toHaveAttribute("data-select-sequential-verdict", "early");
+  await expect(sq.getByRole("table", { name: "Sequential test error rates" }).locator("[data-select-sequential-row]")).toHaveCount(2);
+});
+
+test("the selection effect ends right after budget 250", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-boundary]");
+  await b.getByLabel("Boundary prediction").selectOption("500");
+  await b.getByRole("button", { name: "▶ Apply the fixed rule at five budgets" }).click();
+  await expect(b.locator("[data-select-boundary-verdict]")).toHaveAttribute("data-select-boundary-verdict", "250", { timeout: 270000 });
+  await expect(b.locator('[data-select-boundary-row="250"]')).toHaveAttribute("data-only", "14/3");
+  await expect(b.locator('[data-select-boundary-row="375"]')).toHaveAttribute("data-only", "7/4");
+  await expect(b.locator('[data-select-boundary-row="1000"]')).toHaveAttribute("data-only", "3/3");
+});
+
+test("reconsidering on top of selection loses at the tight budget and only trades spend for rescues at 1,000", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const r = p.locator("[data-priorcv] [data-select-reconsider]");
+  await r.getByLabel("Reconsideration prediction").selectOption("large");
+  await r.getByRole("button", { name: "▶ Selection, then reconsider, on 420 fresh seeds" }).click();
+  await expect(r.locator("[data-select-reconsider-verdict]")).toHaveAttribute("data-select-reconsider-verdict", "large", { timeout: 270000 });
+  await expect(r.locator('[data-select-reconsider-row="250"]')).toHaveAttribute("data-only", "3/50");
+  await expect(r.locator('[data-select-reconsider-row="1000"]')).toHaveAttribute("data-only", "34/22");
+  await expect(r.locator("[data-select-reconsider-verdict]")).toContainText("as you predicted");
+  const pr = r.locator("[data-reconsider-price]");
+  await pr.getByLabel("Reconsideration price prediction").selectOption("mid");
+  await pr.getByRole("button", { name: "▶ Price failures for reconsidering" }).click();
+  await expect(pr.locator("[data-reconsider-price-verdict]")).toHaveAttribute("data-reconsider-price-verdict", "mid");
+  await expect(pr.locator("[data-reconsider-price-verdict]")).toHaveAttribute("data-break-even", "2.43");
+});
+
+test("selection in the other domains: nothing to rescue on the robot, a constant rule on road; every test of the rule in one table; the road follow-ups and the summary", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const d = p.locator("[data-priorcv] [data-select-domains]");
+  await d.getByLabel("Domains prediction").selectOption("both");
+  await d.getByRole("button", { name: "▶ Fit and test once on the robot and road delivery" }).click();
+  await expect(d.locator("[data-select-domains-verdict]")).toHaveAttribute("data-select-domains-verdict", "one", { timeout: 270000 });
+  await expect(d.locator('[data-select-domains-row="gripper"]')).toHaveAttribute("data-only", "0/0");
+  await expect(d.locator('[data-select-domains-row="road"]')).toHaveAttribute("data-only", "27/0");
+  const f = p.locator("[data-priorcv] [data-select-forest]");
+  await f.getByLabel("Forest prediction").selectOption("shrinks");
+  await f.getByRole("button", { name: "▶ Show every test of the rule" }).click();
+  await expect(f.locator("[data-select-forest-verdict]")).toHaveAttribute("data-select-forest-verdict", "shrinks");
+  await expect(f.locator("[data-select-forest-row]")).toHaveCount(15);
+  await expect(f.locator('[data-select-forest-row="try2"]')).toHaveAttribute("data-share", "0.726");
+  await expect(f.locator('[data-select-forest-row="fifth"]')).toHaveAttribute("data-share", "0.696");
+  await expect(f.locator('[data-select-forest-row="sequential"]')).toHaveAttribute("data-share", "1");
+  await expect(f.locator('[data-select-forest-row="powered"]')).toHaveAttribute("data-share", "0.824");
+  await expect(f.locator('[data-select-forest-row="replication"]')).toHaveAttribute("data-share", "0.727");
+  await expect(f.locator("[data-select-forest-pooled]")).toHaveAttribute("data-select-forest-pooled", "0.771|0.643|0.877");
+  await expect(f.locator("[data-select-forest-verdict]")).toContainText("it is not a test anyone registered");
+  await expect(f.locator("[data-select-forest-verdict]")).toContainText("left out of the pool");
+  await expect(f.locator("[data-select-forest-verdict]")).toContainText("the replication's only just");
+  const rd = p.locator("[data-priorcv] [data-select-road]");
+  await rd.getByLabel("Road price prediction").selectOption("part");
+  await rd.getByLabel("Road split prediction").selectOption("beats");
+  await rd.getByRole("button", { name: "▶ Price the road prior and look for a split" }).click();
+  await expect(rd.locator("[data-select-road-verdict]")).toHaveAttribute("data-select-road-verdict", "part|loses", { timeout: 120000 });
+  await expect(rd.locator('[data-select-road-row="1"]')).toHaveAttribute("data-only", "27/0");
+  await expect(rd.locator('[data-select-road-row="2"]')).toHaveAttribute("data-only", "23/0");
+  await expect(rd.locator("[data-select-road-split]")).toHaveAttribute("data-headroom", "0");
+  const sm = p.locator("[data-priorcv] [data-select-summary]");
+  await expect(sm.locator("li")).toHaveCount(6);
+  await sm.locator("li").nth(3).getByRole("button", { name: "go to block" }).click();
+  await expect(p.locator("[data-select-boundary]").first()).toBeInViewport();
+});
+
+test("selection with one fallback: no switch point beats choosing once at the start", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const fb = p.locator("[data-priorcv] [data-select-fallback]");
+  await fb.getByLabel("Fallback prediction").selectOption("helps");
+  await fb.getByRole("button", { name: "▶ Selection with one fallback, 180 seeds, 2 budgets" }).click();
+  await expect(fb.locator("[data-select-fallback-verdict]")).toHaveAttribute("data-select-fallback-verdict", "never", { timeout: 270000 });
+  await expect(fb.locator("[data-select-fallback-verdict]")).toHaveAttribute("data-alone", "250:7/0,1000:3/8");
+  await expect(fb.locator('[data-select-fallback-row="250-0.25"]')).toHaveAttribute("data-selected", "6/50");
+});
+
+test("splitting effort from the start: never fails at 1,000 but training spend never picks it", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const ss = p.locator("[data-priorcv] [data-select-split]");
+  await ss.getByLabel("Split-start prediction").selectOption("worse");
+  await ss.getByRole("button", { name: "▶ Split from the start, 180 seeds, 2 budgets" }).click();
+  await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-select-split-verdict", "safer", { timeout: 270000 });
+  await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-big", "4|0");
+  await expect(ss.locator("[data-select-split-verdict]")).toHaveAttribute("data-chosen", "250:0|0|0|0|0,1000:0|0|0|0|0");
+  const pr = ss.locator("[data-price]");
+  await pr.getByLabel("Failure price prediction").selectOption("high");
+  await pr.getByRole("button", { name: "▶ Price failures at 1, 2, 5 and 10 budgets" }).click();
+  await expect(pr.locator("[data-price-verdict]")).toHaveAttribute("data-price-verdict", "low");
+  await expect(pr.locator("[data-price-verdict]")).toHaveAttribute("data-break-even", "2.51");
+});
+
+test("the findings record lists every portfolio experiment, filters by verdict and jumps to a block", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const f = page.locator("[data-findings]");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "30|6|9|11|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(30);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "56|12|2.80|4");
+  await f.getByLabel("Findings filter").selectOption("gain");
+  await expect(f.locator("[data-finding]")).toHaveCount(15);
+  await f.getByLabel("Findings filter").selectOption("rest");
+  await expect(f.locator("[data-finding]")).toHaveCount(15);
+  await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
+  await expect(page.locator("[data-regime]").first()).toBeInViewport();
+});
+
+test("the planning lab's findings record covers CDCL settings and shrink rules and jumps to a block", async ({ page }) => {
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const f = page.locator('[data-findings="planning"]');
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "26|6|10|5|5");
+  await expect(f.locator("[data-finding]")).toHaveCount(26);
+  await f.getByLabel("Findings filter").selectOption("gain");
+  await expect(f.locator("[data-finding]")).toHaveCount(16);
+  await f.getByLabel("Findings filter").selectOption("rest");
+  await expect(f.locator("[data-finding]")).toHaveCount(10);
+  const dl = page.waitForEvent("download");
+  await f.getByRole("button", { name: "⤓ Export the record as CSV" }).click();
+  expect((await dl).suggestedFilename()).toBe("findings-planning.csv");
+  await f.getByText("How to read the record").click();
+  await expect(f.locator("[data-findings-howto] li")).toHaveCount(5);
+  await f.locator('[data-finding="bounds"]').getByRole("button", { name: "go to block" }).click();
+  await expect(page.locator("[data-mas-bounds]").first()).toBeInViewport();
 });
 
 test("heuristic portfolio counted in work: the fixed goal-count search comes out ahead", async ({ page }) => {
@@ -869,4 +2085,174 @@ test("heuristic portfolio counted in work: the fixed goal-count search comes out
   await expect(rep.locator("[data-priorrep-verdict]")).toContainText("does not replicate");
   await expect(rep.locator('[data-priorrep-row="original-blocks"]')).toHaveAttribute("data-clear", "1");
   await expect(rep.locator('[data-priorrep-row="other-domain-gripper"]')).toHaveAttribute("data-identical", "1");
+  await rep.getByLabel("Prior feature").selectOption("lmcut-ff");
+  await expect(rep.locator("[data-priorrep-plan]")).toBeVisible();
+  const scr = rep.locator("[data-priorscreen]");
+  await scr.getByLabel("Screen prediction").selectOption("0");
+  await scr.getByRole("button", { name: "▶ Screen (3 × 90 seeds, searches alone)" }).click();
+  await expect(scr.locator("[data-priorscreen-verdict]")).toHaveAttribute("data-priorscreen-verdict", "0", { timeout: 120000 });
+  await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("as you predicted");
+  await expect(scr.locator('[data-priorscreen-row="gripper"]')).toHaveAttribute("data-verdict", "cannot-change");
+  await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("blocks would show 7 changed starts against 0 with folds");
+  await scr.getByLabel("Screen all five features (the searches are measured once per domain and shared)").check();
+  await scr.getByLabel("Screen prediction").selectOption("2");
+  await scr.getByRole("button", { name: "▶ Screen (3 × 90 seeds, searches alone)" }).click();
+  await expect(scr.locator("[data-priorscreen-verdict]")).toHaveAttribute("data-priorscreen-verdict", "2", { timeout: 120000 });
+  await expect(scr.locator("[data-priorscreen-verdict]")).toContainText("Passing: ff-gc on blocks (6), ff on blocks (4)");
+  await expect(scr.locator("[data-priorscreen-row]")).toHaveCount(15);
+  const swp = cv.locator("[data-switchpoint]");
+  await swp.getByLabel("Switch point prediction").selectOption("both");
+  await swp.getByRole("button", { name: "▶ Switch points on 4 × 90 seeds" }).click();
+  await expect(swp.locator("[data-switchpoint-verdict]")).toHaveAttribute("data-switchpoint-verdict", "learned", { timeout: 180000 });
+  await expect(swp.locator("[data-switchpoint-verdict]")).toContainText("not what you predicted");
+  await expect(swp.locator("[data-switchpoint-row]")).toHaveCount(4);
+  const msw = cv.locator("[data-metasweep]");
+  await msw.getByLabel("Meta sweep prediction").selectOption("free-only");
+  await msw.getByRole("button", { name: "▶ Evaluation sweep on 4 × 90 seeds" }).click();
+  await expect(msw.locator("[data-metasweep-verdict]")).toHaveAttribute("data-metasweep-verdict", "never", { timeout: 180000 });
+  await expect(msw.locator("[data-metasweep-verdict]")).toHaveAttribute("data-free-losses", "3");
+  await expect(msw.locator("[data-metasweep-row]")).toHaveCount(16);
+  await expect(msw.locator('[data-metasweep-row="other-domain-road-10"]')).toHaveAttribute("data-break-even", "-28.19");
+  const mgn = cv.locator("[data-margin]");
+  await mgn.getByLabel("Switching margin prediction").selectOption("yes");
+  await mgn.getByRole("button", { name: "▶ Switching margins on 4 × 90 seeds" }).click();
+  await expect(mgn.locator("[data-margin-verdict]")).toHaveAttribute("data-margin-verdict", "no", { timeout: 180000 });
+  await expect(mgn.locator("[data-margin-verdict]")).toHaveAttribute("data-stagnant-share", "99");
+  await expect(mgn.locator('[data-margin-row="other-domain-road-4"]')).toHaveAttribute("data-diff", "131.8±14.5");
+  const stg = cv.locator("[data-stagnation]");
+  await stg.getByLabel("Stagnation prediction").selectOption("beats");
+  await stg.getByRole("button", { name: "▶ Stagnation thresholds on 4 × 90 seeds" }).click();
+  await expect(stg.locator("[data-stagnation-verdict]")).toHaveAttribute("data-stagnation-verdict", "partly", { timeout: 180000 });
+  await expect(stg.locator("[data-stagnation-verdict]")).toHaveAttribute("data-shrunk", "road");
+  await expect(stg.locator('[data-stagnation-row="other-domain-road-100"]')).toHaveAttribute("data-diff", "73.6±7.6");
+  const cmb = cv.locator("[data-combined]");
+  await cmb.getByLabel("Combined fixes prediction").selectOption("ties");
+  await cmb.getByRole("button", { name: "▶ Both fixes on 4 × 90 seeds" }).click();
+  await expect(cmb.locator("[data-combined-verdict]")).toHaveAttribute("data-combined-verdict", "loses", { timeout: 180000 });
+  await expect(cmb.locator("[data-combined-verdict]")).toHaveAttribute("data-losers", "road");
+  await expect(cmb.locator('[data-combined-row="other-domain-road-both"]')).toHaveAttribute("data-diff", "8.8±5.8");
+  await expect(cmb.locator("[data-combined-break-even]")).toHaveAttribute("data-combined-break-even", "-7.58|7.24||-4.3");
+  const est = cv.locator("[data-estimate]");
+  await est.getByLabel("Remaining-cost estimate prediction").selectOption("beats");
+  await est.getByRole("button", { name: "▶ Shrinkage estimates on 4 × 90 seeds" }).click();
+  await expect(est.locator("[data-estimate-verdict]")).toHaveAttribute("data-estimate-verdict", "loses", { timeout: 180000 });
+  await expect(est.locator("[data-estimate-verdict]")).toHaveAttribute("data-losers", "blocks|blocks-fresh|road");
+  await expect(est.locator("[data-estimate-verdict]")).toHaveAttribute("data-k4-switches", "0|0|0|0");
+  await expect(est.locator("[data-estimate-verdict]")).toContainText("never switches at all");
+  await expect(est.locator('[data-estimate-row="other-domain-road-shrink-1"]')).toHaveAttribute("data-diff", "95.9±12.2");
+  const spl = cv.locator("[data-split]");
+  await spl.getByLabel("Split budget prediction").selectOption("beats");
+  await spl.getByRole("button", { name: "▶ Split budgets on 4 × 90 seeds" }).click();
+  await expect(spl.locator("[data-split-verdict]")).toHaveAttribute("data-split-verdict", "loses", { timeout: 180000 });
+  await expect(spl.locator("[data-split-verdict]")).toHaveAttribute("data-losers", "blocks|blocks-fresh|road");
+  await expect(spl.locator("[data-split-verdict]")).toHaveAttribute("data-free-losers", "4");
+  await expect(spl.locator('[data-split-row="other-domain-road-split-free"]')).toHaveAttribute("data-diff", "110.3±48.2");
+  await expect(rep.locator("[data-priorrep-result]")).toHaveCount(0);
+  await rep.getByLabel("Replication prediction").selectOption("0");
+  await rep.getByRole("button", { name: "▶ Replicate (4 × 90 seeds)" }).click();
+  await expect(rep.locator("[data-priorrep-verdict]")).toHaveAttribute("data-priorrep-verdict", "0", { timeout: 180000 });
+  await expect(rep.locator("[data-priorrep-verdict]")).toContainText("0 of 4 runs clear — as you predicted.");
+  await expect(rep.locator('[data-priorrep-row="original-blocks"]')).toHaveAttribute("data-identical", "1");
+  await expect(rep.locator('[data-priorrep-row="fresh-seeds-blocks"]')).toHaveAttribute("data-identical", "0");
+});
+
+for (const theme of ["dark", "light"] as const) {
+  test(`Recharts charts open their tooltips from the keyboard, in text colours (${theme} theme)`, async ({ page }) => {
+    await page.addInitScript((th) => localStorage.setItem("rl-settings", JSON.stringify({ state: { lang: "en", theme: th }, version: 0 })), theme);
+    let charts = 0;
+    for (const route of ["/decision", "/reinforcement", "/mdp"]) {
+      await page.goto(route);
+      await expect(page.locator("html")).toHaveClass(new RegExp(theme));
+      const surfaces = page.locator(".recharts-wrapper svg.recharts-surface[tabindex='0']");
+      await expect(surfaces.first()).toBeVisible();
+      const n = await surfaces.count();
+      for (let i = 0; i < n; i++) {
+        const wrapper = page.locator(".recharts-wrapper").filter({ has: page.locator("svg.recharts-surface[tabindex='0']") }).nth(i);
+        // each chart is named, and its description says how to read it from the keyboard
+        await expect(surfaces.nth(i)).toHaveAccessibleName(/\w/);
+        await expect(surfaces.nth(i).locator("desc").first()).toHaveText(/arrow keys/);
+        await surfaces.nth(i).focus();
+        await page.keyboard.press("ArrowRight");
+        const tip = wrapper.locator(".recharts-tooltip-wrapper");
+        await expect(tip).toBeVisible();
+        await expect(tip.locator(".recharts-tooltip-item").first()).toBeVisible();
+        // the words wear the text token, not their series colour
+        const [item, text] = await tip.locator(".recharts-tooltip-item").first().evaluate((el) => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(--text)";
+          document.body.appendChild(probe);
+          const want = getComputedStyle(probe).color;
+          probe.remove();
+          return [getComputedStyle(el).color, want];
+        });
+        expect(item).toBe(text);
+        charts++;
+      }
+    }
+    expect(charts).toBeGreaterThanOrEqual(4);
+  });
+}
+
+test("hand-drawn charts keep 11-pixel labels on a phone, thin their ticks, and the decision tree scrolls sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const ni = page.locator("[data-planinferior]");
+  await ni.getByLabel("Non-inferiority problem").selectOption("road-5");
+  const sp = ni.locator("[data-planspread]");
+  await sp.getByLabel("Pilot spread prediction").selectOption("wide");
+  await sp.getByRole("button", { name: "▶ Six disjoint 30-instance pilots" }).click();
+  await expect(sp.locator("[data-planspread-result]")).toHaveAttribute("data-range", "0.231", { timeout: 60000 });
+  const chart = sp.locator("[data-spread-chart]");
+  // every label renders at 11 px or more (an SVG text box is about 1.2 em tall), and no two tick labels overlap
+  await expect
+    .poll(async () => Math.min(...(await chart.locator("text").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().height)))))
+    .toBeGreaterThanOrEqual(12.5);
+  const ticks = await chart.locator("[data-spread-tick]").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect()).map((r) => [r.left, r.right]));
+  expect(ticks.length).toBeGreaterThanOrEqual(3);
+  for (let i = 1; i < ticks.length; i++) expect(ticks[i][0]).toBeGreaterThan(ticks[i - 1][1]);
+  const box = (await chart.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // the decision tree keeps its width and scrolls inside its own focusable region instead of shrinking its labels
+  await page.goto("/decision");
+  const tree = page.getByRole("region", { name: /Decision tree/ });
+  await expect(tree).toBeVisible();
+  const [sw, cw] = await tree.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+  expect(sw).toBeGreaterThan(cw);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const h = await tree.locator("svg text").first().evaluate((t) => t.getBoundingClientRect().height);
+  expect(h).toBeGreaterThanOrEqual(12);
+});
+
+test("the planning lab's SVG charts fit a phone screen and keep their lines apart under forced colours", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/planning");
+  await page.locator('[data-ready="1"]').first().waitFor({ state: "attached" });
+  const pc = page.locator("[data-pilot-check]");
+  await pc.getByLabel("Pilot size prediction").selectOption("closer");
+  await pc.getByRole("button", { name: "▶ Power curves with 30-, 60- and 90-instance pilots" }).click();
+  const chart = pc.locator("[data-pilot-chart]");
+  await expect(chart).toBeVisible({ timeout: 30000 });
+  const box = (await chart.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // the tooltip of the last ratio opens to the left and stays on screen
+  await pc.locator('[data-pilot-point="6"]').focus();
+  const tip = (await pc.locator('[data-pilot-tip="6"]').boundingBox())!;
+  expect(tip.x).toBeGreaterThanOrEqual(0);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(390);
+  // under forced colours every line becomes one system colour, so dashes and marker shapes carry the identity
+  await page.emulateMedia({ forcedColors: "active" });
+  const dashes = await pc.locator("[data-pilot-line]").evaluateAll((ls) => ls.map((l) => l.getAttribute("stroke-dasharray") ?? "solid"));
+  expect(dashes).toEqual(["solid", "6 3", "2 3"]);
+  await expect(chart.locator("circle")).toHaveCount(7);
+  await expect(chart.locator("rect[width='7']")).toHaveCount(7);
+  await expect(pc.locator("[data-pilot-legend] svg line[stroke-dasharray]")).toHaveCount(2);
+  // on a phone the tick labels grow to 11 px and thin out so neighbours never touch
+  const ticks = await pc.locator("[data-pilot-tick]").evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect()).map((r) => [r.left, r.right, r.height]));
+  expect(ticks.length).toBeLessThan(7);
+  for (let i = 1; i < ticks.length; i++) expect(ticks[i][0]).toBeGreaterThan(ticks[i - 1][1]);
+  for (const t of ticks) expect(t[2]).toBeGreaterThanOrEqual(12.5);
 });

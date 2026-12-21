@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/hooks/useT";
-import { QUESTIONS } from "@/data/questions/bank";
+import { COURSE_QUESTIONS, QUESTIONS } from "@/data/questions/bank";
 import type { Question, QuestionTag } from "@/data/questions/types";
 import { MODULES, moduleById } from "@/data/modules";
 import { QuestionCard } from "@/components/assessment/QuestionCard";
@@ -47,6 +47,8 @@ export function ExamLab() {
   const mine = useMyQuestions((s) => s.questions);
   // the learner's own questions join every practice mode; the built-in bank stays first
   const all = useMemo(() => [...QUESTIONS, ...mine], [mine]);
+  // mixed, timed, failure and adaptive practice draw only on the course modules, not the research-methods questions
+  const course = useMemo(() => [...COURSE_QUESTIONS, ...mine], [mine]);
   const [mode, setMode] = useState<Mode>("topic");
   const [topic, setTopic] = useState("search");
   const [tag, setTag] = useState<QuestionTag | "all">("all");
@@ -78,13 +80,13 @@ export function ExamLab() {
         qs = all.filter((q) => q.module === topic);
         break;
       case "mixed":
-        qs = shuffle(rng, all.slice()).slice(0, 12);
+        qs = shuffle(rng, course.slice()).slice(0, 12);
         break;
       case "timed":
-        qs = shuffle(rng, all.slice()).slice(0, TIMED_N);
+        qs = shuffle(rng, course.slice()).slice(0, TIMED_N);
         break;
       case "failure":
-        qs = all.filter((q) => q.tags.includes("failure"));
+        qs = course.filter((q) => q.tags.includes("failure"));
         break;
       case "mine":
         qs = mine;
@@ -92,7 +94,7 @@ export function ExamLab() {
       case "adaptive": {
         const key = `adaptive-${session}`;
         if (!snapshot.current[key]) {
-          const picks = adaptiveSet(all, useProgress.getState().questions, 12, rng);
+          const picks = adaptiveSet(course, useProgress.getState().questions, 12, rng);
           snapshot.current[key] = picks.map((p) => p.question.id);
           for (const p of picks) reasons.current[p.question.id] = p.reasons;
         }
@@ -164,12 +166,15 @@ export function ExamLab() {
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2 font-mono text-xs text-muted">
         {mode === "topic" && (
-          <select className={selectClass} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label={t("Topic", "主题")}>
+          <select className={`${selectClass} min-w-0 max-w-full`} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label={t("Topic", "主题")}>
             {MODULES.filter((m) => m.assessed).map((m) => (
               <option key={m.id} value={m.id}>
                 {tb(m.title)} ({all.filter((q) => q.module === m.id).length})
               </option>
             ))}
+            <option value="meta-reasoning">
+              {t("Research methods (sandbox, not course)", "研究方法（沙盒，非课程）")} ({all.filter((q) => q.module === "meta-reasoning").length})
+            </option>
           </select>
         )}
         <select className={selectClass} value={tag} onChange={(e) => setTag(e.target.value as QuestionTag | "all")} aria-label={t("Question type", "题型")}>

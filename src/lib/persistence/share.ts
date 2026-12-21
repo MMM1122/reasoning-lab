@@ -1,3 +1,4 @@
+import { validPrereg, type Prereg } from "./prereg";
 import type { Question } from "@/data/questions/types";
 import { isLearnerQuestion } from "@/lib/assessment/learnerQuestions";
 
@@ -21,6 +22,8 @@ export interface SharedEntry {
   interpretation: string;
   alternatives: string;
   nextExperiment: string;
+  /** a pre-registration travels with its lock time and fingerprint, so the receiver can see whether it was changed */
+  prereg?: Prereg;
 }
 
 export interface SharePayload {
@@ -85,6 +88,7 @@ export function toSharedEntry(e: Pick<SharedEntry, "name" | "module"> & Partial<
     nextExperiment: e.nextExperiment ?? "",
   };
   if (e.resultRows?.length) out.resultRows = e.resultRows;
+  if (e.prereg) out.prereg = e.prereg;
   return out;
 }
 
@@ -116,7 +120,13 @@ function validateEntry(e: unknown, validModules: string[]): SharedEntry | null {
   if (!TEXT_FIELDS.every((k) => typeof x[k] === "string")) return null;
   if (!(x.name as string).trim()) return null;
   if (x.resultRows !== undefined && !(Array.isArray(x.resultRows) && x.resultRows.every(isRow))) return null;
-  return toSharedEntry(x as unknown as SharedEntry);
+  let prereg: Prereg | undefined;
+  if (x.prereg !== undefined) {
+    const p = validPrereg(x.prereg);
+    if (!p) return null;
+    prereg = p;
+  }
+  return toSharedEntry({ ...(x as unknown as SharedEntry), prereg });
 }
 
 function validatePayload(data: unknown, validModules: string[]): ShareData | null {

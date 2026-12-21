@@ -18,6 +18,11 @@ import { MODULES } from "@/data/modules";
 import { decodeShareAny, MAX_SHARE_ITEMS, shareFromHash, toSharedEntry, type ShareData } from "@/lib/persistence/share";
 import { ShareLink } from "@/components/learning/ShareLink";
 import { SharedPanel } from "./SharedPanel";
+import { PreregPanel } from "./PreregPanel";
+import { planAchieved } from "@/lib/statistics/achieved";
+import { ReportTour } from "./ReportTour";
+import { emptyPrereg, familyReport, sequenceHolm, sequenceReport, type AlphaBudget, type SequenceProblem, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
 
@@ -36,6 +41,25 @@ function toMarkdown(entries: NotebookEntry[], questions: Question[]): string {
   const out = ["# The Reasoning Lab — Experiment Notebook", "", `Exported ${new Date().toISOString()}`, ""];
   for (const e of entries) {
     out.push(`## ${e.name}`, "", `- Module: ${e.module}`, `- Created: ${new Date(e.createdAt).toISOString()}`, "");
+    if (e.prereg) {
+      const st = preregStatus(e.prereg);
+      const lock = e.prereg.lockedAt ? `locked ${new Date(e.prereg.lockedAt).toISOString()}, fingerprint ${e.prereg.fingerprint}` : "not locked";
+      out.push(`### Pre-registration (${st}; ${lock})`, "", `- Hypothesis: ${e.prereg.hypothesis}`, `- Test: ${e.prereg.test}`, `- Sample size: ${e.prereg.sampleSize}`, `- Decision rule: ${e.prereg.decisionRule}`);
+      const pl = e.prereg.plan;
+      if (pl) {
+        const pw = planPower(pl);
+        const margin = pl.kind === "ratio" && pl.margin !== undefined ? `, ${pl.marginKind} margin ${Math.round(100 * pl.margin)}%` : "";
+        const re = pl.kind === "ratio" && pl.reestimate ? `, SD re-estimated after ${Math.ceil(pl.n / 2)}` : "";
+        const sens = planSensitivity(pl);
+        const ach = planAchieved(pl);
+        const achText = ach ? `, achieved power ${Math.round(100 * (pl.kind === "ratio" && pl.reestimate ? ach.adjusted : ach.fixed))}% from fresh ${ach.pilotN}-instance pilots (${ach.studies ? "simulated" : "exact"})` : "";
+        const sized = sizedFor(pl) !== 0.8 ? `, sized for ${Math.round(100 * sizedFor(pl))}% power` : "";
+        out.push(`- Structured plan: ${pl.kind} test, n = ${pl.n}, alpha = ${pl.alpha}${margin}${re}${sized}${pw === null ? "" : `, planned power ${Math.round(100 * pw)}%`}${achText}${sens ? `, 80% power for effects ${sensitivityShort(sens)}` : ""}`);
+      }
+      const rr = registeredReport(e.prereg);
+      if (rr) out.push(`- Registered report: ${rr.verdict}${rr.p !== undefined ? ` (p = ${rr.p.toFixed(4)})` : ""}; sample reached: ${rr.sizeReached ?? "not checked"}${rr.reestimatedN != null ? ` (re-estimated size ${rr.reestimatedN})` : ""}; test as planned: ${rr.testAsPlanned ?? "not checked"}${rr.withinMargin !== undefined ? `; within margin: ${rr.withinMargin}` : ""}${rr.powerUsed != null ? `; power at the size used: ${Math.round(100 * rr.powerUsed)}%` : ""}${rr.sensitivity ? `; detects (80% power) ${sensitivityShort(rr.sensitivity)}` : ""}`);
+      out.push("");
+    }
     for (const f of FIELDS) if (e[f.key]) out.push(`### ${f.en}`, "", e[f.key], "");
     out.push("### Configuration", "", "```json", JSON.stringify(e.configuration, null, 2), "```", "");
   }
@@ -67,6 +91,9 @@ export function NotebookPage() {
   const [shared, setShared] = useState<ShareData | null>(null);
   const [picking, setPicking] = useState(false);
   const [badShare, setBadShare] = useState(false);
+  const [onlyReports, setOnlyReports] = useState(false);
+  const reportEntries = entries.filter((e) => e.prereg);
+  const listed = onlyReports ? reportEntries : entries;
 
   useEffect(() => {
     let alive = true;
@@ -108,7 +135,8 @@ export function NotebookPage() {
     try {
       const data = JSON.parse(await f.text());
       const list: unknown[] = Array.isArray(data) ? data : Array.isArray(data?.entries) ? data.entries : [];
-      const valid = list.filter(isEntry);
+      // a malformed pre-registration in an imported file is dropped rather than trusted
+      const valid = list.filter(isEntry).map((e) => (e.prereg === undefined ? e : { ...e, prereg: validPrereg(e.prereg) ?? undefined }));
       const qs: Question[] = Array.isArray(data?.questions) ? data.questions.filter(isLearnerQuestion) : [];
       if (!valid.length && !qs.length) throw new Error("none");
       const known = new Set(entries.map((e) => e.id));
@@ -144,6 +172,9 @@ export function NotebookPage() {
         <button className={buttonClass} onClick={() => setSel(add({ name: t("Untitled experiment", "未命名实验"), module: "notebook" }))}>
           + {t("New entry", "新建条目")}
         </button>
+        <button className={buttonClass} onClick={() => setSel(add({ name: t("Pre-registered experiment", "预注册实验"), module: "notebook", prereg: emptyPrereg() }))}>
+          + {t("New pre-registered entry", "新建预注册条目")}
+        </button>
         <button className={buttonClass} onClick={() => downloadJSON("reasoning-lab-notebook.json", { version: 2, entries, questions: myQuestions })} disabled={!entries.length && !myQuestions.length}>
           ⤓ JSON
         </button>
@@ -159,7 +190,21 @@ export function NotebookPage() {
         </button>
         {msg && <span className="font-mono text-xs text-muted">{msg}</span>}
       </div>
+      <ReportTour
+        entries={entries}
+        onStart={() => setSel(add({ name: t("Registered report: powered CDCL pick", "注册报告：功效检验的 CDCL 选择"), module: "notebook", prereg: emptyPrereg() }))}
+        onOpen={(id) => (setSel(id), history.replaceState(null, "", `#${id}`))}
+      />
       {picking && <SharePicker entries={entries} questions={myQuestions} onClose={() => setPicking(false)} />}
+      {reportEntries.length > 0 && (
+        <ReportsPanel
+          entries={entries}
+          only={onlyReports}
+          onToggle={() => setOnlyReports((v) => !v)}
+          onOpen={(id) => (setSel(id), history.replaceState(null, "", `#${id}`))}
+          onExport={() => download("reasoning-lab-registered-reports.md", toMarkdown(reportEntries, []), "text/markdown")}
+        />
+      )}
 
       {!entries.length ? (
         <div className="border border-line p-6 text-sm text-muted">
@@ -175,7 +220,7 @@ export function NotebookPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <ul className="max-h-[70vh] list-none space-y-1 overflow-auto pl-0">
-            {entries.map((e) => (
+            {listed.map((e) => (
               <li key={e.id}>
                 <button onClick={() => (setSel(e.id), history.replaceState(null, "", `#${e.id}`))} className={`w-full text-left ${cur?.id === e.id ? btnActive : buttonClass} block`}>
                   <div className="truncate">{e.name}</div>
@@ -224,11 +269,24 @@ export function NotebookPage() {
                   </>
                 )}
               </div>
+              {cur.prereg ? (
+                <PreregPanel prereg={cur.prereg} results={cur.results} onChange={(p) => update(cur.id, { prereg: p })} onResults={(text) => update(cur.id, { results: cur.results ? `${cur.results}\n${text}` : text })} />
+              ) : (
+                <button className={buttonClass} onClick={() => update(cur.id, { prereg: emptyPrereg() })}>
+                  + {t("Add a pre-registration", "添加预注册")}
+                </button>
+              )}
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {FIELDS.map((f) => (
                   <label key={f.key} className={`flex flex-col gap-1 ${f.key === "results" ? "md:col-span-2" : ""}`}>
                     <span className="font-mono text-[11px] uppercase tracking-wider text-muted">{lang === "zh" ? `${f.zh} (${f.en})` : f.en}</span>
-                    <textarea className="min-h-20 border border-line bg-bg p-2 font-mono text-[12.5px] text-fg" placeholder={tb(f.hint)} value={cur[f.key]} onChange={(e) => update(cur.id, { [f.key]: e.target.value })} />
+                    <textarea
+                      className="min-h-20 border border-line bg-bg p-2 font-mono text-[12.5px] text-fg disabled:opacity-60"
+                      placeholder={f.key === "results" && !resultsOpen(cur.prereg) && !cur.results ? t("Lock the pre-registration above before adding results.", "添加结果之前，先锁定上面的预注册。") : tb(f.hint)}
+                      value={cur[f.key]}
+                      disabled={f.key === "results" && !resultsOpen(cur.prereg) && !cur.results}
+                      onChange={(e) => update(cur.id, { [f.key]: e.target.value })}
+                    />
                   </label>
                 ))}
               </div>
@@ -305,3 +363,125 @@ function SharePicker({ entries, questions, onClose }: { entries: NotebookEntry[]
     </section>
   );
 }
+
+/** All pre-registered entries with status and verdict, Holm's correction across the locked ones, a list filter and an export. */
+function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: NotebookEntry[]; only: boolean; onToggle: () => void; onOpen: (id: string) => void; onExport: () => void }) {
+  const { t } = useT();
+  const rows = familyReport(entries);
+  const family = rows.filter((r) => r.holm !== null);
+  const statusName: Record<string, string> = { draft: t("draft", "草稿"), locked: t("locked", "已锁定"), late: t("late", "事后"), altered: t("altered", "被改动") };
+  const verdictName: Record<string, string> = { support: t("support", "支持"), against: t("against", "相反"), "no-effect": t("no effect", "无效果"), "non-inferior": t("non-inferior", "非劣效"), inconclusive: t("inconclusive", "不确定") };
+  const pw = (x: number | null) => (x === null ? "—" : `${Math.round(100 * x)}%`);
+  return (
+    <section className="mb-4 border border-line p-3" data-reports-panel={`${rows.length}|${family.length}|${rows.filter((r) => r.survives).length}`}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-accent-2">{t("Registered reports", "注册报告")}</span>
+        <button className={only ? btnActive : buttonClass} onClick={onToggle} aria-pressed={only}>
+          {t(`Show only these (${rows.length})`, `只显示这些（${rows.length}）`)}
+        </button>
+        <button className={buttonClass} onClick={onExport}>
+          ⤓ {t("Markdown (registered reports only)", "Markdown（仅注册报告）")}
+        </button>
+      </div>
+      <div className="max-w-full overflow-x-auto">
+        <table className="w-full border-collapse font-mono text-[11.5px]" aria-label={t("Registered reports", "注册报告")}>
+          <thead>
+            <tr className="border-b border-line text-left text-muted">
+              <th className="px-2 py-1 font-normal">{t("entry", "条目")}</th>
+              <th className="px-2 py-1 font-normal">{t("status", "状态")}</th>
+              <th className="px-2 py-1 font-normal">{t("verdict", "结论")}</th>
+              <th className="px-2 py-1 font-normal">{t("planned power", "计划功效 (planned power)")}</th>
+              <th className="px-2 py-1 font-normal">{t("detects", "可检测 (detects)")}</th>
+              <th className="px-2 py-1 font-normal">p</th>
+              <th className="px-2 py-1 font-normal">{t("Holm p", "Holm p")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-line/40" data-report-row={r.name} data-holm={r.holm === null ? "" : round(r.holm, 4)} data-survives={String(r.survives)}>
+                <td className="px-2 py-0.5">
+                  <button className="text-left text-accent underline" onClick={() => onOpen(r.id)}>
+                    {r.name}
+                  </button>
+                </td>
+                <td className={`px-2 py-0.5 ${r.status === "locked" ? "text-solution" : r.status === "draft" ? "text-muted" : "text-warn"}`}>{statusName[r.status]}</td>
+                <td className="px-2 py-0.5">{r.verdict ? verdictName[r.verdict] : "—"}</td>
+                <td className={`px-2 py-0.5 ${r.powerUsed !== null && r.plannedPower !== null && r.powerUsed < r.plannedPower - 0.005 ? "text-warn" : ""}`} data-report-planned-power={r.plannedPower === null ? "" : Math.round(100 * r.plannedPower)}>
+                  {pw(r.plannedPower)}
+                  {r.powerUsed !== null && r.plannedPower !== null && Math.abs(r.powerUsed - r.plannedPower) >= 0.005 ? ` → ${pw(r.powerUsed)}` : ""}
+                  {r.sizedFor !== null && r.sizedFor !== 0.8 && (
+                    <span className="text-muted" data-report-sized-for={Math.round(100 * r.sizedFor)}>
+                      {t(` (sized for ${Math.round(100 * r.sizedFor)}%)`, `（按 ${Math.round(100 * r.sizedFor)}% 确定规模）`)}
+                    </span>
+                  )}
+                </td>
+                <td className="px-2 py-0.5" data-report-detects={r.sensitivity ? sensitivityShort(r.sensitivity) : ""}>{r.sensitivity ? sensitivityShort(r.sensitivity) : "—"}</td>
+                <td className="px-2 py-0.5">{r.p === null ? "—" : round(r.p, 4)}</td>
+                <td className={`px-2 py-0.5 ${r.survives ? "text-solution" : ""}`}>{r.holm === null ? "—" : round(r.holm, 4)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        {t(
+          `Holm's correction runs over the ${family.length} report${family.length === 1 ? "" : "s"} that were locked before their results and have a sign-test p-value; ${rows.filter((r) => r.survives).length} still support their hypothesis after it. Late, altered and unlocked plans are listed but left out of the family, and interval reports are judged by their interval alone. Planned power is the plan's chance of finding the effect it was sized for (an arrow gives the power at the size actually used); an inconclusive result from a plan with low power says little. "Detects" is the smallest effect the test had 80% power for at the size used: a ratio at or below it for a saving or non-inferiority, a range for equivalence, a win share for sign and sequential tests. Each new test you register raises the bar for all of them.`,
+          `Holm 校正作用于 ${family.length} 份在结果之前锁定且有符号检验 p 值的报告；校正后仍有 ${rows.filter((r) => r.survives).length} 份支持其假设。事后的、被改动的和未锁定的计划会列出，但不计入这一族；区间报告只按其区间判断。计划功效是计划找到其设定效果的概率（箭头给出按实际样本量的功效）；功效低的计划得出“不确定”，说明不了什么。“可检测 (detects)”是检验在实际样本量下有 80% 功效的最小效果：节省或非劣效时是不高于它的比率，等效时是一个范围，符号检验和序贯检验时是胜率。你每注册一个新检验，都会抬高所有检验的门槛。`,
+        )}
+      </p>
+      {(() => {
+        const locked = entries.filter((e) => e.prereg && preregStatus(e.prereg) === "locked");
+        if (locked.length < 2) return null;
+        const chance = 1 - locked.reduce((q, e) => q * (1 - (e.prereg!.plan?.alpha ?? 0.05)), 1);
+        return (
+          <p className="mt-1 text-xs text-muted" data-reports-anyfalse={`${locked.length}|${round(100 * chance, 1)}`}>
+            {t(
+              `The tries add up: if none of the ${locked.length} locked hypotheses were true, the chance that at least one would still pass at its own α is up to ${round(100 * chance, 1)}% (1 − ∏(1 − α)). To keep it at 5% overall, decide how many tries there will be before the first, and give each a share of the 5%.`,
+              `尝试会累加：如果 ${locked.length} 个已锁定的假设都不成立，至少一个仍按其自身 α 通过的概率最高可达 ${round(100 * chance, 1)}%（1 − ∏(1 − α)）。要让总体保持在 5%，应在第一次之前决定尝试的次数，并给每次分配 5% 的一份。`,
+            )}
+          </p>
+        );
+      })()}
+      {(() => {
+        const items = entries.filter((e) => e.prereg?.plan && e.prereg.plan.kind !== "ratio" && preregStatus(e.prereg) === "locked").map((e) => ({ budget: (e.prereg!.plan as { budget?: AlphaBudget }).budget, alpha: e.prereg!.plan!.alpha, p: registeredReport(e.prereg!)?.p ?? null }));
+        // weighted Holm within each sequence, over the tries that have a p-value (not when a try number is used twice)
+        const holmOf = (q: { name: string; tries: number; rule: AlphaBudget["rule"]; problems: SequenceProblem[] }) => {
+          if (q.problems.includes("repeat") || q.problems.includes("tries") || q.problems.includes("rule")) return null;
+          const ps = new Map<number, number>();
+          for (const x of items) if (x.budget?.name === q.name && x.p !== null) ps.set(x.budget.index, x.p);
+          return ps.size ? { ps, adj: sequenceHolm(q.tries, q.rule, ps) } : null;
+        };
+        const seqs = sequenceReport(items);
+        if (!seqs.length) return null;
+        const pname: Record<SequenceProblem, string> = { tries: t("tries differ", "尝试次数不一致"), rule: t("rules differ", "规则不一致"), repeat: t("a try number used twice", "尝试编号重复"), over: t("more than 5% spent", "花掉超过 5%") };
+        return (
+          <ul className="mt-1 space-y-0.5 text-xs" data-reports-sequences={seqs.length}>
+            {seqs.map((q) => (
+              <li key={q.name} className={q.problems.length ? "text-warn" : "text-muted"} data-reports-sequence={q.name} data-spent={round(100 * q.spent, 3)} data-problems={q.problems.join(",")}>
+                {t(
+                  `Sequence "${q.name}" (${q.tries} tries, ${q.rule === "even" ? "even shares" : "front-loaded"}): locked tries ${q.indexes.join(", ")} spent ${round(100 * q.spent, 3)}% of 5%, ${round(100 * q.left, 3)}% left.`,
+                  `序列“${q.name}”（${q.tries} 次尝试，${q.rule === "even" ? "平均分配" : "前重"}）：已锁定的尝试 ${q.indexes.join("、")} 花掉 5% 中的 ${round(100 * q.spent, 3)}%，剩 ${round(100 * q.left, 3)}%。`,
+                )}
+                {q.problems.length > 0 && t(` Check: ${q.problems.map((x) => pname[x]).join("; ")}.`, ` 请检查：${q.problems.map((x) => pname[x]).join("；")}。`)}
+                {(() => {
+                  const h = holmOf(q);
+                  if (!h) return null;
+                  const list = [...h.adj.entries()].sort((a, b) => a[0] - b[0]);
+                  return (
+                    <span className="block font-mono text-[11px]" data-reports-sequence-holm={list.map(([i, v]) => `${i}:${round(v, 4)}`).join("|")}>
+                      {t(
+                        `Within the sequence (weighted Holm, each try weighted by its planned share, tries not yet run counted as p = 1): ${list.map(([i, v]) => `try ${i} p = ${round(h.ps.get(i)!, 4)} → ${round(v, 4)}${v < 0.05 ? " (passes)" : ""}`).join("; ")}.`,
+                        `序列内（加权 Holm 校正 (weighted Holm)，每次尝试按计划份额加权，尚未运行的尝试按 p = 1 计）：${list.map(([i, v]) => `第 ${i} 次 p = ${round(h.ps.get(i)!, 4)} → ${round(v, 4)}${v < 0.05 ? "（通过）" : ""}`).join("；")}。`,
+                      )}
+                    </span>
+                  );
+                })()}
+              </li>
+            ))}
+          </ul>
+        );
+      })()}
+    </section>
+  );
+}
+

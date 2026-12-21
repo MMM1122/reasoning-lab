@@ -1,6 +1,7 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { Prereg } from "@/lib/persistence/prereg";
 
 export interface NotebookEntry {
   id: string;
@@ -18,6 +19,8 @@ export interface NotebookEntry {
   interpretation: string;
   alternatives: string;
   nextExperiment: string;
+  /** an optional pre-registration, locked before results are added */
+  prereg?: Prereg;
 }
 
 interface NotebookState {

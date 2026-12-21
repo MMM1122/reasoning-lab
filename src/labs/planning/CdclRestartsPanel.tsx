@@ -11,6 +11,7 @@ import { Panel, Slider } from "@/components/simulation/StatePanel";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { toCSV, round } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 /** Colour follows the variant, whichever are shown. */
 const COLOR: Record<CdclVariant, string> = { plain: "var(--series-1)", restarts: "var(--series-2)", deletion: "var(--series-3)", both: "var(--series-4)" };
@@ -181,13 +182,13 @@ export function CdclRestartsPanel() {
                 )}
               </p>
             )}
-            <div className="h-64 w-full" role="img" aria-label={t("Learned clauses held against conflicts, one line per variant", "保存的学习子句数随冲突数变化，每种变体一条线")}>
+            <div className="h-64 w-full">
               <ResponsiveContainer>
-                <LineChart margin={{ top: 8, right: 12, bottom: 14, left: 4 }}>
+                <LineChart margin={{ top: 8, right: 12, bottom: 14, left: 4 }} title={t("Learned clauses held against conflicts", "保存的学习子句数随冲突数变化")} desc={t("Learned clauses held after each conflict, one line per variant." + CHART_KEYS.en, "每次冲突后保存的学习子句数，每种变体一条线。" + CHART_KEYS.zh)}>
                   <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" vertical={false} />
                   <XAxis dataKey="conflicts" type="number" domain={[0, "dataMax"]} allowDecimals={false} stroke="var(--muted)" fontSize={11} label={{ value: t("conflicts", "冲突数"), position: "insideBottom", offset: -8, fill: "var(--muted)", fontSize: 11 }} />
                   <YAxis stroke="var(--muted)" fontSize={11} allowDecimals={false} label={{ value: t("learned clauses held", "保存的学习子句"), angle: -90, position: "insideLeft", fill: "var(--muted)", fontSize: 11, dy: 50 }} />
-                  <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} itemStyle={{ color: "var(--text)" }} labelStyle={{ color: "var(--muted)" }} labelFormatter={(l) => t(`after ${l} conflicts`, `${l} 次冲突后`)} />
+                  <Tooltip {...tooltipStyle} labelFormatter={(l) => t(`after ${l} conflicts`, `${l} 次冲突后`)} />
                   <Legend verticalAlign="top" itemSorter={null} wrapperStyle={{ fontSize: 11, paddingBottom: 6 }} formatter={(value) => <span style={{ color: "var(--text)" }}>{value}</span>} />
                   {shown.rows.map((r) => (
                     <Line key={r.variant} data={r.history} dataKey="learnedLive" name={names[r.variant]} stroke={COLOR[r.variant]} strokeWidth={2} strokeDasharray={DASH[r.variant]} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />

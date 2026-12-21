@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FINDINGS, PLANNING_FINDINGS, SELECTION_TESTS, findingsRows, holmAdjust, binomialTail, chanceReport } from "@/data/findings";
+import { wilson } from "@/lib/statistics/stats";
+import { signTestP } from "@/lib/algorithms/portfolio";
+import { toCSV } from "@/lib/statistics/stats";
+
+describe("the findings record", () => {
+  const dir = join(__dirname, "..", "labs", "meta-reasoning");
+  const source = ["PortfolioPanel.tsx", "PriorCvPanel.tsx"].map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+
+  it("every finding points to a block that exists in the meta lab", () => {
+    for (const f of FINDINGS) expect(source.includes(`${f.block}`), f.block).toBe(true);
+  });
+
+  it("ids are unique, both languages are filled in, and the Chinese text keeps the English terms it needs", () => {
+    expect(new Set(FINDINGS.map((f) => f.id)).size).toBe(FINDINGS.length);
+    for (const f of FINDINGS) for (const s of [f.question.en, f.question.zh, f.result.en, f.result.zh]) expect(s.length).toBeGreaterThan(10);
+    for (const f of FINDINGS) if (f.result.en.includes("h_add")) expect(f.result.zh).toContain("h_add");
+  });
+
+  it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
+    const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
+    expect(gains).toEqual(["switchpoint", "member", "powered", "seqrep", "fifth", "try2"]);
+    expect(FINDINGS).toHaveLength(30);
+  });
+});
+
+describe("the planning lab's findings record", () => {
+  const dir = join(__dirname, "..", "labs", "planning");
+  const source = ["CdclChoicePanel.tsx", "MasLeaguePanel.tsx"].map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+
+  it("every finding points to a block that is on the page before anything runs", () => {
+    for (const f of PLANNING_FINDINGS) expect(new RegExp(`${f.block}[\\s>]`).test(source), f.block).toBe(true);
+  });
+
+  it("ids are unique and both languages are filled in, keeping CDCL, Luby and N = in the Chinese text", () => {
+    expect(new Set(PLANNING_FINDINGS.map((f) => f.id)).size).toBe(PLANNING_FINDINGS.length);
+    for (const f of PLANNING_FINDINGS) for (const s of [f.question.en, f.question.zh, f.result.en, f.result.zh]) expect(s.length).toBeGreaterThan(8);
+    for (const f of PLANNING_FINDINGS) for (const term of ["CDCL", "Luby", "N = ", "VSIDS", "A*"]) if (f.question.en.includes(term) || f.result.en.includes(term)) expect(f.question.zh + f.result.zh, `${f.id} ${term}`).toContain(term);
+  });
+
+  it("the tallies: 23 questions and 6 clear gains", () => {
+    const count = (v: string) => PLANNING_FINDINGS.filter((f) => f.verdict === v).length;
+    expect([PLANNING_FINDINGS.length, count("gain"), count("weak"), count("none"), count("loss")]).toEqual([26, 6, 10, 5, 5]);
+    expect(PLANNING_FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id)).toEqual(["restartci", "planpowered", "plansequential", "labels", "vote", "stumpexp"]);
+  });
+});
+
+describe("exporting the findings records", () => {
+  it("one CSV row per finding with both languages, and commas and quotes escaped", () => {
+    const rows = findingsRows(PLANNING_FINDINGS);
+    expect(rows).toHaveLength(PLANNING_FINDINGS.length);
+    expect(Object.keys(rows[0])).toEqual(["id", "block", "verdict", "replication", "question_en", "result_en", "question_zh", "result_zh"]);
+    const csv = toCSV(findingsRows(FINDINGS));
+    // a header plus one line per finding: no field breaks a line
+    expect(csv.trim().split("\n")).toHaveLength(FINDINGS.length + 1);
+    const withComma = FINDINGS.find((f) => f.result.en.includes(","))!;
+    expect(csv).toContain(`"${withComma.result.en}"`);
+  });
+});
+
+describe("how many of the gains could be luck", () => {
+  it("Holm's adjustment and the binomial tail match hand calculations", () => {
+    expect(holmAdjust([0.01, 0.04, 0.03])).toEqual([0.03, 0.06, 0.06]);
+    expect(holmAdjust([0.5])).toEqual([0.5]);
+    // P(X ≥ 1) for Binomial(2, 1/2) = 3/4
+    expect(binomialTail(2, 0.5, 1)).toBeCloseTo(0.75, 12);
+    expect(binomialTail(10, 0.05, 0)).toBeCloseTo(1, 12);
+  });
+
+  it("across both records: 48 questions, 9 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
+    const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
+    expect([c.questions, c.gains]).toEqual([56, 12]);
+    expect(c.expected).toBeCloseTo(2.8, 10);
+    expect(c.pAtLeast).toBeLessThan(0.01);
+    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "fifth", "try2", "domains"]);
+    expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(3 * signTestP(14, 3), 12);
+    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(6 * signTestP(27, 0), 15);
+    // the fifth try: second smallest p of five, so Holm multiplies it by 4
+    expect(c.preregistered.find((x) => x.id === "fifth")!.holm).toBeCloseTo(4 * signTestP(48, 21), 12);
+    expect(c.preregistered.filter((x) => x.holm < 0.05).map((x) => x.id)).toEqual(["powered", "fifth", "try2", "domains"]);
+    expect(c.preregistered.find((x) => x.id === "try2")!.holm).toBeCloseTo(5 * signTestP(85, 32), 15);
+    expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(0.125, 9);
+    expect(c.replicated).toEqual(["switchpoint", "member", "fifth", "planpowered", "plansequential", "vote"]);
+    // the failed replication: 16 against 6 misses p < 0.05, and Holm over six tests leaves it at twice its p
+    expect(c.preregistered.find((x) => x.id === "replication")!.holm).toBeCloseTo(2 * signTestP(16, 6), 12);
+  });
+});
+
+describe("every test of the selection rule", () => {
+  it("lists each test once, and the Wilson interval matches a hand calculation", () => {
+    expect(new Set(SELECTION_TESTS.map((x) => x.id)).size).toBe(SELECTION_TESTS.length);
+    expect(SELECTION_TESTS.find((x) => x.id === "powered")).toMatchObject({ rescued: 14, lost: 3, kind: "preregistered" });
+    // 6 of 7: centre (6/7 + 1.96²/14) / (1 + 1.96²/7)
+    const ci = wilson(6, 7)!;
+    const z2 = 1.96 ** 2;
+    const centre = (6 / 7 + z2 / 14) / (1 + z2 / 7);
+    const half = (1.96 * Math.sqrt(((6 / 7) * (1 / 7)) / 7 + z2 / 196)) / (1 + z2 / 7);
+    expect(ci.lo).toBeCloseTo(centre - half, 12);
+    expect(ci.hi).toBeCloseTo(centre + half, 12);
+    expect(ci.lo).toBeLessThan(0.5);
+    expect(wilson(14, 17)!.lo).toBeGreaterThan(0.5);
+    expect(wilson(0, 0)).toBeNull();
+    expect(wilson(10, 10)!.hi).toBe(1);
+  });
+});

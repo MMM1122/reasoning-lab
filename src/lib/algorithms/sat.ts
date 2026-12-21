@@ -226,8 +226,19 @@ export function dpllFrames(clauses: Clause[], trace: DpllStep[]): DpllFrame[] {
 export interface CdclResult extends DpllResult {
   /** work spent choosing decision variables: variables scanned, or heap comparisons with the heap */
   choiceSteps: number;
+  /** times the saved phases were replaced (rephasing) */
+  rephases: number;
+  /** walk rephasing: WalkSAT flips made, over all walks */
+  walkFlips: number;
+  /** partial restarts: decision levels kept, summed over restarts */
+  reusedLevels: number;
   /** clauses learned from conflicts (all of them are implied by the input) */
   learnedCount: number;
+  /** literals in all learned clauses (their mean length is learnedLits / learnedCount) */
+  learnedLits: number;
+  /** decayProbe: the decay chosen, and the literals read by the probes (included in reads / otherReads) */
+  probeDecay?: number;
+  probeReads?: number;
   /** the first learned clauses, kept for display */
   learned: Clause[];
   /** backjumps that skipped at least one decision level (plain backtracking never does) */
@@ -259,6 +270,16 @@ export interface CdclOptions {
   /** restart (keep the learned clauses, undo every decision) after luby(k) · restartUnit conflicts */
   restarts?: boolean;
   restartUnit?: number;
+  /** geometric restarts instead of Luby: the k-th restart comes after restartUnit · restartGeometric^(k−1) conflicts */
+  restartGeometric?: number;
+  /**
+   * adaptive (glucose-style) restarts instead of a schedule: restart when at least `restartWindow` conflicts have passed
+   * since the last restart and the mean LBD (number of distinct decision levels) of the last `restartWindow` learned
+   * clauses, times this factor, exceeds the mean LBD over the whole run, i.e. when recent clauses are worse than usual
+   */
+  restartGlucose?: number;
+  /** window for restartGlucose (default 50) */
+  restartWindow?: number;
   /** when the learned clauses exceed a limit, delete the less active half (never binary clauses or reasons) */
   deletion?: boolean;
   /** the first limit; it grows by 10% after each reduction */
@@ -277,10 +298,44 @@ export interface CdclOptions {
   heap?: boolean;
   /** decide a variable's last value instead of always trying true first */
   phaseSaving?: boolean;
+  /** VSIDS decay: after each conflict the bump grows by 1 / decay, so older bumps count for less (default 0.95; 1 = no decay) */
+  decay?: number;
+  /**
+   * choose the decay by a probe: run up to this many conflicts at each of DECAYS; if a probe finishes, keep the cheapest
+   * finished one, otherwise restart from scratch with the decay whose probe learned the shortest clauses on average.
+   * Every probe's reads and conflicts are added to the result.
+   */
+  decayProbe?: number;
+  /**
+   * race the decays: run all of DECAYS side by side, one conflict each in turn, and stop when the first finishes. The
+   * result is the winner's; every other decay is charged the reads it makes up to the winner's conflict count (at most
+   * one conflict more than an exact interleaving, so the charge errs high).
+   */
+  decayRace?: boolean;
   /** phase saving only for the variables v with phaseMask[v] true (the rest always try true first) */
   phaseMask?: ArrayLike<boolean>;
+  /** phase saving only for variables bumped (seen in conflict analysis) within the last `phaseRecent` conflicts */
+  phaseRecent?: number;
   /** phase saving, except for the variables of the most recent learned clause (they try true first) */
   phaseSkipLearned?: boolean;
+  /**
+   * rephasing, with restarts and phase saving: every `rephaseEvery` restarts, replace the saved phases by all-true
+   * ("true") or by the longest partial assignment seen at a conflict ("best"; copying it is counted as reads), or
+   * ("walk") by the result of a short seeded WalkSAT run on the input clauses that starts from that best assignment
+   * (unassigned variables start true) and keeps the assignment with the fewest unsatisfied clauses it met; every
+   * clause the walk touches counts as one read
+   */
+  rephase?: "true" | "best" | "walk";
+  rephaseEvery?: number;
+  /**
+   * partial restarts: instead of going back to level 0, keep the decision levels whose decision variable is at least
+   * as active as the variable the solver would decide next (finding it scans the variables, counted as choice steps);
+   * those levels would most likely be rebuilt the same way right after a full restart
+   */
+  restartReuse?: boolean;
+  /** walk rephasing: flips per walk (default the number of variables) and the seed of its random choices */
+  walkFlips?: number;
+  walkSeed?: number;
 }
 
 /**
@@ -292,6 +347,36 @@ export interface CdclOptions {
  * preferred for decisions (a simple activity score, bumped on each learned clause and slowly decayed).
  */
 export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): CdclResult {
+  if (opts.decayRace) {
+    const { decayRace: _race, decayProbe: _probe, ...rest } = opts;
+    void _race;
+    void _probe;
+    const runs = DECAYS.map((decay) => ({ decay, r: cdcl(nVars, input, { ...rest, decay }) }));
+    const done = runs.filter((x) => !x.r.capped);
+    // nobody finished within the caps: every decay ran its whole budget, and the result is the first one's (capped)
+    const win = done.length ? done.reduce((b, x) => (x.r.conflicts < b.r.conflicts ? x : b)) : runs[0];
+    const others = runs.filter((x) => x !== win).map((x) => (done.length ? cdcl(nVars, input, { ...rest, decay: x.decay, maxConflicts: win.r.conflicts }) : x.r));
+    const sum = (f: (r: CdclResult) => number) => others.reduce((a, r) => a + f(r), 0);
+    return { ...win.r, reads: win.r.reads + sum((r) => r.reads), otherReads: win.r.otherReads + sum((r) => r.otherReads), conflicts: win.r.conflicts + sum((r) => r.conflicts), probeDecay: done.length ? win.decay : undefined, probeReads: sum((r) => r.reads + r.otherReads) };
+  }
+  if (opts.decayProbe) {
+    const { decayProbe, ...rest } = opts;
+    const probes = DECAYS.map((decay) => ({ decay, r: cdcl(nVars, input, { ...rest, decay, maxConflicts: Math.min(decayProbe, rest.maxConflicts ?? 200000) }) }));
+    const cost = (r: CdclResult) => r.reads + r.otherReads;
+    const probeReads = probes.reduce((a, p) => a + cost(p.r), 0);
+    const probeConflicts = probes.reduce((a, p) => a + p.r.conflicts, 0);
+    const finished = probes.filter((p) => !p.r.capped);
+    // a finished probe is the answer (ties: the earlier decay); its own reads are already in probeReads
+    if (finished.length) {
+      const best = finished.reduce((b, p) => (cost(p.r) < cost(b.r) ? p : b));
+      return { ...best.r, reads: best.r.reads + probeReads - cost(best.r), conflicts: probeConflicts, probeDecay: best.decay, probeReads: probeReads - cost(best.r) };
+    }
+    const meanLen = (r: CdclResult) => (r.learnedCount ? r.learnedLits / r.learnedCount : Infinity);
+    const pick = probes.reduce((b, p) => (meanLen(p.r) < meanLen(b.r) ? p : b));
+    const left = rest.maxReads !== undefined ? Math.max(0, rest.maxReads - probeReads) : undefined;
+    const r = cdcl(nVars, input, { ...rest, decay: pick.decay, ...(left !== undefined ? { maxReads: left } : {}) });
+    return { ...r, reads: r.reads + probeReads, conflicts: r.conflicts + probeConflicts, probeDecay: pick.decay, probeReads };
+  }
   const maxConflicts = opts.maxConflicts ?? 200000;
   const keep = opts.keepLearned ?? 20;
   const clauses: Clause[] = input.map((c) => [...new Set(c)]);
@@ -303,8 +388,16 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     deleted = 0,
     live = 0,
     limit = opts.firstLimit ?? Math.max(50, Math.floor(nInput / 3)),
-    restartAt = (opts.restartUnit ?? 32) * luby(1),
+    restartAt = (opts.restartUnit ?? 32) * (opts.restartGeometric ? 1 : luby(1)),
     sinceRestart = 0;
+  // glucose-style restarts: a ring of the last `win` LBDs and the run's LBD sum
+  const win = opts.restartWindow ?? 50;
+  const lbdRing = new Float64Array(win);
+  let lbdRingSum = 0,
+    lbdSum = 0,
+    lbdCount = 0;
+  const lbdLevels = new Int32Array(nVars + 2);
+  let lbdStamp = 0;
   const every = opts.sampleEvery ?? 1;
   const history: CdclResult["history"] = [];
   const watchedMode = !!opts.watched;
@@ -315,10 +408,85 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
   const maxReads = opts.maxReads ?? Infinity;
   const useHeap = !!opts.heap;
   const saved = new Int8Array(nVars + 1);
+  // rephasing: the longest partial assignment seen at a conflict
+  const best = new Int8Array(nVars + 1);
+  let bestLen = 0,
+    rephases = 0,
+    walkFlipsDone = 0,
+    reusedLevels = 0;
+  const walkRng = mulberry32(opts.walkSeed ?? 1);
+  /** WalkSAT from `start` on the input clauses: noise 0.5, otherwise the flip that breaks fewest clauses */
+  const walk = (start: Int8Array): Int8Array => {
+    const a = new Int8Array(nVars + 1);
+    for (let v = 1; v <= nVars; v++) a[v] = start[v] === -1 ? -1 : 1;
+    const pos: number[][] = Array.from({ length: nVars + 1 }, () => []),
+      neg: number[][] = Array.from({ length: nVars + 1 }, () => []);
+    const tc = new Int32Array(nInput);
+    const unsat: number[] = [],
+      where = new Int32Array(nInput).fill(-1);
+    const add = (ci: number) => {
+      where[ci] = unsat.length;
+      unsat.push(ci);
+    };
+    const drop = (ci: number) => {
+      const i = where[ci],
+        last = unsat.pop()!;
+      if (last !== ci) {
+        unsat[i] = last;
+        where[last] = i;
+      }
+      where[ci] = -1;
+    };
+    for (let ci = 0; ci < nInput; ci++) {
+      for (const l of clauses[ci]) {
+        (l > 0 ? pos : neg)[Math.abs(l)].push(ci);
+        if ((l > 0 ? 1 : -1) === a[Math.abs(l)]) tc[ci]++;
+      }
+      otherReads += clauses[ci].length;
+      if (tc[ci] === 0) add(ci);
+    }
+    const bestA = a.slice();
+    let bestUnsat = unsat.length;
+    const flips = opts.walkFlips ?? nVars;
+    for (let f = 0; f < flips && unsat.length; f++) {
+      const c = clauses[unsat[Math.floor(walkRng() * unsat.length)]];
+      otherReads++;
+      let x: number;
+      if (walkRng() < 0.5) x = Math.abs(c[Math.floor(walkRng() * c.length)]);
+      else {
+        // break count: clauses that x's current literal alone satisfies
+        let bx = 0,
+          bb = Infinity;
+        for (const l of c) {
+          const v = Math.abs(l);
+          const mine = a[v] === 1 ? pos[v] : neg[v];
+          let br = 0;
+          for (const ci of mine) if (tc[ci] === 1) br++;
+          otherReads += mine.length;
+          if (br < bb) [bb, bx] = [br, v];
+        }
+        x = bx;
+      }
+      const was = a[x] === 1 ? pos[x] : neg[x],
+        now = a[x] === 1 ? neg[x] : pos[x];
+      a[x] = a[x] === 1 ? -1 : 1;
+      walkFlipsDone++;
+      for (const ci of was) if (--tc[ci] === 0) add(ci);
+      for (const ci of now) if (tc[ci]++ === 0) drop(ci);
+      otherReads += was.length + now.length;
+      if (unsat.length < bestUnsat) {
+        bestUnsat = unsat.length;
+        bestA.set(a);
+      }
+    }
+    return bestA;
+  };
   const value = new Int8Array(nVars + 1);
   const level = new Int32Array(nVars + 1);
   const reason = new Int32Array(nVars + 1).fill(-1);
   const activity = new Float64Array(nVars + 1);
+  // phaseRecent: the conflict at which each variable was last bumped (-Infinity: never)
+  const lastBump = new Float64Array(nVars + 1).fill(-Infinity);
   let inc = 1;
   const occ: number[][] = Array.from({ length: 2 * nVars + 2 }, () => []);
   const li = (l: number) => 2 * Math.abs(l) + (l < 0 ? 1 : 0);
@@ -340,6 +508,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     propagations = 0,
     conflicts = 0,
     learnedCount = 0,
+    learnedLits = 0,
     longJumps = 0,
     maxJump = 0,
     qhead = 0;
@@ -361,6 +530,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     capped,
     trace: [],
     learnedCount,
+    learnedLits,
     learned,
     longJumps,
     maxJump,
@@ -372,6 +542,9 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     reads,
     otherReads,
     choiceSteps,
+    rephases,
+    walkFlips: walkFlipsDone,
+    reusedLevels,
   });
   // empty input clauses, then unit clauses at level 0
   for (let i = 0; i < clauses.length; i++) {
@@ -539,6 +712,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         if (seen[v] || level[v] === 0) continue;
         seen[v] = 1;
         activity[v] += inc;
+        lastBump[v] = conflicts;
         if (useHeap) heapUp(v);
         if (level[v] === dl()) pathC++;
         else out.push(q);
@@ -553,7 +727,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     for (const q of out) seen[Math.abs(q)] = 0;
     let back = 0;
     for (let i = 1; i < out.length; i++) back = Math.max(back, level[Math.abs(out[i])]);
-    inc /= 0.95;
+    inc /= opts.decay ?? 0.95;
     clauseInc /= 0.999;
     if (inc > 1e100) {
       for (let v = 1; v <= nVars; v++) activity[v] *= 1e-100;
@@ -586,7 +760,30 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       conflicts++;
       if (dl() === 0) return result(false);
       if (conflicts > maxConflicts) return result(false, true);
+      if ((opts.rephase === "best" || opts.rephase === "walk") && trail.length > bestLen) {
+        bestLen = trail.length;
+        for (const l of trail) best[Math.abs(l)] = l > 0 ? 1 : -1;
+        otherReads += trail.length;
+      }
       const { clause, back } = analyze(confl);
+      if (opts.restartGlucose !== undefined) {
+        // LBD: distinct decision levels in the learned clause, read before the backjump undoes them
+        lbdStamp++;
+        let lbd = 0;
+        for (const l of clause) {
+          const lv = level[Math.abs(l)];
+          if (lbdLevels[lv] !== lbdStamp) {
+            lbdLevels[lv] = lbdStamp;
+            lbd++;
+          }
+        }
+        otherReads += clause.length;
+        const slot = lbdCount % win;
+        lbdRingSum += lbd - lbdRing[slot];
+        lbdRing[slot] = lbd;
+        lbdSum += lbd;
+        lbdCount++;
+      }
       const jump = dl() - back;
       if (jump > 1) longJumps++;
       maxJump = Math.max(maxJump, jump);
@@ -598,6 +795,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
       clauses.push(clause);
       clauseAct.push(clauseInc);
       learnedCount++;
+      learnedLits += clause.length;
       live++;
       sinceRestart++;
       let restarted = false,
@@ -627,12 +825,28 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
         limit = Math.floor(limit * 1.1);
         reduced = true;
       }
-      if (opts.restarts && sinceRestart >= restartAt) {
+      const glucoseDue = opts.restartGlucose !== undefined && sinceRestart >= win && lbdCount >= win && (lbdRingSum / win) * opts.restartGlucose > lbdSum / lbdCount;
+      if (opts.restarts && (opts.restartGlucose !== undefined ? glucoseDue : sinceRestart >= restartAt)) {
         restarts++;
         sinceRestart = 0;
-        restartAt = (opts.restartUnit ?? 32) * luby(restarts + 1);
-        backtrack(0);
+        restartAt = opts.restartGeometric ? Math.round((opts.restartUnit ?? 32) * opts.restartGeometric ** restarts) : (opts.restartUnit ?? 32) * luby(restarts + 1);
+        let keepTo = 0;
+        if (opts.restartReuse) {
+          choiceSteps += nVars;
+          let next = 0,
+            act = -1;
+          for (let v = 1; v <= nVars; v++) if (value[v] === 0 && activity[v] > act) [next, act] = [v, activity[v]];
+          if (next) while (keepTo < dl() && activity[Math.abs(trail[trailLim[keepTo]])] >= act) keepTo++;
+          reusedLevels += keepTo;
+        }
+        backtrack(keepTo);
         restarted = true;
+        if (opts.rephase && restarts % (opts.rephaseEvery ?? 4) === 0) {
+          rephases++;
+          if (opts.rephase === "true") saved.fill(0);
+          else if (opts.rephase === "walk") saved.set(walk(best));
+          else saved.set(best);
+        }
       }
       if (conflicts % every === 0 || restarted || reduced) history.push({ conflicts, learnedLive: live, ...(restarted ? { restart: true } : {}), ...(reduced ? { reduce: true } : {}) });
       continue;
@@ -641,7 +855,7 @@ export function cdcl(nVars: number, input: Clause[], opts: CdclOptions = {}): Cd
     if (!v) return result(true);
     decisions++;
     trailLim.push(trail.length);
-    const usePhase = opts.phaseSaving && (!opts.phaseMask || opts.phaseMask[v]) && !(opts.phaseSkipLearned && inLastLearned[v] === lastLearnedStamp);
+    const usePhase = opts.phaseSaving && (!opts.phaseMask || opts.phaseMask[v]) && !(opts.phaseSkipLearned && inLastLearned[v] === lastLearnedStamp) && (opts.phaseRecent === undefined || conflicts - lastBump[v] <= opts.phaseRecent);
     assign(usePhase && saved[v] === -1 ? -v : v, -1);
   }
 }
@@ -759,4 +973,138 @@ export function cdclChoiceBatch(n: number, ratio: number, seeds: number[], resta
     return row;
   });
   return { rows, totals };
+}
+
+/** Rephasing on a random batch, with restarts: heap without and with phase saving, the three rephasing targets, and partial restarts without and with phase saving. */
+export type RephaseMode = "none" | "all" | "rephase-true" | "rephase-best" | "rephase-walk" | "reuse-none" | "reuse-all" | "recent-8" | "recent-64";
+export const REPHASE_MODES: RephaseMode[] = ["none", "all", "rephase-true", "rephase-best", "rephase-walk", "reuse-none", "reuse-all", "recent-8", "recent-64"];
+export function cdclRephaseBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000, rephaseEvery = 4): { scope: RephaseMode; reads: number; conflicts: number; solved: number; walkFlips: number }[] {
+  const totals = REPHASE_MODES.map((scope) => ({ scope, reads: 0, conflicts: 0, solved: 0, walkFlips: 0 }));
+  for (const seed of seeds) {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    REPHASE_MODES.forEach((mode, k) => {
+      const rephase = mode.startsWith("rephase-") ? (mode.slice(8) as "true" | "best" | "walk") : undefined;
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: mode !== "none" && mode !== "reuse-none", restartReuse: mode.startsWith("reuse-"), ...(mode.startsWith("recent-") ? { phaseRecent: Number(mode.slice(7)) } : {}), ...(rephase ? { rephase, rephaseEvery, walkSeed: seed } : {}) });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      const t = totals[k];
+      t.reads += r.reads + r.otherReads;
+      t.conflicts += r.conflicts;
+      t.walkFlips += r.walkFlips;
+      if (!r.capped) t.solved++;
+    });
+  }
+  return totals;
+}
+
+/** VSIDS decay factors swept by the CDCL choosing panel (0.95 is the solver's default). */
+export const DECAYS = [0.8, 0.9, 0.95, 0.99];
+
+/**
+ * The decay sweep on a random batch: heap choice with phase saving off and on, at each decay, with or without
+ * restarts (the same settings as cdclRephaseBatch). Totals are summed over the seeds.
+ */
+export function cdclDecayBatch(n: number, ratio: number, seeds: number[], restarts: boolean, maxConflicts = 100000, probe?: number, race = false): { decay: number | "probe" | "race"; phase: "none" | "all"; reads: number; conflicts: number; solved: number }[] {
+  // extra rows: the decay chosen by a probe of `probe` conflicts per decay, and the race of all decays
+  const kinds: (number | "probe" | "race")[] = [...DECAYS, ...(probe ? ["probe" as const] : []), ...(race ? ["race" as const] : [])];
+  const out = kinds.flatMap((decay) => (["none", "all"] as const).map((phase) => ({ decay, phase, reads: 0, conflicts: 0, solved: 0 })));
+  for (const seed of seeds) {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    for (const t of out) {
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts, heap: true, phaseSaving: t.phase === "all", ...(t.decay === "probe" ? { decayProbe: probe } : t.decay === "race" ? { decayRace: true } : { decay: t.decay }) });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      t.reads += r.reads + r.otherReads;
+      t.conflicts += r.conflicts;
+      if (!r.capped) t.solved++;
+    }
+  }
+  return out;
+}
+
+/** Restart schedules swept by the CDCL choosing panel (Luby with unit 32 is the solver's default). */
+export const RESTART_SCHEDULES = [
+  { id: "luby-16", restartUnit: 16 },
+  { id: "luby-32", restartUnit: 32 },
+  { id: "luby-100", restartUnit: 100 },
+  { id: "luby-400", restartUnit: 400 },
+  { id: "geometric-32x1.2", restartUnit: 32, restartGeometric: 1.2 },
+  { id: "glucose-0.8", restartGlucose: 0.8 },
+  { id: "glucose-1-w20", restartGlucose: 1, restartWindow: 20 },
+] as const;
+export type RestartSchedule = (typeof RESTART_SCHEDULES)[number]["id"];
+
+/** The restart-schedule sweep on a random batch: heap choice with phase saving off and on, under each schedule. */
+export function cdclRestartBatch(n: number, ratio: number, seeds: number[], maxConflicts = 100000): { schedule: RestartSchedule; phase: "none" | "all"; reads: number; conflicts: number; restarts: number; solved: number }[] {
+  const out = RESTART_SCHEDULES.flatMap((sc) => (["none", "all"] as const).map((phase) => ({ schedule: sc.id as RestartSchedule, sc, phase, reads: 0, conflicts: 0, restarts: 0, solved: 0 })));
+  for (const seed of seeds) {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    for (const t of out) {
+      const { id: _id, ...sched } = t.sc;
+      void _id;
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: t.phase === "all", ...sched });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      t.reads += r.reads + r.otherReads;
+      t.conflicts += r.conflicts;
+      t.restarts += r.restarts;
+      if (!r.capped) t.solved++;
+    }
+  }
+  return out.map(({ schedule, phase, reads, conflicts, restarts, solved }) => ({ schedule, phase, reads, conflicts, restarts, solved }));
+}
+
+export interface RestartReliabilityRow {
+  schedule: RestartSchedule;
+  phase: "none" | "all";
+  /** literals read, summed over the formulas */
+  reads: number;
+  /** geometric mean, over formulas, of this setting's reads ÷ the default's (Luby × 32, phase saving off) on the same formula */
+  ratio: number;
+  /** 95% bootstrap interval of that geometric mean (resampling formulas) */
+  lo: number;
+  hi: number;
+  /** cheaper: the whole interval below 1; dearer: above 1; unclear otherwise; default: the reference itself */
+  verdict: "cheaper" | "dearer" | "unclear" | "default";
+}
+
+/**
+ * Which restart settings differ reliably from the default? Every schedule × phase setting on the same formulas, each
+ * compared with Luby × 32 without phase saving formula by formula (log of the read ratio), with a bootstrap interval.
+ */
+export function cdclRestartReliability(n: number, ratio: number, seeds: number[], maxConflicts = 100000, onRow?: (done: number, total: number) => void): RestartReliabilityRow[] {
+  const settings = RESTART_SCHEDULES.flatMap((sc) => (["none", "all"] as const).map((phase) => ({ sc, phase })));
+  const reads = settings.map(() => [] as number[]);
+  seeds.forEach((seed, k) => {
+    const clauses = random3Sat(n, Math.round(ratio * n), seed);
+    settings.forEach((s, i) => {
+      const { id: _id, ...sched } = s.sc;
+      void _id;
+      const r = cdcl(n, clauses, { watched: true, keepLearned: 0, maxConflicts, restarts: true, heap: true, phaseSaving: s.phase === "all", ...sched });
+      if (r.sat && !satisfies(r.model!, clauses)) throw new Error("CDCL returned a non-model");
+      reads[i].push(r.reads + r.otherReads);
+    });
+    onRow?.(k + 1, seeds.length);
+  });
+  const base = settings.findIndex((s) => s.sc.id === "luby-32" && s.phase === "none");
+  return settings.map((s, i) => {
+    const { ratio: gm, lo, hi } = ratioInterval(reads[i], reads[base]);
+    const verdict = i === base ? "default" : hi < 1 ? "cheaper" : lo > 1 ? "dearer" : "unclear";
+    return { schedule: s.sc.id as RestartSchedule, phase: s.phase, reads: reads[i].reduce((a, x) => a + x, 0), ratio: gm, lo, hi, verdict };
+  });
+}
+
+/**
+ * Paired comparison of two cost lists on the same instances: the geometric mean of xs[j] / base[j] with a 95%
+ * bootstrap interval from resampling instances (seeded, so the interval is reproducible).
+ */
+export function ratioInterval(xs: number[], base: number[]): { ratio: number; lo: number; hi: number } {
+  const logs = xs.map((x, j) => Math.log(x / base[j]));
+  const mean = logs.reduce((a, x) => a + x, 0) / logs.length;
+  const rng = mulberry32(7);
+  const means: number[] = [];
+  for (let b = 0; b < 2000; b++) {
+    let sum = 0;
+    for (let j = 0; j < logs.length; j++) sum += logs[Math.floor(rng() * logs.length)];
+    means.push(sum / logs.length);
+  }
+  means.sort((a, b) => a - b);
+  return { ratio: Math.exp(mean), lo: Math.exp(means[50]), hi: Math.exp(means[1949]) };
 }
