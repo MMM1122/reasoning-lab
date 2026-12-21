@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, FIFTH_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, type CoverageOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { ALL_THREE, type CoverageOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, Try2PlanView, Try2Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -128,6 +128,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [seqRepPrediction, setSeqRepPrediction] = useState<"effect" | "none" | "undecided" | "">("");
   const [coverage, setCoverage] = useState<{ prediction: CoverageOutcome; a: number } | null>(null);
   const [coveragePrediction, setCoveragePrediction] = useState<CoverageOutcome | "">("");
+  const [try2, setTry2] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [try2Prediction, setTry2Prediction] = useState<PreregOutcome | "">("");
+  const [pilot300, setPilot300] = useState<{ report: BudgetTryReport; key: string } | null>(null);
+  const [budgetWhich, setBudgetWhich] = useState<"pilot" | "try2">("pilot");
   const [fifth, setFifth] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
   const [fifthPrediction, setFifthPrediction] = useState<PreregOutcome | "">("");
   const [tries, setTries] = useState<"none" | "one" | "more" | null>(null);
@@ -155,7 +159,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectreplication" || jobs.running === "selectfifth" || jobs.running === "selectsequentialrep" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectroad" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectreplication" || jobs.running === "selectfifth" || jobs.running === "selectbudget" || jobs.running === "selectsequentialrep" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectroad" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -389,6 +393,25 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       (r) => r.kind === "selectreplication" && setRepl({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
+  };
+  const runBudgetJob = (test: [number, number], done: (r: BudgetTryReport) => void) => {
+    setError(null);
+    jobs.run({ kind: "selectbudget", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, budget: TRY2_BUDGET, test }).then(
+      (r) => r.kind === "selectbudget" && done(r.report),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runPilot300 = () => {
+    const k = msKey;
+    setBudgetWhich("pilot");
+    runBudgetJob([361, 780], (report) => setPilot300({ report, key: k }));
+  };
+  const runTry2 = () => {
+    if (try2Prediction === "") return;
+    const k = msKey,
+      pred = try2Prediction;
+    setBudgetWhich("try2");
+    runBudgetJob(TRY2_TEST, (report) => setTry2({ report, key: k, prediction: pred }));
   };
   const runFifth = () => {
     if (fifthPrediction === "") return;
@@ -2181,6 +2204,51 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {fifth && fifth.key === msKey && <FifthTryResult report={fifth.report} prediction={fifth.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-try2>
+            <p className="text-xs text-muted">
+              {t(
+                `Try 2 of the same sequence: does the effect reach budget ${TRY2_BUDGET}, between the clear effect at 250 and its absence at 375? The rule and prior stay fixed on seeds 1–180 at 250; only the budget changes. First a pilot at ${TRY2_BUDGET} on seeds 361–780 (exploratory: those seeds were already used at 250), which sizes the test; then one run on fresh seeds at this try's share, 1.25%. The run is long (about two and a half minutes in the background worker).`,
+                `同一序列的第 2 次尝试：效应能否延伸到预算 ${TRY2_BUDGET}，即介于 250 下的明确效应与 375 下效应消失之间？规则和先验仍在种子 1–180、预算 250 上固定；只改变预算。先在预算 ${TRY2_BUDGET}、种子 361–780 上做预实验（探索性：这些种子在 250 下已用过），由它确定检验规模；然后按本次的份额 1.25% 在新种子上运行一次。运行时间较长（后台线程 (worker) 中约两分半钟）。`,
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runPilot300} disabled={running}>
+                {jobs.running === "selectbudget" && budgetWhich === "pilot" ? t("Running…", "运行中…") : t(`▶ Pilot at ${TRY2_BUDGET} on seeds 361–780 (exploratory)`, `▶ 在预算 ${TRY2_BUDGET}、种子 361–780 上做预实验（探索性）`)}
+              </button>
+              {pilot300 && pilot300.key === msKey && (
+                <span className="font-mono text-[11px] text-muted" data-select-try2-pilot={`${pilot300.report.selOnly}/${pilot300.report.priorOnly}`}>
+                  {t(`pilot: ${pilot300.report.selOnly} rescued, ${pilot300.report.priorOnly} lost of ${pilot300.report.instances}`, `预实验：${pilot300.report.instances} 个中挽救 ${pilot300.report.selOnly}、丢 ${pilot300.report.priorOnly}`)}
+                </span>
+              )}
+            </div>
+            <Try2PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${TRY2_BUDGET} on seeds ${TRY2_TEST[0]}–${TRY2_TEST[1]} the fixed rule will…`, `在预算 ${TRY2_BUDGET}、种子 ${TRY2_TEST[0]}–${TRY2_TEST[1]} 上，固定的规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={try2Prediction} onChange={(e) => setTry2Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Try 2 prediction", "第 2 次尝试预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.0125)", "在其份额下通过（p < 0.0125）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runTry2} disabled={running || try2Prediction === ""}>
+                {jobs.running === "selectbudget" && budgetWhich === "try2" ? t("Running…", "运行中…") : t(`▶ Run try 2 once on ${TRY2_TEST[1] - TRY2_TEST[0] + 1} fresh seeds (${TRY2_TEST[0]}–${TRY2_TEST[1]})`, `▶ 在 ${TRY2_TEST[1] - TRY2_TEST[0] + 1} 个新种子（${TRY2_TEST[0]}–${TRY2_TEST[1]}）上运行一次第 2 次尝试`)}
+              </button>
+              {jobs.running === "selectbudget" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectbudget" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {try2 && try2.key === msKey && <Try2Result report={try2.report} prediction={try2.prediction} />}
           </div>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>

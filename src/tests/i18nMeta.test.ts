@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { FifthTryPlanView, FifthTryResult, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { DEFAULT_PORTFOLIO, FIFTH_TEST, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -86,6 +86,7 @@ describe("the meta lab's replication in Chinese mode", () => {
       "sequential=8 / 0 · 0.92 (0.63–1)",
       "sequence=10.9%",
       "fifth=48 / 21 · p = 0.002",
+      "try2=85 / 32 · p &lt; 0.001",
     ]);
   });
 
@@ -105,6 +106,31 @@ describe("the meta lab's replication in Chinese mode", () => {
     for (const prediction of ["everywhere", "mostly", "nobetter"] as const) texts.push(visible(createElement(StopEstimateCoverage, { p1: 40 / 54, cap: 37, prediction })));
     expect(texts[1]).toContain("第五次尝试通过");
     expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+  });
+
+  it("try 2's plan is 2,540 seeds at α = 1.25% from the pilot at 300, ending where the lab's seeds end", () => {
+    const f = try2Plan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([2540, 0.0125, TRY2_TEST[0], TRY2_TEST[1], 10, 2]);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.0125, 12);
+  });
+
+  it("try 2 and the exploratory look leave no English outside the kept terms", () => {
+    const base = { cfg: { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 }, rule: repl.rule, budget: 300, trainSeeds: [1, 180] as [number, number], testSeeds: [2653, 5192] as [number, number], instances: 2540, rescuable: 525, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(Try2PlanView))];
+    for (const [selOnly, priorOnly] of [[85, 32], [40, 32], [20, 32]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(Try2Result, { report: { ...base, selOnly, priorOnly }, prediction })));
+    const ds = [
+      { seed: 1, outcome: 1 as const, h0: { gc: 2, ff: 5, lmcut: 4 }, rule: "ff" as const, prior: "gc" as const },
+      { seed: 2, outcome: -1 as const, h0: { gc: 4, ff: 6, lmcut: 5 }, rule: "gc" as const, prior: "ff" as const },
+      { seed: 3, outcome: 1 as const, h0: { gc: 6, ff: 9, lmcut: 7 }, rule: "gc" as const, prior: "ff" as const },
+    ];
+    texts.push(visible(createElement(DisagreementView, { report: { ...repl, disagreements: ds } })));
+    expect(texts[1]).toContain("第 2 次尝试通过");
+    expect(texts[texts.length - 1]).toContain("探索性");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const sum = disagreementSummary(ds, repl.rule);
+    expect([sum.below, sum.above]).toEqual([{ rescued: 1, lost: 0 }, { rescued: 1, lost: 1 }]);
+    expect(sum.pairs).toEqual([{ pair: "ff>gc", rescued: 1, lost: 0 }, { pair: "gc>ff", rescued: 1, lost: 1 }]);
   });
 
   it("the panel's controls and introductions leave no English outside the kept terms", () => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { familyReport, outcomeFromRows, parseLooks, registeredReport, validPrereg, type Prereg } from "@/lib/persistence/prereg";
-import { sequentialSignTest } from "@/lib/statistics/power";
+import { holmAdjust, sequentialSignTest } from "@/lib/statistics/power";
 import { decodeShare, encodeShare, toSharedEntry } from "@/lib/persistence/share";
 import { signTestP } from "@/lib/statistics/power";
-import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan, spendAlpha, budgetRemaining, sequenceReport, BUDGET_TOTAL, type AlphaBudget } from "@/lib/persistence/prereg";
+import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan, spendAlpha, budgetRemaining, sequenceHolm, sequenceReport, BUDGET_TOTAL, type AlphaBudget } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const filled = { hypothesis: "The rule solves more", test: "Sign test on seeds 361–780", sampleSize: "420", decisionRule: "p < 0.05 and wins > losses" };
@@ -112,6 +112,20 @@ describe("named sequences of tries", () => {
     const over = sequenceReport([item(b(1)), item(b(1)), item(b(2))])[0];
     expect(over.problems).toEqual(["repeat", "over"]);
     expect(over.left).toBe(0);
+  });
+
+  it("weighted Holm within a sequence: Holm's procedure for even shares, and never stricter than each try's own share", () => {
+    // even shares over three tries, all run: plain Holm
+    const even = sequenceHolm(3, "even", new Map([[1, 0.01], [2, 0.04], [3, 0.03]]));
+    holmAdjust([0.01, 0.04, 0.03]).forEach((h, i) => expect(even.get(i + 1)!).toBeCloseTo(h, 12));
+    // front-loaded (weights 1/2, 1/4, 1/4) with only the first two run: by hand
+    const front = sequenceHolm(3, "front", new Map([[1, 0.00155], [2, 0.000001]]));
+    // order by p / w: try 2 (0.000004) first with all weight left, then try 1 (0.0031) with 3/4 left
+    expect(front.get(2)!).toBeCloseTo(0.000004, 12);
+    expect(front.get(1)!).toBeCloseTo((0.00155 / 0.5) * 0.75, 12);
+    expect(front.has(3)).toBe(false);
+    // a try passing its own share always passes after the adjustment
+    for (const p1 of [0.001, 0.02, 0.024]) expect(sequenceHolm(3, "front", new Map([[1, p1], [2, 0.5]])).get(1)!).toBeLessThan(0.05);
   });
 
   it("a name joins the fingerprint, survives a round trip, and must be short and trimmed", () => {

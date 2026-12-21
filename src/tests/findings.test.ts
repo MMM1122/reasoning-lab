@@ -22,8 +22,8 @@ describe("the findings record", () => {
 
   it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
-    expect(gains).toEqual(["switchpoint", "member", "powered", "seqrep", "fifth"]);
-    expect(FINDINGS).toHaveLength(29);
+    expect(gains).toEqual(["switchpoint", "member", "powered", "seqrep", "fifth", "try2"]);
+    expect(FINDINGS).toHaveLength(30);
   });
 });
 
@@ -72,18 +72,19 @@ describe("how many of the gains could be luck", () => {
 
   it("across both records: 48 questions, 9 clear gains, and the powered and road tests survive Holm among the pre-registered tests", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([55, 11]);
-    expect(c.expected).toBeCloseTo(2.75, 10);
+    expect([c.questions, c.gains]).toEqual([56, 12]);
+    expect(c.expected).toBeCloseTo(2.8, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
-    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "fifth", "domains"]);
+    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "fifth", "try2", "domains"]);
     expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(3 * signTestP(14, 3), 12);
-    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(5 * signTestP(27, 0), 15);
+    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(6 * signTestP(27, 0), 15);
     // the fifth try: second smallest p of five, so Holm multiplies it by 4
     expect(c.preregistered.find((x) => x.id === "fifth")!.holm).toBeCloseTo(4 * signTestP(48, 21), 12);
-    expect(c.preregistered.filter((x) => x.holm < 0.05).map((x) => x.id)).toEqual(["powered", "fifth", "domains"]);
+    expect(c.preregistered.filter((x) => x.holm < 0.05).map((x) => x.id)).toEqual(["powered", "fifth", "try2", "domains"]);
+    expect(c.preregistered.find((x) => x.id === "try2")!.holm).toBeCloseTo(5 * signTestP(85, 32), 15);
     expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(0.125, 9);
     expect(c.replicated).toEqual(["switchpoint", "member", "fifth", "planpowered", "plansequential", "vote"]);
-    // the failed replication: 16 against 6 misses p < 0.05, and Holm over five tests leaves it at twice its p
+    // the failed replication: 16 against 6 misses p < 0.05, and Holm over six tests leaves it at twice its p
     expect(c.preregistered.find((x) => x.id === "replication")!.holm).toBeCloseTo(2 * signTestP(16, 6), 12);
   });
 });

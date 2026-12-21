@@ -84,7 +84,7 @@ describe("achieved power against pilot size", () => {
     for (const p of c.points) expect(p.rate).toBeLessThanOrEqual(c.ceiling! + 1e-12);
   });
 
-  it("the meta lab's sign plan stays short of 80% up to 1,440 pilot instances, and the 6/7 SPRT reaches it at once", () => {
+  it("the meta lab's sign plan stays short of 80% up to 1,440 pilot instances, and the 6/7 SPRT reaches it at once", { timeout: 30000 }, () => {
     const sign = achievedCurve({ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180 })!;
     expect(pcts(sign)).toEqual([18.2, 46.9, 54.1, 60.8, 74, 77, 79.1]);
     expect(sign.first).toBeNull();

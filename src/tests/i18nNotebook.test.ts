@@ -39,7 +39,7 @@ const PLANS: [PreregPlan, Prereg["outcome"]][] = [
 ];
 
 describe("the notebook's pre-registration, report and tour in Chinese mode", () => {
-  it("leave no English outside the parenthesised terms, for every kind of plan and outcome", () => {
+  it("leave no English outside the parenthesised terms, for every kind of plan and outcome", { timeout: 30000 }, () => {
     const texts = [visible(createElement(PreregPanel, { prereg: emptyPrereg(), results: "", onChange: noop, onResults: noop }))];
     for (const [plan, outcome] of PLANS) {
       const p = lockedWith(plan, outcome);

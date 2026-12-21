@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
@@ -767,6 +767,34 @@ describe("the fifth try, planned as the first of three tries sharing a fresh bud
     expect(signTestP(48, 21)).toBeLessThan(0.01);
     expect(signTestP(48, 21)).toBeCloseTo(0.00155, 5);
     expect(jobRuns({ kind: "selectfifth", cfg: blocks6, seeds: Array.from({ length: 1120 }, (_, i) => i + 1533), params: p })).toBe(3360);
+    // the disagreements kept for the exploratory look: every loss lies above the split, where the rule picks goal count
+    const ds = r.disagreements!;
+    expect(ds).toHaveLength(69);
+    expect(ds.filter((d) => d.outcome === 1)).toHaveLength(48);
+    const side = (below: boolean, o: 1 | -1) => ds.filter((d) => (d.h0.ff <= 5.5) === below && d.outcome === o).length;
+    expect([side(true, 1), side(true, -1), side(false, 1), side(false, -1)]).toEqual([22, 0, 26, 21]);
+    expect(ds.filter((d) => d.h0.ff === 6 && d.outcome === -1)).toHaveLength(14);
+    for (const d of ds) expect(d.rule).toBe(d.h0.ff <= 5.5 ? "ff" : "gc");
+  });
+});
+
+describe("try 2: the same rule at budget 300", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the pilot at 300 on seeds 361–780 rescues 10 and loses 2, as the boundary sweep's measurements give", { timeout: 600000 }, () => {
+    const pilot = selectionAtBudget(blocks6, p, TRY2_BUDGET, [361, 780]);
+    expect([pilot.selOnly, pilot.priorOnly, pilot.instances]).toEqual([10, 2, 420]);
+    expect(pilot.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
+    const b = selectionBudgetBoundary(blocks6, p, [TRY2_BUDGET]);
+    expect([b.rows[0].selOnly, b.rows[0].priorOnly]).toEqual([10, 2]);
+  });
+
+  it("on 2,540 fresh seeds (2653–5192) it rescues 85 and loses 32: p ≈ 0.000001, below its 1.25% share", { timeout: 900000 }, () => {
+    expect(TRY2_TEST).toEqual([2653, 5192]);
+    const r = selectionAtBudget(blocks6, p, TRY2_BUDGET, TRY2_TEST);
+    expect([r.selOnly, r.priorOnly, r.instances, r.budget]).toEqual([85, 32, 2540, 300]);
+    expect(signTestP(85, 32)).toBeLessThan(0.0125);
+    expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(117);
   });
 });
 

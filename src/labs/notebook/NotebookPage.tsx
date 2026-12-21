@@ -21,7 +21,7 @@ import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
 import { planAchieved } from "@/lib/statistics/achieved";
 import { ReportTour } from "./ReportTour";
-import { emptyPrereg, familyReport, sequenceReport, type AlphaBudget, type SequenceProblem, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, sequenceHolm, sequenceReport, type AlphaBudget, type SequenceProblem, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
@@ -443,7 +443,14 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
         );
       })()}
       {(() => {
-        const items = entries.filter((e) => e.prereg?.plan && e.prereg.plan.kind !== "ratio" && preregStatus(e.prereg) === "locked").map((e) => ({ budget: (e.prereg!.plan as { budget?: AlphaBudget }).budget, alpha: e.prereg!.plan!.alpha }));
+        const items = entries.filter((e) => e.prereg?.plan && e.prereg.plan.kind !== "ratio" && preregStatus(e.prereg) === "locked").map((e) => ({ budget: (e.prereg!.plan as { budget?: AlphaBudget }).budget, alpha: e.prereg!.plan!.alpha, p: registeredReport(e.prereg!)?.p ?? null }));
+        // weighted Holm within each sequence, over the tries that have a p-value (not when a try number is used twice)
+        const holmOf = (q: { name: string; tries: number; rule: AlphaBudget["rule"]; problems: SequenceProblem[] }) => {
+          if (q.problems.includes("repeat") || q.problems.includes("tries") || q.problems.includes("rule")) return null;
+          const ps = new Map<number, number>();
+          for (const x of items) if (x.budget?.name === q.name && x.p !== null) ps.set(x.budget.index, x.p);
+          return ps.size ? { ps, adj: sequenceHolm(q.tries, q.rule, ps) } : null;
+        };
         const seqs = sequenceReport(items);
         if (!seqs.length) return null;
         const pname: Record<SequenceProblem, string> = { tries: t("tries differ", "尝试次数不一致"), rule: t("rules differ", "规则不一致"), repeat: t("a try number used twice", "尝试编号重复"), over: t("more than 5% spent", "花掉超过 5%") };
@@ -456,6 +463,19 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
                   `序列“${q.name}”（${q.tries} 次尝试，${q.rule === "even" ? "平均分配" : "前重"}）：已锁定的尝试 ${q.indexes.join("、")} 花掉 5% 中的 ${round(100 * q.spent, 3)}%，剩 ${round(100 * q.left, 3)}%。`,
                 )}
                 {q.problems.length > 0 && t(` Check: ${q.problems.map((x) => pname[x]).join("; ")}.`, ` 请检查：${q.problems.map((x) => pname[x]).join("；")}。`)}
+                {(() => {
+                  const h = holmOf(q);
+                  if (!h) return null;
+                  const list = [...h.adj.entries()].sort((a, b) => a[0] - b[0]);
+                  return (
+                    <span className="block font-mono text-[11px]" data-reports-sequence-holm={list.map(([i, v]) => `${i}:${round(v, 4)}`).join("|")}>
+                      {t(
+                        `Within the sequence (weighted Holm, each try weighted by its planned share, tries not yet run counted as p = 1): ${list.map(([i, v]) => `try ${i} p = ${round(h.ps.get(i)!, 4)} → ${round(v, 4)}${v < 0.05 ? " (passes)" : ""}`).join("; ")}.`,
+                        `序列内（加权 Holm 校正 (weighted Holm)，每次尝试按计划份额加权，尚未运行的尝试按 p = 1 计）：${list.map(([i, v]) => `第 ${i} 次 p = ${round(h.ps.get(i)!, 4)} → ${round(v, 4)}${v < 0.05 ? "（通过）" : ""}`).join("；")}。`,
+                      )}
+                    </span>
+                  );
+                })()}
               </li>
             ))}
           </ul>

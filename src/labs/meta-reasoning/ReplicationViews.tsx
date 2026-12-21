@@ -1,8 +1,8 @@
 "use client";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { FIFTH_TEST, SEQUENTIAL_START, signTestP, type PreregisteredReport, type SequentialReplication } from "@/lib/algorithms/portfolio";
-import { budgetRemaining, emptyPrereg, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
+import { FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, signTestP, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round } from "@/lib/statistics/stats";
 import { SELECTION_TESTS } from "@/data/findings";
@@ -340,7 +340,7 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
   ]);
   const any = b.rows[b.rows.length - 1].anyPass;
   const rl = (id: string) => `${by(id).rescued} / ${by(id).lost}`;
-  const pp = (id: string) => `p = ${round(p(id), 3)}`;
+  const pp = (id: string) => (p(id) < 0.001 ? "p < 0.001" : `p = ${round(p(id), 3)}`);
   const steps: StoryStep[] = [
     { id: "tuned", block: "data-select", tag: { en: "exploratory", zh: "探索性" }, numbers: rl("tuned"), en: "Tuned on seeds 1–90, the rule looked perfect, but it was chosen on those very seeds.", zh: "在种子 1–90 上调参后规则看起来完美，但它正是在这些种子上选出来的。" },
     { id: "fresh", block: "data-select-rep", tag: { en: "shrank", zh: "缩水" }, numbers: rl("fresh"), en: "On fresh seeds 91–180 the edge shrank to 4 against 2.", zh: "在新种子 91–180 上优势缩到 4 对 2。" },
@@ -353,6 +353,7 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
     { id: "sequential", block: "data-select-seqrep", tag: { en: "passed", zh: "通过" }, numbers: `${rl("sequential")} · ${round(est.estimate, 2)} (${round(est.lo, 2)}–${round(est.hi, 2)})`, en: "The sequential replication stopped for an effect after 8 straight rescues on seeds 1381–1532; corrected for stopping early, the share is still uncertain.", zh: "序贯复现在种子 1381–1532 上连续 8 次挽救后停于有效应；按提前停止校正后，比例仍不确定。" },
     { id: "sequence", block: "data-select-sequence", tag: { en: "budget", zh: "预算" }, numbers: `${round(100 * any, 1)}%`, en: `Four tries at 5% each give a ${round(100 * any, 1)}% chance that some try passes with no effect at all, and none of them had split that budget in advance.`, zh: `四次各 5% 的尝试，在完全无效应时某次尝试通过的概率为 ${round(100 * any, 1)}%，而它们都没有事先分配这个预算。` },
     { id: "fifth", block: "data-select-fifth", tag: { en: "passed", zh: "通过" }, numbers: `${rl("fifth")} · ${pp("fifth")}`, en: `A fifth try, registered as the first of three sharing a fresh 5% budget (front-loaded, α = 2.5%), passed on ${FIFTH_TEST[1] - FIFTH_TEST[0] + 1} fresh seeds; it would pass even at 1%.`, zh: `第五次尝试注册为共享一份新 5% 预算的三次尝试中的第一次（前重分配，α = 2.5%），在 ${FIFTH_TEST[1] - FIFTH_TEST[0] + 1} 个新种子上通过；即使在 1% 下也会通过。` },
+    { id: "try2", block: "data-select-try2", tag: { en: "passed", zh: "通过" }, numbers: `${rl("try2")} · ${pp("try2")}`, en: `Try 2 of the same sequence asked whether the effect reaches budget ${TRY2_BUDGET}. Sized from a pilot at ${TRY2_BUDGET}, it ran on ${TRY2_TEST[1] - TRY2_TEST[0] + 1} fresh seeds at α = 1.25% and passed.`, zh: `同一序列的第 2 次尝试检验效应能否延伸到预算 ${TRY2_BUDGET}。它由预算 ${TRY2_BUDGET} 下的预实验确定规模，在 ${TRY2_TEST[1] - TRY2_TEST[0] + 1} 个新种子上以 α = 1.25% 运行并通过。` },
   ];
   return (
     <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-select-story>
@@ -378,8 +379,8 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
       </ol>
       <p className="text-xs text-muted" data-select-story-close>
         {t(
-          `Where it stands: three clear results (the last at a share of a budget planned in advance), one near miss and one early stop, all pointing the same way, and a first estimate that every later test cut down, to a share of about ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)}. That supports a small real effect of choosing once at the start, at this one budget and on these generated towers. It says nothing about larger budgets, where the effect was already gone, or about other domains.`,
-          `目前的状况：三个明确结果（最后一个是在事先计划好的预算份额下）、一次险些通过、一次提前停止，方向都一致，而最初的估计被之后每一次检验削减到约 ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)} 的比例。这支持在这一个预算下、在这些生成的积木塔上，起点选择一次带来一个小而真实的效应。它不说明更大预算下的情况（那里效应早已消失），也不说明其他领域。`,
+          `Where it stands: four clear results (the last two at shares of a budget planned before they ran), one near miss and one early stop, all pointing the same way, and a first estimate that every later test cut down, to a share of about ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)} at 250 and ${round(by("try2").rescued / (by("try2").rescued + by("try2").lost), 2)} at ${TRY2_BUDGET}. That supports a small real effect of choosing once at the start, at the tightest budgets and on these generated towers. By 375 the boundary test found no clear effect, and nothing here speaks to other domains.`,
+          `目前的状况：四个明确结果（最后两个是在运行前就计划好的预算份额下）、一次险些通过、一次提前停止，方向都一致，而最初的估计被之后每一次检验削减，在 250 下约为 ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)}，在 ${TRY2_BUDGET} 下约为 ${round(by("try2").rescued / (by("try2").rescued + by("try2").lost), 2)}。这支持在最紧的预算下、在这些生成的积木塔上，起点选择一次带来一个小而真实的效应。到 375 时边界检验没有发现明确效应，这里也没有任何结果涉及其他领域。`,
         )}
       </p>
     </div>
@@ -387,7 +388,7 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
 }
 
 /** The fifth try's budget: the first of 3 tries sharing a fresh 5%, front-loaded. */
-export const FIFTH_BUDGET: AlphaBudget = { tries: 3, index: 1, rule: "front" };
+export const FIFTH_BUDGET: AlphaBudget = { tries: 3, index: 1, rule: "front", name: "selection rule" };
 
 /**
  * The fifth try's plan: a fixed sign test at this try's share of the budget (α = 2.5%), sized for 80% power from the
@@ -459,6 +460,7 @@ export function FifthTryResult({ report: r, prediction }: { report: Preregistere
           configuration: { test: "selectfifth", testSeeds: r.testSeeds, trainSeeds: r.trainSeeds, rule: r.rule, budget: FIFTH_BUDGET },
         })}
       />
+      <DisagreementView report={r} />
     </div>
   );
 }
@@ -524,6 +526,145 @@ export function StopEstimateCoverage({ p1, cap, prediction }: { p1: number; cap:
           `${got === "everywhere" ? "校正估计在每个比例下都在 50% 的 5 个百分点以内。" : got === "mostly" ? `校正估计在 ${rows.length} 个比例中的 ${closer} 个上比朴素比例更接近 50%，在 ${within} 个上相差不超过 5 个百分点，但在真实比例 ${worst.share} 时漂移到 ${pct1(worst.below)}。` : "在大多数比例下，校正估计并不比朴素比例更接近 50%。"}${got === prediction ? "——与你的预测一致。" : "——与你的预测不同。"}朴素比例在两个方向上都有偏：在无效应附近太常低于真值（因无效应而停止的运行把它拉低），在备择假设附近又太少低于真值（因一段幸运连胜而提前停止的运行把它推高）。校正去除了其中的大部分，但上限为 ${cap} 次分歧时检验只有几十种结束方式，而在比例很大时几乎每次运行都在一小段连胜后停止，所以“不高于真值”的频率呈阶梯式跳动，无法恰好落在 50%。区间出于同样的原因是保守的：它覆盖真值的频率至少为 ${pct1(minCover)}${minCover >= 0.95 ? "，从未低于名义上的 95%" : "，有时低于名义上的 95%"}。`,
         )}
       </p>
+    </div>
+  );
+}
+
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
+/** The rescues and losses grouped by the rule's feature and by the pair of members picked: exploratory, after the fact. */
+export function disagreementSummary(ds: readonly SelectionDisagreement[], rule: { feature: string; threshold: number }) {
+  const ff = (d: SelectionDisagreement) => d.h0.ff;
+  const values = [...new Set(ds.map(ff))].sort((a, b) => a - b);
+  const byValue = values.map((v) => ({ value: v, rescued: ds.filter((d) => ff(d) === v && d.outcome === 1).length, lost: ds.filter((d) => ff(d) === v && d.outcome === -1).length, below: v <= rule.threshold }));
+  const pairs = [...new Set(ds.map((d) => `${d.rule}>${d.prior}`))].sort().map((k) => ({ pair: k, rescued: ds.filter((d) => `${d.rule}>${d.prior}` === k && d.outcome === 1).length, lost: ds.filter((d) => `${d.rule}>${d.prior}` === k && d.outcome === -1).length }));
+  const side = (below: boolean) => ({ rescued: ds.filter((d) => ff(d) <= rule.threshold === below && d.outcome === 1).length, lost: ds.filter((d) => ff(d) <= rule.threshold === below && d.outcome === -1).length });
+  const med = (o: 1 | -1, k: MemberId) => median(ds.filter((d) => d.outcome === o).map((d) => d.h0[k]));
+  return { byValue, pairs, below: side(true), above: side(false), medians: (["gc", "ff", "lmcut"] as MemberId[]).map((k) => ({ k, rescued: med(1, k), lost: med(-1, k) })) };
+}
+
+export function DisagreementView({ report: r }: { report: PreregisteredReport }) {
+  const { t } = useT();
+  if (!r.disagreements?.length) return null;
+  const s = disagreementSummary(r.disagreements, r.rule);
+  const worst = s.byValue.reduce<(typeof s.byValue)[number] | null>((b, x) => (!b || x.lost > b.lost ? x : b), null);
+  const name = (k: string) => (k === "gc" ? t("goal count", "目标计数 (goal count)") : k === "ff" ? "h_FF" : "LM-cut");
+  const pairName = (p: string) => {
+    const [a, b] = p.split(">");
+    return t(`rule ${name(a)}, prior ${name(b)}`, `规则 ${name(a)}，先验 ${name(b)}`);
+  };
+  return (
+    <div className="space-y-1 border-l border-line/60 pl-2" data-select-where={`${s.below.rescued}/${s.below.lost}|${s.above.rescued}/${s.above.lost}`} data-pairs={s.pairs.map((x) => `${x.pair}:${x.rescued}/${x.lost}`).join(",")}>
+      <p className="font-mono text-[10px] uppercase tracking-widest text-warn">{t("Exploratory: looked at after the test", "探索性：检验之后才看的")}</p>
+      <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("Rescues and losses by starting h_FF", "按起始 h_FF 分组的挽救与损失")}>
+        <table className="font-mono text-[11px] text-muted">
+          <thead>
+            <tr>
+              <th className="pr-3 text-left font-normal">{t("starting h_FF", "起始 h_FF")}</th>
+              <th className="pr-3 text-right font-normal">{t("rescued", "挽救")}</th>
+              <th className="pr-3 text-right font-normal">{t("lost", "损失")}</th>
+              <th className="text-left font-normal">{t("side of the split", "切分的哪一侧")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {s.byValue.map((x) => (
+              <tr key={x.value} data-where-row={x.value} data-only={`${x.rescued}/${x.lost}`}>
+                <td className="pr-3">{x.value}</td>
+                <td className="pr-3 text-right">{x.rescued}</td>
+                <td className="pr-3 text-right">{x.lost}</td>
+                <td>{x.below ? t(`≤ ${r.rule.threshold}: rule picks ${name(r.rule.below)}`, `≤ ${r.rule.threshold}：规则选 ${name(r.rule.below)}`) : t(`> ${r.rule.threshold}: rule picks ${name(r.rule.above)}`, `> ${r.rule.threshold}：规则选 ${name(r.rule.above)}`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">
+        {t(
+          `${worst && worst.lost > 0 ? `Most losses sit at h_FF = ${worst.value} (${worst.lost} of ${s.below.lost + s.above.lost}). ` : ""}Below the split the rule rescues ${s.below.rescued} and loses ${s.below.lost}; above it, ${s.above.rescued} and ${s.above.lost}. By the members picked: ${s.pairs.map((x) => `${pairName(x.pair)} ${x.rescued} / ${x.lost}`).join("; ")}. Median starting values, rescued against lost: ${s.medians.map((m) => `${name(m.k)} ${m.rescued ?? "—"} against ${m.lost ?? "—"}`).join(", ")}. These are patterns found by looking, with no test behind them and many ways to slice the same ${r.disagreements.length} instances; any of them would need its own pre-registered test on fresh seeds before it counts.`,
+          `${worst && worst.lost > 0 ? `大多数损失出现在 h_FF = ${worst.value}（${s.below.lost + s.above.lost} 个中的 ${worst.lost} 个）。` : ""}在切分以下规则挽救 ${s.below.rescued}、丢 ${s.below.lost}；在切分以上挽救 ${s.above.rescued}、丢 ${s.above.lost}。按所选成员：${s.pairs.map((x) => `${pairName(x.pair)} ${x.rescued} / ${x.lost}`).join("；")}。起始值的中位数，挽救对损失：${s.medians.map((m) => `${name(m.k)} ${m.rescued ?? "—"} 对 ${m.lost ?? "—"}`).join("，")}。这些是看出来的模式，背后没有检验，而且同样的 ${r.disagreements.length} 个实例有许多切法；任何一个都需要在新种子上做自己的预注册检验才算数。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Try 2 of the fresh sequence: the same rule at budget 300, at its share of the budget (front-loaded: 1.25%). */
+export const TRY2_PLAN_BUDGET: AlphaBudget = { tries: 3, index: 2, rule: "front", name: "selection rule" };
+
+/** Try 2's plan: a fixed sign test at α = 1.25%, sized for 80% power from the pilot at 300 shrunk with a = 4. */
+export function try2Plan() {
+  const pilot = SELECTION_TESTS.find((x) => x.id === "b300pilot")!;
+  const e = { id: "b300", rescued: pilot.rescued, lost: pilot.lost, seeds: 420 };
+  const s = shrinkEvidence(e, 4);
+  const rate = (e.rescued + e.lost) / e.seeds;
+  const alpha = spendAlpha(TRY2_PLAN_BUDGET.tries, TRY2_PLAN_BUDGET.index, TRY2_PLAN_BUDGET.rule);
+  const n = seedsForPower(rate * s.share, rate * (1 - s.share), 0.8, alpha)!;
+  return { pilot, alpha, n, share: s.share, rate, power: signTestPower(n, rate * s.share, rate * (1 - s.share), alpha), left: budgetRemaining(TRY2_PLAN_BUDGET), start: TRY2_TEST[0], last: TRY2_TEST[0] + n - 1 };
+}
+
+export function Try2PlanView() {
+  const { t } = useT();
+  const f = try2Plan();
+  return (
+    <div className="space-y-1" data-select-try2-plan={`${f.n}|${f.alpha}|${f.start}|${f.last}|${round(100 * f.power, 1)}`}>
+      <p className="font-mono text-[11px] text-muted">
+        {t(
+          `Plan: try 2 of 3 in the fifth try's sequence ("${TRY2_PLAN_BUDGET.name}"), so α = ${round(100 * f.alpha, 2)}% two-sided; pilot at ${TRY2_BUDGET} on seeds 361–780: ${f.pilot.rescued} rescued, ${f.pilot.lost} lost, shrunk with a = 4 to a share of ${round(f.share, 3)}, ${round(1000 * f.rate, 1)} disagreements per 1,000 seeds; ${f.n} fresh seeds (${f.start}–${f.last}) for ${round(100 * f.power, 1)}% power. After it, ${round(100 * f.left, 2)}% is left for try 3.`,
+          `计划：第五次尝试所在序列（“选择规则 (${TRY2_PLAN_BUDGET.name})”）的 3 次中的第 2 次，所以 α = ${round(100 * f.alpha, 2)}%（双侧）；在预算 ${TRY2_BUDGET}、种子 361–780 上的预实验：挽救 ${f.pilot.rescued}、丢 ${f.pilot.lost}，以 a = 4 收缩为比例 ${round(f.share, 3)}，每 1,000 个种子 ${round(1000 * f.rate, 1)} 次分歧；${f.n} 个新种子（${f.start}–${f.last}），功效 ${round(100 * f.power, 1)}%。之后留给第 3 次尝试 ${round(100 * f.left, 2)}%。`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save try 2 as a ready-to-lock pre-registration", "把第 2 次尝试保存为可锁定的预注册")}
+        build={() => ({
+          name: `Try 2 plan · selection rule at budget ${TRY2_BUDGET}, seeds ${f.start}–${f.last}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectbudget", budget: TRY2_BUDGET, pilot: { rescued: f.pilot.rescued, lost: f.pilot.lost, seeds: [361, 780] }, a: 4, sequence: TRY2_PLAN_BUDGET, seeds: [f.start, f.last] },
+          prereg: {
+            ...emptyPrereg(),
+            hypothesis: `The selection rule fixed on seeds 1–180 at budget 250 also solves more of the larger towers than the prior's first choice at budget ${TRY2_BUDGET}, on fresh seeds.`,
+            test: `Exact paired sign test on the disagreements, two-sided, α = ${f.alpha}: try 2 of 3 sharing a 5% budget, front-loaded (2.5%, 1.25%, 1.25%).`,
+            sampleSize: `${f.n} fresh seeds, ${f.start}–${f.last}, for 80% power at a rescue share of ${round(f.share, 3)} (pilot at ${TRY2_BUDGET} on seeds 361–780, ${f.pilot.rescued} against ${f.pilot.lost}, shrunk with a = 4).`,
+            decisionRule: `Support if p < ${f.alpha} with more rescues than losses; otherwise this try fails and ${round(100 * f.left, 2)}% is left for try 3. No looks before the end.`,
+            plan: { kind: "sign", n: f.n, alpha: f.alpha, rescue: f.rate * f.share, loss: f.rate * (1 - f.share), budget: TRY2_PLAN_BUDGET },
+          },
+        })}
+      />
+    </div>
+  );
+}
+
+export function Try2Result({ report: r, prediction }: { report: BudgetTryReport; prediction: PreregOutcome }) {
+  const { t } = useT();
+  const f = try2Plan();
+  const pv = signTestP(r.selOnly, r.priorOnly);
+  const outcome: PreregOutcome = r.selOnly > r.priorOnly && pv < f.alpha ? "clear" : r.selOnly > r.priorOnly ? "direction" : "reversed";
+  const d = r.selOnly + r.priorOnly;
+  const share = d ? r.selOnly / d : 0.5;
+  const fifth = SELECTION_TESTS.find((x) => x.id === "fifth")!;
+  const holm = sequenceHolm(3, "front", new Map([[1, signTestP(fifth.rescued, fifth.lost)], [2, pv]]));
+  const ok = outcome === prediction;
+  return (
+    <div className="space-y-1" data-select-try2-result>
+      <p className={ok ? "text-xs text-solution" : "text-xs text-warn"} data-select-try2-verdict={outcome} data-only={`${r.selOnly}/${r.priorOnly}`} data-p={round(pv, 5)} data-holm={`${round(holm.get(1)!, 4)}|${round(holm.get(2)!, 4)}`}>
+        {t(
+          `${outcome === "clear" ? `Try 2 passed: at budget ${r.budget} the rule rescued ${r.selOnly} and lost ${r.priorOnly} of ${r.instances} instances, p = ${round(pv, 4)}, below its share α = ${round(100 * f.alpha, 2)}%.` : outcome === "direction" ? `Try 2 failed by its rule: at budget ${r.budget} the rule rescued ${r.selOnly} and lost ${r.priorOnly} of ${r.instances} instances, p = ${round(pv, 4)}, not below its share α = ${round(100 * f.alpha, 2)}%.` : `Try 2 failed: at budget ${r.budget} the rule rescued ${r.selOnly} and lost ${r.priorOnly}, no more than the prior's first choice.`}${ok ? " — as you predicted." : " — not what you predicted."} The rescue share is ${round(share, 3)}, against the ${round(f.share, 3)} the plan was sized for. Within the sequence, weighted Holm (each try weighted by its planned share, try 3 not yet run) gives adjusted p-values of ${round(holm.get(1)!, 4)} for the fifth try and ${round(holm.get(2)!, 4)} for this one${holm.get(2)! < 0.05 ? ", so both stand" : holm.get(1)! < 0.05 ? ", so the fifth try stands and this one does not" : ""}. ${outcome === "clear" ? `The effect reaches at least to budget ${r.budget}.` : `Whether the effect reaches budget ${r.budget} stays open; ${round(100 * f.left, 2)}% is left for try 3.`}`,
+          `${outcome === "clear" ? `第 2 次尝试通过：在预算 ${r.budget} 下，规则在 ${r.instances} 个实例中挽救 ${r.selOnly}、丢 ${r.priorOnly}，p = ${round(pv, 4)}，低于它的份额 α = ${round(100 * f.alpha, 2)}%。` : outcome === "direction" ? `第 2 次尝试按其规则不通过：在预算 ${r.budget} 下，规则在 ${r.instances} 个实例中挽救 ${r.selOnly}、丢 ${r.priorOnly}，p = ${round(pv, 4)}，没有低于它的份额 α = ${round(100 * f.alpha, 2)}%。` : `第 2 次尝试失败：在预算 ${r.budget} 下，规则挽救 ${r.selOnly}、丢 ${r.priorOnly}，不比先验的第一选择多。`}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}挽救比例为 ${round(share, 3)}，计划所依据的为 ${round(f.share, 3)}。在序列内，加权 Holm 校正 (weighted Holm)（每次尝试按计划份额加权，第 3 次尚未运行）给出调整后 p 值：第五次尝试 ${round(holm.get(1)!, 4)}，本次 ${round(holm.get(2)!, 4)}${holm.get(2)! < 0.05 ? "，所以两者都成立" : holm.get(1)! < 0.05 ? "，所以第五次尝试成立而本次不成立" : ""}。${outcome === "clear" ? `效应至少延伸到预算 ${r.budget}。` : `效应是否延伸到预算 ${r.budget} 仍未确定；留给第 3 次尝试 ${round(100 * f.left, 2)}%。`}`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save try 2's outcome to the notebook (it can fill the registered report)", "把第 2 次尝试的结果保存到笔记本（可用于填写注册报告）")}
+        build={() => ({
+          name: `Try 2 · selection rule at budget ${r.budget}, seeds ${r.testSeeds[0]}–${r.testSeeds[1]}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectbudget", budget: r.budget, testSeeds: r.testSeeds, trainSeeds: r.trainSeeds, rule: r.rule, sequence: TRY2_PLAN_BUDGET },
+          results: `Rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances at budget ${r.budget}; sign test p = ${round(pv, 4)}.`,
+          resultRows: [{ test: "try 2", wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
+        })}
+      />
     </div>
   );
 }

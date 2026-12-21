@@ -1739,6 +1739,17 @@ export interface PreregisteredReport {
   trainPriorOnly: number;
   /** each test instance in seed order: 1 only the rule's member solves it, −1 only the prior's choice does, 0 a tie */
   outcomes: (1 | -1 | 0)[];
+  /** the disagreements with each member's h at the start and the two members picked, for an exploratory look afterwards */
+  disagreements?: SelectionDisagreement[];
+}
+
+export interface SelectionDisagreement {
+  seed: number;
+  /** 1 a rescue (only the rule's member solves it), −1 a loss */
+  outcome: 1 | -1;
+  h0: Record<MemberId, number>;
+  rule: MemberId;
+  prior: MemberId;
 }
 
 /**
@@ -1785,6 +1796,7 @@ export function preregisteredSelection(cfg: LeagueInstanceConfig, p: PortfolioPa
     trainSelOnly: tr.filter((m) => m.solved[ruleOf(m)] && !m.solved[priorOf(m)]).length,
     trainPriorOnly: tr.filter((m) => !m.solved[ruleOf(m)] && m.solved[priorOf(m)]).length,
     outcomes: te.map((m) => (m.solved[ruleOf(m)] === m.solved[priorOf(m)] ? 0 : m.solved[ruleOf(m)] ? 1 : -1)),
+    disagreements: te.filter((m) => m.solved[ruleOf(m)] !== m.solved[priorOf(m)]).map((m) => ({ seed: m.seed, outcome: m.solved[ruleOf(m)] ? (1 as const) : (-1 as const), h0: { ...m.h0! }, rule: ruleOf(m), prior: priorOf(m) })),
   };
 }
 
@@ -2010,6 +2022,55 @@ export function selectionBudgetBoundary(cfg: LeagueInstanceConfig, p: PortfolioP
     };
   });
   return { cfg: big, rule: fixed.rule, instances: te.length, rows };
+}
+
+/**
+ * Try 2 of the fresh sequence: the rule and prior fixed on seeds 1–180 at budget 250 (as in every earlier test), applied
+ * once at budget 300 to fresh seeds after the fifth try's. Planned from a pilot at 300 on seeds 361–780 (10 rescues,
+ * 2 losses) shrunk with a = 4, at this try's share α = 1.25%.
+ */
+export const TRY2_BUDGET = 300;
+export const TRY2_TEST: [number, number] = [2653, 5192];
+
+export interface BudgetTryReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  budget: number;
+  trainSeeds: [number, number];
+  testSeeds: [number, number];
+  instances: number;
+  selOnly: number;
+  priorOnly: number;
+  rescuable: number;
+  outcomes: (1 | -1 | 0)[];
+}
+
+/** The rule fixed at budget 250 on the training seeds, run once at another budget on the test seeds. */
+export function selectionAtBudget(cfg: LeagueInstanceConfig, p: PortfolioParams, budget = TRY2_BUDGET, test: [number, number] = TRY2_TEST, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): BudgetTryReport {
+  const big = regimeLarger(cfg);
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const fixed = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(big, seed, { ...p, budget });
+    if (m) te.push(m);
+    tick();
+  }
+  const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < budget;
+  return {
+    cfg: big,
+    rule: fixed.rule,
+    budget,
+    trainSeeds: train,
+    testSeeds: test,
+    instances: te.length,
+    selOnly: te.filter((m) => ok(m, fixed.ruleOf(m)) && !ok(m, fixed.priorOf(m))).length,
+    priorOnly: te.filter((m) => !ok(m, fixed.ruleOf(m)) && ok(m, fixed.priorOf(m))).length,
+    rescuable: te.filter((m) => !ok(m, fixed.priorOf(m)) && MEMBERS.some((x) => ok(m, x))).length,
+    outcomes: te.map((m) => (ok(m, fixed.ruleOf(m)) === ok(m, fixed.priorOf(m)) ? 0 : ok(m, fixed.ruleOf(m)) ? 1 : -1)),
+  };
 }
 
 export interface ReconsiderRow {

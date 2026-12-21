@@ -83,6 +83,26 @@ export const budgetRemaining = (b: AlphaBudget, total = BUDGET_TOTAL) => {
   return Math.max(0, total - used);
 };
 
+/**
+ * Weighted Holm within one planned sequence: each of the `tries` hypotheses carries its planned share of the budget
+ * as its weight (share / total), tries not yet run count as p = 1, and the step-down runs in order of p / weight.
+ * With equal shares this is Holm's procedure; it never rejects less than testing each try at its own share. Returns the
+ * adjusted p-value for each try number that has a p-value.
+ */
+export function sequenceHolm(tries: number, rule: AlphaBudget["rule"], ps: ReadonlyMap<number, number>, total = BUDGET_TOTAL): Map<number, number> {
+  const all = Array.from({ length: tries }, (_, k) => ({ index: k + 1, w: spendAlpha(tries, k + 1, rule, total) / total, p: ps.get(k + 1) ?? 1 }));
+  const order = [...all].sort((a, b) => a.p / a.w - b.p / b.w || a.index - b.index);
+  let rest = order.reduce((q, x) => q + x.w, 0);
+  let run = 0;
+  const out = new Map<number, number>();
+  for (const x of order) {
+    run = Math.max(run, Math.min(1, (x.p / x.w) * rest));
+    rest -= x.w;
+    if (ps.has(x.index)) out.set(x.index, run);
+  }
+  return out;
+}
+
 /** What happened, entered after locking: counts for a sign test, or the ratio and its 95% interval. */
 export type PreregOutcome =
   | { kind: "sign"; wins: number; losses: number; n: number }
