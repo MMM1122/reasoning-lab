@@ -30,7 +30,7 @@ export type MetaJob =
   | { kind: "selectpowered"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "selectreplication"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "selectfifth"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
-  | { kind: "selectbudget"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; budget: number; test: [number, number] }
+  | { kind: "selectbudget"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; budget: number; test: [number, number]; threshold?: number }
   | { kind: "selectvariant"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; test: [number, number] }
   | { kind: "selectcurve"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams }
   | { kind: "selectsequentialrep"; cfg: LeagueInstanceConfig; seeds: number[]; params: PortfolioParams; p1: number; maxDecisive: number }
@@ -66,7 +66,7 @@ export function runJob(job: MetaJob, onProgress?: (done: number, total: number) 
   if (job.kind === "selectsequentialrep") return { kind: "selectsequentialrep", report: sequentialReplication(job.cfg, job.params, job.p1, job.maxDecisive, undefined, undefined, onProgress) };
   if (job.kind === "selectvariant") return { kind: "selectvariant", report: selectionVariant(job.cfg, job.params, job.test, undefined, undefined, onProgress) };
   if (job.kind === "selectcurve") return { kind: "selectcurve", report: selectionBudgetBoundary(job.cfg, job.params, CURVE_BUDGETS, undefined, CURVE_TEST, onProgress) };
-  if (job.kind === "selectbudget") return { kind: "selectbudget", report: selectionAtBudget(job.cfg, job.params, job.budget, job.test, undefined, onProgress) };
+  if (job.kind === "selectbudget") return { kind: "selectbudget", report: selectionAtBudget(job.cfg, job.params, job.budget, job.test, undefined, onProgress, job.threshold) };
   if (job.kind === "selectfifth") return { kind: "selectfifth", report: preregisteredSelectionCell(job.cfg, job.params, onProgress, FIFTH_TEST) };
   if (job.kind === "selectreplication") return { kind: "selectreplication", report: preregisteredSelectionCell(job.cfg, job.params, onProgress, REPLICATION_TEST) };
   if (job.kind === "selectprereg") return { kind: "selectprereg", report: preregisteredSelectionCell(job.cfg, job.params, onProgress) };

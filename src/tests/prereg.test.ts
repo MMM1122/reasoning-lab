@@ -3,7 +3,7 @@ import { familyReport, outcomeFromRows, parseLooks, registeredReport, validPrere
 import { holmAdjust, sequentialSignTest } from "@/lib/statistics/power";
 import { decodeShare, encodeShare, toSharedEntry } from "@/lib/persistence/share";
 import { signTestP } from "@/lib/statistics/power";
-import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan, spendAlpha, budgetRemaining, sequenceHolm, sequenceReport, BUDGET_TOTAL, type AlphaBudget } from "@/lib/persistence/prereg";
+import { emptyPrereg, fnv1a, lockPrereg, preregComplete, preregFingerprint, preregStatus, ratioTestPlan, resultsOpen, signTestPlan, spendAlpha, budgetRemaining, sequenceHolm, sequenceMarkdown, sequenceReport, BUDGET_TOTAL, type AlphaBudget } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const filled = { hypothesis: "The rule solves more", test: "Sign test on seeds 361–780", sampleSize: "420", decisionRule: "p < 0.05 and wins > losses" };
@@ -126,6 +126,34 @@ describe("named sequences of tries", () => {
     expect(front.has(3)).toBe(false);
     // a try passing its own share always passes after the adjustment
     for (const p1 of [0.001, 0.02, 0.024]) expect(sequenceHolm(3, "front", new Map([[1, p1], [2, 0.5]])).get(1)!).toBeLessThan(0.05);
+  });
+
+  it("a sequence as one page of Markdown: shares, sizes, p-values, weighted Holm, what is left, and problems", () => {
+    const b = (index: number): AlphaBudget => ({ tries: 3, index, rule: "front", name: "selection rule" });
+    const q = sequenceReport([{ budget: b(1), alpha: 0.025 }, { budget: b(2), alpha: 0.0125 }])[0];
+    const md = sequenceMarkdown(q, [
+      { index: 2, title: "Try 2 | budget 300", hypothesis: "It reaches 300.", alpha: 0.0125, n: 2540, p: 0.000001, verdict: "support" },
+      { index: 1, title: "Fifth try", hypothesis: "It works at 250.", alpha: 0.025, n: 1120, p: 0.00155, verdict: "support" },
+    ]);
+    expect(md.startsWith('# Sequence "selection rule"')).toBe(true);
+    expect(md).toContain("try 1 2.5%, try 2 1.25%, try 3 1.25%");
+    // rows in try order, a pipe in a title escaped, and the weighted Holm values from sequenceHolm
+    expect(md.indexOf("| 1 | Fifth try |")).toBeLessThan(md.indexOf("| 2 | Try 2 \\| budget 300 |"));
+    expect(md).toContain("| 1 | Fifth try | 2.5% | 1120 | 0.0016 | 0.0023 | support |");
+    expect(md).toContain("| 2 | Try 2 \\| budget 300 | 1.25% | 2540 | 1.0e-6 | 4.0e-6 | support |");
+    expect(md).toContain("spent 3.75% of 5%; 1.25% is left.");
+    expect(md).toContain("No problems found");
+    // a repeated try: problems listed and Holm left out
+    const bad = sequenceReport([{ budget: b(1), alpha: 0.025 }, { budget: b(1), alpha: 0.025 }])[0];
+    const md2 = sequenceMarkdown(bad, [
+      { index: 1, title: "A", hypothesis: "", alpha: 0.025, n: 10, p: 0.01, verdict: "support" },
+      { index: 1, title: "B", hypothesis: "", alpha: 0.025, n: 10, p: null, verdict: null },
+    ]);
+    expect(md2).toContain("a try number is used twice");
+    expect(md2).toContain("Weighted Holm is left out");
+    expect(md2).toContain("| 1 | A | 2.5% | 10 | 0.01 | — | support |");
+    expect(md2).toContain("| no results yet |");
+    expect(md2).toContain("(no hypothesis written)");
   });
 
   it("a name joins the fingerprint, survives a round trip, and must be short and trimmed", () => {

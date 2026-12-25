@@ -538,3 +538,52 @@ export function familyReport(entries: readonly { id: string; name: string; prere
     return { ...r, holm: h, survives: h !== null && h < alpha && r.verdict === "support" };
   });
 }
+
+/** One try of a named sequence, as the sequence report lists it. */
+export interface SequenceTry {
+  index: number;
+  title: string;
+  hypothesis: string;
+  alpha: number;
+  n: number | null;
+  /** the registered report's p-value, or null before results */
+  p: number | null;
+  verdict: ReportVerdict | null;
+}
+
+const mdNum = (x: number, d = 4) => (x < 0.0001 && x > 0 ? x.toExponential(1) : String(Math.round(x * 10 ** d) / 10 ** d));
+const mdCell = (x: string) => x.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+
+/**
+ * One named sequence as a page of Markdown: its plan (tries, rule, what each share is), every try with its share of α,
+ * planned size, p-value, weighted Holm and verdict, what is spent and left, and any problem the sequence report found.
+ * Tries not yet run count as p = 1 in the weighted Holm, as in the reports panel.
+ */
+export function sequenceMarkdown(q: SequenceRow, tries: readonly SequenceTry[], total = BUDGET_TOTAL): string {
+  const ps = new Map<number, number>();
+  for (const x of tries) if (x.p !== null) ps.set(x.index, x.p);
+  const holmOk = !q.problems.some((x) => x === "repeat" || x === "tries" || x === "rule");
+  const adj = holmOk && ps.size ? sequenceHolm(q.tries, q.rule, ps, total) : null;
+  const shares = Array.from({ length: q.tries }, (_, k) => spendAlpha(q.tries, k + 1, q.rule, total));
+  const by = [...tries].sort((a, b) => a.index - b.index || a.title.localeCompare(b.title));
+  const problemText: Record<SequenceProblem, string> = { tries: "the tries disagree on how many tries there are", rule: "the tries disagree on the spending rule", repeat: "a try number is used twice", over: "more than the budget is spent" };
+  return [
+    `# Sequence "${q.name}"`,
+    "",
+    `${q.tries} tries sharing ${mdNum(100 * total, 2)}%, ${q.rule === "even" ? "even shares" : "front-loaded (each try half the one before, the last two equal)"}: ${shares.map((a, i) => `try ${i + 1} ${mdNum(100 * a, 3)}%`).join(", ")}.`,
+    "",
+    "| Try | Entry | Share of α | Planned n | p | Weighted Holm | Verdict |",
+    "|---|---|---|---|---|---|---|",
+    ...by.map((x) => `| ${x.index} | ${mdCell(x.title)} | ${mdNum(100 * x.alpha, 3)}% | ${x.n ?? "—"} | ${x.p === null ? "—" : mdNum(x.p)} | ${adj && adj.has(x.index) && x.p !== null ? mdNum(adj.get(x.index)!) : "—"} | ${x.verdict ?? "no results yet"} |`),
+    "",
+    `Locked tries ${q.indexes.join(", ")} spent ${mdNum(100 * q.spent, 3)}% of ${mdNum(100 * total, 2)}%; ${mdNum(100 * q.left, 3)}% is left.`,
+    q.problems.length ? `Check: ${q.problems.map((x) => problemText[x]).join("; ")}.${holmOk ? "" : " Weighted Holm is left out until this is fixed."}` : "No problems found in the plan.",
+    "",
+    "## Hypotheses",
+    "",
+    ...by.map((x) => `- Try ${x.index}: ${mdCell(x.hypothesis) || "(no hypothesis written)"}`),
+    "",
+    "_Weighted Holm weights each try by its planned share and counts tries not yet run as p = 1, so it never rejects less than testing each try at its own share._",
+    "",
+  ].join("\n");
+}

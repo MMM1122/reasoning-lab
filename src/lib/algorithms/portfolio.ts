@@ -2055,12 +2055,15 @@ export interface BudgetTryReport {
 }
 
 /** The rule fixed at budget 250 on the training seeds, run once at another budget on the test seeds. */
-export function selectionAtBudget(cfg: LeagueInstanceConfig, p: PortfolioParams, budget = TRY2_BUDGET, test: [number, number] = TRY2_TEST, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): BudgetTryReport {
+export function selectionAtBudget(cfg: LeagueInstanceConfig, p: PortfolioParams, budget = TRY2_BUDGET, test: [number, number] = TRY2_TEST, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void, threshold?: number): BudgetTryReport {
   const big = regimeLarger(cfg);
   const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
   let done = 0;
   const tick = () => onProgress?.(++done, total);
-  const fixed = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const base = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  // with a threshold given, the rule as fixed but split there (the improved rule at 6.5)
+  const rule: SelectStump = threshold === undefined ? base.rule : { ...base.rule, threshold };
+  const fixed = threshold === undefined ? base : { ...base, rule, ruleOf: (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above) };
   const te: MemberMeasure[] = [];
   for (let seed = test[0]; seed <= test[1]; seed++) {
     const m = measureMembers(big, seed, { ...p, budget });
@@ -2100,6 +2103,11 @@ export const CURVE_BUDGETS = [250, 300, 325, 350, 375];
  * front-loaded, α = 2.5%), sized from its counts on try 3's seeds (67 against 6) shrunk with a = 4: 260 fresh seeds.
  */
 export const IMPROVED_TEST: [number, number] = [7313, 7572];
+/** Try 2 of "improved rule" (α = 2.5%): the improved rule against the prior at budget 300, 270 seeds sized from its counts at 300 on the curve's seeds (56 against 4). */
+export const IMPROVED2_BUDGET = 300;
+export const IMPROVED2_TEST: [number, number] = [7573, 7842];
+/** One large fresh sample for an estimate (not a test) of the improved rule's share against the prior at 250. */
+export const ESTIMATE_TEST: [number, number] = [7843, 9842];
 
 export interface VariantReport {
   cfg: LeagueInstanceConfig;

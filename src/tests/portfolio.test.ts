@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
@@ -843,6 +843,28 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     expect([r.vsPrior.rescued, r.vsPrior.lost, r.instances]).toEqual([18, 0, 260]);
     expect(signTestP(18, 0)).toBeLessThan(0.025);
     expect(IMPROVED_TESTS.find((x) => x.id === "improved1")).toMatchObject({ rescued: 18, lost: 0, seeds: IMPROVED_TEST });
+  });
+
+  it("the improved rule at budget 300: 56 against 4 on the curve's seeds (its pilot), 11 against 3 on seeds 7573–7842 (p ≈ 0.057, misses 2.5%)", { timeout: 600000 }, () => {
+    const pilot = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, CURVE_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([pilot.selOnly, pilot.priorOnly, pilot.instances]).toEqual([56, 4, 1000]);
+    expect(pilot.rule.threshold).toBe(TRY3_THRESHOLD);
+    // without the threshold it is the original rule, matching the curve's 300 row
+    const orig = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, CURVE_TEST);
+    expect([orig.selOnly, orig.priorOnly]).toEqual([38, 9]);
+    expect(IMPROVED2_TEST).toEqual([7573, 7842]);
+    const r = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, IMPROVED2_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([r.selOnly, r.priorOnly, r.instances]).toEqual([11, 3, 270]);
+    expect(signTestP(11, 3)).toBeGreaterThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved2")).toMatchObject({ rescued: 11, lost: 3, seeds: IMPROVED2_TEST, budget: 300 });
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved300pilot")).toMatchObject({ rescued: 56, lost: 4, seeds: CURVE_TEST, budget: 300 });
+  });
+
+  it("the estimate on 2,000 fresh seeds (7843–9842): the improved rule against the prior 108 against 8, against the rule 54 against 7", { timeout: 900000 }, () => {
+    expect(ESTIMATE_TEST).toEqual([7843, 9842]);
+    const r = selectionVariant(blocks6, p, ESTIMATE_TEST);
+    expect([r.vsPrior.rescued, r.vsPrior.lost, r.variantOnly, r.originalOnly, r.instances]).toEqual([108, 8, 54, 7, 2000]);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improvedest")).toMatchObject({ rescued: 108, lost: 8, seeds: ESTIMATE_TEST, kind: "estimate" });
   });
 });
 

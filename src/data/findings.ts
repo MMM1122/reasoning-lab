@@ -255,6 +255,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 18, lost: 0, preregistered: true },
   },
   {
+    id: "improved2",
+    block: "data-select-improved2",
+    question: { en: "Does the improved rule's edge over the prior reach budget 300? Try 2 of its sequence (the last 2.5%), on 270 fresh seeds sized from a pilot at 300 on the curve's seeds.", zh: "改进规则对先验的优势能延伸到预算 300 吗？它的序列的第 2 次尝试（最后的 2.5%），在由曲线种子上预算 300 的预实验确定的 270 个新种子上运行。" },
+    result: { en: "Not by its rule: on seeds 7573–7842 the improved rule rescued 11 and lost 3, p ≈ 0.057, above its 2.5% share. The direction held, but the share (0.79) came out below the 0.88 the plan was sized for from the pilot (56 against 4, on seeds already used), and 270 seeds are too few for a share near 0.8. The sequence is spent, so the question stays open.", zh: "按其规则没有：在种子 7573–7842 上，改进规则挽救 11、丢 3，p ≈ 0.057，高于它 2.5% 的份额。方向保持了，但比例（0.79）低于计划依据预实验（56 对 4，在已用过的种子上）得出的 0.88，而对于接近 0.8 的比例，270 个种子太少。序列已用完，所以这个问题仍未解决。" },
+    verdict: "weak",
+    replication: "untried",
+    test: { rescued: 11, lost: 3, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -586,9 +595,12 @@ export const VARIANT_TESTS: { id: string; label: { en: string; zh: string }; res
  * The improved rule (threshold 6.5) against the prior's first choice: its counts on try 3's seeds, which sized the test
  * (exploratory for this question), and try 1 of the new sequence "improved rule" on fresh seeds.
  */
-export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; seeds: [number, number]; kind: "exploratory" | "preregistered" }[] = [
+export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; seeds: [number, number]; kind: "exploratory" | "preregistered" | "estimate"; budget?: number }[] = [
   { id: "improvedpilot", label: { en: "improved rule against the prior, try 3's seeds 5193–6312 (pilot)", zh: "改进规则对先验，第 3 次尝试的种子 5193–6312（预实验）" }, rescued: 67, lost: 6, seeds: [5193, 6312], kind: "exploratory" },
   { id: "improved1", label: { en: "improved rule against the prior, seeds 7313–7572, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，种子 7313–7572，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 0, seeds: [7313, 7572], kind: "preregistered" },
+  { id: "improved300pilot", label: { en: "improved rule against the prior at budget 300, the curve's seeds 6313–7312 (pilot)", zh: "改进规则对先验，预算 300，曲线的种子 6313–7312（预实验）" }, rescued: 56, lost: 4, seeds: [6313, 7312], kind: "exploratory", budget: 300 },
+  { id: "improved2", label: { en: "improved rule against the prior at budget 300, seeds 7573–7842, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 7573–7842，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 11, lost: 3, seeds: [7573, 7842], kind: "preregistered", budget: 300 },
+  { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 
 /** The estimation curve on seeds 6313–7312: rule-only and prior-only solves at each budget (not a test). */
