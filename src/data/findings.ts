@@ -246,6 +246,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 30, lost: 7, preregistered: true },
   },
   {
+    id: "improved",
+    block: "data-select-improved",
+    question: { en: "Does the improved rule (split at 6.5) beat the prior's first choice? Try 1 of a new planned sequence of two (front-loaded, α = 2.5%), on 260 fresh seeds sized from its counts on try 3's seeds.", zh: "改进规则（切分点 6.5）胜过先验的第一选择吗？新计划序列两次尝试中的第 1 次（前重分配，α = 2.5%），在由第 3 次尝试种子上的计数确定的 260 个新种子上运行。" },
+    result: { en: "Yes: on seeds 7313–7572 only the improved rule's choice solves 18 instances and only the prior's none, p ≈ 0.00001, below its 2.5% share. The pilot (67 against 6) came from the seeds try 3 used, so the plan was sized on seeds already seen; the test itself is fresh. 260 seeds is a small sample, and the share at a perfect 18 against 0 overstates the effect.", zh: "能：在种子 7313–7572 上，只有改进规则的选择能解出的有 18 个，只有先验的为 0 个，p ≈ 0.00001，低于它 2.5% 的份额。预实验（67 对 6）来自第 3 次尝试用过的种子，所以计划是在已见过的种子上确定规模的；检验本身是新的。260 个种子是小样本，18 对 0 的完美比例高估了效应。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 18, lost: 0, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -571,6 +580,15 @@ export const SELECTION_TESTS: { id: string; label: { en: string; zh: string }; r
 export const VARIANT_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; seeds: [number, number]; kind: "exploratory" | "preregistered" }[] = [
   { id: "v6pilot", label: { en: "variant against rule, the fifth try's seeds 1533–2652 (where the pattern was seen)", zh: "变体对原规则，第五次尝试的种子 1533–2652（模式正是在这里看到的）" }, rescued: 28, lost: 4, seeds: [1533, 2652], kind: "exploratory" },
   { id: "try3", label: { en: "variant against rule, seeds 5193–6312, try 3 of 3 in the planned budget (α = 1.25%)", zh: "变体对原规则，种子 5193–6312，计划预算中 3 次尝试的第 3 次（α = 1.25%）" }, rescued: 30, lost: 7, seeds: [5193, 6312], kind: "preregistered" },
+];
+
+/**
+ * The improved rule (threshold 6.5) against the prior's first choice: its counts on try 3's seeds, which sized the test
+ * (exploratory for this question), and try 1 of the new sequence "improved rule" on fresh seeds.
+ */
+export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; seeds: [number, number]; kind: "exploratory" | "preregistered" }[] = [
+  { id: "improvedpilot", label: { en: "improved rule against the prior, try 3's seeds 5193–6312 (pilot)", zh: "改进规则对先验，第 3 次尝试的种子 5193–6312（预实验）" }, rescued: 67, lost: 6, seeds: [5193, 6312], kind: "exploratory" },
+  { id: "improved1", label: { en: "improved rule against the prior, seeds 7313–7572, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，种子 7313–7572，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 0, seeds: [7313, 7572], kind: "preregistered" },
 ];
 
 /** The estimation curve on seeds 6313–7312: rule-only and prior-only solves at each budget (not a test). */

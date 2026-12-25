@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { ALL_THREE, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -135,7 +135,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [try3, setTry3] = useState<{ report: VariantReport; key: string; prediction: PreregOutcome } | null>(null);
   const [try3Prediction, setTry3Prediction] = useState<PreregOutcome | "">("");
   const [pilot3, setPilot3] = useState<{ report: VariantReport; key: string } | null>(null);
-  const [variantWhich, setVariantWhich] = useState<"pilot" | "try3">("pilot");
+  const [variantWhich, setVariantWhich] = useState<"pilot" | "try3" | "ipilot" | "improved">("pilot");
+  const [improved, setImproved] = useState<{ report: VariantReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [improvedPrediction, setImprovedPrediction] = useState<PreregOutcome | "">("");
+  const [ipilot, setIpilot] = useState<{ report: VariantReport; key: string } | null>(null);
   const [curve, setCurve] = useState<{ report: BoundaryReport; key: string; prediction: CurveOutcome } | null>(null);
   const [curvePrediction, setCurvePrediction] = useState<CurveOutcome | "">("");
   const [fifth, setFifth] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
@@ -437,6 +440,18 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = try3Prediction;
     setVariantWhich("try3");
     runVariantJob(TRY3_TEST, (report) => setTry3({ report, key: k, prediction: pred }));
+  };
+  const runIpilot = () => {
+    const k = msKey;
+    setVariantWhich("ipilot");
+    runVariantJob(TRY3_TEST, (report) => setIpilot({ report, key: k }));
+  };
+  const runImproved = () => {
+    if (improvedPrediction === "") return;
+    const k = msKey,
+      pred = improvedPrediction;
+    setVariantWhich("improved");
+    runVariantJob(IMPROVED_TEST, (report) => setImproved({ report, key: k, prediction: pred }));
   };
   const runCurve = () => {
     if (curvePrediction === "") return;
@@ -2317,18 +2332,63 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               <button className={buttonClass} onClick={runTry3} disabled={running || try3Prediction === ""}>
                 {jobs.running === "selectvariant" && variantWhich === "try3" ? t("Running…", "运行中…") : t(`▶ Run try 3 once on ${TRY3_TEST[1] - TRY3_TEST[0] + 1} fresh seeds (${TRY3_TEST[0]}–${TRY3_TEST[1]})`, `▶ 在 ${TRY3_TEST[1] - TRY3_TEST[0] + 1} 个新种子（${TRY3_TEST[0]}–${TRY3_TEST[1]}）上运行一次第 3 次尝试`)}
               </button>
-              {jobs.running === "selectvariant" && (
+              {jobs.running === "selectvariant" && (variantWhich === "pilot" || variantWhich === "try3") && (
                 <button className={buttonClass} onClick={jobs.cancel}>
                   {t("■ Stop", "■ 停止")}
                 </button>
               )}
-              {jobs.running === "selectvariant" && jobs.progress && (
+              {jobs.running === "selectvariant" && (variantWhich === "pilot" || variantWhich === "try3") && jobs.progress && (
                 <span className="font-mono text-[11px] text-muted" aria-live="polite">
                   {jobs.progress.done} / {jobs.progress.total}
                 </span>
               )}
             </div>
             {try3 && try3.key === msKey && <Try3Result report={try3.report} prediction={try3.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-improved>
+            <p className="text-xs text-muted">
+              {t(
+                "The first sequence is spent, so the improved rule (split at 6.5) gets a new planned budget: two tries sharing 5%, front-loaded, this one at 2.5%. It asks the original question again for the improved rule: does it solve more than the prior's first choice? The pilot reads the improved rule against the prior on try 3's seeds (already used, so exploratory here); the test runs once on fresh seeds after the curve's. Each run takes under a minute and a half in the background worker.",
+                "第一个序列已用完，所以改进规则（切分点 6.5）获得一份新的计划预算：两次尝试共享 5%，前重分配，本次为 2.5%。它为改进规则重新提出最初的问题：它比先验的第一选择解出更多吗？预实验在第 3 次尝试的种子上读取改进规则对先验的结果（已用过，所以在这里是探索性的）；检验在曲线之后的新种子上运行一次。每次运行在后台线程 (worker) 中不到一分半钟。",
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runIpilot} disabled={running}>
+                {jobs.running === "selectvariant" && variantWhich === "ipilot" ? t("Running…", "运行中…") : t(`▶ Pilot the improved rule against the prior on seeds ${TRY3_TEST[0]}–${TRY3_TEST[1]} (exploratory)`, `▶ 在种子 ${TRY3_TEST[0]}–${TRY3_TEST[1]} 上做改进规则对先验的预实验（探索性）`)}
+              </button>
+              {ipilot && ipilot.key === msKey && (
+                <span className="font-mono text-[11px] text-muted" data-select-improved-pilot={`${ipilot.report.vsPrior.rescued}/${ipilot.report.vsPrior.lost}`}>
+                  {t(`pilot: only the improved rule solves ${ipilot.report.vsPrior.rescued}, only the prior's choice ${ipilot.report.vsPrior.lost}`, `预实验：只有改进规则能解出 ${ipilot.report.vsPrior.rescued} 个，只有先验的选择 ${ipilot.report.vsPrior.lost} 个`)}
+                </span>
+              )}
+            </div>
+            <ImprovedPlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`On seeds ${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]} the improved rule will…`, `在种子 ${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]} 上，改进规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={improvedPrediction} onChange={(e) => setImprovedPrediction(e.target.value as PreregOutcome | "")} aria-label={t("Improved rule prediction", "改进规则预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImproved} disabled={running || improvedPrediction === ""}>
+                {jobs.running === "selectvariant" && variantWhich === "improved" ? t("Running…", "运行中…") : t(`▶ Run try 1 once on ${IMPROVED_TEST[1] - IMPROVED_TEST[0] + 1} fresh seeds (${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]})`, `▶ 在 ${IMPROVED_TEST[1] - IMPROVED_TEST[0] + 1} 个新种子（${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]}）上运行一次第 1 次尝试`)}
+              </button>
+              {jobs.running === "selectvariant" && (variantWhich === "ipilot" || variantWhich === "improved") && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectvariant" && (variantWhich === "ipilot" || variantWhich === "improved") && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {improved && improved.key === msKey && <ImprovedResult report={improved.report} prediction={improved.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-curve>
             <p className="text-xs text-muted">

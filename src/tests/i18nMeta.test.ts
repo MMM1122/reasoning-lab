@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { CURVE_ROWS } from "@/data/findings";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -89,6 +89,7 @@ describe("the meta lab's replication in Chinese mode", () => {
       "fifth=48 / 21 · p = 0.002",
       "try2=85 / 32 · p &lt; 0.001",
       "try3=30 / 7 · p &lt; 0.001",
+      "improved=18 / 0 · p &lt; 0.001",
     ]);
   });
 
@@ -150,7 +151,7 @@ describe("the meta lab's replication in Chinese mode", () => {
 
   it("try 3, the estimation curve and the summary button leave no English outside the kept terms", () => {
     const rule = { feature: "ff" as const, threshold: 5.5, below: "ff" as const, above: "gc" as const };
-    const base = { cfg: { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 }, rule, variant: { ...rule, threshold: 6.5 }, testSeeds: TRY3_TEST, instances: 1120, differ: 100, outcomes: [] as (1 | -1 | 0)[] };
+    const base = { cfg: { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 }, rule, variant: { ...rule, threshold: 6.5 }, testSeeds: TRY3_TEST, instances: 1120, differ: 100, outcomes: [] as (1 | -1 | 0)[], vsPrior: { rescued: 18, lost: 0 } };
     const texts = [visible(createElement(Try3PlanView))];
     for (const [variantOnly, originalOnly] of [[30, 7], [12, 7], [5, 7]]) for (const prediction of ["clear", "reversed"] as const) texts.push(visible(createElement(Try3Result, { report: { ...base, variantOnly, originalOnly }, prediction })));
     const curve = { cfg: base.cfg, rule, instances: 1000, rows: CURVE_ROWS.map((x) => ({ budget: x.budget, selOnly: x.rescued, priorOnly: x.lost, rescuable: 0, failedRule: 0, failedPrior: 0 })) };
@@ -162,6 +163,34 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(html).toContain('data-outcome="falls"');
     expect(html).toContain('data-rows="250:49/8|300:38/9|325:34/11|350:29/11|375:27/11"');
     expect(html).toContain(`${CURVE_TEST[0]}–${CURVE_TEST[1]}`);
+  });
+
+  it("the improved rule's plan is 260 seeds at α = 2.5% from its counts on try 3's seeds, leaving 2.5% for try 2", () => {
+    const f = improvedPlan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([260, 0.025, IMPROVED_TEST[0], IMPROVED_TEST[1], 67, 6]);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.025, 12);
+  });
+
+  it("the improved rule's views, the curve split by h_FF and the Chinese study summary leave no English outside the kept terms", () => {
+    const rule = { feature: "ff" as const, threshold: 5.5, below: "ff" as const, above: "gc" as const };
+    const base = { cfg: { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 }, rule, variant: { ...rule, threshold: 6.5 }, testSeeds: IMPROVED_TEST, instances: 260, differ: 14, variantOnly: 14, originalOnly: 0, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(ImprovedPlanView))];
+    for (const [rescued, lost] of [[18, 0], [9, 5], [3, 5]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(ImprovedResult, { report: { ...base, vsPrior: { rescued, lost } }, prediction })));
+    const byFF = [
+      [{ ff: 5, rescued: 18, lost: 0 }, { ff: 7, rescued: 9, lost: 3 }],
+      [{ ff: 5, rescued: 15, lost: 0 }, { ff: 7, rescued: 1, lost: 5 }],
+    ];
+    const curve = { cfg: base.cfg, rule, instances: 1000, rows: [250, 375].map((budget, i) => ({ budget, selOnly: byFF[i].reduce((a, c) => a + c.rescued, 0), priorOnly: byFF[i].reduce((a, c) => a + c.lost, 0), rescuable: 0, failedRule: 0, failedPrior: 0, byFF: byFF[i] })) };
+    texts.push(visible(createElement(CurveByFF, { report: curve })));
+    texts.push(selectionStudyMarkdown((_en, zh) => zh));
+    expect(texts[1]).toContain("第 1 次尝试通过");
+    expect(texts[texts.length - 2]).toContain("探索性");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    expect(curveSides(curve).map((x) => `${x.budget}:${x.below.rescued}/${x.below.lost}:${x.above.rescued}/${x.above.lost}`)).toEqual(["250:18/0:9/3", "375:15/0:1/5"]);
+    const html = renderToStaticMarkup(createElement(CurveByFF, { report: curve }));
+    expect(html).toContain('data-select-curve-ff="250:18/0:9/3|375:15/0:1/5"');
+    expect(html).toContain('data-swing="7"');
   });
 
   it("the curve's trend: a change of more than 0.05 in the share from the first budget to the last", () => {

@@ -1,8 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { CURVE_ROWS, VARIANT_TESTS } from "@/data/findings";
+import { CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -808,6 +808,8 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
     expect(r.variant).toEqual({ ...r.rule, threshold: TRY3_THRESHOLD });
     expect(VARIANT_TESTS.find((x) => x.id === "v6pilot")).toMatchObject({ rescued: 28, lost: 4, seeds: FIFTH_TEST });
+    // the variant against the prior on the same seeds
+    expect(r.vsPrior).toEqual({ rescued: 59, lost: 8 });
   });
 
   it("on 1,120 fresh seeds (5193–6312) the variant alone solves 30 and the rule alone 7: p ≈ 0.0002, below its 1.25% share", { timeout: 600000 }, () => {
@@ -817,6 +819,9 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     expect(signTestP(30, 7)).toBeLessThan(0.0125);
     expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(37);
     expect(VARIANT_TESTS.find((x) => x.id === "try3")).toMatchObject({ rescued: 30, lost: 7, seeds: TRY3_TEST });
+    // the improved rule against the prior on these seeds: the pilot that sized its own test
+    expect(r.vsPrior).toEqual({ rescued: 67, lost: 6 });
+    expect(IMPROVED_TESTS.find((x) => x.id === "improvedpilot")).toMatchObject({ rescued: 67, lost: 6, seeds: TRY3_TEST });
   });
 
   it("the estimation curve on seeds 6313–7312 matches the recorded rows, and its disagreements thin out with the budget", { timeout: 600000 }, () => {
@@ -825,6 +830,19 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     expect(r.instances).toBe(1000);
     const d = r.rows.map((x) => x.selOnly + x.priorOnly);
     for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThanOrEqual(d[i - 1]);
+    // split by h_FF(start): the cells add up to each row, the rule never loses below its split, and h_FF = 7 turns
+    for (const row of r.rows) expect([row.byFF!.reduce((a, c) => a + c.rescued, 0), row.byFF!.reduce((a, c) => a + c.lost, 0)]).toEqual([row.selOnly, row.priorOnly]);
+    for (const row of r.rows) expect(row.byFF!.filter((c) => c.ff <= 5.5).every((c) => c.lost === 0)).toBe(true);
+    const at7 = r.rows.map((row) => row.byFF!.find((c) => c.ff === 7)!);
+    expect([at7[0].rescued, at7[0].lost, at7[4].rescued, at7[4].lost]).toEqual([9, 3, 1, 5]);
+  });
+
+  it("the improved rule against the prior on 260 fresh seeds (7313–7572): 18 against 0, below its 2.5% share", { timeout: 600000 }, () => {
+    expect(IMPROVED_TEST).toEqual([7313, 7572]);
+    const r = selectionVariant(blocks6, p, IMPROVED_TEST);
+    expect([r.vsPrior.rescued, r.vsPrior.lost, r.instances]).toEqual([18, 0, 260]);
+    expect(signTestP(18, 0)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved1")).toMatchObject({ rescued: 18, lost: 0, seeds: IMPROVED_TEST });
   });
 });
 

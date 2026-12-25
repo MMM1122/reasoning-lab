@@ -1983,6 +1983,8 @@ export interface BoundaryRow {
   rescuable: number;
   failedRule: number;
   failedPrior: number;
+  /** rule-only and prior-only solves by h_FF(start), for an exploratory look at where the edge fades */
+  byFF?: { ff: number; rescued: number; lost: number }[];
 }
 export interface BoundaryReport {
   cfg: LeagueInstanceConfig;
@@ -2019,6 +2021,13 @@ export function selectionBudgetBoundary(cfg: LeagueInstanceConfig, p: PortfolioP
       rescuable: te.filter((m) => !ok(m, fixed.priorOf(m)) && MEMBERS.some((x) => ok(m, x))).length,
       failedRule: te.filter((m) => !ok(m, fixed.ruleOf(m))).length,
       failedPrior: te.filter((m) => !ok(m, fixed.priorOf(m))).length,
+      byFF: [...new Set(te.map((m) => m.h0!.ff))]
+        .sort((a, b) => a - b)
+        .map((ff) => {
+          const at = te.filter((m) => m.h0!.ff === ff);
+          return { ff, rescued: at.filter((m) => ok(m, fixed.ruleOf(m)) && !ok(m, fixed.priorOf(m))).length, lost: at.filter((m) => !ok(m, fixed.ruleOf(m)) && ok(m, fixed.priorOf(m))).length };
+        })
+        .filter((x) => x.rescued + x.lost > 0),
     };
   });
   return { cfg: big, rule: fixed.rule, instances: te.length, rows };
@@ -2086,6 +2095,11 @@ export const TRY3_TEST: [number, number] = [5193, 6312];
 /** The estimation curve: one fresh set of seeds measured once at 375 and read at each budget up to it. */
 export const CURVE_TEST: [number, number] = [6313, 7312];
 export const CURVE_BUDGETS = [250, 300, 325, 350, 375];
+/**
+ * The improved rule (threshold 6.5) against the prior's first choice: try 1 of a new sequence of 2 ("improved rule",
+ * front-loaded, α = 2.5%), sized from its counts on try 3's seeds (67 against 6) shrunk with a = 4: 260 fresh seeds.
+ */
+export const IMPROVED_TEST: [number, number] = [7313, 7572];
 
 export interface VariantReport {
   cfg: LeagueInstanceConfig;
@@ -2098,6 +2112,8 @@ export interface VariantReport {
   variantOnly: number;
   originalOnly: number;
   outcomes: (1 | -1 | 0)[];
+  /** the variant against the prior's first choice on the same instances: only the variant's member solves / only the prior's */
+  vsPrior: { rescued: number; lost: number };
 }
 
 export function selectionVariant(cfg: LeagueInstanceConfig, p: PortfolioParams, test: [number, number], threshold = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): VariantReport {
@@ -2126,6 +2142,7 @@ export function selectionVariant(cfg: LeagueInstanceConfig, p: PortfolioParams, 
     variantOnly: outcomes.filter((o) => o === 1).length,
     originalOnly: outcomes.filter((o) => o === -1).length,
     outcomes,
+    vsPrior: { rescued: te.filter((m) => m.solved[variantOf(m)] && !m.solved[fixed.priorOf(m)]).length, lost: te.filter((m) => !m.solved[variantOf(m)] && m.solved[fixed.priorOf(m)]).length },
   };
 }
 
