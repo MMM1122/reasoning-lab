@@ -1,11 +1,11 @@
 "use client";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
-import { CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, sequenceBudget, shrinkEvidence, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
@@ -782,7 +782,7 @@ export function curveRows(r: BoundaryReport) {
   });
 }
 
-export function BudgetCurveView({ report, prediction }: { report: BoundaryReport; prediction: CurveOutcome }) {
+export function BudgetCurveView({ report, prediction, seeds = CURVE_TEST, improved = false }: { report: BoundaryReport; prediction: CurveOutcome; seeds?: [number, number]; improved?: boolean }) {
   const { t } = useT();
   const rows = curveRows(report);
   const trend = curveTrend(rows);
@@ -798,11 +798,11 @@ export function BudgetCurveView({ report, prediction }: { report: BoundaryReport
     last = rows[rows.length - 1];
   const overlap = last.hi >= first.lo;
   return (
-    <div className="space-y-2" data-select-curve-result data-outcome={trend} data-rows={rows.map((x) => `${x.budget}:${x.rescued}/${x.lost}`).join("|")}>
+    <div className="space-y-2" data-select-curve-result={improved ? "improved" : "rule"} data-outcome={trend} data-rows={rows.map((x) => `${x.budget}:${x.rescued}/${x.lost}`).join("|")}>
       <p className={ok ? "text-xs text-solution" : "text-xs text-warn"}>
         {t(
-          `On ${report.instances} instances from seeds ${CURVE_TEST[0]}–${CURVE_TEST[1]}, the rescue share ${trend === "falls" ? "falls" : trend === "rises" ? "rises" : "stays about level"} from ${round(first.share, 2)} at ${first.budget} to ${round(last.share, 2)} at ${last.budget}${ok ? " — as you predicted." : " — not what you predicted."} The disagreements thin out too (${first.rescued + first.lost} to ${last.rescued + last.lost}): with more budget both choices solve more of the same towers. This is an estimate, not a test: ${overlap ? "the intervals at the two ends overlap, so the decline is suggestive rather than shown, and" : ""} every budget is read off the same seeds, so the points are not independent. No budget here has a share below one half.`,
-          `在种子 ${CURVE_TEST[0]}–${CURVE_TEST[1]} 的 ${report.instances} 个实例上，挽救比例从 ${first.budget} 下的 ${round(first.share, 2)} ${trend === "falls" ? "降到" : trend === "rises" ? "升到" : "大致持平到"} ${last.budget} 下的 ${round(last.share, 2)}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}分歧也变少了（${first.rescued + first.lost} 到 ${last.rescued + last.lost}）：预算更多时，两种选择都能解出更多相同的积木塔。这是估计，不是检验：${overlap ? "两端的区间重叠，所以下降只是提示而非证实，而且" : ""}每个预算都读自同一批种子，所以这些点并不独立。这里没有哪个预算的比例低于一半。`,
+          `On ${report.instances} instances from seeds ${seeds[0]}–${seeds[1]}, the ${improved ? "improved rule's" : "rescue"} share ${trend === "falls" ? "falls" : trend === "rises" ? "rises" : "stays about level"} from ${round(first.share, 2)} at ${first.budget} to ${round(last.share, 2)} at ${last.budget}${ok ? " — as you predicted." : " — not what you predicted."} The disagreements thin out too (${first.rescued + first.lost} to ${last.rescued + last.lost}): with more budget both choices solve more of the same towers. This is an estimate, not a test: ${overlap ? "the intervals at the two ends overlap, so the decline is suggestive rather than shown, and" : ""} every budget is read off the same seeds, so the points are not independent. ${rows.every((x) => x.lo > 0.5) ? "Every interval lies above one half." : rows.every((x) => x.share > 0.5) ? "No budget here has a share below one half." : "At some budget the share is below one half."}${improved ? ` Against the original rule's curve on seeds ${CURVE_TEST[0]}–${CURVE_TEST[1]} (${CURVE_ROWS.map((x) => round(x.rescued / (x.rescued + x.lost), 2)).join(", ")}), each budget's share is ${rows.every((x, i) => CURVE_ROWS[i] && x.share > CURVE_ROWS[i].rescued / (CURVE_ROWS[i].rescued + CURVE_ROWS[i].lost)) ? "higher" : "not always higher"}; the two sets of seeds differ, so this compares estimates, not instances.` : ""}`,
+          `在种子 ${seeds[0]}–${seeds[1]} 的 ${report.instances} 个实例上，${improved ? "改进规则的" : "挽救"}比例从 ${first.budget} 下的 ${round(first.share, 2)} ${trend === "falls" ? "降到" : trend === "rises" ? "升到" : "大致持平到"} ${last.budget} 下的 ${round(last.share, 2)}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}分歧也变少了（${first.rescued + first.lost} 到 ${last.rescued + last.lost}）：预算更多时，两种选择都能解出更多相同的积木塔。这是估计，不是检验：${overlap ? "两端的区间重叠，所以下降只是提示而非证实，而且" : ""}每个预算都读自同一批种子，所以这些点并不独立。${rows.every((x) => x.lo > 0.5) ? "每个区间都在一半以上。" : rows.every((x) => x.share > 0.5) ? "这里没有哪个预算的比例低于一半。" : "某个预算下比例低于一半。"}${improved ? `与原规则在种子 ${CURVE_TEST[0]}–${CURVE_TEST[1]} 上的曲线（${CURVE_ROWS.map((x) => round(x.rescued / (x.rescued + x.lost), 2)).join("、")}）相比，每个预算的比例${rows.every((x, i) => CURVE_ROWS[i] && x.share > CURVE_ROWS[i].rescued / (CURVE_ROWS[i].rescued + CURVE_ROWS[i].lost)) ? "都更高" : "并不总是更高"}；两批种子不同，所以这是在比较估计，而不是实例。` : ""}`,
         )}
       </p>
       <RateChart
@@ -817,10 +817,10 @@ export function BudgetCurveView({ report, prediction }: { report: BoundaryReport
         xLabel={t("budget", "预算")}
         refLine={{ rate: 0.5, label: t("no effect (0.5)", "无效应 (0.5)") }}
         label={t(
-          `Line chart: the rule's rescue share at budgets ${rows.map((x) => x.budget).join(", ")} on seeds ${CURVE_TEST[0]}–${CURVE_TEST[1]}: ${rows.map((x) => round(x.share, 2)).join(", ")}, with 95% Wilson intervals; the dashed line is 0.5, no effect. Tab to a budget for its values.`,
-          `折线图：规则在种子 ${CURVE_TEST[0]}–${CURVE_TEST[1]} 上、预算 ${rows.map((x) => x.budget).join("、")} 下的挽救比例：${rows.map((x) => round(x.share, 2)).join("、")}，附 95% Wilson 区间；虚线为 0.5，即无效应。用制表键 (Tab) 移到某个预算可查看数值。`,
+          `Line chart: the ${improved ? "improved rule's" : "rule's rescue"} share at budgets ${rows.map((x) => x.budget).join(", ")} on seeds ${seeds[0]}–${seeds[1]}: ${rows.map((x) => round(x.share, 2)).join(", ")}, with 95% Wilson intervals; the dashed line is 0.5, no effect. Tab to a budget for its values.`,
+          `折线图：${improved ? "改进规则" : "规则"}在种子 ${seeds[0]}–${seeds[1]} 上、预算 ${rows.map((x) => x.budget).join("、")} 下的挽救比例：${rows.map((x) => round(x.share, 2)).join("、")}，附 95% Wilson 区间；虚线为 0.5，即无效应。用制表键 (Tab) 移到某个预算可查看数值。`,
         )}
-        data="selcurve"
+        data={improved ? "impcurve" : "selcurve"}
       />
       <table className="w-full max-w-md font-mono text-[11px]">
         <caption className="sr-only">{t("Rescue share at each budget", "各预算下的挽救比例")}</caption>
@@ -942,10 +942,12 @@ export function selectionStudyMarkdown(t: Tr = english): string {
     { i: 2, name: t(`Try 2: rule vs prior at budget ${TRY2_BUDGET}, seeds ${TRY2_TEST[0]}–${TRY2_TEST[1]}`, `第 2 次尝试：规则对先验，预算 ${TRY2_BUDGET}，种子 ${TRY2_TEST[0]}–${TRY2_TEST[1]}`), r: by("try2").rescued, l: by("try2").lost, a: spendAlpha(3, 2, "front") },
     { i: 3, name: t(`Try 3: variant (threshold ${TRY3_THRESHOLD}) vs rule at budget 250, seeds ${TRY3_TEST[0]}–${TRY3_TEST[1]}`, `第 3 次尝试：变体（阈值 ${TRY3_THRESHOLD}）对原规则，预算 250，种子 ${TRY3_TEST[0]}–${TRY3_TEST[1]}`), r: try3.rescued, l: try3.lost, a: spendAlpha(3, 3, "front") },
   ];
-  const curve = CURVE_ROWS.map((x) => {
+  const curveRow = (x: { budget: number; rescued: number; lost: number }) => {
     const w = wilson(x.rescued, x.rescued + x.lost)!;
     return `| ${x.budget} | ${x.rescued} | ${x.lost} | ${md(x.rescued / (x.rescued + x.lost), 2)} | ${md(w.lo, 2)}–${md(w.hi, 2)} |`;
-  });
+  };
+  const curve = CURVE_ROWS.map(curveRow);
+  const impCurve = IMPROVED_CURVE_ROWS.map(curveRow);
   const expl = [...SELECTION_TESTS.filter((x) => x.kind !== "preregistered"), pilot3, impPilot, impPilot300];
   const th = (cells: [string, string][]) => [`| ${cells.map(([en, zh]) => t(en, zh)).join(" | ")} |`, `|${cells.map(() => "---").join("|")}|`];
   return [
@@ -1002,6 +1004,14 @@ export function selectionStudyMarkdown(t: Tr = english): string {
     "",
     ...th([["Budget", "预算"], ["Rescued", "挽救"], ["Lost", "损失"], ["Share", "比例"], ["95% Wilson interval", "95% Wilson 区间"]]),
     ...curve,
+    "",
+    t(
+      `The improved rule (threshold ${TRY3_THRESHOLD}) against the prior on fresh seeds ${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}, read the same way. Its share is higher than the original rule's at every budget, but the two curves use different seeds, so this compares estimates rather than instances.`,
+      `改进规则（阈值 ${TRY3_THRESHOLD}）对先验，新种子 ${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}，读法相同。它在每个预算下的比例都高于原规则，但两条曲线用的是不同的种子，所以这是在比较估计，而不是实例。`,
+    ),
+    "",
+    ...th([["Budget", "预算"], ["Rescued", "挽救"], ["Lost", "损失"], ["Share", "比例"], ["95% Wilson interval", "95% Wilson 区间"]]),
+    ...impCurve,
     "",
     t("## Exploratory looks, kept apart", "## 探索性观察，单独列出"),
     "",

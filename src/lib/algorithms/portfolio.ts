@@ -1999,12 +1999,15 @@ export interface BoundaryReport {
  * once at the largest budget: a fixed search is deterministic, so it solves within a smaller budget b exactly when it
  * solved with total spend below b (checked against direct runs in the tests).
  */
-export function selectionBudgetBoundary(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = BOUNDARY_BUDGETS, train: [number, number] = [1, 180], test: [number, number] = POWERED_TEST, onProgress?: (done: number, total: number) => void): BoundaryReport {
+export function selectionBudgetBoundary(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = BOUNDARY_BUDGETS, train: [number, number] = [1, 180], test: [number, number] = POWERED_TEST, onProgress?: (done: number, total: number) => void, threshold?: number): BoundaryReport {
   const big = regimeLarger(cfg);
   const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
   let done = 0;
   const tick = () => onProgress?.(++done, total);
-  const fixed = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const base = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  // with a threshold given, the rule as fixed but split there (the improved rule at 6.5)
+  const rule: SelectStump = threshold === undefined ? base.rule : { ...base.rule, threshold };
+  const fixed = threshold === undefined ? base : { ...base, rule, ruleOf: (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above) };
   const top = Math.max(...budgets);
   const te: MemberMeasure[] = [];
   for (let seed = test[0]; seed <= test[1]; seed++) {
@@ -2108,6 +2111,8 @@ export const IMPROVED2_BUDGET = 300;
 export const IMPROVED2_TEST: [number, number] = [7573, 7842];
 /** One large fresh sample for an estimate (not a test) of the improved rule's share against the prior at 250. */
 export const ESTIMATE_TEST: [number, number] = [7843, 9842];
+/** The improved rule's estimation curve: one fresh set of seeds, read at the same budgets as the original's curve. */
+export const IMPROVED_CURVE_TEST: [number, number] = [9843, 10842];
 
 export interface VariantReport {
   cfg: LeagueInstanceConfig;

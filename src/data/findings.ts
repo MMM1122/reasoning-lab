@@ -604,6 +604,15 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
 ];
 
 /** The estimation curve on seeds 6313–7312: rule-only and prior-only solves at each budget (not a test). */
+/** The improved rule's estimation curve on seeds 9843–10842, against the prior (not a test). */
+export const IMPROVED_CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
+  { budget: 250, rescued: 62, lost: 5 },
+  { budget: 300, rescued: 54, lost: 7 },
+  { budget: 325, rescued: 57, lost: 10 },
+  { budget: 350, rescued: 57, lost: 11 },
+  { budget: 375, rescued: 51, lost: 13 },
+];
+
 export const CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
   { budget: 250, rescued: 49, lost: 8 },
   { budget: 300, rescued: 38, lost: 9 },

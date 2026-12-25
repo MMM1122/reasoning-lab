@@ -408,4 +408,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The stopping rule, alternative and cap were locked before the run, and only disagreements enter the test.", "停止规则、备择假设和上限在运行之前已锁定，只有分歧进入检验。"),
     misconception: B("A sequential pass reports the effect's size, or wipes out an earlier failed replication.", "序贯检验的通过报告了效应的大小，或者抹去了先前失败的复现。"),
   },
+  {
+    id: "meta-reasoning-18",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "A rule's second planned try (α = 2.5%) was sized for 80% power from a pilot on seeds already used in an earlier test (56 rescues against 4 losses). On 270 fresh seeds it rescued 11 and lost 3, p ≈ 0.057, so it failed. A later estimation curve on other fresh seeds read 54 against 7 at the same budget. Which reading is right?",
+      "一条规则的第二次计划尝试（α = 2.5%）按 80% 功效确定规模，所依据的预实验用的是先前检验已用过的种子（挽救 56、损失 4）。在 270 个新种子上它挽救 11、丢 3，p ≈ 0.057，所以不通过。之后在另一批新种子上的估计曲线在同一预算下读到 54 对 7。哪种解读是对的？",
+    ),
+    options: [
+      B("The try failed by its locked rule and stays failed; the miss is weak evidence against an effect, and asking again needs a new planned budget sized from a fresh estimate", "这次尝试按锁定的规则不通过，并且结论不变；这次差一点只是反对效应的弱证据，再问一次需要一份由新估计确定规模的新计划预算"),
+      B("The curve's 54 against 7 overturns the failure, so the try passed", "曲线的 54 对 7 推翻了这次失败，所以尝试通过了"),
+      B("p ≈ 0.057 shows the edge ends before this budget", "p ≈ 0.057 表明优势在这个预算之前就结束了"),
+      B("The plan was underpowered, so adding fresh seeds until p < 0.025 is allowed", "计划功效不足，所以可以加新种子直到 p < 0.025"),
+    ],
+    answer: 0,
+    why: B(
+      "A pre-registered verdict is read only against its own rule: 11 against 3 gives p ≈ 0.057, above 0.025, so the try fails. The plan rested on a pilot that had already been looked at (its share 0.93, shrunk to 0.88), and the try's share came in lower (11 of 14 is 0.79), so it had less power than planned. A failure from such a test is weak evidence against an effect, not evidence of none. The curve is an estimate on other seeds: it can size a new test, but it cannot change this one.",
+      "预注册的结论只按它自身的规则来读：11 对 3 给出 p ≈ 0.057，高于 0.025，所以尝试不通过。计划依赖的预实验已经被看过（其比例 0.93，收缩为 0.88），而尝试的比例更低（14 中 11 为 0.79），所以它的功效低于计划。这样一次检验的失败只是反对效应的弱证据，而不是没有效应的证据。曲线是在别的种子上的估计：它可以用来确定新检验的规模，但不能改变这一次。",
+    ),
+    whyNot: B(
+      "A later estimate on different seeds is not part of the locked test, so it cannot turn a failure into a pass. A p-value above α does not show the effect is absent; with 14 disagreements the interval for the share runs from about 0.52 to 0.92. Adding seeds after seeing p is optional stopping, which raises the false-alarm rate the budget was meant to hold at 2.5%.",
+      "在不同种子上的后续估计不属于锁定的检验，所以它不能把失败变成通过。p 值高于 α 并不表明效应不存在；只有 14 次分歧时，比例的区间约从 0.52 到 0.92。看到 p 之后再加种子是可选停止 (optional stopping)，它会抬高预算本想控制在 2.5% 的误报率。",
+    ),
+    assumption: B("The try's size, α and decision rule were locked before its seeds were run, and the estimation curve used seeds the test never saw.", "尝试的规模、α 和决策规则在运行其种子之前已锁定，估计曲线用的是检验从未见过的种子。"),
+    misconception: B("A narrow miss means the effect is absent, or can be repaired by later data.", "差一点没通过意味着效应不存在，或者可以用之后的数据补救。"),
+  },
 ];

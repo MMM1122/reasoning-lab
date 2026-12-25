@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -137,6 +137,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [ipilot300, setIpilot300] = useState<{ report: BudgetTryReport; key: string } | null>(null);
   const [estimate, setEstimate] = useState<{ report: VariantReport; key: string; prediction: EstimateOutcome } | null>(null);
   const [estimatePrediction, setEstimatePrediction] = useState<EstimateOutcome | "">("");
+  const [impCurve, setImpCurve] = useState<{ report: BoundaryReport; key: string; prediction: CurveOutcome } | null>(null);
+  const [impCurvePrediction, setImpCurvePrediction] = useState<CurveOutcome | "">("");
+  const [curveWhich, setCurveWhich] = useState<"rule" | "improved">("rule");
   const [try3, setTry3] = useState<{ report: VariantReport; key: string; prediction: PreregOutcome } | null>(null);
   const [try3Prediction, setTry3Prediction] = useState<PreregOutcome | "">("");
   const [pilot3, setPilot3] = useState<{ report: VariantReport; key: string } | null>(null);
@@ -477,11 +480,23 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     setVariantWhich("estimate");
     runVariantJob(ESTIMATE_TEST, (report) => setEstimate({ report, key: k, prediction: pred }));
   };
+  const runImpCurve = () => {
+    if (impCurvePrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = impCurvePrediction;
+    setCurveWhich("improved");
+    jobs.run({ kind: "selectcurve", cfg, seeds: Array.from({ length: IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1 }, (_, i) => i + IMPROVED_CURVE_TEST[0]), params, test: IMPROVED_CURVE_TEST, threshold: 6.5 }).then(
+      (r) => r.kind === "selectcurve" && setImpCurve({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
   const runCurve = () => {
     if (curvePrediction === "") return;
     setError(null);
     const k = msKey,
       pred = curvePrediction;
+    setCurveWhich("rule");
     jobs.run({ kind: "selectcurve", cfg, seeds: Array.from({ length: CURVE_TEST[1] - CURVE_TEST[0] + 1 }, (_, i) => i + CURVE_TEST[0]), params }).then(
       (r) => r.kind === "selectcurve" && setCurve({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
@@ -2493,6 +2508,40 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </div>
             {estimate && estimate.key === msKey && <ImprovedEstimateView report={estimate.report} prediction={estimate.prediction} />}
           </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-impcurve>
+            <p className="text-xs text-muted">
+              {t(
+                `An estimation curve for the improved rule, not a test: its try at 300 fell short, so where does its edge over the prior end? One fresh set of seeds (${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}), each member run once at ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} and read at ${CURVE_BUDGETS.join(", ")}, as for the original rule's curve. It spends no budget. About a minute and a half in the background worker.`,
+                `改进规则的估计曲线，不是检验：它在 300 下的尝试没有达到，那么它对先验的优势在哪里结束？一批新种子（${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}），每个成员在 ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} 下运行一次，并在 ${CURVE_BUDGETS.join("、")} 下读取，与原规则的曲线相同。它不花预算。后台线程 (worker) 中约一分半钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`From ${CURVE_BUDGETS[0]} to ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} the improved rule's share will…`, `从 ${CURVE_BUDGETS[0]} 到 ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]}，改进规则的比例会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={impCurvePrediction} onChange={(e) => setImpCurvePrediction(e.target.value as CurveOutcome | "")} aria-label={t("Improved curve prediction", "改进规则曲线预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="falls">{t("fall by more than 0.05", "下降超过 0.05")}</option>
+                <option value="flat">{t("stay within 0.05", "变化在 0.05 以内")}</option>
+                <option value="rises">{t("rise by more than 0.05", "上升超过 0.05")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImpCurve} disabled={running || impCurvePrediction === ""}>
+                {jobs.running === "selectcurve" && curveWhich === "improved" ? t("Running…", "运行中…") : t(`▶ Estimate the improved rule's share at ${CURVE_BUDGETS.length} budgets on ${IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1} fresh seeds`, `▶ 在 ${IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1} 个新种子上估计改进规则在 ${CURVE_BUDGETS.length} 个预算下的比例`)}
+              </button>
+              {jobs.running === "selectcurve" && curveWhich === "improved" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectcurve" && curveWhich === "improved" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {impCurve && impCurve.key === msKey && <BudgetCurveView report={impCurve.report} prediction={impCurve.prediction} seeds={IMPROVED_CURVE_TEST} improved />}
+          </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-curve>
             <p className="text-xs text-muted">
               {t(
@@ -2512,14 +2561,14 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <button className={buttonClass} onClick={runCurve} disabled={running || curvePrediction === ""}>
-                {jobs.running === "selectcurve" ? t("Running…", "运行中…") : t(`▶ Estimate the share at ${CURVE_BUDGETS.length} budgets on ${CURVE_TEST[1] - CURVE_TEST[0] + 1} fresh seeds`, `▶ 在 ${CURVE_TEST[1] - CURVE_TEST[0] + 1} 个新种子上估计 ${CURVE_BUDGETS.length} 个预算下的比例`)}
+                {jobs.running === "selectcurve" && curveWhich === "rule" ? t("Running…", "运行中…") : t(`▶ Estimate the share at ${CURVE_BUDGETS.length} budgets on ${CURVE_TEST[1] - CURVE_TEST[0] + 1} fresh seeds`, `▶ 在 ${CURVE_TEST[1] - CURVE_TEST[0] + 1} 个新种子上估计 ${CURVE_BUDGETS.length} 个预算下的比例`)}
               </button>
-              {jobs.running === "selectcurve" && (
+              {jobs.running === "selectcurve" && curveWhich === "rule" && (
                 <button className={buttonClass} onClick={jobs.cancel}>
                   {t("■ Stop", "■ 停止")}
                 </button>
               )}
-              {jobs.running === "selectcurve" && jobs.progress && (
+              {jobs.running === "selectcurve" && curveWhich === "rule" && jobs.progress && (
                 <span className="font-mono text-[11px] text-muted" aria-live="polite">
                   {jobs.progress.done} / {jobs.progress.total}
                 </span>

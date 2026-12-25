@@ -21,7 +21,7 @@ import { signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/l
 import { holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
-import { round } from "@/lib/statistics/stats";
+import { round, wilson } from "@/lib/statistics/stats";
 import { lockPrereg, planSensitivity, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
 import { marginTestSize, ratioPower } from "@/lib/statistics/power";
 import { pilotSizeCurves } from "@/lib/statistics/reestimateSim";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are seventeen, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((n) => `meta-reasoning-${n}`));
+  it("are eighteen, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -276,6 +276,14 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(sequentialSignTest(Array(7).fill(1), 40 / 54).decision).toBe("undecided");
     expect(Math.round(100 * 0.025 ** (1 / 8)) / 100).toBe(0.63);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-17")!.answer).toBe(0);
+    // question 18: 11 against 3 misses 2.5% (p ≈ 0.057); the pilot's 56/4 shrinks to 0.88 with a = 4; 11 of 14 has a Wilson interval of about 0.52–0.92
+    expect(Math.round(1000 * signTestP(11, 3)) / 1000).toBe(0.057);
+    expect(signTestP(11, 3)).toBeGreaterThan(0.025);
+    expect(Math.round(100 * (56 + 4) / (60 + 8)) / 100).toBe(0.88);
+    expect(Math.round(100 * 56 / 60) / 100).toBe(0.93);
+    const w = wilson(11, 14)!;
+    expect([Math.round(100 * w.lo) / 100, Math.round(100 * w.hi) / 100]).toEqual([0.52, 0.92]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-18")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

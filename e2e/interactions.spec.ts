@@ -899,6 +899,21 @@ test("tries named as one sequence: the calculator and the reports panel add up w
   await expect(panel).toHaveAttribute("data-spent", "2.5");
   await expect(panel).toHaveAttribute("data-problems", "");
   await expect(panel).toContainText("3 tries, front-loaded");
+  // each locked try links to its entry (the second, still a draft, is not listed yet)
+  await expect(panel.locator("[data-reports-sequence-try]")).toHaveCount(1);
+  await page.evaluate(() => history.replaceState(null, "", "#"));
+  await panel.locator('[data-reports-sequence-try="1"]').click();
+  await expect(page).toHaveURL(/#[^#]+$/);
+  // in Chinese the report is written in Chinese and its file name says so
+  await page.getByRole("button", { name: "Switch to Chinese" }).click();
+  const btn = page.locator('[data-reports-sequence-md="selection rule"]');
+  await expect(btn).toHaveAttribute("data-lang", "zh");
+  const [zh] = await Promise.all([page.waitForEvent("download"), btn.click()]);
+  expect(zh.suggestedFilename()).toBe("sequence-selection-rule.zh.md");
+  const zhText = await (await zh.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(zhText).toContain("# 序列“selection rule”");
+  expect(zhText).toContain("| 尝试 | 条目 | α 份额 | 计划 n | p | 加权 Holm | 结论 |");
+  expect(zhText).toContain("| 支持 |");
 });
 
 test("the fifth try: planned at its 2.5% share of a fresh budget and run once on seeds 1533–2652", async ({ page }) => {
@@ -1004,6 +1019,25 @@ test("the estimation curve of the rescue share from budget 250 to 375, and the s
   const text = await (await dl.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
   expect(text).toContain("## Exploratory looks, kept apart");
   expect(text).toContain("| 30 | 7 | 0.81 |");
+});
+
+test("the improved rule's estimation curve from budget 250 to 375 on fresh seeds 9843–10842", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-impcurve]");
+  await c.getByLabel("Improved curve prediction").selectOption("falls");
+  await c.getByRole("button", { name: "▶ Estimate the improved rule's share at 5 budgets on 1000 fresh seeds" }).click();
+  const r = c.locator('[data-select-curve-result="improved"]');
+  await expect(r).toHaveAttribute("data-outcome", "falls", { timeout: 280000 });
+  await expect(r).toHaveAttribute("data-rows", "250:62/5|300:54/7|325:57/10|350:57/11|375:51/13");
+  await expect(r.locator("[data-curve-row]")).toHaveCount(5);
+  await expect(r.locator("[data-impcurve-point]")).toHaveCount(5);
+  await expect(r).toContainText("each budget's share is higher");
+  await expect(r.locator("[data-select-curve-ff]")).toHaveAttribute("data-swing", "7");
+  await expect(r.locator('[data-ff-row="7"]')).toHaveAttribute("data-cells", "3/3|1/6|1/8|2/9|1/10");
 });
 
 test("the improved rule: its pilot against the prior on try 3's seeds, then try 1 of a new budget on seeds 7313–7572", async ({ page }) => {
@@ -1748,10 +1782,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: seventeen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: eighteen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(17);
+  await expect(page.locator("fieldset")).toHaveCount(18);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();

@@ -154,6 +154,30 @@ describe("named sequences of tries", () => {
     expect(md2).toContain("| 1 | A | 2.5% | 10 | 0.01 | — | support |");
     expect(md2).toContain("| no results yet |");
     expect(md2).toContain("(no hypothesis written)");
+    // in Chinese: the same numbers, Chinese headers and verdicts, English kept only in parentheses
+    const zt = (_en: string, zh: string) => zh;
+    const zh = sequenceMarkdown(q, [
+      { index: 2, title: "Try 2 | budget 300", hypothesis: "It reaches 300.", alpha: 0.0125, n: 2540, p: 0.000001, verdict: "support" },
+      { index: 1, title: "Fifth try", hypothesis: "It works at 250.", alpha: 0.025, n: 1120, p: 0.00155, verdict: "support" },
+    ], undefined, zt);
+    expect(zh.startsWith("# 序列“selection rule”")).toBe(true);
+    expect(zh).toContain("第 1 次 2.5%，第 2 次 1.25%，第 3 次 1.25%");
+    expect(zh).toContain("| 尝试 | 条目 | α 份额 | 计划 n | p | 加权 Holm | 结论 |");
+    expect(zh).toContain("| 1 | Fifth try | 2.5% | 1120 | 0.0016 | 0.0023 | 支持 |");
+    expect(zh).toContain("花掉 5% 中的 3.75%；剩 1.25%。");
+    expect(zh).toContain("计划中没有发现问题");
+    expect(zh).toContain("(weighted Holm)");
+    // outside the user's own titles and hypotheses, no English words are left
+    const rest = zh.replace(/selection rule|Fifth try|Try 2 \\\| budget 300|It reaches 300\.|It works at 250\./g, "").replace(/\([^)]*\)/g, "");
+    expect(rest.replace(/Holm/g, "").match(/[A-Za-z]{3,}/g)).toBeNull();
+    const zh2 = sequenceMarkdown(bad, [
+      { index: 1, title: "A", hypothesis: "", alpha: 0.025, n: 10, p: 0.01, verdict: "support" },
+      { index: 1, title: "B", hypothesis: "", alpha: 0.025, n: 10, p: null, verdict: null },
+    ], undefined, zt);
+    expect(zh2).toContain("某个尝试编号用了两次");
+    expect(zh2).toContain("修正之前不给出加权 Holm 校正");
+    expect(zh2).toContain("| 尚无结果 |");
+    expect(zh2).toContain("（未写假设）");
   });
 
   it("a name joins the fingerprint, survives a round trip, and must be short and trimmed", () => {

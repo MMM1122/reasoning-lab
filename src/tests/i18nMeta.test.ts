@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { ESTIMATE_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
-import { CURVE_ROWS } from "@/data/findings";
+import { ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -194,6 +194,21 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(html).toContain('data-swing="7"');
   });
 
+  it("the improved rule's estimation curve in Chinese: no English outside the kept terms, its rows, and the comparison with the original curve", () => {
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const curve = { cfg, rule, instances: 1000, rows: IMPROVED_CURVE_ROWS.map((x) => ({ budget: x.budget, selOnly: x.rescued, priorOnly: x.lost, rescuable: 0, failedRule: 0, failedPrior: 0 })) };
+    const texts = (["falls", "flat", "rises"] as const).map((prediction) => visible(createElement(BudgetCurveView, { report: curve, prediction, seeds: IMPROVED_CURVE_TEST, improved: true })));
+    expect(texts[0]).toContain("改进规则的比例");
+    expect(texts[0]).toContain("都更高");
+    expect(texts[0]).toContain(`${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}`);
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(BudgetCurveView, { report: curve, prediction: "falls", seeds: IMPROVED_CURVE_TEST, improved: true }));
+    expect(html).toContain('data-select-curve-result="improved"');
+    expect(html).toContain('data-rows="250:62/5|300:54/7|325:57/10|350:57/11|375:51/13"');
+    expect(html).toContain('data-outcome="falls"');
+  });
+
   it("the improved rule's try 2 is 270 seeds at α = 2.5% from its pilot at 300, and spends the rest of its sequence", () => {
     const f = improved2Plan();
     expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([270, 0.025, IMPROVED2_TEST[0], IMPROVED2_TEST[1], 56, 4]);
@@ -233,11 +248,14 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(m).toContain("| 85 | 32 | 0.73 |");
     expect(m).toContain("| 30 | 7 | 0.81 |");
     expect(m).toContain("| 250 | 49 | 8 | 0.86 |");
+    // the improved rule's curve follows the original's, before the exploratory looks
+    expect(m.indexOf("| 250 | 62 | 5 | 0.93 |")).toBeGreaterThan(m.indexOf("| 250 | 49 | 8 | 0.86 |"));
+    expect(m.indexOf("| 375 | 51 | 13 | 0.8 |")).toBeLessThan(m.indexOf("## Exploratory looks"));
     // exploratory counts come after their heading, and none of them sits in a results table
     const expl = m.indexOf("## Exploratory looks");
     expect(m.indexOf("rescued, 0 lost")).toBeGreaterThan(expl);
     expect(m.indexOf("28 rescued, 4 lost")).toBeGreaterThan(expl);
-    expect(m.split("\n").length).toBeLessThan(80);
+    expect(m.split("\n").length).toBeLessThan(95);
   });
 
   it("the panel's controls and introductions leave no English outside the kept terms", () => {

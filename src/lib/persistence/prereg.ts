@@ -559,31 +559,46 @@ const mdCell = (x: string) => x.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim(
  * planned size, p-value, weighted Holm and verdict, what is spent and left, and any problem the sequence report found.
  * Tries not yet run count as p = 1 in the weighted Holm, as in the reports panel.
  */
-export function sequenceMarkdown(q: SequenceRow, tries: readonly SequenceTry[], total = BUDGET_TOTAL): string {
+export function sequenceMarkdown(q: SequenceRow, tries: readonly SequenceTry[], total = BUDGET_TOTAL, t: (en: string, zh: string) => string = (en) => en): string {
   const ps = new Map<number, number>();
   for (const x of tries) if (x.p !== null) ps.set(x.index, x.p);
   const holmOk = !q.problems.some((x) => x === "repeat" || x === "tries" || x === "rule");
   const adj = holmOk && ps.size ? sequenceHolm(q.tries, q.rule, ps, total) : null;
   const shares = Array.from({ length: q.tries }, (_, k) => spendAlpha(q.tries, k + 1, q.rule, total));
   const by = [...tries].sort((a, b) => a.index - b.index || a.title.localeCompare(b.title));
-  const problemText: Record<SequenceProblem, string> = { tries: "the tries disagree on how many tries there are", rule: "the tries disagree on the spending rule", repeat: "a try number is used twice", over: "more than the budget is spent" };
+  const problemText: Record<SequenceProblem, string> = {
+    tries: t("the tries disagree on how many tries there are", "各次尝试对尝试总数不一致"),
+    rule: t("the tries disagree on the spending rule", "各次尝试对分配规则不一致"),
+    repeat: t("a try number is used twice", "某个尝试编号用了两次"),
+    over: t("more than the budget is spent", "花掉的超过了预算"),
+  };
+  const verdictText: Record<ReportVerdict, string> = { support: t("support", "支持"), against: t("against", "反对"), inconclusive: t("inconclusive", "无结论"), "no-effect": t("no effect", "无效应"), "non-inferior": t("non-inferior", "不劣于 (non-inferior)") };
+  const pct = (a: number, d = 3) => `${mdNum(100 * a, d)}%`;
   return [
-    `# Sequence "${q.name}"`,
+    t(`# Sequence "${q.name}"`, `# 序列“${q.name}”`),
     "",
-    `${q.tries} tries sharing ${mdNum(100 * total, 2)}%, ${q.rule === "even" ? "even shares" : "front-loaded (each try half the one before, the last two equal)"}: ${shares.map((a, i) => `try ${i + 1} ${mdNum(100 * a, 3)}%`).join(", ")}.`,
+    t(
+      `${q.tries} tries sharing ${pct(total, 2)}, ${q.rule === "even" ? "even shares" : "front-loaded (each try half the one before, the last two equal)"}: ${shares.map((a, i) => `try ${i + 1} ${pct(a)}`).join(", ")}.`,
+      `${q.tries} 次尝试共享 ${pct(total, 2)}，${q.rule === "even" ? "平均分配" : "前重分配（每次是前一次的一半，最后两次相等）"}：${shares.map((a, i) => `第 ${i + 1} 次 ${pct(a)}`).join("，")}。`,
+    ),
     "",
-    "| Try | Entry | Share of α | Planned n | p | Weighted Holm | Verdict |",
+    t("| Try | Entry | Share of α | Planned n | p | Weighted Holm | Verdict |", "| 尝试 | 条目 | α 份额 | 计划 n | p | 加权 Holm | 结论 |"),
     "|---|---|---|---|---|---|---|",
-    ...by.map((x) => `| ${x.index} | ${mdCell(x.title)} | ${mdNum(100 * x.alpha, 3)}% | ${x.n ?? "—"} | ${x.p === null ? "—" : mdNum(x.p)} | ${adj && adj.has(x.index) && x.p !== null ? mdNum(adj.get(x.index)!) : "—"} | ${x.verdict ?? "no results yet"} |`),
+    ...by.map((x) => `| ${x.index} | ${mdCell(x.title)} | ${pct(x.alpha)} | ${x.n ?? "—"} | ${x.p === null ? "—" : mdNum(x.p)} | ${adj && adj.has(x.index) && x.p !== null ? mdNum(adj.get(x.index)!) : "—"} | ${x.verdict ? (verdictText[x.verdict] ?? x.verdict) : t("no results yet", "尚无结果")} |`),
     "",
-    `Locked tries ${q.indexes.join(", ")} spent ${mdNum(100 * q.spent, 3)}% of ${mdNum(100 * total, 2)}%; ${mdNum(100 * q.left, 3)}% is left.`,
-    q.problems.length ? `Check: ${q.problems.map((x) => problemText[x]).join("; ")}.${holmOk ? "" : " Weighted Holm is left out until this is fixed."}` : "No problems found in the plan.",
+    t(`Locked tries ${q.indexes.join(", ")} spent ${pct(q.spent)} of ${pct(total, 2)}; ${pct(q.left)} is left.`, `已锁定的尝试 ${q.indexes.join("、")} 花掉 ${pct(total, 2)} 中的 ${pct(q.spent)}；剩 ${pct(q.left)}。`),
+    q.problems.length
+      ? t(`Check: ${q.problems.map((x) => problemText[x]).join("; ")}.${holmOk ? "" : " Weighted Holm is left out until this is fixed."}`, `请检查：${q.problems.map((x) => problemText[x]).join("；")}。${holmOk ? "" : "修正之前不给出加权 Holm 校正。"}`)
+      : t("No problems found in the plan.", "计划中没有发现问题。"),
     "",
-    "## Hypotheses",
+    t("## Hypotheses", "## 假设"),
     "",
-    ...by.map((x) => `- Try ${x.index}: ${mdCell(x.hypothesis) || "(no hypothesis written)"}`),
+    ...by.map((x) => t(`- Try ${x.index}: ${mdCell(x.hypothesis) || "(no hypothesis written)"}`, `- 第 ${x.index} 次：${mdCell(x.hypothesis) || "（未写假设）"}`)),
     "",
-    "_Weighted Holm weights each try by its planned share and counts tries not yet run as p = 1, so it never rejects less than testing each try at its own share._",
+    t(
+      "_Weighted Holm weights each try by its planned share and counts tries not yet run as p = 1, so it never rejects less than testing each try at its own share._",
+      "_加权 Holm 校正 (weighted Holm) 按计划份额给每次尝试加权，尚未运行的尝试按 p = 1 计，所以它拒绝的从不少于每次按自身份额检验。_",
+    ),
     "",
   ].join("\n");
 }
