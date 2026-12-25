@@ -1,7 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
+import { CURVE_ROWS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -795,6 +796,35 @@ describe("try 2: the same rule at budget 300", () => {
     expect([r.selOnly, r.priorOnly, r.instances, r.budget]).toEqual([85, 32, 2540, 300]);
     expect(signTestP(85, 32)).toBeLessThan(0.0125);
     expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(117);
+  });
+});
+
+describe("try 3: h_FF = 6 moved to the other side of the split, and the estimation curve", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the exploratory pilot on the fifth try's seeds: the variant alone solves 28, the rule alone 4, all at h_FF = 6", { timeout: 600000 }, () => {
+    const r = selectionVariant(blocks6, p, FIFTH_TEST);
+    expect([r.variantOnly, r.originalOnly, r.differ, r.instances]).toEqual([28, 4, 83, 1120]);
+    expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
+    expect(r.variant).toEqual({ ...r.rule, threshold: TRY3_THRESHOLD });
+    expect(VARIANT_TESTS.find((x) => x.id === "v6pilot")).toMatchObject({ rescued: 28, lost: 4, seeds: FIFTH_TEST });
+  });
+
+  it("on 1,120 fresh seeds (5193–6312) the variant alone solves 30 and the rule alone 7: p ≈ 0.0002, below its 1.25% share", { timeout: 600000 }, () => {
+    expect(TRY3_TEST).toEqual([5193, 6312]);
+    const r = selectionVariant(blocks6, p, TRY3_TEST);
+    expect([r.variantOnly, r.originalOnly, r.differ, r.instances]).toEqual([30, 7, 100, 1120]);
+    expect(signTestP(30, 7)).toBeLessThan(0.0125);
+    expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(37);
+    expect(VARIANT_TESTS.find((x) => x.id === "try3")).toMatchObject({ rescued: 30, lost: 7, seeds: TRY3_TEST });
+  });
+
+  it("the estimation curve on seeds 6313–7312 matches the recorded rows, and its disagreements thin out with the budget", { timeout: 600000 }, () => {
+    const r = selectionBudgetBoundary(blocks6, p, CURVE_BUDGETS, undefined, CURVE_TEST);
+    expect(r.rows.map((x) => ({ budget: x.budget, rescued: x.selOnly, lost: x.priorOnly }))).toEqual(CURVE_ROWS);
+    expect(r.instances).toBe(1000);
+    const d = r.rows.map((x) => x.selOnly + x.priorOnly);
+    for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThanOrEqual(d[i - 1]);
   });
 });
 

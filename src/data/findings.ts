@@ -237,6 +237,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 85, lost: 32, preregistered: true },
   },
   {
+    id: "try3",
+    block: "data-select-try3",
+    question: { en: "Does moving h_FF = 6 to the other side of the rule's split help? Try 3, the last 1.25% of the planned sequence, on 1,120 fresh seeds, testing a pattern first seen in the fifth try's losses.", zh: "把 h_FF = 6 移到规则切分的另一侧有帮助吗？第 3 次尝试，计划序列的最后 1.25%，在 1,120 个新种子上检验最初在第五次尝试的损失中看到的模式。" },
+    result: { en: "Yes: on seeds 5193–6312 the two rules pick differently on 100 instances; only the variant's choice solves 30 and only the original's 7, p ≈ 0.0002, below its 1.25% share. Weighted Holm within the sequence keeps all three tries. The pattern was found by looking at the fifth try's losses, so its pilot (28 against 4 on those same seeds) was exploratory; this test on fresh seeds is what counts. The variant was fixed at budget 250 only.", zh: "有：在种子 5193–6312 上，两条规则在 100 个实例上选择不同；只有变体的选择能解出的有 30 个，只有原规则的有 7 个，p ≈ 0.0002，低于它 1.25% 的份额。序列内的加权 Holm 校正保留全部三次尝试。这个模式是查看第五次尝试的损失时发现的，所以它的预实验（在同样那些种子上 28 对 4）是探索性的；在新种子上的这次检验才算数。变体只在预算 250 下固定。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 30, lost: 7, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -552,4 +561,23 @@ export const SELECTION_TESTS: { id: string; label: { en: string; zh: string }; r
   { id: "b1000", label: { en: "… at budget 1,000", zh: "……预算 1,000" }, rescued: 3, lost: 3, kind: "preregistered" },
   { id: "road", label: { en: "road delivery, seeds 361–780 (rule: always goal count)", zh: "道路配送，种子 361–780（规则：总是 goal count）" }, rescued: 27, lost: 0, kind: "preregistered" },
   { id: "robot", label: { en: "robot, seeds 361–780 (nothing to rescue)", zh: "机器人，种子 361–780（没有可挽救的）" }, rescued: 0, lost: 0, kind: "preregistered" },
+];
+
+/**
+ * Tests of the rule's variant (threshold 6.5 instead of 5.5, so h_FF = 6 moves to the other side) against the rule as
+ * fixed. Kept apart from SELECTION_TESTS, which all compare the rule with the prior's first choice. Counts are checked
+ * in src/tests/portfolio.test.ts.
+ */
+export const VARIANT_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; seeds: [number, number]; kind: "exploratory" | "preregistered" }[] = [
+  { id: "v6pilot", label: { en: "variant against rule, the fifth try's seeds 1533–2652 (where the pattern was seen)", zh: "变体对原规则，第五次尝试的种子 1533–2652（模式正是在这里看到的）" }, rescued: 28, lost: 4, seeds: [1533, 2652], kind: "exploratory" },
+  { id: "try3", label: { en: "variant against rule, seeds 5193–6312, try 3 of 3 in the planned budget (α = 1.25%)", zh: "变体对原规则，种子 5193–6312，计划预算中 3 次尝试的第 3 次（α = 1.25%）" }, rescued: 30, lost: 7, seeds: [5193, 6312], kind: "preregistered" },
+];
+
+/** The estimation curve on seeds 6313–7312: rule-only and prior-only solves at each budget (not a test). */
+export const CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
+  { budget: 250, rescued: 49, lost: 8 },
+  { budget: 300, rescued: 38, lost: 9 },
+  { budget: 325, rescued: 34, lost: 11 },
+  { budget: 350, rescued: 29, lost: 11 },
+  { budget: 375, rescued: 27, lost: 11 },
 ];

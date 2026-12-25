@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { CURVE_ROWS } from "@/data/findings";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -87,6 +88,7 @@ describe("the meta lab's replication in Chinese mode", () => {
       "sequence=10.9%",
       "fifth=48 / 21 · p = 0.002",
       "try2=85 / 32 · p &lt; 0.001",
+      "try3=30 / 7 · p &lt; 0.001",
     ]);
   });
 
@@ -131,6 +133,56 @@ describe("the meta lab's replication in Chinese mode", () => {
     const sum = disagreementSummary(ds, repl.rule);
     expect([sum.below, sum.above]).toEqual([{ rescued: 1, lost: 0 }, { rescued: 1, lost: 1 }]);
     expect(sum.pairs).toEqual([{ pair: "ff>gc", rescued: 1, lost: 0 }, { pair: "gc>ff", rescued: 1, lost: 1 }]);
+  });
+
+  it("try 3's plan is 1,120 seeds at α = 1.25% from the exploratory pilot, and it spends the rest of the sequence", () => {
+    const f = try3Plan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost, f.share]).toEqual([1120, 0.0125, TRY3_TEST[0], TRY3_TEST[1], 28, 4, 0.8]);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0, 12);
+    // weighted Holm over the sequence: try 2 (weight 1/4) first, then try 3 (1/4), then the fifth try (1/2)
+    const h = sequenceAdjusted(signTestP(30, 7));
+    expect(h.get(2)).toBeCloseTo(4 * signTestP(85, 32), 12);
+    expect(h.get(3)).toBeCloseTo(3 * signTestP(30, 7), 12);
+    expect(h.get(1)).toBeCloseTo(Math.max(h.get(3)!, signTestP(48, 21)), 12);
+    expect([1, 2, 3].every((i) => h.get(i)! < 0.05)).toBe(true);
+  });
+
+  it("try 3, the estimation curve and the summary button leave no English outside the kept terms", () => {
+    const rule = { feature: "ff" as const, threshold: 5.5, below: "ff" as const, above: "gc" as const };
+    const base = { cfg: { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 }, rule, variant: { ...rule, threshold: 6.5 }, testSeeds: TRY3_TEST, instances: 1120, differ: 100, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(Try3PlanView))];
+    for (const [variantOnly, originalOnly] of [[30, 7], [12, 7], [5, 7]]) for (const prediction of ["clear", "reversed"] as const) texts.push(visible(createElement(Try3Result, { report: { ...base, variantOnly, originalOnly }, prediction })));
+    const curve = { cfg: base.cfg, rule, instances: 1000, rows: CURVE_ROWS.map((x) => ({ budget: x.budget, selOnly: x.rescued, priorOnly: x.lost, rescuable: 0, failedRule: 0, failedPrior: 0 })) };
+    for (const prediction of ["falls", "flat", "rises"] as const) texts.push(visible(createElement(BudgetCurveView, { report: curve, prediction })));
+    expect(texts[1]).toContain("第 3 次尝试通过");
+    expect(texts[texts.length - 1]).toContain("估计");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(BudgetCurveView, { report: curve, prediction: "falls" }));
+    expect(html).toContain('data-outcome="falls"');
+    expect(html).toContain('data-rows="250:49/8|300:38/9|325:34/11|350:29/11|375:27/11"');
+    expect(html).toContain(`${CURVE_TEST[0]}–${CURVE_TEST[1]}`);
+  });
+
+  it("the curve's trend: a change of more than 0.05 in the share from the first budget to the last", () => {
+    expect(curveTrend(CURVE_ROWS)).toBe("falls");
+    expect(curveTrend([{ rescued: 7, lost: 3 }, { rescued: 7, lost: 3 }])).toBe("flat");
+    expect(curveTrend([{ rescued: 6, lost: 4 }, { rescued: 7, lost: 3 }])).toBe("rises");
+  });
+
+  it("the study summary is one page of Markdown with every test, the sequence's Holm, the curve and the exploratory looks apart", () => {
+    const m = selectionStudyMarkdown();
+    expect(m.startsWith("# The selection study")).toBe(true);
+    for (const h of ["## Pre-registered tests before the planned sequence", "## The planned sequence", "## Estimation curve (not a test)", "## Exploratory looks, kept apart", "## What this supports"]) expect(m).toContain(h);
+    expect(m).toContain("| 14 | 3 | 0.82 |");
+    expect(m).toContain("| 85 | 32 | 0.73 |");
+    expect(m).toContain("| 30 | 7 | 0.81 |");
+    expect(m).toContain("| 250 | 49 | 8 | 0.86 |");
+    // exploratory counts come after their heading, and none of them sits in a results table
+    const expl = m.indexOf("## Exploratory looks");
+    expect(m.indexOf("rescued, 0 lost")).toBeGreaterThan(expl);
+    expect(m.indexOf("28 rescued, 4 lost")).toBeGreaterThan(expl);
+    expect(m.split("\n").length).toBeLessThan(80);
   });
 
   it("the panel's controls and introductions leave no English outside the kept terms", () => {

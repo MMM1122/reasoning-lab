@@ -2073,6 +2073,62 @@ export function selectionAtBudget(cfg: LeagueInstanceConfig, p: PortfolioParams,
   };
 }
 
+/**
+ * Try 3: the rule with one threshold moved, against the rule as fixed. Both are fixed on seeds 1–180 at budget 250;
+ * the variant moves the split from 5.5 to 6.5, so the two differ only on instances with h_FF = 6 (where the variant
+ * picks h_FF's search instead of goal count). Counts instances only the variant's member solves and only the
+ * original's does.
+ */
+export const TRY3_THRESHOLD = 6.5;
+export const TRY3_START = 5193;
+/** 1,120 seeds: the size the plan gives from the pilot on the fifth try's seeds (28 against 4), at α = 1.25%. */
+export const TRY3_TEST: [number, number] = [5193, 6312];
+/** The estimation curve: one fresh set of seeds measured once at 375 and read at each budget up to it. */
+export const CURVE_TEST: [number, number] = [6313, 7312];
+export const CURVE_BUDGETS = [250, 300, 325, 350, 375];
+
+export interface VariantReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  variant: SelectStump;
+  testSeeds: [number, number];
+  instances: number;
+  /** instances on which the two rules pick different members */
+  differ: number;
+  variantOnly: number;
+  originalOnly: number;
+  outcomes: (1 | -1 | 0)[];
+}
+
+export function selectionVariant(cfg: LeagueInstanceConfig, p: PortfolioParams, test: [number, number], threshold = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): VariantReport {
+  const big = regimeLarger(cfg);
+  const q = { ...p, budget: 250 };
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const fixed = fixSelectionRule(big, q, train, tick);
+  const variant: SelectStump = { ...fixed.rule, threshold };
+  const variantOf = (m: MemberMeasure) => (featureFrom(variant.feature, m.h0!) <= variant.threshold ? variant.below : variant.above);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(big, seed, q);
+    if (m) te.push(m);
+    tick();
+  }
+  const outcomes = te.map((m) => (m.solved[variantOf(m)] === m.solved[fixed.ruleOf(m)] ? 0 : m.solved[variantOf(m)] ? 1 : -1));
+  return {
+    cfg: big,
+    rule: fixed.rule,
+    variant,
+    testSeeds: test,
+    instances: te.length,
+    differ: te.filter((m) => variantOf(m) !== fixed.ruleOf(m)).length,
+    variantOnly: outcomes.filter((o) => o === 1).length,
+    originalOnly: outcomes.filter((o) => o === -1).length,
+    outcomes,
+  };
+}
+
 export interface ReconsiderRow {
   budget: number;
   /** selection alone: the rule's member runs to the end */
