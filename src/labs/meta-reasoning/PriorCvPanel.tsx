@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -131,7 +131,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [try2, setTry2] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
   const [try2Prediction, setTry2Prediction] = useState<PreregOutcome | "">("");
   const [pilot300, setPilot300] = useState<{ report: BudgetTryReport; key: string } | null>(null);
-  const [budgetWhich, setBudgetWhich] = useState<"pilot" | "try2" | "ipilot300" | "improved2">("pilot");
+  const [budgetWhich, setBudgetWhich] = useState<"pilot" | "try2" | "ipilot300" | "improved2" | "improved3">("pilot");
+  const [improved3, setImproved3] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [improved3Prediction, setImproved3Prediction] = useState<PreregOutcome | "">("");
   const [improved2, setImproved2] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
   const [improved2Prediction, setImproved2Prediction] = useState<PreregOutcome | "">("");
   const [ipilot300, setIpilot300] = useState<{ report: BudgetTryReport; key: string } | null>(null);
@@ -472,6 +474,13 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = improved2Prediction;
     setBudgetWhich("improved2");
     runBudgetJob(IMPROVED2_TEST, (report) => setImproved2({ report, key: k, prediction: pred }), IMPROVED2_BUDGET, 6.5);
+  };
+  const runImproved3 = () => {
+    if (improved3Prediction === "") return;
+    const k = msKey,
+      pred = improved3Prediction;
+    setBudgetWhich("improved3");
+    runBudgetJob(IMPROVED3_TEST, (report) => setImproved3({ report, key: k, prediction: pred }), IMPROVED2_BUDGET, 6.5);
   };
   const runEstimate = () => {
     if (estimatePrediction === "") return;
@@ -2474,6 +2483,41 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </div>
             {improved2 && improved2.key === msKey && <Improved2Result report={improved2.report} prediction={improved2.prediction} />}
           </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-improved3>
+            <p className="text-xs text-muted">
+              {t(
+                `Asking again, with a new planned budget: does the improved rule's edge over the prior reach budget ${IMPROVED2_BUDGET}? The failed try above stays failed. This new question gets its own 5% (two tries, front-loaded), and its size comes from the improved curve's ${IMPROVED2_BUDGET} row, an estimate on fresh seeds, rather than from a pilot on seeds already used. Then one run on fresh seeds.`,
+                `用一份新的计划预算再问一次：改进规则对先验的优势能延伸到预算 ${IMPROVED2_BUDGET} 吗？上面那次失败的尝试仍是失败。这个新问题有自己的 5%（两次尝试，前重分配），其规模来自改进规则曲线 ${IMPROVED2_BUDGET} 一行，即新种子上的估计，而不是已用种子上的预实验。然后在新种子上运行一次。`,
+              )}
+            </p>
+            <Improved3PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${IMPROVED2_BUDGET} on seeds ${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]} the improved rule will…`, `在预算 ${IMPROVED2_BUDGET}、种子 ${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]} 上，改进规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={improved3Prediction} onChange={(e) => setImproved3Prediction(e.target.value as PreregOutcome | "")} aria-label={t("New try at 300 prediction", "300 下新尝试的预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImproved3} disabled={running || improved3Prediction === ""}>
+                {jobs.running === "selectbudget" && budgetWhich === "improved3" ? t("Running…", "运行中…") : t(`▶ Run the new try once on ${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} fresh seeds (${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]})`, `▶ 在 ${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} 个新种子（${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]}）上运行一次新尝试`)}
+              </button>
+              {jobs.running === "selectbudget" && budgetWhich === "improved3" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectbudget" && budgetWhich === "improved3" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {improved3 && improved3.key === msKey && <Improved3Result report={improved3.report} prediction={improved3.prediction} />}
+          </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-estimate>
             <p className="text-xs text-muted">
               {t(
@@ -2575,6 +2619,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {curve && curve.key === msKey && <BudgetCurveView report={curve.report} prediction={curve.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-bothcurves>
+            <CurvesComparedView />
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-study-block>
             <p className="text-xs text-muted">

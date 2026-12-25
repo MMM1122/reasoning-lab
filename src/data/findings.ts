@@ -264,6 +264,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 11, lost: 3, preregistered: true },
   },
   {
+    id: "improved3",
+    block: "data-select-improved3",
+    question: { en: "Asked again with a new planned budget: does the improved rule's edge over the prior reach budget 300? Try 1 of two (front-loaded, α = 2.5%), on 350 fresh seeds sized from the improved curve's 300 row.", zh: "用一份新的计划预算再问一次：改进规则对先验的优势能延伸到预算 300 吗？两次尝试中的第 1 次（前重分配，α = 2.5%），在由改进规则曲线 300 一行确定的 350 个新种子上运行。" },
+    result: { en: "Yes: on seeds 10843–11192 the improved rule rescued 18 and lost 2 at budget 300, p ≈ 0.0004, below its 2.5% share. Unlike the failed try before it, this plan was sized from an estimate on fresh seeds (54 against 7, shrunk to 0.84), and the share it found (0.9) is close to that. The earlier failure still stands as a result; this is a new question with its own budget, and 2.5% of it is left.", zh: "能：在种子 10843–11192 上，改进规则在预算 300 下挽救 18、丢 2，p ≈ 0.0004，低于它 2.5% 的份额。与之前那次失败的尝试不同，这份计划由新种子上的估计（54 对 7，收缩为 0.84）确定规模，而它得到的比例（0.9）与之接近。先前的失败仍作为结果保留；这是一个有自己预算的新问题，还剩 2.5%。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 18, lost: 2, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -600,6 +609,7 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
   { id: "improved1", label: { en: "improved rule against the prior, seeds 7313–7572, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，种子 7313–7572，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 0, seeds: [7313, 7572], kind: "preregistered" },
   { id: "improved300pilot", label: { en: "improved rule against the prior at budget 300, the curve's seeds 6313–7312 (pilot)", zh: "改进规则对先验，预算 300，曲线的种子 6313–7312（预实验）" }, rescued: 56, lost: 4, seeds: [6313, 7312], kind: "exploratory", budget: 300 },
   { id: "improved2", label: { en: "improved rule against the prior at budget 300, seeds 7573–7842, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 7573–7842，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 11, lost: 3, seeds: [7573, 7842], kind: "preregistered", budget: 300 },
+  { id: "improved3", label: { en: "improved rule against the prior at budget 300, seeds 10843–11192, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 10843–11192，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [10843, 11192], kind: "preregistered", budget: 300 },
   { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 
@@ -612,6 +622,12 @@ export const IMPROVED_CURVE_ROWS: { budget: number; rescued: number; lost: numbe
   { budget: 350, rescued: 57, lost: 11 },
   { budget: 375, rescued: 51, lost: 13 },
 ];
+
+/** The h_FF(start) = 7 cell of each curve (rescued/lost at each budget of CURVE_BUDGETS), as the runs recorded it. */
+export const CURVE_FF7: { rule: [number, number][]; improved: [number, number][] } = {
+  rule: [[9, 3], [4, 4], [2, 5], [1, 5], [1, 5]],
+  improved: [[3, 3], [1, 6], [1, 8], [2, 9], [1, 10]],
+};
 
 export const CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
   { budget: 250, rescued: 49, lost: 8 },

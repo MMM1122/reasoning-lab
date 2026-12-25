@@ -1,6 +1,6 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
@@ -865,6 +865,14 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     const r = selectionVariant(blocks6, p, ESTIMATE_TEST);
     expect([r.vsPrior.rescued, r.vsPrior.lost, r.variantOnly, r.originalOnly, r.instances]).toEqual([108, 8, 54, 7, 2000]);
     expect(IMPROVED_TESTS.find((x) => x.id === "improvedest")).toMatchObject({ rescued: 108, lost: 8, seeds: ESTIMATE_TEST, kind: "estimate" });
+  });
+
+  it("the new try at 300 on seeds 10843–11192: 18 against 2, below its 2.5% share", { timeout: 600000 }, () => {
+    expect(IMPROVED3_TEST).toEqual([10843, 11192]);
+    const r = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, IMPROVED3_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([r.selOnly, r.priorOnly, r.instances]).toEqual([18, 2, 350]);
+    expect(signTestP(18, 2)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved3")).toMatchObject({ rescued: 18, lost: 2, seeds: IMPROVED3_TEST, budget: 300, kind: "preregistered" });
   });
 
   it("the improved rule's estimation curve on seeds 9843–10842 matches the recorded rows; below its split it loses only once (at budget 250), and h_FF = 7 still turns", { timeout: 900000 }, () => {

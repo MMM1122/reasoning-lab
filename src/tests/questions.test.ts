@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are eighteen, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((n) => `meta-reasoning-${n}`));
+  it("are nineteen, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -284,6 +284,13 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     const w = wilson(11, 14)!;
     expect([Math.round(100 * w.lo) / 100, Math.round(100 * w.hi) / 100]).toEqual([0.52, 0.92]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-18")!.answer).toBe(0);
+    // question 19: the two curves' rows at 250 and their Wilson intervals, which overlap
+    const a = wilson(49, 57)!,
+      b = wilson(62, 67)!;
+    expect([round(49 / 57, 2), round(a.lo, 2), round(a.hi, 2)]).toEqual([0.86, 0.75, 0.93]);
+    expect([round(62 / 67, 2), round(b.lo, 2), round(b.hi, 2)]).toEqual([0.93, 0.84, 0.97]);
+    expect(a.hi).toBeGreaterThan(b.lo);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-19")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

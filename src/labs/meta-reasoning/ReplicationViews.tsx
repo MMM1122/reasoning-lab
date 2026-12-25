@@ -1,11 +1,11 @@
 "use client";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
-import { CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, sequenceBudget, shrinkEvidence, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
@@ -345,6 +345,7 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
   const v3 = VARIANT_TESTS.find((x) => x.id === "try3")!;
   const imp = IMPROVED_TESTS.find((x) => x.id === "improved1")!;
   const imp2 = IMPROVED_TESTS.find((x) => x.id === "improved2")!;
+  const imp3 = IMPROVED_TESTS.find((x) => x.id === "improved3")!;
   const steps: StoryStep[] = [
     { id: "tuned", block: "data-select", tag: { en: "exploratory", zh: "探索性" }, numbers: rl("tuned"), en: "Tuned on seeds 1–90, the rule looked perfect, but it was chosen on those very seeds.", zh: "在种子 1–90 上调参后规则看起来完美，但它正是在这些种子上选出来的。" },
     { id: "fresh", block: "data-select-rep", tag: { en: "shrank", zh: "缩水" }, numbers: rl("fresh"), en: "On fresh seeds 91–180 the edge shrank to 4 against 2.", zh: "在新种子 91–180 上优势缩到 4 对 2。" },
@@ -361,6 +362,7 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
     { id: "try3", block: "data-select-try3", tag: { en: "passed", zh: "通过" }, numbers: `${v3.rescued} / ${v3.lost} · ${signTestP(v3.rescued, v3.lost) < 0.001 ? "p < 0.001" : `p = ${round(signTestP(v3.rescued, v3.lost), 3)}`}`, en: `Try 3, the sequence's last 1.25%, tested a pattern seen in the fifth try's losses: moving h_FF = 6 to the other side of the split. On ${TRY3_TEST[1] - TRY3_TEST[0] + 1} fresh seeds the variant beat the rule.`, zh: `第 3 次尝试，序列的最后 1.25%，检验了在第五次尝试的损失中看到的模式：把 h_FF = 6 移到切分的另一侧。在 ${TRY3_TEST[1] - TRY3_TEST[0] + 1} 个新种子上，变体胜过原规则。` },
     { id: "improved", block: "data-select-improved", tag: { en: "passed", zh: "通过" }, numbers: `${imp.rescued} / ${imp.lost} · ${signTestP(imp.rescued, imp.lost) < 0.001 ? "p < 0.001" : `p = ${round(signTestP(imp.rescued, imp.lost), 3)}`}`, en: `With the first budget spent, the improved rule got a new one (two tries, this at 2.5%). Against the prior's first choice on ${IMPROVED_TEST[1] - IMPROVED_TEST[0] + 1} fresh seeds it passed, on a small sample.`, zh: `第一份预算用完后，改进规则获得一份新预算（两次尝试，本次为 2.5%）。在 ${IMPROVED_TEST[1] - IMPROVED_TEST[0] + 1} 个新种子上对先验的第一选择，它通过了，但样本较小。` },
     { id: "improved2", block: "data-select-improved2", tag: { en: "failed", zh: "未通过" }, numbers: `${imp2.rescued} / ${imp2.lost} · p = ${round(signTestP(imp2.rescued, imp2.lost), 3)}`, en: `Its last 2.5% asked whether the improved rule's edge reaches budget ${IMPROVED2_BUDGET}. On ${IMPROVED2_TEST[1] - IMPROVED2_TEST[0] + 1} fresh seeds it pointed the right way but missed its share, so by its rule it failed.`, zh: `它最后的 2.5% 检验改进规则的优势能否延伸到预算 ${IMPROVED2_BUDGET}。在 ${IMPROVED2_TEST[1] - IMPROVED2_TEST[0] + 1} 个新种子上方向正确但没达到它的份额，所以按其规则不通过。` },
+    { id: "improved3", block: "data-select-improved3", tag: { en: "passed", zh: "通过" }, numbers: `${imp3.rescued} / ${imp3.lost} · ${signTestP(imp3.rescued, imp3.lost) < 0.001 ? "p < 0.001" : `p = ${round(signTestP(imp3.rescued, imp3.lost), 3)}`}`, en: `Asked again with a new budget (two tries, this at 2.5%), sized from the improved curve's estimate on fresh seeds instead of a pilot on used ones: at ${IMPROVED2_BUDGET} on ${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} fresh seeds the improved rule passed. The failed try still stands.`, zh: `用一份新预算（两次尝试，本次为 2.5%）再问一次，规模由改进规则曲线在新种子上的估计而不是已用种子上的预实验确定：在 ${IMPROVED2_BUDGET} 下、${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} 个新种子上，改进规则通过了。那次失败的尝试仍然成立。` },
   ];
   return (
     <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-select-story>
@@ -386,8 +388,8 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
       </ol>
       <p className="text-xs text-muted" data-select-story-close>
         {t(
-          `Where it stands: four clear results (the last two at shares of a budget planned before they ran), one near miss and one early stop, all pointing the same way, and a first estimate that every later test cut down, to a share of about ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)} at 250 and ${round(by("try2").rescued / (by("try2").rescued + by("try2").lost), 2)} at ${TRY2_BUDGET}. That supports a small real effect of choosing once at the start, at the tightest budgets and on these generated towers. The planned sequence's last share then improved the rule itself: h_FF = 6 belongs on the other side of the split, and the improved rule passed the first try of a new budget against the prior (its second, at 300, fell short). By 375 the boundary test found no clear effect, and nothing here speaks to other domains.`,
-          `目前的状况：四个明确结果（最后两个是在运行前就计划好的预算份额下）、一次险些通过、一次提前停止，方向都一致，而最初的估计被之后每一次检验削减，在 250 下约为 ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)}，在 ${TRY2_BUDGET} 下约为 ${round(by("try2").rescued / (by("try2").rescued + by("try2").lost), 2)}。这支持在最紧的预算下、在这些生成的积木塔上，起点选择一次带来一个小而真实的效应。计划序列的最后一份随后改进了规则本身：h_FF = 6 应在切分的另一侧，而改进规则在新预算的第一次尝试中胜过先验（第二次，在 300 下，没有达到）。到 375 时边界检验没有发现明确效应，这里也没有任何结果涉及其他领域。`,
+          `Where it stands: four clear results (the last two at shares of a budget planned before they ran), one near miss and one early stop, all pointing the same way, and a first estimate that every later test cut down, to a share of about ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)} at 250 and ${round(by("try2").rescued / (by("try2").rescued + by("try2").lost), 2)} at ${TRY2_BUDGET}. That supports a small real effect of choosing once at the start, at the tightest budgets and on these generated towers. The planned sequence's last share then improved the rule itself: h_FF = 6 belongs on the other side of the split, and the improved rule passed the first try of a new budget against the prior (its second, at 300, fell short; asked again at 300 with a budget of its own, sized from a fresh estimate, it passed). By 375 the boundary test found no clear effect, and nothing here speaks to other domains.`,
+          `目前的状况：四个明确结果（最后两个是在运行前就计划好的预算份额下）、一次险些通过、一次提前停止，方向都一致，而最初的估计被之后每一次检验削减，在 250 下约为 ${round(by("fifth").rescued / (by("fifth").rescued + by("fifth").lost), 2)}，在 ${TRY2_BUDGET} 下约为 ${round(by("try2").rescued / (by("try2").rescued + by("try2").lost), 2)}。这支持在最紧的预算下、在这些生成的积木塔上，起点选择一次带来一个小而真实的效应。计划序列的最后一份随后改进了规则本身：h_FF = 6 应在切分的另一侧，而改进规则在新预算的第一次尝试中胜过先验（第二次，在 300 下，没有达到；用一份由新估计确定规模的独立预算在 300 下再问一次，它通过了）。到 375 时边界检验没有发现明确效应，这里也没有任何结果涉及其他领域。`,
         )}
       </p>
     </div>
@@ -853,6 +855,95 @@ export function BudgetCurveView({ report, prediction, seeds = CURVE_TEST, improv
 }
 
 /** The curve's rescues and losses split by h_FF(start): an exploratory look at where the rule's edge fades. */
+/** Both recorded curves side by side: the same budgets, different fresh seeds, so a comparison of estimates. */
+export function curvesCompared() {
+  const one = (x: { budget: number; rescued: number; lost: number }) => {
+    const w = wilson(x.rescued, x.rescued + x.lost)!;
+    return { share: x.rescued / (x.rescued + x.lost), lo: w.lo, hi: w.hi };
+  };
+  return CURVE_ROWS.map((x, i) => {
+    const imp = IMPROVED_CURVE_ROWS[i];
+    const a = one(x),
+      b = one(imp);
+    return { budget: x.budget, rule: { ...x, ...a }, improved: { ...imp, ...b }, overlap: a.hi >= b.lo && b.hi >= a.lo, ff7: { rule: CURVE_FF7.rule[i], improved: CURVE_FF7.improved[i] } };
+  });
+}
+
+export function CurvesComparedView() {
+  const { t } = useT();
+  const rows = curvesCompared();
+  const fl = (c: [number, number]) => `${c[0]}/${c[1]}`;
+  const tip = (i: number) => {
+    const x = rows[i];
+    return t(
+      `Budget ${x.budget}: original rule ${round(x.rule.share, 2)} (${round(x.rule.lo, 2)}–${round(x.rule.hi, 2)}); improved rule ${round(x.improved.share, 2)} (${round(x.improved.lo, 2)}–${round(x.improved.hi, 2)}); at h_FF = 7, ${fl(x.ff7.rule)} and ${fl(x.ff7.improved)}`,
+      `预算 ${x.budget}：原规则 ${round(x.rule.share, 2)}（${round(x.rule.lo, 2)}–${round(x.rule.hi, 2)}）；改进规则 ${round(x.improved.share, 2)}（${round(x.improved.lo, 2)}–${round(x.improved.hi, 2)}）；在 h_FF = 7 处为 ${fl(x.ff7.rule)} 和 ${fl(x.ff7.improved)}`,
+    );
+  };
+  const nOverlap = rows.filter((x) => x.overlap).length;
+  const last = rows[rows.length - 1];
+  return (
+    <div className="space-y-2" data-select-curves-compared={rows.map((x) => `${x.budget}:${round(x.rule.share, 2)}:${round(x.improved.share, 2)}:${x.overlap ? 1 : 0}`).join("|")}>
+      <p className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Both curves, from the recorded runs", "两条曲线，来自记录的运行")}</p>
+      <p className="text-xs text-muted">
+        {t(
+          `The original rule (seeds ${CURVE_TEST[0]}–${CURVE_TEST[1]}) and the improved rule (seeds ${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}) against the prior at the same five budgets; rerun either in its block. The improved rule's share is higher at every budget, but the seeds differ, so these are two estimates side by side, not a paired comparison. Their 95% intervals overlap at ${nOverlap} of ${rows.length} budgets. Both shares fall as the budget grows. At h_FF = 7, above both splits, the two rules make the same choice, and both lose more there as the budget grows: the original from ${fl(rows[0].ff7.rule)} to ${fl(last.ff7.rule)}, the improved from ${fl(rows[0].ff7.improved)} to ${fl(last.ff7.improved)} (rescued/lost). So the decline there is not about where the split sits: with more budget, the prior's first choice solves towers in that cell that the rule's choice does not. This look was chosen after seeing the curves, so it suggests rather than shows.`,
+          `原规则（种子 ${CURVE_TEST[0]}–${CURVE_TEST[1]}）与改进规则（种子 ${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}）在同样五个预算下对先验；可在各自的区块中重新运行。改进规则的比例在每个预算下都更高，但种子不同，所以这是并排的两个估计，而不是配对比较。它们的 95% 区间在 ${rows.length} 个预算中的 ${nOverlap} 个上重叠。两个比例都随预算增加而下降。在两个切分点之上的 h_FF = 7 处，两条规则做出相同的选择，而且预算越多，两者在那里输得越多：原规则从 ${fl(rows[0].ff7.rule)} 到 ${fl(last.ff7.rule)}，改进规则从 ${fl(rows[0].ff7.improved)} 到 ${fl(last.ff7.improved)}（挽救/损失）。所以那里的下降与切分点的位置无关：预算更多时，先验的第一选择能解出该格中规则的选择解不出的积木塔。这一看法是在看到曲线之后选的，所以它只是提示而非证实。`,
+        )}
+      </p>
+      <RateChart
+        ratios={rows.map((x) => x.budget)}
+        series={[
+          { name: t("original rule", "原规则"), color: "var(--series-1)", rates: rows.map((x) => x.rule.share), style: 0 },
+          { name: t("original, 95% low end", "原规则 95% 区间下端"), color: "var(--series-1)", rates: rows.map((x) => x.rule.lo), style: 1 },
+          { name: t("original, 95% high end", "原规则 95% 区间上端"), color: "var(--series-1)", rates: rows.map((x) => x.rule.hi), style: 1 },
+          { name: t("improved rule", "改进规则"), color: "var(--series-2)", rates: rows.map((x) => x.improved.share), style: 2 },
+          { name: t("improved, 95% low end", "改进规则 95% 区间下端"), color: "var(--series-2)", rates: rows.map((x) => x.improved.lo), style: 1 },
+          { name: t("improved, 95% high end", "改进规则 95% 区间上端"), color: "var(--series-2)", rates: rows.map((x) => x.improved.hi), style: 1 },
+        ]}
+        tip={tip}
+        tickLabel={(i) => String(rows[i].budget)}
+        xLabel={t("budget", "预算")}
+        refLine={{ rate: 0.5, label: t("no effect (0.5)", "无效应 (0.5)") }}
+        label={t(
+          `Line chart: the rescue share against the prior at budgets ${rows.map((x) => x.budget).join(", ")}, for the original rule (${rows.map((x) => round(x.rule.share, 2)).join(", ")}) and the improved rule (${rows.map((x) => round(x.improved.share, 2)).join(", ")}), each with dashed 95% Wilson interval ends; the dashed line is 0.5, no effect. Tab to a budget for its values.`,
+          `折线图：预算 ${rows.map((x) => x.budget).join("、")} 下对先验的挽救比例，原规则为 ${rows.map((x) => round(x.rule.share, 2)).join("、")}，改进规则为 ${rows.map((x) => round(x.improved.share, 2)).join("、")}，各附虚线的 95% Wilson 区间两端；虚线 0.5 为无效应。用制表键 (Tab) 移到某个预算可查看数值。`,
+        )}
+        data="bothcurves"
+      />
+      <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("Both curves by budget", "按预算的两条曲线")}>
+        <table className="font-mono text-[11px]">
+          <caption className="sr-only">{t("Share and 95% interval of each rule, and its h_FF = 7 cell, at each budget", "各预算下每条规则的比例、95% 区间及其 h_FF = 7 一格")}</caption>
+          <thead>
+            <tr className="text-left text-muted">
+              <th className="pr-3 font-normal">{t("budget", "预算")}</th>
+              <th className="pr-3 font-normal">{t("original", "原规则")}</th>
+              <th className="pr-3 font-normal">{t("improved", "改进规则")}</th>
+              <th className="pr-3 font-normal">{t("h_FF = 7, original", "h_FF = 7，原规则")}</th>
+              <th className="pr-3 font-normal">{t("h_FF = 7, improved", "h_FF = 7，改进规则")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((x) => (
+              <tr key={x.budget} data-compared-row={x.budget} data-ff7={`${fl(x.ff7.rule)}|${fl(x.ff7.improved)}`}>
+                <td className="pr-3">{x.budget}</td>
+                <td className="pr-3">
+                  {round(x.rule.share, 2)} ({round(x.rule.lo, 2)}–{round(x.rule.hi, 2)})
+                </td>
+                <td className="pr-3">
+                  {round(x.improved.share, 2)} ({round(x.improved.lo, 2)}–{round(x.improved.hi, 2)})
+                </td>
+                <td className="pr-3">{fl(x.ff7.rule)}</td>
+                <td className="pr-3">{fl(x.ff7.improved)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function curveSides(r: BoundaryReport, split = 5.5) {
   return r.rows.map((x) => {
     const side = (below: boolean) => (x.byFF ?? []).filter((c) => (c.ff <= split) === below).reduce((a, c) => ({ rescued: a.rescued + c.rescued, lost: a.lost + c.lost }), { rescued: 0, lost: 0 });
@@ -933,6 +1024,7 @@ export function selectionStudyMarkdown(t: Tr = english): string {
   const impEst = IMPROVED_TESTS.find((x) => x.id === "improvedest")!;
   const impPilot = IMPROVED_TESTS.find((x) => x.id === "improvedpilot")!;
   const impPilot300 = IMPROVED_TESTS.find((x) => x.id === "improved300pilot")!;
+  const imp3 = IMPROVED_TESTS.find((x) => x.id === "improved3")!;
   const ih = sequenceHolm(2, "front", new Map([[1, signTestP(imp.rescued, imp.lost)], [2, signTestP(imp2.rescued, imp2.lost)]]));
   const ew = wilson(impEst.rescued, impEst.rescued + impEst.lost)!;
   const p3 = signTestP(try3.rescued, try3.lost);
@@ -995,6 +1087,16 @@ export function selectionStudyMarkdown(t: Tr = english): string {
       `第 1 次尝试通过；第 2 次方向相同但没达到它 2.5% 的份额，所以按其规则不通过，序列已用完。第 1 次尝试的样本很小（${IMPROVED_TEST[1] - IMPROVED_TEST[0] + 1} 个种子），${imp.rescued} 对 ${imp.lost} 高估了效应：在 ${impEst.seeds[1] - impEst.seeds[0] + 1} 个新种子上的估计（不是检验）给出 ${impEst.rescued} 对 ${impEst.lost}，比例 ${md(impEst.rescued / (impEst.rescued + impEst.lost), 2)}（95% 区间 ${md(ew.lo, 2)}–${md(ew.hi, 2)}）。`,
     ),
     "",
+    t("## Asked again at 300: a new sequence of two tries sharing 5%, front-loaded", "## 在 300 下再问一次：两次尝试共享 5% 的新序列，前重分配"),
+    "",
+    ...th([["Try", "尝试"], ["Rescued", "挽救"], ["Lost", "损失"], ["Share", "比例"], ["p", "p"], ["Share of α", "α 份额"]]),
+    `| ${t(`Try 1: improved rule vs prior at budget ${IMPROVED2_BUDGET}, seeds ${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]}`, `第 1 次尝试：改进规则对先验，预算 ${IMPROVED2_BUDGET}，种子 ${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]}`)} | ${imp3.rescued} | ${imp3.lost} | ${md(imp3.rescued / Math.max(1, imp3.rescued + imp3.lost), 2)} | ${mdp(signTestP(imp3.rescued, imp3.lost))} | ${md(100 * spendAlpha(2, 1, "front"), 2)}% |`,
+    "",
+    t(
+      `Sized from the improved curve's ${IMPROVED2_BUDGET} row on fresh seeds (an estimate, not a pilot on used seeds), try 1 passes at its 2.5% share. The earlier try 2 at ${IMPROVED2_BUDGET} still failed by its own rule; this is a new question with its own budget, and 2.5% of it is left.`,
+      `由改进规则曲线在新种子上 ${IMPROVED2_BUDGET} 一行确定规模（是估计，而不是已用种子上的预实验），第 1 次尝试在它 2.5% 的份额下通过。先前在 ${IMPROVED2_BUDGET} 下的第 2 次尝试按其自身规则仍是不通过；这是一个有自己预算的新问题，还剩 2.5%。`,
+    ),
+    "",
     t("## Estimation curve (not a test)", "## 估计曲线（不是检验）"),
     "",
     t(
@@ -1026,8 +1128,8 @@ export function selectionStudyMarkdown(t: Tr = english): string {
     t("## What this supports, and what it does not", "## 这支持什么，不支持什么"),
     "",
     t(
-      "A small, real advantage of choosing the starting search once at the start, at the tightest budgets (250 to 300), on these generated towers; and a better split point (6.5) found afterwards, confirmed against the rule on fresh seeds and against the prior in a small first test of its own, though not yet shown at budget 300. The boundary test found no clear effect by 375, the curve's share falls with the budget, and nothing here speaks to other domains.",
-      "在这些生成的积木塔上、在最紧的预算（250 到 300）下，起点选择一次搜索有小而真实的优势；之后找到了更好的切分点（6.5），它在新种子上胜过原规则，并在自己的一次小规模首次检验中胜过先验，但在预算 300 下尚未得到证实。到 375 时边界检验没有发现明确效应，曲线的比例随预算下降，这里也没有任何结果涉及其他领域。",
+      "A small, real advantage of choosing the starting search once at the start, at the tightest budgets (250 to 300), on these generated towers; and a better split point (6.5) found afterwards, confirmed against the rule on fresh seeds and against the prior in a small first test of its own, and at budget 300 in a second planned budget after the first attempt there fell short. The boundary test found no clear effect by 375, the curve's share falls with the budget, and nothing here speaks to other domains.",
+      "在这些生成的积木塔上、在最紧的预算（250 到 300）下，起点选择一次搜索有小而真实的优势；之后找到了更好的切分点（6.5），它在新种子上胜过原规则，并在自己的一次小规模首次检验中胜过先验；在预算 300 下，第一次尝试没有达到之后，它在第二份计划预算中得到证实。到 375 时边界检验没有发现明确效应，曲线的比例随预算下降，这里也没有任何结果涉及其他领域。",
     ),
     "",
   ].join("\n");
@@ -1209,6 +1311,85 @@ export function Improved2Result({ report: r, prediction }: { report: BudgetTryRe
           configuration: { test: "selectbudget", threshold: TRY3_THRESHOLD, budget: r.budget, testSeeds: r.testSeeds, rule: r.rule, sequence: IMPROVED2_PLAN_BUDGET },
           results: `Improved-rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances at budget ${r.budget}; sign test p = ${round(pv, 4)}.`,
           resultRows: [{ test: "improved rule try 2", wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
+        })}
+      />
+    </div>
+  );
+}
+
+/** A new question, a new budget: try 1 of 2 in "improved rule at 300", front-loaded (2.5%, 2.5%). */
+export const IMPROVED3_PLAN_BUDGET: AlphaBudget = { tries: 2, index: 1, rule: "front", name: "improved rule at 300" };
+
+/** Sized from the improved curve's 300 row: an estimate on fresh seeds, unlike the failed try's pilot on used ones. */
+export function improved3Plan() {
+  const row = IMPROVED_CURVE_ROWS.find((x) => x.budget === IMPROVED2_BUDGET)!;
+  const pilot = { rescued: row.rescued, lost: row.lost, seeds: IMPROVED_CURVE_TEST };
+  const e = { id: "impcurve300", rescued: row.rescued, lost: row.lost, seeds: IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1 };
+  const sh = shrinkEvidence(e, 4);
+  const rate = (e.rescued + e.lost) / e.seeds;
+  const alpha = spendAlpha(IMPROVED3_PLAN_BUDGET.tries, IMPROVED3_PLAN_BUDGET.index, IMPROVED3_PLAN_BUDGET.rule);
+  const n = seedsForPower(rate * sh.share, rate * (1 - sh.share), 0.8, alpha)!;
+  return { pilot, alpha, n, share: sh.share, rate, power: signTestPower(n, rate * sh.share, rate * (1 - sh.share), alpha), left: budgetRemaining(IMPROVED3_PLAN_BUDGET), start: IMPROVED3_TEST[0], last: IMPROVED3_TEST[0] + n - 1 };
+}
+
+export function Improved3PlanView() {
+  const { t } = useT();
+  const f = improved3Plan();
+  const seeds = `${f.pilot.seeds[0]}–${f.pilot.seeds[1]}`;
+  return (
+    <div className="space-y-1" data-select-improved3-plan={`${f.n}|${f.alpha}|${f.start}|${f.last}|${round(100 * f.power, 1)}`}>
+      <p className="font-mono text-[11px] text-muted">
+        {t(
+          `Plan: try 1 of 2 in a new sequence, "${IMPROVED3_PLAN_BUDGET.name}", front-loaded, so α = ${round(100 * f.alpha, 2)}% two-sided. Sized from the improved curve's ${IMPROVED2_BUDGET} row on fresh seeds ${seeds}: ${f.pilot.rescued} only the improved rule solves, ${f.pilot.lost} only the prior's choice, shrunk with a = 4 to a share of ${round(f.share, 3)}, ${round(1000 * f.rate, 1)} disagreements per 1,000 seeds; ${f.n} fresh seeds (${f.start}–${f.last}) for ${round(100 * f.power, 1)}% power. ${round(100 * f.left, 2)}% is left for a second try.`,
+          `计划：新序列“改进规则 300 (${IMPROVED3_PLAN_BUDGET.name})”2 次中的第 1 次，前重分配，所以 α = ${round(100 * f.alpha, 2)}%（双侧）。由改进规则曲线在新种子 ${seeds} 上 ${IMPROVED2_BUDGET} 一行确定规模：只有改进规则能解出 ${f.pilot.rescued} 个，只有先验的选择 ${f.pilot.lost} 个，以 a = 4 收缩为比例 ${round(f.share, 3)}，每 1,000 个种子 ${round(1000 * f.rate, 1)} 次分歧；${f.n} 个新种子（${f.start}–${f.last}），功效 ${round(100 * f.power, 1)}%。还剩 ${round(100 * f.left, 2)}% 留给第二次尝试。`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save the new try at 300 as a ready-to-lock pre-registration", "把 300 下的新尝试保存为可锁定的预注册")}
+        build={() => ({
+          name: `Improved rule at 300, try 1 plan · threshold ${TRY3_THRESHOLD} vs prior at budget ${IMPROVED2_BUDGET}, seeds ${f.start}–${f.last}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectbudget", threshold: TRY3_THRESHOLD, budget: IMPROVED2_BUDGET, pilot: { rescued: f.pilot.rescued, lost: f.pilot.lost, seeds: f.pilot.seeds }, a: 4, sequence: IMPROVED3_PLAN_BUDGET, seeds: [f.start, f.last] },
+          prereg: {
+            ...emptyPrereg(),
+            hypothesis: `The improved rule (threshold ${TRY3_THRESHOLD}, otherwise fixed on seeds 1–180 at 250) solves more of the larger towers than the prior's first choice at budget ${IMPROVED2_BUDGET}, on fresh seeds.`,
+            test: `Exact paired sign test on the disagreements, two-sided, α = ${f.alpha}: try 1 of 2 sharing a new 5% budget, front-loaded (2.5%, 2.5%).`,
+            sampleSize: `${f.n} fresh seeds, ${f.start}–${f.last}, for 80% power at a share of ${round(f.share, 3)} (the improved curve's ${IMPROVED2_BUDGET} row on seeds ${seeds}, ${f.pilot.rescued} against ${f.pilot.lost}, shrunk with a = 4).`,
+            decisionRule: `Support if p < ${f.alpha} with more rescues than losses; otherwise this try fails. No looks before the end.`,
+            plan: { kind: "sign", n: f.n, alpha: f.alpha, rescue: f.rate * f.share, loss: f.rate * (1 - f.share), budget: IMPROVED3_PLAN_BUDGET },
+          },
+        })}
+      />
+    </div>
+  );
+}
+
+export function Improved3Result({ report: r, prediction }: { report: BudgetTryReport; prediction: PreregOutcome }) {
+  const { t } = useT();
+  const f = improved3Plan();
+  const pv = signTestP(r.selOnly, r.priorOnly);
+  const outcome: PreregOutcome = r.selOnly > r.priorOnly && pv < f.alpha ? "clear" : r.selOnly > r.priorOnly ? "direction" : "reversed";
+  const d = r.selOnly + r.priorOnly;
+  const share = d ? r.selOnly / d : 0.5;
+  const w = wilson(r.selOnly, d) ?? { lo: 0, hi: 1 };
+  const prev = IMPROVED_TESTS.find((x) => x.id === "improved2")!;
+  const ok = outcome === prediction;
+  return (
+    <div className="space-y-1" data-select-improved3-result>
+      <p className={ok ? "text-xs text-solution" : "text-xs text-warn"} data-select-improved3-verdict={outcome} data-only={`${r.selOnly}/${r.priorOnly}`} data-p={round(pv, 4)}>
+        {t(
+          `${outcome === "clear" ? `Try 1 passed: at budget ${r.budget} the improved rule rescued ${r.selOnly} and lost ${r.priorOnly} of ${r.instances} instances, p = ${round(pv, 4)}, below its share α = ${round(100 * f.alpha, 2)}%.` : outcome === "direction" ? `Try 1 failed by its rule: at budget ${r.budget} the improved rule rescued ${r.selOnly} and lost ${r.priorOnly} of ${r.instances} instances, p = ${round(pv, 4)}, not below its share α = ${round(100 * f.alpha, 2)}%.` : `Try 1 failed: at budget ${r.budget} the improved rule rescued ${r.selOnly} and lost ${r.priorOnly}, no more than the prior's first choice.`}${ok ? " — as you predicted." : " — not what you predicted."} The share is ${round(share, 3)} (95% interval ${round(w.lo, 2)}–${round(w.hi, 2)}), against the ${round(f.share, 3)} the plan was sized for. The earlier try at ${IMPROVED2_BUDGET} (${prev.rescued} against ${prev.lost}) still failed by its own rule: this is a new question with its own budget, not a rescue of that one. ${round(100 * f.left, 2)}% of this sequence is left.`,
+          `${outcome === "clear" ? `第 1 次尝试通过：在预算 ${r.budget} 下，改进规则在 ${r.instances} 个实例中挽救 ${r.selOnly}、丢 ${r.priorOnly}，p = ${round(pv, 4)}，低于它的份额 α = ${round(100 * f.alpha, 2)}%。` : outcome === "direction" ? `第 1 次尝试按其规则不通过：在预算 ${r.budget} 下，改进规则在 ${r.instances} 个实例中挽救 ${r.selOnly}、丢 ${r.priorOnly}，p = ${round(pv, 4)}，没有低于它的份额 α = ${round(100 * f.alpha, 2)}%。` : `第 1 次尝试失败：在预算 ${r.budget} 下，改进规则挽救 ${r.selOnly}、丢 ${r.priorOnly}，不比先验的第一选择多。`}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}比例为 ${round(share, 3)}（95% 区间 ${round(w.lo, 2)}–${round(w.hi, 2)}），计划所依据的为 ${round(f.share, 3)}。先前在 ${IMPROVED2_BUDGET} 下的尝试（${prev.rescued} 对 ${prev.lost}）按其自身规则仍是不通过：这是一个有自己预算的新问题，而不是对那一次的补救。这个序列还剩 ${round(100 * f.left, 2)}%。`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save the new try at 300 to the notebook (it can fill the registered report)", "把 300 下的新尝试保存到笔记本（可用于填写注册报告）")}
+        build={() => ({
+          name: `Improved rule at 300, try 1 · threshold ${TRY3_THRESHOLD} vs prior at budget ${r.budget}, seeds ${r.testSeeds[0]}–${r.testSeeds[1]}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectbudget", threshold: TRY3_THRESHOLD, budget: r.budget, testSeeds: r.testSeeds, rule: r.rule, sequence: IMPROVED3_PLAN_BUDGET },
+          results: `Improved-rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances at budget ${r.budget}; sign test p = ${round(pv, 4)}.`,
+          resultRows: [{ test: "improved rule at 300 try 1", wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
         })}
       />
     </div>

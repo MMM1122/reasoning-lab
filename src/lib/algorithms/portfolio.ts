@@ -2113,6 +2113,11 @@ export const IMPROVED2_TEST: [number, number] = [7573, 7842];
 export const ESTIMATE_TEST: [number, number] = [7843, 9842];
 /** The improved rule's estimation curve: one fresh set of seeds, read at the same budgets as the original's curve. */
 export const IMPROVED_CURVE_TEST: [number, number] = [9843, 10842];
+/**
+ * Try 1 of a new sequence of 2 ("improved rule at 300", front-loaded, α = 2.5%): the improved rule against the prior at
+ * budget 300, sized from the improved curve's 300 row (54 against 7 on fresh seeds, an estimate) shrunk with a = 4: 350 seeds.
+ */
+export const IMPROVED3_TEST: [number, number] = [10843, 11192];
 
 export interface VariantReport {
   cfg: LeagueInstanceConfig;

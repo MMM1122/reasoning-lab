@@ -22,8 +22,8 @@ describe("the findings record", () => {
 
   it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
-    expect(gains).toEqual(["switchpoint", "member", "powered", "seqrep", "fifth", "try2", "try3", "improved"]);
-    expect(FINDINGS).toHaveLength(33);
+    expect(gains).toEqual(["switchpoint", "member", "powered", "seqrep", "fifth", "try2", "try3", "improved", "improved3"]);
+    expect(FINDINGS).toHaveLength(34);
   });
 });
 
@@ -70,22 +70,23 @@ describe("how many of the gains could be luck", () => {
     expect(binomialTail(10, 0.05, 0)).toBeCloseTo(1, 12);
   });
 
-  it("across both records: 59 questions, 14 clear gains, and Holm over the nine pre-registered tests drops the powered test", () => {
+  it("across both records: 60 questions, 15 clear gains, and Holm over the ten pre-registered tests drops the powered test", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([59, 14]);
-    expect(c.expected).toBeCloseTo(2.95, 10);
+    expect([c.questions, c.gains]).toEqual([60, 15]);
+    expect(c.expected).toBeCloseTo(3, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
-    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "fifth", "try2", "try3", "improved", "improved2", "domains"]);
-    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(9 * signTestP(27, 0), 15);
-    expect(c.preregistered.find((x) => x.id === "try2")!.holm).toBeCloseTo(8 * signTestP(85, 32), 15);
-    expect(c.preregistered.find((x) => x.id === "improved")!.holm).toBeCloseTo(7 * signTestP(18, 0), 15);
-    expect(c.preregistered.find((x) => x.id === "try3")!.holm).toBeCloseTo(6 * signTestP(30, 7), 12);
-    // the fifth try: fifth smallest p of nine, so Holm multiplies it by 5
+    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "fifth", "try2", "try3", "improved", "improved2", "improved3", "domains"]);
+    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(10 * signTestP(27, 0), 15);
+    expect(c.preregistered.find((x) => x.id === "try2")!.holm).toBeCloseTo(9 * signTestP(85, 32), 15);
+    expect(c.preregistered.find((x) => x.id === "improved")!.holm).toBeCloseTo(8 * signTestP(18, 0), 15);
+    expect(c.preregistered.find((x) => x.id === "try3")!.holm).toBeCloseTo(7 * signTestP(30, 7), 12);
+    // the new try at 300: fifth smallest p of ten, so Holm multiplies it by 6
+    expect(c.preregistered.find((x) => x.id === "improved3")!.holm).toBeCloseTo(6 * signTestP(18, 2), 12);
     expect(c.preregistered.find((x) => x.id === "fifth")!.holm).toBeCloseTo(5 * signTestP(48, 21), 12);
-    // the powered test, sixth of nine: 4 × 0.0127 just misses 0.05, and every larger p stops there too
+    // the powered test, seventh of ten: 4 × 0.0127 just misses 0.05, and every larger p stops there too
     expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(4 * signTestP(14, 3), 12);
-    expect(c.preregistered.filter((x) => x.holm < 0.05).map((x) => x.id)).toEqual(["fifth", "try2", "try3", "improved", "domains"]);
-    // the failed replication (seventh) at three times its p, which then caps the improved rule's try 2 and the first test
+    expect(c.preregistered.filter((x) => x.holm < 0.05).map((x) => x.id)).toEqual(["fifth", "try2", "try3", "improved", "improved3", "domains"]);
+    // the failed replication (eighth) at three times its p, which then caps the improved rule's try 2 and the first test
     expect(c.preregistered.find((x) => x.id === "replication")!.holm).toBeCloseTo(3 * signTestP(16, 6), 12);
     expect(c.preregistered.find((x) => x.id === "improved2")!.holm).toBeCloseTo(3 * signTestP(16, 6), 12);
     expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(3 * signTestP(16, 6), 12);

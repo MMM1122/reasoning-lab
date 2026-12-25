@@ -435,4 +435,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The try's size, α and decision rule were locked before its seeds were run, and the estimation curve used seeds the test never saw.", "尝试的规模、α 和决策规则在运行其种子之前已锁定，估计曲线用的是检验从未见过的种子。"),
     misconception: B("A narrow miss means the effect is absent, or can be repaired by later data.", "差一点没通过意味着效应不存在，或者可以用之后的数据补救。"),
   },
+  {
+    id: "meta-reasoning-19",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "comparison"],
+    prompt: B(
+      "Two estimation curves were measured on different fresh seeds, each counting the instances where a rule beats the prior's first choice and where it loses. At budget 250 the original rule reads 49 against 8 (share 0.86, 95% interval 0.75–0.93) on one set of 1,000 seeds, and the improved rule reads 62 against 5 (share 0.93, 0.84–0.97) on another. The improved rule is higher at every budget. What does this comparison show?",
+      "两条估计曲线是在不同的新种子上测得的，各自统计规则胜过先验第一选择的实例和输给它的实例。在预算 250 下，原规则在一批 1,000 个种子上为 49 对 8（比例 0.86，95% 区间 0.75–0.93），改进规则在另一批上为 62 对 5（比例 0.93，0.84–0.97）。改进规则在每个预算下都更高。这一比较说明了什么？",
+    ),
+    options: [
+      B("Two estimates side by side: suggestive, not a test of one rule against the other; a paired comparison would run both rules on the same seeds and test the instances where they choose differently", "并排的两个估计：有提示性，但不是一条规则对另一条的检验；配对比较应在同一批种子上运行两条规则，并检验它们选择不同的实例"),
+      B("The improved rule is better at 250, since its share is higher and each curve used 1,000 seeds", "改进规则在 250 下更好，因为它的比例更高，而且每条曲线都用了 1,000 个种子"),
+      B("The two rules are equally good, since their intervals overlap", "两条规则一样好，因为它们的区间重叠"),
+      B("A sign test on 62 against 49 compares the two rules directly", "对 62 对 49 做符号检验可以直接比较两条规则"),
+    ],
+    answer: 0,
+    why: B(
+      "Each share is a rule against the prior, on its own seeds, so neither curve measures one rule against the other. The seeds differ, so the towers differ too; and only the disagreements count, which are 57 and 67 instances, not 1,000. The intervals overlap, so the gap (0.86 against 0.93) could be noise. A paired comparison puts both rules on the same seeds and tests the instances where only one rule's choice solves, as try 3 did for the variant against the rule (30 against 7).",
+      "每个比例都是某条规则在它自己的种子上对先验的结果，所以两条曲线都没有测量一条规则对另一条。种子不同，积木塔也就不同；而且只有分歧才计数，分别是 57 和 67 个实例，而不是 1,000 个。区间重叠，所以差距（0.86 对 0.93）可能是噪声。配对比较把两条规则放在同一批种子上，并检验只有一条规则的选择能解出的实例，就像第 3 次尝试对变体与原规则所做的那样（30 对 7）。",
+    ),
+    whyNot: B(
+      "A higher share on other seeds is not a win on the same instances, and the effective sample is the disagreements, not the seeds. Overlapping intervals do not show that two values are equal: they only fail to show a difference. 62 and 49 are rescues against the prior from different towers, not instances where one rule beat the other, so a sign test on them has no meaning.",
+      "在别的种子上比例更高，并不等于在同样的实例上获胜，而有效样本是分歧数而不是种子数。区间重叠并不表明两个值相等：它只是没能显示出差异。62 和 49 是在不同积木塔上对先验的挽救，而不是一条规则胜过另一条的实例，所以对它们做符号检验没有意义。",
+    ),
+    assumption: B("Each curve's rows share their seeds across budgets, but the two curves share none, and each counts disagreements with the prior only.", "每条曲线的各行在不同预算下共享种子，但两条曲线之间不共享任何种子，而且各自只统计与先验的分歧。"),
+    misconception: B("Two estimates measured separately can be compared like a paired test, or overlapping intervals mean no difference.", "分别测得的两个估计可以像配对检验那样比较，或者区间重叠就意味着没有差异。"),
+  },
 ];

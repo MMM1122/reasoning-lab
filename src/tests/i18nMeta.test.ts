@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -91,6 +91,7 @@ describe("the meta lab's replication in Chinese mode", () => {
       "try3=30 / 7 · p &lt; 0.001",
       "improved=18 / 0 · p &lt; 0.001",
       "improved2=11 / 3 · p = 0.057",
+      "improved3=18 / 2 · p &lt; 0.001",
     ]);
   });
 
@@ -232,6 +233,51 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(html).toContain('data-holm="0|0.0574"');
     const eh = renderToStaticMarkup(createElement(ImprovedEstimateView, { report: est, prediction: "high" }));
     expect(eh).toContain('data-ci="0.931|0.87|0.965"');
+  });
+
+  it("the new try at 300 is 350 seeds at α = 2.5%, sized from the improved curve's 300 row on fresh seeds, leaving 2.5%", () => {
+    const f = improved3Plan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([350, 0.025, IMPROVED3_TEST[0], IMPROVED3_TEST[1], 54, 7]);
+    // (54 + 4) / (61 + 8): shrunk towards a coin flip with a = 4
+    expect(f.share).toBeCloseTo(58 / 69, 12);
+    expect(f.rate).toBeCloseTo(0.061, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.025, 12);
+  });
+
+  it("the new try at 300 leaves no English outside the kept terms, in all three endings", () => {
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, budget: 300, trainSeeds: [1, 180] as [number, number], testSeeds: IMPROVED3_TEST, instances: 350, rescuable: 40, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(Improved3PlanView))];
+    for (const [selOnly, priorOnly] of [[18, 2], [9, 4], [2, 3]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(Improved3Result, { report: { ...base, selOnly, priorOnly }, prediction })));
+    expect(texts[0]).toContain("还剩 2.5%");
+    expect(texts[1]).toContain("第 1 次尝试通过");
+    expect(texts[3]).toContain("第 1 次尝试按其规则不通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(Improved3Result, { report: { ...base, selOnly: 18, priorOnly: 2 }, prediction: "clear" }));
+    expect(html).toContain('data-select-improved3-verdict="clear"');
+    expect(html).toContain('data-only="18/2"');
+    expect(html).toContain('data-p="0.0004"');
+  });
+
+  it("both curves side by side: shares and intervals from the records, every interval pair overlapping, the h_FF = 7 cells, in Chinese", () => {
+    const rows = curvesCompared();
+    expect(rows.map((x) => x.budget)).toEqual([250, 300, 325, 350, 375]);
+    expect(rows.every((x) => x.improved.share > x.rule.share)).toBe(true);
+    expect(rows.every((x) => x.overlap)).toBe(true);
+    expect(rows[0].rule.share).toBeCloseTo(49 / 57, 12);
+    expect(rows[4].improved.share).toBeCloseTo(51 / 64, 12);
+    // the h_FF = 7 cells: losses grow with the budget in both
+    expect(rows.map((x) => x.ff7.rule[1])).toEqual([3, 4, 5, 5, 5]);
+    expect(rows.map((x) => x.ff7.improved[1])).toEqual([3, 6, 8, 9, 10]);
+    const text = visible(createElement(CurvesComparedView));
+    expect(text).toContain("不是配对比较");
+    expect(text).toContain("5 个预算中的 5 个");
+    expect(leftovers(text, ALLOWED)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(CurvesComparedView));
+    expect(html).toContain('data-select-curves-compared="250:0.86:0.93:1|300:0.81:0.89:1|325:0.76:0.85:1|350:0.73:0.84:1|375:0.71:0.8:1"');
+    expect(html).toContain('data-ff7="9/3|3/3"');
   });
 
   it("the curve's trend: a change of more than 0.05 in the share from the first budget to the last", () => {
