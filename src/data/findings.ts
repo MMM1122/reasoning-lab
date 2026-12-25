@@ -273,6 +273,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 18, lost: 2, preregistered: true },
   },
   {
+    id: "improved4",
+    block: "data-select-improved4",
+    question: { en: "Does the improved rule's edge over the prior reach budget 350? Try 2 of the second budget (its last 2.5%), on 400 fresh seeds sized from the improved curve's 350 row.", zh: "改进规则对先验的优势能延伸到预算 350 吗？第二份预算的第 2 次尝试（最后的 2.5%），在由改进规则曲线 350 一行确定的 400 个新种子上运行。" },
+    result: { en: "Yes: on seeds 11193–11592 the improved rule rescued 18 and lost 2 at budget 350, p ≈ 0.0004, below its 2.5% share; weighted Holm over the two tries keeps both. Its plan came from an estimate on fresh seeds (57 against 11, shrunk to 0.80), and the share it found (0.9) is higher than that. The budget is spent. The original rule's boundary test found no clear effect at 375, so the improved rule's edge reaches further than the original's did, on these generated towers.", zh: "能：在种子 11193–11592 上，改进规则在预算 350 下挽救 18、丢 2，p ≈ 0.0004，低于它 2.5% 的份额；对两次尝试做加权 Holm 校正后两者都保留。它的计划来自新种子上的估计（57 对 11，收缩为 0.80），而它得到的比例（0.9）比这更高。预算已用完。原规则的边界检验在 375 下没有发现明确效应，所以在这些生成的积木塔上，改进规则的优势比原规则延伸得更远。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 18, lost: 2, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -552,6 +561,25 @@ export function binomialTail(n: number, q: number, k: number): number {
  * clear gains chance alone would give if every question had a `rate` chance of a false one, and Holm's correction over
  * the sign tests that were pre-registered.
  */
+/**
+ * How each pre-registered test was planned: its own α and, for the tries of a planned sequence, the sequence's name,
+ * the try's number and the number of tries. A unit test checks that every pre-registered row has an entry and that
+ * each share matches spendAlpha for its sequence.
+ */
+export const PREREG_PLANS: Record<string, { label: { en: string; zh: string }; alpha: number; sequence?: { name: string; index: number; tries: number; rule: "front" | "even" } }> = {
+  prereg: { label: { en: "first test, seeds 181–360", zh: "第一次检验，种子 181–360" }, alpha: 0.05 },
+  powered: { label: { en: "powered test, seeds 361–780", zh: "足够功效的检验，种子 361–780" }, alpha: 0.05 },
+  replication: { label: { en: "replication, seeds 781–1380", zh: "复现，种子 781–1380" }, alpha: 0.05 },
+  fifth: { label: { en: "fifth try, at 250", zh: "第五次尝试，250 下" }, alpha: 0.025, sequence: { name: "selection rule", index: 1, tries: 3, rule: "front" } },
+  try2: { label: { en: "rule at 300", zh: "规则，300 下" }, alpha: 0.0125, sequence: { name: "selection rule", index: 2, tries: 3, rule: "front" } },
+  try3: { label: { en: "split at 6.5 vs the rule", zh: "切分点 6.5 对原规则" }, alpha: 0.0125, sequence: { name: "selection rule", index: 3, tries: 3, rule: "front" } },
+  improved: { label: { en: "improved rule at 250", zh: "改进规则，250 下" }, alpha: 0.025, sequence: { name: "improved rule", index: 1, tries: 2, rule: "front" } },
+  improved2: { label: { en: "improved rule at 300", zh: "改进规则，300 下" }, alpha: 0.025, sequence: { name: "improved rule", index: 2, tries: 2, rule: "front" } },
+  improved3: { label: { en: "improved rule at 300, asked again", zh: "改进规则，300 下再问一次" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 1, tries: 2, rule: "front" } },
+  improved4: { label: { en: "improved rule at 350", zh: "改进规则，350 下" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 2, tries: 2, rule: "front" } },
+  domains: { label: { en: "road delivery, per-domain rule", zh: "道路配送，按领域的规则" }, alpha: 0.05 },
+};
+
 export function chanceReport(records: readonly (readonly Finding[])[], rate = 0.05) {
   const all = records.flat();
   const gains = all.filter((f) => f.verdict === "gain");
@@ -610,6 +638,7 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
   { id: "improved300pilot", label: { en: "improved rule against the prior at budget 300, the curve's seeds 6313–7312 (pilot)", zh: "改进规则对先验，预算 300，曲线的种子 6313–7312（预实验）" }, rescued: 56, lost: 4, seeds: [6313, 7312], kind: "exploratory", budget: 300 },
   { id: "improved2", label: { en: "improved rule against the prior at budget 300, seeds 7573–7842, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 7573–7842，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 11, lost: 3, seeds: [7573, 7842], kind: "preregistered", budget: 300 },
   { id: "improved3", label: { en: "improved rule against the prior at budget 300, seeds 10843–11192, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 10843–11192，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [10843, 11192], kind: "preregistered", budget: 300 },
+  { id: "improved4", label: { en: "improved rule against the prior at budget 350, seeds 11193–11592, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 350，种子 11193–11592，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [11193, 11592], kind: "preregistered", budget: 350 },
   { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 

@@ -1,8 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -873,6 +873,30 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     expect([r.selOnly, r.priorOnly, r.instances]).toEqual([18, 2, 350]);
     expect(signTestP(18, 2)).toBeLessThan(0.025);
     expect(IMPROVED_TESTS.find((x) => x.id === "improved3")).toMatchObject({ rescued: 18, lost: 2, seeds: IMPROVED3_TEST, budget: 300, kind: "preregistered" });
+  });
+
+  it("inside the h_FF = 7 cell of both curves: the rule always picks goal count, the prior sometimes h_FF, and the rows reproduce the curves' cells", { timeout: 900000 }, () => {
+    const a = selectionCellLook(blocks6, p, 7, [...CURVE_BUDGETS], CURVE_TEST);
+    expect([a.instances, a.inCell, a.rows.length]).toEqual([1000, 130, 24]);
+    expect(a.priorPicks).toEqual({ gc: 106, ff: 24, lmcut: 0 });
+    expect(a.rows.every((r) => r.rule === "gc" && r.prior === "ff")).toBe(true);
+    expect(CURVE_BUDGETS.map((b) => cellCounts(a.rows, b)).map((c) => [c.rescued, c.lost])).toEqual(CURVE_FF7.rule);
+    // the prior's choice: 12 solved under 250, 11 only between 250 and 375, 1 not by 375
+    const band = (w: number | null) => (w === null ? 2 : w < 250 ? 0 : 1);
+    expect([0, 1, 2].map((k) => a.rows.filter((r) => band(r.workPrior) === k).length)).toEqual([12, 11, 1]);
+    const b = selectionCellLook(blocks6, p, 7, [...CURVE_BUDGETS], IMPROVED_CURVE_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([b.instances, b.inCell, b.rows.length]).toEqual([1000, 133, 17]);
+    expect(b.priorPicks).toEqual({ gc: 116, ff: 17, lmcut: 0 });
+    expect(CURVE_BUDGETS.map((x) => cellCounts(b.rows, x)).map((c) => [c.rescued, c.lost])).toEqual(CURVE_FF7.improved);
+    expect([0, 1, 2].map((k) => b.rows.filter((r) => band(r.workPrior) === k).length)).toEqual([5, 10, 2]);
+  });
+
+  it("try 2 of the second budget at 350 on seeds 11193–11592: 18 against 2, below its 2.5% share", { timeout: 600000 }, () => {
+    expect([IMPROVED4_BUDGET, ...IMPROVED4_TEST]).toEqual([350, 11193, 11592]);
+    const r = selectionAtBudget(blocks6, p, IMPROVED4_BUDGET, IMPROVED4_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([r.selOnly, r.priorOnly, r.instances]).toEqual([18, 2, 400]);
+    expect(signTestP(18, 2)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved4")).toMatchObject({ rescued: 18, lost: 2, seeds: IMPROVED4_TEST, budget: 350, kind: "preregistered" });
   });
 
   it("the improved rule's estimation curve on seeds 9843–10842 matches the recorded rows; below its split it loses only once (at budget 250), and h_FF = 7 still turns", { timeout: 900000 }, () => {

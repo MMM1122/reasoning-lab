@@ -1063,6 +1063,44 @@ test("both curves side by side from the records, then the improved rule asked ag
   await expect(v).toContainText("still failed by its own rule");
 });
 
+test("inside the h_FF = 7 cell of the original curve: the prior picks h_FF greedy on 24 of 130 towers, and the slow ones drive the turn", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-cell]");
+  await expect(c.getByLabel("Which curve's seeds")).toHaveValue("rule");
+  const go = c.getByRole("button", { name: "▶ Look inside the h_FF = 7 cell" });
+  await expect(go).toBeDisabled();
+  await c.getByLabel("Cell prediction").selectOption("some");
+  await go.click();
+  const r = c.locator('[data-select-cell-result="rule"]');
+  await expect(r).toHaveAttribute("data-outcome", "some", { timeout: 220000 });
+  await expect(r).toHaveAttribute("data-picks", "106/24/0");
+  await expect(r).toHaveAttribute("data-cell-counts", "9/3|4/4|2/5|1/5|1/5");
+  await expect(r).toHaveAttribute("data-prior-bands", "12|11|1");
+  await expect(r).toContainText("as you predicted");
+  await expect(r.locator("[data-cell-band]")).toHaveCount(3);
+});
+
+test("try 2 of the second budget: the improved rule at budget 350 on seeds 11193–11592", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-improved4]");
+  await expect(b.locator("[data-select-improved4-plan]")).toHaveAttribute("data-select-improved4-plan", /^400\|0\.025\|11193\|11592\|8\d(\.\d)?$/);
+  await b.getByLabel("Try at 350 prediction").selectOption("clear");
+  await b.getByRole("button", { name: "▶ Run try 2 once on 400 fresh seeds (11193–11592)" }).click();
+  const v = b.locator("[data-select-improved4-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved4-verdict", "clear", { timeout: 200000 });
+  await expect(v).toHaveAttribute("data-only", "18/2");
+  await expect(v).toHaveAttribute("data-holm", "0.0008|0.0008");
+  await expect(v).toContainText("as you predicted");
+});
+
 test("the improved rule: its pilot against the prior on try 3's seeds, then try 1 of a new budget on seeds 7313–7572", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/meta-reasoning");
@@ -1151,7 +1189,8 @@ test("the rule's whole story lists every test in order and links each to its blo
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const st = page.locator("[data-portfolio] [data-priorcv] [data-select-story]");
   const steps = st.locator("[data-select-story-step]");
-  await expect(steps).toHaveCount(16);
+  await expect(steps).toHaveCount(17);
+  await expect(steps.nth(16)).toHaveAttribute("data-numbers", "18 / 2 · p < 0.001");
   await expect(steps.nth(15)).toHaveAttribute("data-numbers", "18 / 2 · p < 0.001");
   await expect(steps.nth(14)).toHaveAttribute("data-numbers", "11 / 3 · p = 0.057");
   await expect(steps.nth(13)).toHaveAttribute("data-numbers", "18 / 0 · p < 0.001");
@@ -2205,15 +2244,25 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "34|9|10|11|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(34);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "60|15|3.00|6");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "35|10|10|11|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(35);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "61|16|3.05|7");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(19);
+  await expect(f.locator("[data-finding]")).toHaveCount(20);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(15);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-regime]").first()).toBeInViewport();
+  // the pre-registered tests alone, with their plans and both corrections
+  await f.getByLabel("Findings filter").selectOption("prereg");
+  const pre = f.locator("[data-findings-prereg]");
+  await expect(pre).toHaveAttribute("data-findings-prereg", "11|8|7");
+  await expect(pre.locator("[data-prereg-row]")).toHaveCount(11);
+  await expect(f.locator("[data-finding]").first()).toBeHidden();
+  await expect(pre.locator('[data-prereg-row="improved2"]')).toHaveAttribute("data-own", "fail");
+  await expect(pre.locator('[data-prereg-row="powered"]')).toHaveAttribute("data-holm", "fail");
+  await pre.getByRole("button", { name: "go to block: improved rule at 350" }).click();
+  await expect(page.locator("[data-select-improved4]").first()).toBeInViewport();
 });
 
 test("the planning lab's findings record covers CDCL settings and shrink rules and jumps to a block", async ({ page }) => {

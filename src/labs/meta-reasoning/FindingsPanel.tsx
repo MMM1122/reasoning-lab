@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
 import { useT } from "@/hooks/useT";
-import { FINDINGS, PLANNING_FINDINGS, chanceReport, findingsRows, type FindingReplication, type FindingVerdict } from "@/data/findings";
+import { FINDINGS, PLANNING_FINDINGS, PREREG_PLANS, chanceReport, findingsRows, type FindingReplication, type FindingVerdict } from "@/data/findings";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 
-type Filter = "all" | "gain" | "rest";
+type Filter = "all" | "gain" | "rest" | "prereg";
 
 /** The whole record of a lab's experiments in one table, nulls and losses included. */
 export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" }) {
@@ -17,7 +17,7 @@ export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" })
   const verdictClass: Record<FindingVerdict, string> = { gain: "text-solution", weak: "text-warn", none: "text-muted", loss: "text-err" };
   const repName: Record<FindingReplication, string> = { yes: t("yes", "是"), partly: t("partly", "部分"), no: t("no", "否"), untried: t("not tried", "未尝试") };
   const count = (v: FindingVerdict) => FINDINGS_.filter((f) => f.verdict === v).length;
-  const rows = FINDINGS_.filter((f) => filter === "all" || (filter === "gain" ? f.verdict === "gain" || f.verdict === "weak" : f.verdict === "none" || f.verdict === "loss"));
+  const rows = FINDINGS_.filter((f) => filter === "all" || (filter === "gain" ? f.verdict === "gain" || f.verdict === "weak" : filter === "rest" ? f.verdict === "none" || f.verdict === "loss" : !!f.test?.preregistered));
   // a block may be hidden behind a choice in its panel: the panel opens it on this event, then we scroll once it renders
   const go = (block: string) => {
     window.dispatchEvent(new CustomEvent("findings-go", { detail: block }));
@@ -63,12 +63,14 @@ export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" })
           <option value="all">{t("every experiment", "全部实验")}</option>
           <option value="gain">{t("gains, weak or clear", "收益（微弱或明确）")}</option>
           <option value="rest">{t("no gain or worse", "无收益或更差")}</option>
+          {kind === "meta" && <option value="prereg">{t("pre-registered tests only", "仅预注册检验")}</option>}
         </select>
         <button className={buttonClass} onClick={() => download(`findings-${kind}.csv`, toCSV(findingsRows(FINDINGS_)), "text/csv")}>
           ⤓ {t("Export the record as CSV", "将记录导出为 CSV")}
         </button>
       </label>
-      <div className="overflow-x-auto">
+      {filter === "prereg" && <PreregTable go={go} />}
+      <div className="overflow-x-auto" hidden={filter === "prereg"}>
         <table className="w-full border-collapse text-[12px]" aria-label={kind === "planning" ? t("Findings of the planning experiments", "规划实验的发现") : t("Findings of the portfolio experiments", "组合实验的发现")}>
           <thead>
             <tr className="border-b border-line text-left text-muted">
@@ -95,6 +97,70 @@ export function FindingsPanel({ kind = "meta" }: { kind?: "meta" | "planning" })
                 </td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** Every pre-registered sign test in one table: how it was planned, its p-value against its own share, and Holm's correction over all of them. */
+export function PreregTable({ go }: { go: (block: string) => void }) {
+  const { t } = useT();
+  const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
+  const byId = new Map(FINDINGS.map((f) => [f.id, f]));
+  const r4 = (x: number) => (x < 0.0001 ? "< 0.0001" : x.toFixed(4));
+  const passOwn = c.preregistered.filter((x) => x.p < PREREG_PLANS[x.id].alpha && byId.get(x.id)!.test!.rescued > byId.get(x.id)!.test!.lost).length;
+  const passHolm = c.preregistered.filter((x) => x.holm < 0.05).length;
+  return (
+    <div className="space-y-1" data-findings-prereg={`${c.preregistered.length}|${passOwn}|${passHolm}`}>
+      <p className="text-xs text-muted">
+        {t(
+          `${c.preregistered.length} pre-registered sign tests, in the order they were run. ${passOwn} pass at the α they were planned with (a try in a planned sequence gets only its share of 5%). Holm's correction over all ${c.preregistered.length} at 5% is stricter than any one plan asked for: it treats the whole record as one family, and ${passHolm} survive it. A test that fails its own rule stays failed, whatever came after it.`,
+          `${c.preregistered.length} 个预注册的符号检验，按运行顺序排列。其中 ${passOwn} 个在计划时的 α 下通过（计划序列中的一次尝试只获得 5% 中它的那一份）。对全部 ${c.preregistered.length} 个检验在 5% 下做 Holm 校正 (Holm correction)，比任何一份计划要求的都严格：它把整份记录当作一族，校正后保留 ${passHolm} 个。按自身规则不通过的检验仍是不通过，无论之后发生了什么。`,
+        )}
+      </p>
+      <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("Pre-registered tests", "预注册检验")}>
+        <table className="w-full border-collapse font-mono text-[11px]">
+          <caption className="sr-only">{t("Each pre-registered test: its sequence and try, its α, its counts, its p-value, whether it passed its own rule, and Holm's adjusted p over all of them", "每个预注册检验：其序列与尝试、α、计数、p 值、是否按自身规则通过，以及对全部检验的 Holm 校正 p 值")}</caption>
+          <thead>
+            <tr className="border-b border-line text-left text-muted">
+              <th className="px-2 py-1 font-normal">{t("test", "检验")}</th>
+              <th className="px-2 py-1 font-normal">{t("sequence · try", "序列 · 尝试")}</th>
+              <th className="px-2 py-1 font-normal">α</th>
+              <th className="px-2 py-1 font-normal">{t("rescued/lost", "挽救/损失")}</th>
+              <th className="px-2 py-1 font-normal">p</th>
+              <th className="px-2 py-1 font-normal">{t("own rule", "自身规则")}</th>
+              <th className="px-2 py-1 font-normal">{t("Holm, all tests", "Holm，全部检验")}</th>
+              <th className="px-2 py-1 font-normal">
+                <span className="sr-only">{t("rerun", "重新运行")}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.preregistered.map((x) => {
+              const f = byId.get(x.id)!;
+              const plan = PREREG_PLANS[x.id];
+              const own = x.p < plan.alpha && f.test!.rescued > f.test!.lost;
+              return (
+                <tr key={x.id} className="border-b border-line/40" data-prereg-row={x.id} data-own={own ? "pass" : "fail"} data-holm={x.holm < 0.05 ? "pass" : "fail"}>
+                  <td className="px-2 py-1">{t(plan.label.en, plan.label.zh)}</td>
+                  <td className="px-2 py-1">{plan.sequence ? t(`"${plan.sequence.name}" · ${plan.sequence.index} of ${plan.sequence.tries}`, `${plan.sequence.tries} 次中的第 ${plan.sequence.index} 次（${plan.sequence.name}）`) : t("on its own", "单独")}</td>
+                  <td className="px-2 py-1">{Number((100 * plan.alpha).toFixed(2))}%</td>
+                  <td className="px-2 py-1">
+                    {f.test!.rescued}/{f.test!.lost}
+                  </td>
+                  <td className="px-2 py-1">{r4(x.p)}</td>
+                  <td className={`px-2 py-1 ${own ? "text-solution" : "text-warn"}`}>{own ? t("passes", "通过") : t("fails", "不通过")}</td>
+                  <td className={`px-2 py-1 ${x.holm < 0.05 ? "text-solution" : "text-warn"}`}>{r4(x.holm)}</td>
+                  <td className="px-2 py-1">
+                    <button className="text-accent underline-offset-2 hover:underline" onClick={() => go(f.block)} aria-label={t(`go to block: ${plan.label.en}`, `前往区块：${plan.label.zh}`)}>
+                      {t("go to block", "前往区块")}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

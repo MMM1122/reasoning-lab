@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FINDINGS, PLANNING_FINDINGS, SELECTION_TESTS, findingsRows, holmAdjust, binomialTail, chanceReport } from "@/data/findings";
+import { FINDINGS, PLANNING_FINDINGS, PREREG_PLANS, SELECTION_TESTS, findingsRows, holmAdjust, binomialTail, chanceReport } from "@/data/findings";
 import { wilson } from "@/lib/statistics/stats";
 import { signTestP } from "@/lib/algorithms/portfolio";
+import { spendAlpha } from "@/lib/persistence/prereg";
 import { toCSV } from "@/lib/statistics/stats";
 
 describe("the findings record", () => {
@@ -22,8 +23,8 @@ describe("the findings record", () => {
 
   it("the record's tallies: three clear gains, none from a controller that reconsiders during search", () => {
     const gains = FINDINGS.filter((f) => f.verdict === "gain").map((f) => f.id);
-    expect(gains).toEqual(["switchpoint", "member", "powered", "seqrep", "fifth", "try2", "try3", "improved", "improved3"]);
-    expect(FINDINGS).toHaveLength(34);
+    expect(gains).toEqual(["switchpoint", "member", "powered", "seqrep", "fifth", "try2", "try3", "improved", "improved3", "improved4"]);
+    expect(FINDINGS).toHaveLength(35);
   });
 });
 
@@ -70,27 +71,58 @@ describe("how many of the gains could be luck", () => {
     expect(binomialTail(10, 0.05, 0)).toBeCloseTo(1, 12);
   });
 
-  it("across both records: 60 questions, 15 clear gains, and Holm over the ten pre-registered tests drops the powered test", () => {
+  it("across both records: 61 questions, 16 clear gains, and Holm over the eleven pre-registered tests drops the powered test", () => {
     const c = chanceReport([FINDINGS, PLANNING_FINDINGS]);
-    expect([c.questions, c.gains]).toEqual([60, 15]);
-    expect(c.expected).toBeCloseTo(3, 10);
+    expect([c.questions, c.gains]).toEqual([61, 16]);
+    expect(c.expected).toBeCloseTo(3.05, 10);
     expect(c.pAtLeast).toBeLessThan(0.01);
-    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "fifth", "try2", "try3", "improved", "improved2", "improved3", "domains"]);
-    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(10 * signTestP(27, 0), 15);
-    expect(c.preregistered.find((x) => x.id === "try2")!.holm).toBeCloseTo(9 * signTestP(85, 32), 15);
-    expect(c.preregistered.find((x) => x.id === "improved")!.holm).toBeCloseTo(8 * signTestP(18, 0), 15);
-    expect(c.preregistered.find((x) => x.id === "try3")!.holm).toBeCloseTo(7 * signTestP(30, 7), 12);
-    // the new try at 300: fifth smallest p of ten, so Holm multiplies it by 6
-    expect(c.preregistered.find((x) => x.id === "improved3")!.holm).toBeCloseTo(6 * signTestP(18, 2), 12);
+    expect(c.preregistered.map((x) => x.id)).toEqual(["prereg", "powered", "replication", "fifth", "try2", "try3", "improved", "improved2", "improved3", "improved4", "domains"]);
+    expect(c.preregistered.find((x) => x.id === "domains")!.holm).toBeCloseTo(11 * signTestP(27, 0), 15);
+    expect(c.preregistered.find((x) => x.id === "try2")!.holm).toBeCloseTo(10 * signTestP(85, 32), 15);
+    expect(c.preregistered.find((x) => x.id === "improved")!.holm).toBeCloseTo(9 * signTestP(18, 0), 15);
+    expect(c.preregistered.find((x) => x.id === "try3")!.holm).toBeCloseTo(8 * signTestP(30, 7), 12);
+    // the two tries at 300 and 350 tie at 18 against 2: ranked fifth and sixth, both end at 7 × p after the step-down's running maximum
+    expect(c.preregistered.find((x) => x.id === "improved3")!.holm).toBeCloseTo(7 * signTestP(18, 2), 12);
+    expect(c.preregistered.find((x) => x.id === "improved4")!.holm).toBeCloseTo(7 * signTestP(18, 2), 12);
     expect(c.preregistered.find((x) => x.id === "fifth")!.holm).toBeCloseTo(5 * signTestP(48, 21), 12);
-    // the powered test, seventh of ten: 4 × 0.0127 just misses 0.05, and every larger p stops there too
+    // the powered test, eighth of eleven: 4 × 0.0127 just misses 0.05, and every larger p stops there too
     expect(c.preregistered.find((x) => x.id === "powered")!.holm).toBeCloseTo(4 * signTestP(14, 3), 12);
-    expect(c.preregistered.filter((x) => x.holm < 0.05).map((x) => x.id)).toEqual(["fifth", "try2", "try3", "improved", "improved3", "domains"]);
-    // the failed replication (eighth) at three times its p, which then caps the improved rule's try 2 and the first test
+    expect(c.preregistered.filter((x) => x.holm < 0.05).map((x) => x.id)).toEqual(["fifth", "try2", "try3", "improved", "improved3", "improved4", "domains"]);
+    // the failed replication (ninth) at three times its p, which then caps the improved rule's try 2 and the first test
     expect(c.preregistered.find((x) => x.id === "replication")!.holm).toBeCloseTo(3 * signTestP(16, 6), 12);
     expect(c.preregistered.find((x) => x.id === "improved2")!.holm).toBeCloseTo(3 * signTestP(16, 6), 12);
     expect(c.preregistered.find((x) => x.id === "prereg")!.holm).toBeCloseTo(3 * signTestP(16, 6), 12);
     expect(c.replicated).toEqual(["switchpoint", "member", "fifth", "planpowered", "plansequential", "vote"]);
+  });
+});
+
+describe("how each pre-registered test was planned", () => {
+  it("every pre-registered row has a plan, each sequence's shares match spendAlpha, and eight pass their own α", () => {
+    const pre = [...FINDINGS, ...PLANNING_FINDINGS].filter((f) => f.test?.preregistered).map((f) => f.id);
+    expect(Object.keys(PREREG_PLANS).sort()).toEqual([...pre].sort());
+    for (const [id, plan] of Object.entries(PREREG_PLANS)) {
+      if (plan.sequence) expect(plan.alpha, id).toBeCloseTo(spendAlpha(plan.sequence.tries, plan.sequence.index, plan.sequence.rule), 12);
+      else expect(plan.alpha, id).toBe(0.05);
+    }
+    // each named sequence spends its whole 5%, and its tries are numbered 1 to n once each
+    const seqs = new Map<string, { alpha: number; idx: number[]; tries: number }>();
+    for (const plan of Object.values(PREREG_PLANS)) if (plan.sequence) {
+      const q = seqs.get(plan.sequence.name) ?? { alpha: 0, idx: [], tries: plan.sequence.tries };
+      q.alpha += plan.alpha;
+      q.idx.push(plan.sequence.index);
+      seqs.set(plan.sequence.name, q);
+    }
+    expect([...seqs.keys()]).toEqual(["selection rule", "improved rule", "improved rule at 300"]);
+    for (const q of seqs.values()) {
+      expect(q.alpha).toBeCloseTo(0.05, 12);
+      expect(q.idx.sort()).toEqual(Array.from({ length: q.tries }, (_, i) => i + 1));
+    }
+    const byId = new Map(FINDINGS.map((f) => [f.id, f]));
+    const own = pre.filter((id) => {
+      const f = byId.get(id)!;
+      return signTestP(f.test!.rescued, f.test!.lost) < PREREG_PLANS[id].alpha && f.test!.rescued > f.test!.lost;
+    });
+    expect(own).toEqual(["powered", "fifth", "try2", "try3", "improved", "improved3", "improved4", "domains"]);
   });
 });
 

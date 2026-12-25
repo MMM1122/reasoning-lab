@@ -2036,6 +2036,67 @@ export function selectionBudgetBoundary(cfg: LeagueInstanceConfig, p: PortfolioP
   return { cfg: big, rule: fixed.rule, instances: te.length, rows };
 }
 
+export interface CellRow {
+  seed: number;
+  rule: MemberId;
+  prior: MemberId;
+  /** work each choice spends to solve the tower alone, or null when it fails within the top budget */
+  workRule: number | null;
+  workPrior: number | null;
+}
+
+export interface CellLook {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  ff: number;
+  budgets: number[];
+  testSeeds: [number, number];
+  instances: number;
+  /** towers whose h_FF(start) is in the cell */
+  inCell: number;
+  /** how often the prior picks each member there */
+  priorPicks: Record<MemberId, number>;
+  /** the towers in the cell where the two choices differ */
+  rows: CellRow[];
+}
+
+/**
+ * An exploratory look at one h_FF(start) cell of a curve: the rule and prior fixed as in the curve, the members
+ * measured once at the top budget, and for every tower in the cell where the rule's choice and the prior's differ,
+ * the work each choice needs alone. A tower counts as rescued at budget b when only the rule's choice solves it in
+ * less than b, and as lost when only the prior's does, as in the curve.
+ */
+export function selectionCellLook(cfg: LeagueInstanceConfig, p: PortfolioParams, ff = 7, budgets = [250, 375], test: [number, number] = CURVE_TEST, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void, threshold?: number): CellLook {
+  const big = regimeLarger(cfg);
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const base = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const rule: SelectStump = threshold === undefined ? base.rule : { ...base.rule, threshold };
+  const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const top = Math.max(...budgets);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(big, seed, { ...p, budget: top });
+    if (m) te.push(m);
+    tick();
+  }
+  const cell = te.filter((m) => m.h0!.ff === ff);
+  const priorPicks = { gc: 0, ff: 0, lmcut: 0 } as Record<MemberId, number>;
+  for (const m of cell) priorPicks[base.priorOf(m)]++;
+  const work = (m: MemberMeasure, x: MemberId) => (m.solved[x] && m.total![x] < top ? m.total![x] : null);
+  const rows = cell
+    .filter((m) => ruleOf(m) !== base.priorOf(m))
+    .map((m) => ({ seed: m.seed, rule: ruleOf(m), prior: base.priorOf(m), workRule: work(m, ruleOf(m)), workPrior: work(m, base.priorOf(m)) }));
+  return { cfg: big, rule, ff, budgets, testSeeds: test, instances: te.length, inCell: cell.length, priorPicks, rows };
+}
+
+/** Rescued and lost at one budget among a cell's rows, by the same rule as the curve (solved in less than the budget). */
+export function cellCounts(rows: CellRow[], b: number) {
+  const ok = (w: number | null) => w !== null && w < b;
+  return { rescued: rows.filter((r) => ok(r.workRule) && !ok(r.workPrior)).length, lost: rows.filter((r) => !ok(r.workRule) && ok(r.workPrior)).length };
+}
+
 /**
  * Try 2 of the fresh sequence: the rule and prior fixed on seeds 1–180 at budget 250 (as in every earlier test), applied
  * once at budget 300 to fresh seeds after the fifth try's. Planned from a pilot at 300 on seeds 361–780 (10 rescues,
@@ -2118,6 +2179,9 @@ export const IMPROVED_CURVE_TEST: [number, number] = [9843, 10842];
  * budget 300, sized from the improved curve's 300 row (54 against 7 on fresh seeds, an estimate) shrunk with a = 4: 350 seeds.
  */
 export const IMPROVED3_TEST: [number, number] = [10843, 11192];
+/** Try 2 of "improved rule at 300" (its last 2.5%): the edge at budget 350, sized from the improved curve's 350 row (57 against 11): 400 seeds. */
+export const IMPROVED4_BUDGET = 350;
+export const IMPROVED4_TEST: [number, number] = [11193, 11592];
 
 export interface VariantReport {
   cfg: LeagueInstanceConfig;
