@@ -1,7 +1,7 @@
 "use client";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { THREEWAY_BUDGET, THREEWAY_TEST, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
@@ -347,6 +347,7 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
   const imp2 = IMPROVED_TESTS.find((x) => x.id === "improved2")!;
   const imp3 = IMPROVED_TESTS.find((x) => x.id === "improved3")!;
   const imp4 = IMPROVED_TESTS.find((x) => x.id === "improved4")!;
+  const tw = IMPROVED_TESTS.find((x) => x.id === "threeway1")!;
   const steps: StoryStep[] = [
     { id: "tuned", block: "data-select", tag: { en: "exploratory", zh: "探索性" }, numbers: rl("tuned"), en: "Tuned on seeds 1–90, the rule looked perfect, but it was chosen on those very seeds.", zh: "在种子 1–90 上调参后规则看起来完美，但它正是在这些种子上选出来的。" },
     { id: "fresh", block: "data-select-rep", tag: { en: "shrank", zh: "缩水" }, numbers: rl("fresh"), en: "On fresh seeds 91–180 the edge shrank to 4 against 2.", zh: "在新种子 91–180 上优势缩到 4 对 2。" },
@@ -365,6 +366,7 @@ export function RuleStory({ go }: { go: (block: string) => void }) {
     { id: "improved2", block: "data-select-improved2", tag: { en: "failed", zh: "未通过" }, numbers: `${imp2.rescued} / ${imp2.lost} · p = ${round(signTestP(imp2.rescued, imp2.lost), 3)}`, en: `Its last 2.5% asked whether the improved rule's edge reaches budget ${IMPROVED2_BUDGET}. On ${IMPROVED2_TEST[1] - IMPROVED2_TEST[0] + 1} fresh seeds it pointed the right way but missed its share, so by its rule it failed.`, zh: `它最后的 2.5% 检验改进规则的优势能否延伸到预算 ${IMPROVED2_BUDGET}。在 ${IMPROVED2_TEST[1] - IMPROVED2_TEST[0] + 1} 个新种子上方向正确但没达到它的份额，所以按其规则不通过。` },
     { id: "improved3", block: "data-select-improved3", tag: { en: "passed", zh: "通过" }, numbers: `${imp3.rescued} / ${imp3.lost} · ${signTestP(imp3.rescued, imp3.lost) < 0.001 ? "p < 0.001" : `p = ${round(signTestP(imp3.rescued, imp3.lost), 3)}`}`, en: `Asked again with a new budget (two tries, this at 2.5%), sized from the improved curve's estimate on fresh seeds instead of a pilot on used ones: at ${IMPROVED2_BUDGET} on ${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} fresh seeds the improved rule passed. The failed try still stands.`, zh: `用一份新预算（两次尝试，本次为 2.5%）再问一次，规模由改进规则曲线在新种子上的估计而不是已用种子上的预实验确定：在 ${IMPROVED2_BUDGET} 下、${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} 个新种子上，改进规则通过了。那次失败的尝试仍然成立。` },
     { id: "improved4", block: "data-select-improved4", tag: { en: "passed", zh: "通过" }, numbers: `${imp4.rescued} / ${imp4.lost} · ${signTestP(imp4.rescued, imp4.lost) < 0.001 ? "p < 0.001" : `p = ${round(signTestP(imp4.rescued, imp4.lost), 3)}`}`, en: `The new budget's last 2.5% asked the same at ${IMPROVED4_BUDGET}. Sized from the curve's ${IMPROVED4_BUDGET} row, on ${IMPROVED4_TEST[1] - IMPROVED4_TEST[0] + 1} fresh seeds it passed; that budget is spent.`, zh: `新预算最后的 2.5% 在 ${IMPROVED4_BUDGET} 下问同样的问题。由曲线 ${IMPROVED4_BUDGET} 一行确定规模，在 ${IMPROVED4_TEST[1] - IMPROVED4_TEST[0] + 1} 个新种子上它通过了；这份预算已用完。` },
+    { id: "threeway", block: "data-select-threeway", tag: { en: "passed", zh: "通过" }, numbers: `${tw.rescued} / ${tw.lost} · ${signTestP(tw.rescued, tw.lost) < 0.001 ? "p < 0.001" : `p = ${round(signTestP(tw.rescued, tw.lost), 3)}`}`, en: `A look inside the h_FF = 7 cell suggested taking the prior's choice there. With a new budget (this at 2.5%), against the improved rule at ${THREEWAY_BUDGET} on ${THREEWAY_TEST[1] - THREEWAY_TEST[0] + 1} fresh seeds, the three-way rule passed; at 250 the same change would lose.`, zh: `深入 h_FF = 7 一格的观察提示在那里采用先验的选择。用一份新预算（本次为 2.5%），在 ${THREEWAY_BUDGET} 下、${THREEWAY_TEST[1] - THREEWAY_TEST[0] + 1} 个新种子上对改进规则，三向规则通过了；在 250 下同样的改动会输。` },
   ];
   return (
     <div className="space-y-2 border border-line bg-surface/70 p-3 text-[13px]" data-select-story>
@@ -1099,6 +1101,8 @@ export function selectionStudyMarkdown(t: Tr = english): string {
   const imp3 = IMPROVED_TESTS.find((x) => x.id === "improved3")!;
   const imp4 = IMPROVED_TESTS.find((x) => x.id === "improved4")!;
   const h34 = sequenceHolm(2, "front", new Map([[1, signTestP(imp3.rescued, imp3.lost)], [2, signTestP(imp4.rescued, imp4.lost)]]));
+  const tw1 = IMPROVED_TESTS.find((x) => x.id === "threeway1")!;
+  const twp = threeWayPlan();
   const ih = sequenceHolm(2, "front", new Map([[1, signTestP(imp.rescued, imp.lost)], [2, signTestP(imp2.rescued, imp2.lost)]]));
   const ew = wilson(impEst.rescued, impEst.rescued + impEst.lost)!;
   const p3 = signTestP(try3.rescued, try3.lost);
@@ -1170,6 +1174,16 @@ export function selectionStudyMarkdown(t: Tr = english): string {
     t(
       `Both tries were sized from the improved curve's rows on fresh seeds (estimates, not pilots on used seeds), and both pass at their 2.5% shares and after weighted Holm. The earlier try 2 at ${IMPROVED2_BUDGET} still failed by its own rule; this was a new question with its own budget, now spent.`,
       `两次尝试都由改进规则曲线在新种子上的各行确定规模（是估计，而不是已用种子上的预实验），两次都在各自 2.5% 的份额下通过，加权 Holm 校正后也通过。先前在 ${IMPROVED2_BUDGET} 下的第 2 次尝试按其自身规则仍是不通过；这是一个有自己预算的新问题，现已用完。`,
+    ),
+    "",
+    t("## A three-way rule at 350: a new sequence of two tries sharing 5%, front-loaded", "## 350 下的三向规则：两次尝试共享 5% 的新序列，前重分配"),
+    "",
+    ...th([["Try", "尝试"], ["Wins", "赢"], ["Losses", "输"], ["Share", "比例"], ["p", "p"], ["Share of α", "α 份额"]]),
+    `| ${t(`Try 1: three-way rule vs improved rule at budget ${THREEWAY_BUDGET}, seeds ${THREEWAY_TEST[0]}–${THREEWAY_TEST[1]}`, `第 1 次尝试：三向规则对改进规则，预算 ${THREEWAY_BUDGET}，种子 ${THREEWAY_TEST[0]}–${THREEWAY_TEST[1]}`)} | ${tw1.rescued} | ${tw1.lost} | ${md(tw1.rescued / (tw1.rescued + tw1.lost), 2)} | ${mdp(signTestP(tw1.rescued, tw1.lost))} | ${md(100 * twp.alpha, 2)}% |`,
+    "",
+    t(
+      `The three-way rule takes the prior's first choice where h_FF(start) = 7 and the improved rule elsewhere. The idea came from a cell picked after seeing the curves, and its pilot (${twp.pilot.rescued} against ${twp.pilot.lost}) was read off those curves' seeds; the test ran on fresh seeds and passes at its 2.5% share, with 2.5% left. It was asked at ${THREEWAY_BUDGET} only: at 250 the pilot pointed the other way (${twp.cost250.rescued} against ${twp.cost250.lost}).`,
+      `三向规则在 h_FF(start) = 7 处采用先验的第一选择，其他地方用改进规则。这个想法来自看到曲线之后挑出的一格，它的预实验（${twp.pilot.rescued} 对 ${twp.pilot.lost}）读自这些曲线的种子；检验在新种子上运行，在它 2.5% 的份额下通过，还剩 2.5%。它只在 ${THREEWAY_BUDGET} 下检验：在 250 下预实验指向相反方向（${twp.cost250.rescued} 对 ${twp.cost250.lost}）。`,
     ),
     "",
     t("## Estimation curve (not a test)", "## 估计曲线（不是检验）"),
@@ -1546,6 +1560,89 @@ export function Improved4Result({ report: r, prediction }: { report: BudgetTryRe
           configuration: { test: "selectbudget", threshold: TRY3_THRESHOLD, budget: r.budget, testSeeds: r.testSeeds, rule: r.rule, sequence: IMPROVED4_PLAN_BUDGET },
           results: `Improved-rule-only ${r.selOnly}, prior-only ${r.priorOnly} of ${r.instances} instances at budget ${r.budget}; sign test p = ${round(pv, 4)}.`,
           resultRows: [{ test: "improved rule at 300 try 2", wins: r.selOnly, losses: r.priorOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
+        })}
+      />
+    </div>
+  );
+}
+
+/** The three-way rule's own budget: try 1 of 2, front-loaded. */
+export const THREEWAY_PLAN_BUDGET: AlphaBudget = { tries: 2, index: 1, rule: "front", name: "three-way rule" };
+
+/**
+ * The pilot is read off the recorded h_FF = 7 cells of both curves at 350 (seeds already used, so exploratory): there the
+ * three-way rule takes the prior's choice, so it wins where the curve lost and loses where the curve rescued.
+ */
+export function threeWayPlan() {
+  const i = CURVE_ROWS.findIndex((x) => x.budget === THREEWAY_BUDGET);
+  const [r1, l1] = CURVE_FF7.rule[i],
+    [r2, l2] = CURVE_FF7.improved[i];
+  const pilot = { rescued: l1 + l2, lost: r1 + r2 };
+  const cost250 = { rescued: CURVE_FF7.rule[0][1], lost: CURVE_FF7.rule[0][0] };
+  const seeds = CURVE_TEST[1] - CURVE_TEST[0] + 1 + (IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1);
+  const sh = shrinkEvidence({ id: "threeway", rescued: pilot.rescued, lost: pilot.lost, seeds }, 4);
+  const rate = (pilot.rescued + pilot.lost) / seeds;
+  const alpha = spendAlpha(THREEWAY_PLAN_BUDGET.tries, THREEWAY_PLAN_BUDGET.index, THREEWAY_PLAN_BUDGET.rule);
+  const n = seedsForPower(rate * sh.share, rate * (1 - sh.share), 0.8, alpha, 20000, 50)!;
+  return { pilot, cost250, seeds, alpha, n, share: sh.share, rate, power: signTestPower(n, rate * sh.share, rate * (1 - sh.share), alpha), left: budgetRemaining(THREEWAY_PLAN_BUDGET), start: THREEWAY_TEST[0], last: THREEWAY_TEST[0] + n - 1 };
+}
+
+export function ThreeWayPlanView() {
+  const { t } = useT();
+  const f = threeWayPlan();
+  return (
+    <div className="space-y-1" data-select-threeway-plan={`${f.n}|${f.alpha}|${f.start}|${f.last}|${round(100 * f.power, 1)}`} data-pilot={`${f.pilot.rescued}/${f.pilot.lost}`}>
+      <p className="font-mono text-[11px] text-muted">
+        {t(
+          `Pilot, read off both curves' h_FF = 7 cells at ${THREEWAY_BUDGET} (seeds already used, so exploratory): the three-way rule would win ${f.pilot.rescued} and lose ${f.pilot.lost} against the improved rule on ${f.seeds} seeds. At 250 the same change would lose: ${f.cost250.rescued} against ${f.cost250.lost} on the original curve's seeds, so the question is asked at ${THREEWAY_BUDGET} only. Plan: try 1 of 2 in a new sequence, "${THREEWAY_PLAN_BUDGET.name}", front-loaded, so α = ${round(100 * f.alpha, 2)}%. Shrunk with a = 4 to a share of ${round(f.share, 3)} at only ${round(1000 * f.rate, 1)} disagreements per 1,000 seeds, it needs ${f.n} fresh seeds (${f.start}–${f.last}) for ${round(100 * f.power, 1)}% power. ${round(100 * f.left, 2)}% is left for a second try.`,
+          `预实验，读自两条曲线在 ${THREEWAY_BUDGET} 下的 h_FF = 7 一格（种子已用过，所以是探索性的）：在 ${f.seeds} 个种子上，三向规则对改进规则会赢 ${f.pilot.rescued} 个、输 ${f.pilot.lost} 个。在 250 下同样的改动会输：在原规则曲线的种子上为 ${f.cost250.rescued} 对 ${f.cost250.lost}，所以这个问题只在 ${THREEWAY_BUDGET} 下提出。计划：新序列“三向规则 (${THREEWAY_PLAN_BUDGET.name})”2 次中的第 1 次，前重分配，所以 α = ${round(100 * f.alpha, 2)}%。以 a = 4 收缩为比例 ${round(f.share, 3)}，而每 1,000 个种子只有 ${round(1000 * f.rate, 1)} 次分歧，它需要 ${f.n} 个新种子（${f.start}–${f.last}），功效 ${round(100 * f.power, 1)}%。还剩 ${round(100 * f.left, 2)}% 留给第二次尝试。`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save the three-way rule's try 1 as a ready-to-lock pre-registration", "把三向规则的第 1 次尝试保存为可锁定的预注册")}
+        build={() => ({
+          name: `Three-way rule try 1 plan · prior's choice at h_FF = 7, improved rule elsewhere, vs improved rule at budget ${THREEWAY_BUDGET}, seeds ${f.start}–${f.last}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectthreeway", defer: [7], threshold: TRY3_THRESHOLD, budget: THREEWAY_BUDGET, pilot: f.pilot, a: 4, sequence: THREEWAY_PLAN_BUDGET, seeds: [f.start, f.last] },
+          prereg: {
+            ...emptyPrereg(),
+            hypothesis: `At budget ${THREEWAY_BUDGET}, taking the prior's first choice where h_FF(start) = 7 (and the improved rule elsewhere) solves more of the larger towers than the improved rule, on fresh seeds.`,
+            test: `Exact paired sign test on the towers where the two rules' choices differ in outcome, two-sided, α = ${f.alpha}: try 1 of 2 sharing a new 5% budget, front-loaded (2.5%, 2.5%).`,
+            sampleSize: `${f.n} fresh seeds, ${f.start}–${f.last}, for 80% power at a share of ${round(f.share, 3)} (both curves' h_FF = 7 cells at ${THREEWAY_BUDGET}, ${f.pilot.rescued} against ${f.pilot.lost}, shrunk with a = 4).`,
+            decisionRule: `Support if p < ${f.alpha} with more wins than losses; otherwise this try fails. No looks before the end.`,
+            plan: { kind: "sign", n: f.n, alpha: f.alpha, rescue: f.rate * f.share, loss: f.rate * (1 - f.share), budget: THREEWAY_PLAN_BUDGET },
+          },
+        })}
+      />
+    </div>
+  );
+}
+
+export function ThreeWayResult({ report: r, prediction }: { report: ThreeWayReport; prediction: PreregOutcome }) {
+  const { t } = useT();
+  const f = threeWayPlan();
+  const pv = signTestP(r.threeOnly, r.improvedOnly);
+  const outcome: PreregOutcome = r.threeOnly > r.improvedOnly && pv < f.alpha ? "clear" : r.threeOnly > r.improvedOnly ? "direction" : "reversed";
+  const d = r.threeOnly + r.improvedOnly;
+  const share = d ? r.threeOnly / d : 0.5;
+  const w = wilson(r.threeOnly, d) ?? { lo: 0, hi: 1 };
+  const ok = outcome === prediction;
+  return (
+    <div className="space-y-1" data-select-threeway-result>
+      <p className={ok ? "text-xs text-solution" : "text-xs text-warn"} data-select-threeway-verdict={outcome} data-only={`${r.threeOnly}/${r.improvedOnly}`} data-differ={r.differ} data-p={round(pv, 5)}>
+        {t(
+          `${outcome === "clear" ? `Try 1 passed: at budget ${r.budget} the two rules chose differently on ${r.differ} of ${r.instances} towers; only the three-way rule's choice solved ${r.threeOnly} and only the improved rule's ${r.improvedOnly}, p = ${round(pv, 5)}, below its share α = ${round(100 * f.alpha, 2)}%.` : outcome === "direction" ? `Try 1 failed by its rule: only the three-way rule's choice solved ${r.threeOnly} and only the improved rule's ${r.improvedOnly}, p = ${round(pv, 4)}, not below its share α = ${round(100 * f.alpha, 2)}%.` : `Try 1 failed: only the three-way rule's choice solved ${r.threeOnly} and only the improved rule's ${r.improvedOnly}, no more.`}${ok ? " — as you predicted." : " — not what you predicted."} The share is ${round(share, 3)} (95% interval ${round(w.lo, 2)}–${round(w.hi, 2)}), against the ${round(f.share, 3)} the plan was sized for. It was asked at ${r.budget} only; at 250 the pilot pointed the other way, so ${outcome === "clear" ? "this supports a rule for the larger budget, not a better rule everywhere" : "the idea stays a hypothesis"}. ${round(100 * f.left, 2)}% of this sequence is left.`,
+          `${outcome === "clear" ? `第 1 次尝试通过：在预算 ${r.budget} 下，两条规则在 ${r.instances} 个积木塔中的 ${r.differ} 个上选择不同；只有三向规则的选择能解出 ${r.threeOnly} 个，只有改进规则的 ${r.improvedOnly} 个，p = ${round(pv, 5)}，低于它的份额 α = ${round(100 * f.alpha, 2)}%。` : outcome === "direction" ? `第 1 次尝试按其规则不通过：只有三向规则的选择能解出 ${r.threeOnly} 个，只有改进规则的 ${r.improvedOnly} 个，p = ${round(pv, 4)}，没有低于它的份额 α = ${round(100 * f.alpha, 2)}%。` : `第 1 次尝试失败：只有三向规则的选择能解出 ${r.threeOnly} 个，只有改进规则的 ${r.improvedOnly} 个，并不更多。`}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}比例为 ${round(share, 3)}（95% 区间 ${round(w.lo, 2)}–${round(w.hi, 2)}），计划所依据的为 ${round(f.share, 3)}。它只在 ${r.budget} 下检验；在 250 下预实验指向相反方向，所以${outcome === "clear" ? "这支持一条用于较大预算的规则，而不是处处更好的规则" : "这个想法仍是假设"}。这个序列还剩 ${round(100 * f.left, 2)}%。`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save the three-way rule's try 1 to the notebook (it can fill the registered report)", "把三向规则的第 1 次尝试保存到笔记本（可用于填写注册报告）")}
+        build={() => ({
+          name: `Three-way rule try 1 · vs improved rule at budget ${r.budget}, seeds ${r.testSeeds[0]}–${r.testSeeds[1]}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectthreeway", defer: r.defer, threshold: r.rule.threshold, budget: r.budget, testSeeds: r.testSeeds, sequence: THREEWAY_PLAN_BUDGET },
+          results: `Three-way-only ${r.threeOnly}, improved-only ${r.improvedOnly} of ${r.instances} towers (${r.differ} chosen differently) at budget ${r.budget}; sign test p = ${round(pv, 5)}.`,
+          resultRows: [{ test: "three-way rule try 1", wins: r.threeOnly, losses: r.improvedOnly, n: r.instances, looks: r.outcomes.map((x) => (x === 1 ? "+" : x === -1 ? "-" : "0")).join("") }],
         })}
       />
     </div>

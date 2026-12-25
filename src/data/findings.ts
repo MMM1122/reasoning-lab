@@ -1,6 +1,7 @@
 import { holmAdjust } from "@/lib/statistics/power";
 export { holmAdjust };
 import { signTestP } from "@/lib/algorithms/portfolio";
+import { sequenceHolm } from "@/lib/persistence/prereg";
 
 /**
  * The record of the meta-lab's portfolio experiments: every question asked so far, what the instances we tried
@@ -280,6 +281,15 @@ export const FINDINGS: Finding[] = [
     verdict: "gain",
     replication: "untried",
     test: { rescued: 18, lost: 2, preregistered: true },
+  },
+  {
+    id: "threeway",
+    block: "data-select-threeway",
+    question: { en: "Does deferring to the prior's first choice at h_FF = 7 beat the improved rule at budget 350? Try 1 of a new planned sequence of two (α = 2.5%), on 6,050 fresh seeds sized from both curves' h_FF = 7 cells.", zh: "在 h_FF = 7 处听从先验的第一选择，能在预算 350 下胜过改进规则吗？新计划序列两次尝试中的第 1 次（α = 2.5%），在由两条曲线的 h_FF = 7 一格确定的 6,050 个新种子上运行。" },
+    result: { en: "Yes at 350: on seeds 11593–17642 the two rules choose differently on 98 towers; only the three-way rule's choice solves 30 and only the improved rule's 6, p ≈ 0.00007, below its 2.5% share. The idea came from a cell picked after seeing the curves, and its pilot (14 against 3) was read from those same seeds; this test on fresh seeds is what counts. It was asked at 350 only: on the original curve's seeds at 250 the same change loses 3 against 9, so it is a rule for the larger budget, not a better rule everywhere.", zh: "在 350 下能：在种子 11593–17642 上，两条规则在 98 个积木塔上选择不同；只有三向规则的选择能解出的有 30 个，只有改进规则的有 6 个，p ≈ 0.00007，低于它 2.5% 的份额。这个想法来自看到曲线后挑出的一格，它的预实验（14 对 3）也读自同样那些种子；在新种子上的这次检验才算数。它只在 350 下检验：在原规则曲线的种子上，同样的改动在 250 下是 3 对 9 的损失，所以它是较大预算下的规则，而不是处处更好的规则。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 30, lost: 6, preregistered: true },
   },
   {
     id: "boundary",
@@ -577,8 +587,31 @@ export const PREREG_PLANS: Record<string, { label: { en: string; zh: string }; a
   improved2: { label: { en: "improved rule at 300", zh: "改进规则，300 下" }, alpha: 0.025, sequence: { name: "improved rule", index: 2, tries: 2, rule: "front" } },
   improved3: { label: { en: "improved rule at 300, asked again", zh: "改进规则，300 下再问一次" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 1, tries: 2, rule: "front" } },
   improved4: { label: { en: "improved rule at 350", zh: "改进规则，350 下" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 2, tries: 2, rule: "front" } },
+  threeway: { label: { en: "three-way rule vs improved, at 350", zh: "三向规则对改进规则，350 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 1, tries: 2, rule: "front" } },
   domains: { label: { en: "road delivery, per-domain rule", zh: "道路配送，按领域的规则" }, alpha: 0.05 },
 };
+
+/**
+ * One row per pre-registered test, in record order: its plan, counts, p-value, its own verdict, weighted Holm within its
+ * sequence (tries of a sequence only; tests on their own keep their p), and Holm over every pre-registered test.
+ */
+export function preregRows(records: readonly (readonly Finding[])[] = [FINDINGS, PLANNING_FINDINGS]) {
+  const c = chanceReport(records);
+  const byId = new Map(records.flat().map((f) => [f.id, f]));
+  const within = new Map<string, number>();
+  const names = [...new Set(Object.values(PREREG_PLANS).flatMap((x) => (x.sequence ? [x.sequence.name] : [])))];
+  for (const name of names) {
+    const tries = c.preregistered.filter((x) => PREREG_PLANS[x.id]?.sequence?.name === name);
+    const q = PREREG_PLANS[tries[0].id].sequence!;
+    const adj = sequenceHolm(q.tries, q.rule, new Map(tries.map((x) => [PREREG_PLANS[x.id].sequence!.index, x.p])));
+    for (const x of tries) within.set(x.id, adj.get(PREREG_PLANS[x.id].sequence!.index)!);
+  }
+  return c.preregistered.map((x) => {
+    const f = byId.get(x.id)!;
+    const plan = PREREG_PLANS[x.id];
+    return { id: x.id, label: plan.label, sequence: plan.sequence, alpha: plan.alpha, rescued: f.test!.rescued, lost: f.test!.lost, p: x.p, own: x.p < plan.alpha && f.test!.rescued > f.test!.lost, within: within.get(x.id) ?? x.p, holm: x.holm };
+  });
+}
 
 export function chanceReport(records: readonly (readonly Finding[])[], rate = 0.05) {
   const all = records.flat();
@@ -639,6 +672,7 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
   { id: "improved2", label: { en: "improved rule against the prior at budget 300, seeds 7573–7842, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 7573–7842，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 11, lost: 3, seeds: [7573, 7842], kind: "preregistered", budget: 300 },
   { id: "improved3", label: { en: "improved rule against the prior at budget 300, seeds 10843–11192, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 10843–11192，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [10843, 11192], kind: "preregistered", budget: 300 },
   { id: "improved4", label: { en: "improved rule against the prior at budget 350, seeds 11193–11592, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 350，种子 11193–11592，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [11193, 11592], kind: "preregistered", budget: 350 },
+  { id: "threeway1", label: { en: "three-way rule (the prior's choice at h_FF = 7) against the improved rule at budget 350, seeds 11593–17642, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "三向规则（在 h_FF = 7 处用先验的选择）对改进规则，预算 350，种子 11593–17642，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 30, lost: 6, seeds: [11593, 17642], kind: "preregistered", budget: 350 },
   { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 

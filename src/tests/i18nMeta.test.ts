@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { PreregTable } from "@/labs/meta-reasoning/FindingsPanel";
-import { CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
+import { ThreeWayPlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -94,6 +94,7 @@ describe("the meta lab's replication in Chinese mode", () => {
       "improved2=11 / 3 · p = 0.057",
       "improved3=18 / 2 · p &lt; 0.001",
       "improved4=18 / 2 · p &lt; 0.001",
+      "threeway=30 / 6 · p &lt; 0.001",
     ]);
   });
 
@@ -305,9 +306,9 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(html).toContain('data-picks="17/3/0"');
   });
 
-  it("the findings' table of pre-registered tests: eleven rows, eight passing their own α, seven surviving Holm, and in Chinese", () => {
+  it("the findings' table of pre-registered tests: twelve rows, nine passing their own α, eight surviving Holm, and in Chinese", () => {
     const html = renderToStaticMarkup(createElement(PreregTable, { go: () => undefined }));
-    expect(html).toContain('data-findings-prereg="11|8|7"');
+    expect(html).toContain('data-findings-prereg="12|9|8"');
     expect([...html.matchAll(/data-prereg-row="([^"]+)" data-own="([^"]+)" data-holm="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}:${m[3]}`)).toEqual([
       "prereg:fail:fail",
       "powered:pass:fail",
@@ -319,11 +320,43 @@ describe("the meta lab's replication in Chinese mode", () => {
       "improved2:fail:fail",
       "improved3:pass:pass",
       "improved4:pass:pass",
+      "threeway:pass:pass",
       "domains:pass:pass",
     ]);
+    expect(html).toContain('data-within="9"');
     const text = visible(createElement(PreregTable, { go: () => undefined }));
     expect(text).toContain("3 次中的第 2 次（selection rule）");
     expect(leftovers(text, ALLOWED)).toEqual([]);
+    // the Markdown in both languages: one row per test, and in Chinese no English outside the kept terms
+    const en = preregMarkdown();
+    expect(en.startsWith("# Pre-registered tests")).toBe(true);
+    expect(en.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Test"))).toHaveLength(12);
+    expect(en).toContain('| improved rule at 300 | "improved rule" 2 of 2 | 2.5% | 11 | 3 | 0.0574 | fails | 0.0574 |');
+    expect(en).toContain("9 pass their own rule; 9 pass within their sequence; 8 survive Holm over all tests.");
+    // the three-way rule, alone so far in its sequence: weighted Holm doubles its p (weight 1/2, try 2 counted at p = 1)
+    expect(en).toContain(`| three-way rule vs improved, at 350 | "three-way rule" 1 of 2 | 2.5% | 30 | 6 | < 0.0001 | passes | ${(2 * signTestP(30, 6)).toFixed(4)} |`);
+    const zh = preregMarkdown((_en, z) => z);
+    expect(zh).toContain("| 检验 | 序列 · 尝试 | α | 挽救 | 损失 | p | 自身规则 | 序列内 | Holm，全部检验 |");
+    expect(leftovers(zh, ALLOWED)).toEqual([]);
+  });
+
+  it("the three-way rule's plan: a pilot of 14 against 3 from both curves' h_FF = 7 cells at 350, 6,050 seeds at 2.5%, and its views in Chinese", () => {
+    const f = threeWayPlan();
+    expect([f.pilot.rescued, f.pilot.lost, f.cost250.rescued, f.cost250.lost, f.seeds]).toEqual([14, 3, 3, 9, 2000]);
+    expect([f.n, f.alpha, f.start, f.last]).toEqual([6050, 0.025, THREEWAY_TEST[0], THREEWAY_TEST[1]]);
+    expect(f.share).toBeCloseTo(18 / 25, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.025, 12);
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, defer: [7], budget: 350, testSeeds: THREEWAY_TEST, instances: 6050, differ: 98, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(ThreeWayPlanView))];
+    for (const [threeOnly, improvedOnly] of [[30, 6], [9, 5], [2, 3]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(ThreeWayResult, { report: { ...base, threeOnly, improvedOnly }, prediction })));
+    expect(texts[1]).toContain("第 1 次尝试通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(ThreeWayResult, { report: { ...base, threeOnly: 30, improvedOnly: 6 }, prediction: "clear" }));
+    expect(html).toContain('data-select-threeway-verdict="clear"');
+    expect(html).toContain('data-only="30/6"');
   });
 
   it("both curves side by side: shares and intervals from the records, every interval pair overlapping, the h_FF = 7 cells, in Chinese", () => {
@@ -366,7 +399,7 @@ describe("the meta lab's replication in Chinese mode", () => {
     const expl = m.indexOf("## Exploratory looks");
     expect(m.indexOf("rescued, 0 lost")).toBeGreaterThan(expl);
     expect(m.indexOf("28 rescued, 4 lost")).toBeGreaterThan(expl);
-    expect(m.split("\n").length).toBeLessThan(95);
+    expect(m.split("\n").length).toBeLessThan(110);
   });
 
   it("the panel's controls and introductions leave no English outside the kept terms", () => {

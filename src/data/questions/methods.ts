@@ -462,4 +462,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("Each curve's rows share their seeds across budgets, but the two curves share none, and each counts disagreements with the prior only.", "每条曲线的各行在不同预算下共享种子，但两条曲线之间不共享任何种子，而且各自只统计与先验的分歧。"),
     misconception: B("Two estimates measured separately can be compared like a paired test, or overlapping intervals mean no difference.", "分别测得的两个估计可以像配对检验那样比较，或者区间重叠就意味着没有差异。"),
   },
+  {
+    id: "meta-reasoning-20",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "After seeing a curve's share fall with the budget, you split it by h_FF(start) into nine cells and pick the one where losses grow most: at h_FF = 7 the rule goes from 3 against 3 at budget 250 to 1 against 10 at 375 (a sign test on 1 against 10 gives p ≈ 0.012). Inside that cell the prior's choice often finishes only with 250 to 375 work. What does this look support?",
+      "看到一条曲线的比例随预算下降之后，你按 h_FF(start) 把它分成九格，并挑出损失增长最多的那一格：在 h_FF = 7 处，规则从预算 250 下的 3 对 3 变为 375 下的 1 对 10（对 1 对 10 做符号检验得 p ≈ 0.012）。在这一格里，先验的选择常常要用 250 到 375 的工作量才能解完。这一观察支持什么？",
+    ),
+    options: [
+      B("A hypothesis about why the share falls, to be tested on fresh seeds with a plan fixed before they are run", "关于比例为何下降的一个假设，需要在新种子上、用运行前就固定的计划来检验"),
+      B("A tested result at α = 5%, since p ≈ 0.012 is below 0.05", "一个在 α = 5% 下检验过的结果，因为 p ≈ 0.012 低于 0.05"),
+      B("That deferring to the prior at h_FF = 7 raises the rule's share at every budget", "在 h_FF = 7 处听从先验会在每个预算下提高规则的比例"),
+      B("Nothing, since a cell chosen after the fact carries no information", "什么也不支持，因为事后选出的格不含任何信息"),
+    ],
+    answer: 0,
+    why: B(
+      "The cell was picked because it looked most extreme among nine, after the curve was seen, so its p-value is not a test: with nine cells to choose from, one that looks this extreme is far more likely than p suggests. The look still points to a mechanism worth checking (a slow first choice that finishes only with more budget), and a plan fixed before fresh seeds are run can test it. The mechanism also predicts a cost: at 250, where the prior's choice has not finished, deferring to it would give up rescues (on the original curve's seeds, 3 against 9).",
+      "这一格是在看到曲线之后、因为它在九格中看起来最极端而被挑出的，所以它的 p 值不是检验：从九格中挑选，出现这样极端的一格远比 p 所暗示的更可能。这一观察仍然指向一个值得检验的机制（第一选择很慢，要更多预算才能解完），而在运行新种子之前固定的计划可以检验它。这个机制还预示了代价：在 250 下，先验的选择还没解完，听从它会放弃挽救（在原规则曲线的种子上为 3 对 9）。",
+    ),
+    whyNot: B(
+      "A p-value from a subgroup chosen for looking extreme does not hold its stated error rate. The mechanism itself says deferring helps only where more budget lets the prior's choice finish, and hurts at 250. A post-hoc look is weak evidence, not none: it is how hypotheses are found, as long as they are then tested on data that played no part in choosing them.",
+      "从因看起来极端而选出的子组计算的 p 值，达不到它所声称的错误率。机制本身表明，听从先验只在更多预算让先验的选择得以解完时才有帮助，在 250 下反而有害。事后观察是弱证据，而不是没有证据：假设正是这样被发现的，只要之后在没有参与挑选的数据上检验它们。",
+    ),
+    assumption: B("The cell, and the reading of what happens inside it, were chosen after the curve was seen; the fresh seeds of a later test played no part in that choice.", "这一格以及对格内情况的解读，是在看到曲线之后选的；之后检验的新种子没有参与这一选择。"),
+    misconception: B("A subgroup picked after seeing the data can be tested with the same data, or tells you nothing at all.", "看到数据后挑出的子组可以用同样的数据检验，或者完全不能说明任何东西。"),
+  },
 ];

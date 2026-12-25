@@ -2228,6 +2228,61 @@ export function selectionVariant(cfg: LeagueInstanceConfig, p: PortfolioParams, 
   };
 }
 
+/**
+ * The three-way rule suggested by the look inside the h_FF = 7 cell: the improved rule everywhere except where h_FF(start)
+ * is one of `defer`, where it takes the prior's first choice instead. Try 1 of "three-way rule" (front-loaded, α = 2.5%)
+ * compares it with the improved rule at budget 350, sized from both curves' h_FF = 7 cells at 350 (14 against 3 on
+ * seeds already used, shrunk with a = 4): 6,050 fresh seeds.
+ */
+export const THREEWAY_BUDGET = 350;
+export const THREEWAY_TEST: [number, number] = [11593, 17642];
+
+export interface ThreeWayReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  defer: number[];
+  budget: number;
+  testSeeds: [number, number];
+  instances: number;
+  /** towers where the two rules choose differently */
+  differ: number;
+  /** solved within the budget only by the three-way rule's choice, and only by the improved rule's */
+  threeOnly: number;
+  improvedOnly: number;
+  outcomes: (1 | -1 | 0)[];
+}
+
+export function selectionThreeWay(cfg: LeagueInstanceConfig, p: PortfolioParams, budget = THREEWAY_BUDGET, test: [number, number] = THREEWAY_TEST, defer: number[] = [7], threshold = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): ThreeWayReport {
+  const big = regimeLarger(cfg);
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const base = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const rule: SelectStump = { ...base.rule, threshold };
+  const improvedOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const threeOf = (m: MemberMeasure) => (defer.includes(m.h0!.ff) ? base.priorOf(m) : improvedOf(m));
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(big, seed, { ...p, budget });
+    if (m) te.push(m);
+    tick();
+  }
+  const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < budget;
+  const outcomes = te.map((m) => (ok(m, threeOf(m)) === ok(m, improvedOf(m)) ? 0 : ok(m, threeOf(m)) ? 1 : -1));
+  return {
+    cfg: big,
+    rule,
+    defer,
+    budget,
+    testSeeds: test,
+    instances: te.length,
+    differ: te.filter((m) => threeOf(m) !== improvedOf(m)).length,
+    threeOnly: outcomes.filter((o) => o === 1).length,
+    improvedOnly: outcomes.filter((o) => o === -1).length,
+    outcomes,
+  };
+}
+
 export interface ReconsiderRow {
   budget: number;
   /** selection alone: the rule's member runs to the end */
