@@ -824,6 +824,16 @@ export const LOWTAIL_ROWS: SizeLookRowData[] = [
   { budget: 500, threeOnly: 8, ruleOnly: 1, vsPrior: { rescued: 2, lost: 11 } },
 ];
 
+/** The low-end pilot (seeds 41493–42492) split by h_FF(start): deferring at each value alone against the refitted rule, at 250 to 500 (seen seeds). */
+export const LOWTAIL_BYFF: { ff: number; deferTowers: number; differ: number; rows: [number, number][] }[] = [
+  { ff: 1, deferTowers: 9, differ: 9, rows: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] },
+  { ff: 2, deferTowers: 22, differ: 10, rows: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] },
+  { ff: 3, deferTowers: 27, differ: 18, rows: [[1, 0], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0]] },
+  { ff: 4, deferTowers: 47, differ: 18, rows: [[1, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] },
+  { ff: 5, deferTowers: 102, differ: 10, rows: [[3, 1], [3, 0], [2, 0], [1, 0], [0, 0], [0, 0]] },
+  { ff: 6, deferTowers: 174, differ: 58, rows: [[14, 5], [13, 2], [13, 2], [11, 2], [8, 1], [7, 1]] },
+];
+
 /**
  * Exploratory look at a size-free rule on seeds 43943–44442 at each size: defer on the bottom fifth of h_FF(start) (read off training
  * seeds 1–180) against the refitted rule, with each size's own tested deferral set beside it, on the same towers.
@@ -852,6 +862,36 @@ export const BOTTOM_LOOK_ROWS: { blocks: number; instances: number; sets: DeferS
     { name: "bottom", defer: [4, 5, 6, 7, 8], deferTowers: 70, differ: 47, rows: [{ budget: 300, threeOnly: 9, ruleOnly: 8 }, { budget: 400, threeOnly: 13, ruleOnly: 8 }, { budget: 500, threeOnly: 21, ruleOnly: 6 }] },
     { name: "own", defer: [7], deferTowers: 20, differ: 16, rows: [{ budget: 300, threeOnly: 3, ruleOnly: 4 }, { budget: 400, threeOnly: 4, ruleOnly: 2 }, { budget: 500, threeOnly: 6, ruleOnly: 1 }] },
   ] },
+];
+
+/**
+ * Exploratory look at a deferral set fitted on each size's training seeds 1–180 (the h_FF values where the prior beat the refitted rule
+ * at 500) on fresh seeds 44443–44942, with each size's tested set beside it on the same towers.
+ */
+export const FITTED_LOOK_ROWS: { blocks: number; instances: number; sets: DeferSetData[] }[] = [
+  { blocks: 7, instances: 500, sets: [
+    { name: "fitted", defer: [7], deferTowers: 79, differ: 10, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 2 }, { budget: 400, threeOnly: 1, ruleOnly: 0 }, { budget: 500, threeOnly: 1, ruleOnly: 0 }] },
+    { name: "own", defer: [1, 2, 3, 4, 5, 6], deferTowers: 183, differ: 68, rows: [{ budget: 300, threeOnly: 7, ruleOnly: 0 }, { budget: 400, threeOnly: 7, ruleOnly: 0 }, { budget: 500, threeOnly: 7, ruleOnly: 0 }] },
+  ] },
+  { blocks: 8, instances: 500, sets: [
+    { name: "fitted", defer: [9], deferTowers: 89, differ: 12, rows: [{ budget: 300, threeOnly: 0, ruleOnly: 5 }, { budget: 400, threeOnly: 0, ruleOnly: 1 }, { budget: 500, threeOnly: 1, ruleOnly: 1 }] },
+    { name: "own", defer: [7], deferTowers: 51, differ: 7, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 2 }, { budget: 400, threeOnly: 2, ruleOnly: 0 }, { budget: 500, threeOnly: 3, ruleOnly: 0 }] },
+  ] },
+  { blocks: 9, instances: 500, sets: [
+    { name: "fitted", defer: [], deferTowers: 0, differ: 0, rows: [{ budget: 300, threeOnly: 0, ruleOnly: 0 }, { budget: 400, threeOnly: 0, ruleOnly: 0 }, { budget: 500, threeOnly: 0, ruleOnly: 0 }] },
+    { name: "own", defer: [7], deferTowers: 43, differ: 25, rows: [{ budget: 300, threeOnly: 4, ruleOnly: 3 }, { budget: 400, threeOnly: 7, ruleOnly: 3 }, { budget: 500, threeOnly: 10, ruleOnly: 3 }] },
+  ] },
+  { blocks: 10, instances: 500, sets: [
+    { name: "fitted", defer: [6, 7, 8], deferTowers: 66, differ: 36, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 13 }, { budget: 400, threeOnly: 5, ruleOnly: 8 }, { budget: 500, threeOnly: 7, ruleOnly: 3 }] },
+    { name: "own", defer: [7], deferTowers: 19, differ: 11, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 4 }, { budget: 400, threeOnly: 2, ruleOnly: 3 }, { budget: 500, threeOnly: 3, ruleOnly: 0 }] },
+  ] },
+];
+/** The training cells the fitted sets came from: rule rescued / lost against the prior at 500, by h_FF(start), on seeds 1–180. */
+export const FITTED_TRAIN_CELLS: { blocks: number; cells: [number, number, number][] }[] = [
+  { blocks: 7, cells: [[7, 0, 1]] },
+  { blocks: 8, cells: [[4, 2, 0], [5, 3, 0], [6, 6, 0], [9, 0, 1]] },
+  { blocks: 9, cells: [[5, 1, 0], [6, 4, 0], [8, 1, 1], [9, 4, 1], [10, 3, 0], [11, 6, 0], [12, 5, 0], [13, 1, 0], [14, 1, 0], [15, 1, 0]] },
+  { blocks: 10, cells: [[6, 0, 1], [7, 0, 4], [8, 2, 3], [9, 4, 2], [10, 4, 3], [11, 6, 0], [12, 4, 0], [13, 3, 0], [14, 1, 0], [15, 1, 0]] },
 ];
 
 /** Exploratory pilot on 9-block towers, seeds 36293–37292: deferring to the prior at h_FF 7 and 8 against at 7 alone (towers only each solves). */

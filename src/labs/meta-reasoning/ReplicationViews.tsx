@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, DEFER_LOOK_TEST, type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST, SIZE_TEST, SIZE_TEST_BUDGET, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, DEFER_LOOK_TEST, type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST, SIZE_TEST, SIZE_TEST_BUDGET, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
-import { type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, sequenceBudget, shrinkEvidence, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
@@ -2297,6 +2297,60 @@ export function NextTestView() {
   );
 }
 
+/** What narrowing the 7-block low-end rule to its top value would change: the towers below it are the only ones where the two rules differ. */
+export function lowTailNarrowing(budget = LOWTAIL_TEST_BUDGET) {
+  const i = SIZE_LOOK_BUDGETS.indexOf(budget);
+  const top = LOWTAIL_BYFF[LOWTAIL_BYFF.length - 1];
+  const below = LOWTAIL_BYFF.slice(0, -1);
+  const wins = below.reduce((a, x) => a + x.rows[i][0], 0);
+  const losses = below.reduce((a, x) => a + x.rows[i][1], 0);
+  return { budget, top: top.ff, topRow: top.rows[i], wins, losses, total: LOWTAIL_BYFF.reduce((a, x) => a + x.rows[i][0], 0), worth: losses > wins };
+}
+
+/** The low-end pilot split by h_FF(start): which values carry the gain (seen seeds, exploratory). */
+export function LowTailSplitView() {
+  const { t } = useT();
+  const n = lowTailNarrowing();
+  return (
+    <div className="space-y-1" data-lowtail-split={LOWTAIL_BYFF.map((x) => `${x.ff}:${x.rows[SIZE_LOOK_BUDGETS.indexOf(n.budget)].join("/")}`).join("|")} data-narrow={`${n.wins}|${n.losses}|${n.worth ? "pilot" : "no"}`}>
+      <div className="overflow-x-auto">
+        <table className="border-collapse font-mono text-[11px] sm:text-[11.5px]">
+          <thead>
+            <tr className="border-b border-line text-left text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal sm:pr-3">h_FF</th>
+              <th className="py-1 pr-2 text-right font-normal sm:pr-3">{t("Towers", "塔数")}</th>
+              {SIZE_LOOK_BUDGETS.map((b) => (
+                <th key={b} className="py-1 pr-2 text-right font-normal sm:pr-3">
+                  {b}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {LOWTAIL_BYFF.map((x) => (
+              <tr key={x.ff} className="border-b border-line/50" data-lowtail-split-row={x.ff}>
+                <td className="py-1 pr-2 sm:pr-3">{x.ff}</td>
+                <td className="py-1 pr-2 text-right sm:pr-3">{x.deferTowers}</td>
+                {x.rows.map(([w, l], i) => (
+                  <td key={i} className={`whitespace-nowrap py-1 pr-2 text-right sm:pr-3 ${w > l ? "text-solution" : w < l ? "text-warn" : "text-muted"}`}>
+                    {w}/{l}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `The low-end pilot split by the tower's starting h_FF: low-end-only / refitted-only solves when deferring at that value alone. At ${n.budget}, h_FF = ${n.top} gives ${n.topRow[0]} of the ${n.total} wins; h_FF 1 to 4 give almost nothing. A rule narrowed to h_FF = ${n.top} would differ from the tested one only on the towers below it, where deferring won ${n.wins} and lost ${n.losses}. Narrowing would give up ${n.wins} wins and save ${n.losses === 0 ? "no" : n.losses} losses, so it is ${n.worth ? "worth a pilot" : "not worth a pilot"}. Seen seeds, exploratory.`,
+          `按塔的起点 h_FF 拆分低端预实验：只在该值让步时，只有低端规则能解出 / 只有重新拟合的规则能解出的数量。在 ${n.budget} 下，h_FF = ${n.top} 贡献了 ${n.total} 次胜出中的 ${n.topRow[0]} 次；h_FF 1 到 4 几乎没有贡献。收窄到 h_FF = ${n.top} 的规则只在它下面的塔上与已检验的规则不同，而在那些塔上让步赢 ${n.wins}、输 ${n.losses}。收窄会放弃 ${n.wins} 次胜出，并省下 ${n.losses} 次失败，所以${n.worth ? "值得做预实验" : "不值得做预实验"}。已看过的种子，探索性。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
 /** h_FF values as short ranges: [1, 3, 4, 5, 6] → "1, 3–6". */
 export function ffSetLabel(xs: number[]): string {
   const out: string[] = [];
@@ -2317,12 +2371,14 @@ export function bottomOutcome(set: { rows: { threeOnly: number; ruleOnly: number
 }
 
 /** The size-free rule (defer on the bottom fifth of h_FF) and each size's own tested set, against the refitted rule on the same fresh towers. */
-export function BottomShareView({ looks, prediction }: { looks: { blocks: number; instances: number; sets: DeferSetData[] }[]; prediction?: BottomPrediction }) {
+export function BottomShareView({ looks, prediction, kind = "bottom" }: { looks: { blocks: number; instances: number; sets: DeferSetData[] }[]; prediction?: BottomPrediction; kind?: "bottom" | "fitted" }) {
   const { t } = useT();
   const budgets = looks[0].sets[0].rows.map((r) => r.budget);
   const top = budgets[budgets.length - 1];
   const at = (x: DeferSetData) => x.rows[x.rows.length - 1];
-  const bottom = (l: (typeof looks)[number]) => l.sets.find((x) => x.name === "bottom")!;
+  // the candidate set comes first: the bottom fifth, or the set fitted on the training seeds
+  const bottom = (l: (typeof looks)[number]) => l.sets[0];
+  const fitted = kind === "fitted";
   const own = (l: (typeof looks)[number]) => l.sets.find((x) => x.name === "own")!;
   const by = (o: BottomPrediction) => looks.filter((l) => bottomOutcome(bottom(l)) === o);
   const sizes = (ls: typeof looks) => ls.map((l) => `${l.blocks} (${at(bottom(l)).threeOnly}/${at(bottom(l)).ruleOnly})`).join(", ");
@@ -2331,7 +2387,7 @@ export function BottomShareView({ looks, prediction }: { looks: { blocks: number
   const one = looks.length === 1 ? looks[0] : null;
   const ok = prediction === undefined || (one !== null && bottomOutcome(bottom(one)) === prediction);
   return (
-    <div className="space-y-1" data-bottom-share={looks.map((l) => `${l.blocks}:${at(bottom(l)).threeOnly}/${at(bottom(l)).ruleOnly}`).join("|")} data-bottom-sets={looks.map((l) => `${l.blocks}:${ffSetLabel(bottom(l).defer)}`).join("|")}>
+    <div className="space-y-1" data-defer-kind={kind} data-bottom-share={looks.map((l) => `${l.blocks}:${at(bottom(l)).threeOnly}/${at(bottom(l)).ruleOnly}`).join("|")} data-bottom-sets={looks.map((l) => `${l.blocks}:${ffSetLabel(bottom(l).defer)}`).join("|")}>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12.5px] sm:min-w-[28rem]">
           <thead>
@@ -2349,9 +2405,9 @@ export function BottomShareView({ looks, prediction }: { looks: { blocks: number
             {looks.flatMap((l) =>
               [bottom(l), own(l)].map((x) => (
                 <tr key={`${l.blocks}-${x.name}`} className="border-b border-line/50" data-bottom-row={`${l.blocks}-${x.name}`}>
-                  <td className="py-1 pr-2 font-mono">{x.name === "bottom" ? l.blocks : ""}</td>
+                  <td className="py-1 pr-2 font-mono">{x.name !== "own" ? l.blocks : ""}</td>
                   <td className="py-1 pr-2">
-                    <span className="font-mono">{ffSetLabel(x.defer)}</span> <span className="text-muted">{x.name === "bottom" ? t("bottom fifth", "最低五分之一") : t("tested", "已检验")}</span>
+                    <span className="font-mono">{x.defer.length ? ffSetLabel(x.defer) : "—"}</span> <span className="text-muted">{x.name === "own" ? t("tested", "已检验") : fitted ? t("fitted", "拟合") : t("bottom fifth", "最低五分之一")}</span>
                   </td>
                   {x.rows.map((r) => (
                     <td key={r.budget} className={`whitespace-nowrap py-1 pr-2 text-right font-mono ${r.threeOnly > r.ruleOnly ? "text-solution" : r.threeOnly < r.ruleOnly ? "text-warn" : ""}`}>
@@ -2367,13 +2423,18 @@ export function BottomShareView({ looks, prediction }: { looks: { blocks: number
       <p className={ok ? "text-xs" : "text-xs text-warn"} data-bottom-verdict={one ? bottomOutcome(bottom(one)) : `${by("wins").length}|${by("even").length}|${by("loses").length}`}>
         {one
           ? t(
-              `On ${one.instances} fresh ${one.blocks}-block towers, deferring on the bottom fifth (h_FF ${ffSetLabel(bottom(one).defer)}) ${bottomOutcome(bottom(one)) === "wins" ? "beats" : bottomOutcome(bottom(one)) === "even" ? "ties with" : "loses to"} the refitted rule at ${top}, ${at(bottom(one)).threeOnly} against ${at(bottom(one)).ruleOnly}; the size's tested set (h_FF ${ffSetLabel(own(one).defer)}) gets ${at(own(one)).threeOnly} against ${at(own(one)).ruleOnly}${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."} An exploratory look, not a test.`,
-              `在 ${one.instances} 座新的 ${one.blocks} 块积木塔上，在最低五分之一（h_FF ${ffSetLabel(bottom(one).defer)}）让步在 ${top} 下${bottomOutcome(bottom(one)) === "wins" ? "胜过" : bottomOutcome(bottom(one)) === "even" ? "打平" : "输给"}重新拟合的规则，${at(bottom(one)).threeOnly} 对 ${at(bottom(one)).ruleOnly}；该尺寸已检验的集合（h_FF ${ffSetLabel(own(one).defer)}）为 ${at(own(one)).threeOnly} 对 ${at(own(one)).ruleOnly}${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}这是探索性观察，不是检验。`,
+              `On ${one.instances} fresh ${one.blocks}-block towers, deferring on ${fitted ? (bottom(one).defer.length ? `the fitted set (h_FF ${ffSetLabel(bottom(one).defer)})` : "the fitted set, which is empty here,") : `the bottom fifth (h_FF ${ffSetLabel(bottom(one).defer)})`} ${bottomOutcome(bottom(one)) === "wins" ? "beats" : bottomOutcome(bottom(one)) === "even" ? "ties with" : "loses to"} the refitted rule at ${top}, ${at(bottom(one)).threeOnly} against ${at(bottom(one)).ruleOnly}; the size's tested set (h_FF ${ffSetLabel(own(one).defer)}) gets ${at(own(one)).threeOnly} against ${at(own(one)).ruleOnly}${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."} An exploratory look, not a test.`,
+              `在 ${one.instances} 座新的 ${one.blocks} 块积木塔上，在${fitted ? (bottom(one).defer.length ? `拟合的集合（h_FF ${ffSetLabel(bottom(one).defer)}）` : "拟合的集合（这里为空）") : `最低五分之一（h_FF ${ffSetLabel(bottom(one).defer)}）`}让步在 ${top} 下${bottomOutcome(bottom(one)) === "wins" ? "胜过" : bottomOutcome(bottom(one)) === "even" ? "打平" : "输给"}重新拟合的规则，${at(bottom(one)).threeOnly} 对 ${at(bottom(one)).ruleOnly}；该尺寸已检验的集合（h_FF ${ffSetLabel(own(one).defer)}）为 ${at(own(one)).threeOnly} 对 ${at(own(one)).ruleOnly}${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}这是探索性观察，不是检验。`,
             )
-          : t(
-              `At ${top}, the bottom-fifth rule beats the refitted rule on ${by("wins").length ? sizes(by("wins")) : "no size"}, ties on ${by("even").length ? sizes(by("even")) : "none"} and loses on ${by("loses").length ? sizes(by("loses")) : "none"}. Each size's tested set does better on ${ownBetter.length} of ${looks.length} sizes. So a fixed share of the range does not carry the mechanism: on 7 blocks the towers at h_FF 1 to 4 change nothing, so the tested rule's gain comes from h_FF 5 and 6; on 8 and 9 blocks deferring below 7 hurts, because there the refitted rule's choice below its split beats the prior's. An exploratory look on fresh seeds, not a test.`,
-              `在 ${top} 下，最低五分之一规则在 ${by("wins").length ? sizesZh(by("wins")) : "没有尺寸"} 上胜过重新拟合的规则，在 ${by("even").length ? sizesZh(by("even")) : "没有尺寸"} 上打平，在 ${by("loses").length ? sizesZh(by("loses")) : "没有尺寸"} 上输。各尺寸已检验的集合在 ${looks.length} 个尺寸中的 ${ownBetter.length} 个上更好。所以固定的范围比例并不承载这个机制：在 7 块上，h_FF 1 到 4 的塔没有带来任何变化，所以已检验规则的收益来自 h_FF 5 和 6；在 8 块和 9 块上，在 7 以下让步反而有害，因为那里重新拟合的规则在切分点以下的选择胜过先验。这是在新种子上的探索性观察，不是检验。`,
-            )}
+          : fitted
+            ? t(
+                `The fitted sets (h_FF ${looks.map((l) => `${l.blocks}: ${bottom(l).defer.length ? ffSetLabel(bottom(l).defer) : "none"}`).join("; ")}) rest on one to four training towers per value. They pick h_FF = 7 on 7 blocks, the value whose look lost, and nothing at all on 9 blocks. Each size's tested set does better on ${ownBetter.length} of ${looks.length} sizes at ${top}, and on 10 blocks the fitted set loses at the smaller budgets (${bottom(looks[looks.length - 1]).rows[0].threeOnly} against ${bottom(looks[looks.length - 1]).rows[0].ruleOnly} at ${budgets[0]}). 180 training seeds hold too few disagreements to fit a deferral set; the tested sets came from looks on 1,000 seeds. An exploratory look on fresh seeds, not a test.`,
+                `拟合的集合（h_FF ${looks.map((l) => `${l.blocks} 块：${bottom(l).defer.length ? ffSetLabel(bottom(l).defer) : "无"}`).join("；")}）每个值只依据一到四座训练塔。它们在 7 块上选中 h_FF = 7，正是观察中输掉的那个值，在 9 块上什么也没选。在 ${top} 下，各尺寸已检验的集合在 ${looks.length} 个尺寸中的 ${ownBetter.length} 个上更好；在 10 块上，拟合的集合在较小预算下会输（${budgets[0]} 下 ${bottom(looks[looks.length - 1]).rows[0].threeOnly} 对 ${bottom(looks[looks.length - 1]).rows[0].ruleOnly}）。180 个训练种子中的分歧太少，不足以拟合让步集合；已检验的集合来自 1,000 个种子上的观察。这是在新种子上的探索性观察，不是检验。`,
+              )
+            : t(
+                `At ${top}, the bottom-fifth rule beats the refitted rule on ${by("wins").length ? sizes(by("wins")) : "no size"}, ties on ${by("even").length ? sizes(by("even")) : "none"} and loses on ${by("loses").length ? sizes(by("loses")) : "none"}. Each size's tested set does better on ${ownBetter.length} of ${looks.length} sizes. So a fixed share of the range does not carry the mechanism: on 7 blocks the towers at h_FF 1 to 4 change nothing, so the tested rule's gain comes from h_FF 5 and 6; on 8 and 9 blocks deferring below 7 hurts, because there the refitted rule's choice below its split beats the prior's. An exploratory look on fresh seeds, not a test.`,
+                `在 ${top} 下，最低五分之一规则在 ${by("wins").length ? sizesZh(by("wins")) : "没有尺寸"} 上胜过重新拟合的规则，在 ${by("even").length ? sizesZh(by("even")) : "没有尺寸"} 上打平，在 ${by("loses").length ? sizesZh(by("loses")) : "没有尺寸"} 上输。各尺寸已检验的集合在 ${looks.length} 个尺寸中的 ${ownBetter.length} 个上更好。所以固定的范围比例并不承载这个机制：在 7 块上，h_FF 1 到 4 的塔没有带来任何变化，所以已检验规则的收益来自 h_FF 5 和 6；在 8 块和 9 块上，在 7 以下让步反而有害，因为那里重新拟合的规则在切分点以下的选择胜过先验。这是在新种子上的探索性观察，不是检验。`,
+              )}
       </p>
     </div>
   );

@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, BOTTOM_LOOK_TEST, BOTTOM_LOOK_BUDGETS, type DeferSetsReport, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, BOTTOM_LOOK_TEST, BOTTOM_LOOK_BUDGETS, FITTED_LOOK_TEST, FITTED_BUDGET, type DeferSetsReport, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -158,6 +158,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [bottomBlocks, setBottomBlocks] = useState<7 | 8 | 9 | 10>(10);
   const [bottomLook, setBottomLook] = useState<{ report: DeferSetsReport; key: string; prediction: BottomPrediction } | null>(null);
   const [bottomPrediction, setBottomPrediction] = useState<BottomPrediction | "">("");
+  const [fittedBlocks, setFittedBlocks] = useState<7 | 8 | 9 | 10>(10);
+  const [fittedLook, setFittedLook] = useState<{ report: DeferSetsReport; key: string; prediction: BottomPrediction } | null>(null);
+  const [fittedPrediction, setFittedPrediction] = useState<BottomPrediction | "">("");
+  const [setsRun, setSetsRun] = useState<"bottom" | "fitted">("bottom");
   const [otherBlocks, setOtherBlocks] = useState<10 | 7>(10);
   const [otherSize, setOtherSize] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
   const [otherPrediction, setOtherPrediction] = useState<SizePrediction | "">("");
@@ -620,8 +624,20 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     setError(null);
     const k = `${msKey}|${bottomBlocks}`,
       pred = bottomPrediction;
+    setSetsRun("bottom");
     jobs.run({ kind: "selectsets", cfg, seeds: Array.from({ length: BOTTOM_LOOK_TEST[1] - BOTTOM_LOOK_TEST[0] + 1 }, (_, i) => i + BOTTOM_LOOK_TEST[0]), params, test: BOTTOM_LOOK_TEST, blocks: bottomBlocks }).then(
       (r) => r.kind === "selectsets" && setBottomLook({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runFitted = () => {
+    if (fittedPrediction === "") return;
+    setError(null);
+    const k = `${msKey}|${fittedBlocks}`,
+      pred = fittedPrediction;
+    setSetsRun("fitted");
+    jobs.run({ kind: "selectsets", cfg, seeds: Array.from({ length: FITTED_LOOK_TEST[1] - FITTED_LOOK_TEST[0] + 1 }, (_, i) => i + FITTED_LOOK_TEST[0]), params, test: FITTED_LOOK_TEST, blocks: fittedBlocks, rule: "fitted" }).then(
+      (r) => r.kind === "selectsets" && setFittedLook({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -3264,20 +3280,64 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <button className={buttonClass} onClick={runBottom} disabled={running || bottomPrediction === ""}>
-                {jobs.running === "selectsets" ? t("Running…", "运行中…") : t(`▶ Look on ${bottomBlocks}-block towers`, `▶ 在 ${bottomBlocks} 块积木塔上观察`)}
+                {jobs.running === "selectsets" && setsRun === "bottom" ? t("Running…", "运行中…") : t(`▶ Look on ${bottomBlocks}-block towers`, `▶ 在 ${bottomBlocks} 块积木塔上观察`)}
               </button>
-              {jobs.running === "selectsets" && (
+              {jobs.running === "selectsets" && setsRun === "bottom" && (
                 <button className={buttonClass} onClick={jobs.cancel}>
                   {t("■ Stop", "■ 停止")}
                 </button>
               )}
-              {jobs.running === "selectsets" && jobs.progress && (
+              {jobs.running === "selectsets" && setsRun === "bottom" && jobs.progress && (
                 <span className="font-mono text-[11px] text-muted" aria-live="polite">
                   {jobs.progress.done} / {jobs.progress.total}
                 </span>
               )}
             </div>
             {bottomLook && bottomLook.key === `${msKey}|${bottomBlocks}` && <BottomShareView looks={[{ blocks: bottomLook.report.cfg.blocks, instances: bottomLook.report.instances, sets: bottomLook.report.sets }]} prediction={bottomLook.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-fitted>
+            <p className="text-xs text-muted">
+              {t(
+                `Exploratory: instead of a fixed share, fit the deferral set on each size's training seeds 1–180, taking the h_FF values where the prior's choice beat the refitted rule's at ${FITTED_BUDGET}. Then compare it with the refitted rule on ${FITTED_LOOK_TEST[1] - FITTED_LOOK_TEST[0] + 1} fresh seeds (${FITTED_LOOK_TEST[0]}–${FITTED_LOOK_TEST[1]}), with the size's tested set beside it. The fit runs first and shows no progress; from about a minute on 7 blocks to a few minutes on 10.`,
+                `探索性：不用固定比例，而是在每个尺寸的训练种子 1–180 上拟合让步集合，取在 ${FITTED_BUDGET} 下先验的选择胜过重新拟合的规则的那些 h_FF 值。然后在 ${FITTED_LOOK_TEST[1] - FITTED_LOOK_TEST[0] + 1} 个新种子（${FITTED_LOOK_TEST[0]}–${FITTED_LOOK_TEST[1]}）上与重新拟合的规则比较，并列该尺寸已检验的集合。拟合先运行，不显示进度；7 块约一分钟，10 块要几分钟。`,
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Tower size", "积木塔尺寸")}</span>
+              <select className={selectClass} value={fittedBlocks} onChange={(e) => setFittedBlocks(Number(e.target.value) as 7 | 8 | 9 | 10)} aria-label={t("Fitted-set tower size", "拟合集合的积木塔尺寸")}>
+                {[7, 8, 9, 10].map((b) => (
+                  <option key={b} value={b}>
+                    {t(`${b} blocks`, `${b} 块`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At ${FITTED_BUDGET}, deferring on the fitted set will… the refitted rule`, `在 ${FITTED_BUDGET} 下，在拟合的集合让步会……重新拟合的规则`)}</span>
+              <select className={`${selectClass} max-w-full`} value={fittedPrediction} onChange={(e) => setFittedPrediction(e.target.value as BottomPrediction | "")} aria-label={t("Fitted-set prediction", "拟合集合预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="wins">{t("beat", "胜过")}</option>
+                <option value="even">{t("tie with", "打平")}</option>
+                <option value="loses">{t("lose to", "输给")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runFitted} disabled={running || fittedPrediction === ""}>
+                {jobs.running === "selectsets" && setsRun === "fitted" ? t("Running…", "运行中…") : t(`▶ Fit and look on ${fittedBlocks}-block towers`, `▶ 在 ${fittedBlocks} 块积木塔上拟合并观察`)}
+              </button>
+              {jobs.running === "selectsets" && setsRun === "fitted" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsets" && setsRun === "fitted" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {fittedLook && fittedLook.key === `${msKey}|${fittedBlocks}` && <BottomShareView kind="fitted" looks={[{ blocks: fittedLook.report.cfg.blocks, instances: fittedLook.report.instances, sets: fittedLook.report.sets }]} prediction={fittedLook.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-defer>
             <p className="text-xs text-muted">

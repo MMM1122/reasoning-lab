@@ -4,10 +4,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
-import { BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { LowTailSplitView, lowTailNarrowing, BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
-import { BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
+import { FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 import { StudyPage, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -490,6 +490,24 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(renderToStaticMarkup(createElement(BottomShareView, { looks: [BOTTOM_LOOK_ROWS[3]], prediction: "wins" }))).toContain('data-bottom-verdict="wins"');
   });
 
+  it("the low-end pilot split by h_FF, the narrowing decision, and the fitted-set look, in Chinese", () => {
+    const n = lowTailNarrowing();
+    expect([n.budget, n.top, n.topRow, n.wins, n.losses, n.total, n.worth]).toEqual([300, 6, [13, 2], 4, 0, 17, false]);
+    const html = renderToStaticMarkup(createElement(LowTailSplitView));
+    expect(html).toContain('data-lowtail-split="1:0/0|2:0/0|3:1/0|4:0/0|5:3/0|6:13/2"');
+    expect(html).toContain('data-narrow="4|0|no"');
+    const all = renderToStaticMarkup(createElement(BottomShareView, { looks: FITTED_LOOK_ROWS, kind: "fitted" }));
+    expect(all).toContain('data-defer-kind="fitted"');
+    expect(all).toContain('data-bottom-share="7:1/0|8:1/1|9:0/0|10:7/3"');
+    expect(all).toContain('data-bottom-sets="7:7|8:9|9:|10:6–8"');
+    const texts = [visible(createElement(LowTailSplitView)), visible(createElement(BottomShareView, { looks: FITTED_LOOK_ROWS, kind: "fitted" }))];
+    for (const l of FITTED_LOOK_ROWS) texts.push(visible(createElement(BottomShareView, { looks: [l], kind: "fitted", prediction: "wins" })));
+    expect(texts[0]).toContain("不值得做预实验");
+    expect(texts[1]).toContain("在 4 个尺寸中的 3 个上更好");
+    expect(texts[4]).toContain("拟合的集合（这里为空）");
+    expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
+  });
+
   it("the wider-deferral pilot: h_FF 7 and 8 against 7 alone, 10/5, 9/4, 10/4, about 11,000 seeds for a test at 450, and in Chinese", () => {
     expect(deferOutcome(DEFER_LOOK_ROWS)).toBe("wide");
     expect(deferOutcome([{ wideOnly: 3, narrowOnly: 5 }, { wideOnly: 2, narrowOnly: 2 }])).toBe("narrow");
@@ -579,6 +597,8 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(en).toContain("- 10 blocks: three-way rule against the refitted rule, 500: 15/3 → tested: 25/6, passed");
     expect(en).toContain("- 7 blocks: defer at h_FF 1 to 6 instead, 300: 17/2 → tested: 15/3, passed");
     expect(en).toContain("## 10. Why not on 7 blocks, and a test of the answer");
+    expect(en).toContain("7 blocks, deferring at one h_FF value alone vs the refitted rule at 300 (exploratory): 1: 0/0 · 2: 0/0 · 3: 1/0 · 4: 0/0 · 5: 3/0 · 6: 13/2");
+    expect(en).toContain("Fitted set vs the refitted rule at 300, 400, 500 (exploratory): 7 blocks [7] 2/2, 1/0, 1/0 · 8 blocks [9] 0/5, 0/1, 1/1 · 9 blocks [—] 0/0, 0/0, 0/0 · 10 blocks [6–8] 2/13, 5/8, 7/3");
     expect(en).toContain("Bottom fifth vs the refitted rule at 300, 400, 500 (exploratory): 7 blocks 0/0, 0/0, 0/0 · 8 blocks 0/27, 0/27, 0/26 · 9 blocks 7/16, 9/13, 9/12 · 10 blocks 9/8, 13/8, 21/6");
     expect(en).toContain("## 9. Which question to test next, and its answer");
     expect(en).toContain("- 7 blocks: three-way rule against the refitted rule, 250: 3/6 → no test");

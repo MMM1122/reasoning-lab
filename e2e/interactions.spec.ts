@@ -1164,6 +1164,11 @@ test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs
   await bt.getByLabel("Bottom-fifth tower size").selectOption("8");
   await bt.getByLabel("Bottom-fifth prediction").selectOption("loses");
   await expect(bt.getByRole("button", { name: "▶ Look on 8-block towers" })).toBeEnabled();
+  const ft = page.locator("[data-portfolio] [data-priorcv] [data-select-fitted]");
+  await expect(ft.getByRole("button", { name: "▶ Fit and look on 10-block towers" })).toBeDisabled();
+  await ft.getByLabel("Fitted-set tower size").selectOption("9");
+  await ft.getByLabel("Fitted-set prediction").selectOption("even");
+  await expect(ft.getByRole("button", { name: "▶ Fit and look on 9-block towers" })).toBeEnabled();
   const dl = page.locator("[data-portfolio] [data-priorcv] [data-select-defer]");
   const runDl = dl.getByRole("button", { name: "▶ Look on seeds 36293–37292" });
   await expect(runDl).toBeDisabled();
@@ -1197,8 +1202,11 @@ test("the study walkthrough: the story links to it, and it lays out ten decision
   await expect(s.locator("[data-ff-position]")).toHaveAttribute("data-ff-position", "7:33.3|8:18.6|9:8.8|10:4.4");
   await expect(s.locator("[data-select-lowtail-result]")).toHaveAttribute("data-lowtail-counts", "19/6|17/2|16/2|13/2|9/1|8/1");
   await expect(s.locator("[data-next-test]").first()).toHaveAttribute("data-next-test", "lowtail-300");
-  await expect(s.locator("[data-bottom-share]")).toHaveAttribute("data-bottom-share", "7:0/0|8:0/26|9:9/12|10:21/6");
-  await expect(s.locator('[data-bottom-row="8-bottom"] td').nth(4)).toHaveText("0 / 26");
+  await expect(s.locator('[data-defer-kind="bottom"]')).toHaveAttribute("data-bottom-share", "7:0/0|8:0/26|9:9/12|10:21/6");
+  await expect(s.locator('[data-defer-kind="fitted"]')).toHaveAttribute("data-bottom-share", "7:1/0|8:1/1|9:0/0|10:7/3");
+  await expect(s.locator("[data-lowtail-split]")).toHaveAttribute("data-narrow", "4|0|no");
+  await expect(s.locator('[data-lowtail-split-row="6"] td').nth(3)).toHaveText("13/2");
+  await expect(s.locator('[data-defer-kind="bottom"] [data-bottom-row="8-bottom"] td').nth(4)).toHaveText("0 / 26");
   const [md] = await Promise.all([page.waitForEvent("download"), s.locator("[data-study-md]").click()]);
   expect(md.suggestedFilename()).toBe("selection-study.md");
   const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
@@ -1977,10 +1985,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: twenty-seven checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: twenty-eight checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(27);
+  await expect(page.locator("fieldset")).toHaveCount(28);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();

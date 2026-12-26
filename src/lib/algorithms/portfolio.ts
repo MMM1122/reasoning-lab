@@ -2531,6 +2531,24 @@ export function bottomShareLook(base: LeagueInstanceConfig, p: PortfolioParams, 
   return selectionDeferSets(cfg, p, budgets, test, [{ name: "bottom", defer: bottom }, { name: "own", defer: ownDeferSet(blocks) }], blocks === 8 || blocks === 9 ? TRY3_THRESHOLD : null, train, onProgress);
 }
 
+/**
+ * A deferral set fitted on the training seeds instead of a fixed share: the h_FF(start) values where, at `budget`, the prior's choice
+ * solved more training towers than the refitted rule's (each size's threshold as in bottomShareLook).
+ */
+export const FITTED_BUDGET = 500;
+export function fittedDeferSet(base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, budget = FITTED_BUDGET, train: [number, number] = [1, 180]): { defer: number[]; cells: { ff: number; rescued: number; lost: number }[] } {
+  const cfg = sizeConfigOf(base, blocks);
+  const r = selectionSizeLook(cfg, p, [budget], train, [7], blocks === 8 || blocks === 9 ? TRY3_THRESHOLD : null, train);
+  const cells = r.byFF[0].cells;
+  return { defer: cells.filter((c) => c.lost > c.rescued).map((c) => c.ff), cells };
+}
+export const FITTED_LOOK_TEST: [number, number] = [44443, 44942];
+/** The fitted set against the refitted rule on fresh seeds, with the size's own tested set beside it on the same towers. */
+export function fittedSetLook(base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, test: [number, number] = FITTED_LOOK_TEST, budgets = BOTTOM_LOOK_BUDGETS, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): DeferSetsReport {
+  const fitted = fittedDeferSet(base, p, blocks, FITTED_BUDGET, train).defer;
+  return selectionDeferSets(sizeConfigOf(base, blocks), p, budgets, test, [{ name: "fitted", defer: fitted }, { name: "own", defer: ownDeferSet(blocks) }], blocks === 8 || blocks === 9 ? TRY3_THRESHOLD : null, train, onProgress);
+}
+
 export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
 export const DEFER_LOOK_BUDGETS = [400, 450, 500];
 export interface DeferLookReport {

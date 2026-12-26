@@ -675,5 +675,31 @@ export const METHODS_QUESTIONS: Question[] = [
     ),
     assumption: B("A p-value means what it says only for a comparison chosen before the data were seen.", "p 值只有对在看到数据之前选定的比较，才表示它字面上的含义。"),
     misconception: B("Once fresh data agree with an explanation, it is confirmed, however the explanation and the comparison were chosen.", "只要新数据与解释一致，它就被确认了，无论这个解释和比较是怎样挑出来的。"),
+  },  {
+    id: "meta-reasoning-28",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["counterexample", "assumption"],
+    prompt: B(
+      "A size-free rule, \"defer on the bottom fifth of each size's h_FF range\", was written to fit two facts: deferring at h_FF = 7 helped on 9 and 10 blocks, where 7 is low in the range, and deferring at h_FF 1 to 6 helped on 7 blocks. On 500 fresh towers per size it lost on 8 blocks, 0 against 26 at budget 500. What does this say about the support the two facts gave the rule?",
+      "一条与尺寸无关的规则“在每个尺寸 h_FF 取值范围的最低五分之一让步”是为契合两个事实而写的：在 h_FF = 7 处让步对 9 块和 10 块有帮助（那里 7 位于取值范围的低端），在 h_FF 1 到 6 处让步对 7 块有帮助。在每个尺寸 500 座新塔上，它在 8 块上输了，预算 500 下为 0 对 26。这说明那两个事实给这条规则的支持有多少？",
+    ),
+    options: [
+      B("Little: a rule written to fit the cases that suggested it fits them by construction, so they cannot count for it; only cases it was not built from, like 8 blocks and fresh towers, can test it", "很少：为契合启发它的情况而写的规则，按构造就会契合它们，所以它们不能算作支持；只有它没有据以构造的情况，比如 8 块和新塔，才能检验它"),
+      B("It shows the 9-block test was a false pass, since the rule that fitted it failed", "这说明 9 块的检验是错误的通过，因为契合它的规则失败了"),
+      B("Nothing yet: 500 towers per size is too few to tell 0 against 26 from chance", "还说明不了什么：每个尺寸 500 座塔太少，无法把 0 对 26 与随机区分开"),
+      B("It shows the 7-block low-end test should be withdrawn, since its explanation did not carry over", "这说明 7 块低端检验应被撤回，因为它的解释没有推广"),
+    ],
+    answer: 0,
+    why: B(
+      "The bottom fifth was chosen so that it would cover h_FF = 7 on 9 and 10 blocks and the low end on 7 blocks, so agreeing with those cases was guaranteed and says nothing about whether the idea is right. The test of a generalization is a case it was not fitted to. Eight blocks was one, and there deferring below 7 lost 26 towers and won none, because the refitted rule's own choice below its split beats the prior's there.",
+      "选择最低五分之一，正是为了让它覆盖 9 块和 10 块上的 h_FF = 7 以及 7 块上的低端，所以与这些情况一致是注定的，并不能说明这个想法是否正确。推广的检验是它没有据以拟合的情况。8 块就是其中之一，而在那里，在 7 以下让步输了 26 座塔、一座也没赢，因为那里重新拟合的规则在切分点以下的选择胜过先验。",
+    ),
+    whyNot: B(
+      "The 9-block and 7-block results were planned tests on their own fresh seeds; a later rule that tried to join them failing does not undo either one. And 0 against 26 is far from chance (p < 0.001), so the sample is not the problem: the rule is.",
+      "9 块和 7 块的结果都是在各自新种子上的计划检验；后来一条试图把它们统一起来的规则失败，并不会推翻其中任何一个。而 0 对 26 远非随机（p < 0.001），所以问题不在样本，而在规则本身。",
+    ),
+    assumption: B("Evidence for a rule has to come from cases that could have gone against it.", "支持一条规则的证据，必须来自本可能与它相反的情况。"),
+    misconception: B("A rule that explains every case it was built from is thereby well supported.", "一条能解释它据以构造的每个情况的规则，因此就得到了充分支持。"),
   },
 ];
