@@ -7,7 +7,7 @@ import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { AwareTable } from "./ReplicationViews";
-import { AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { preregRows, SIZE_LOOK_ROWS, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -149,12 +149,20 @@ export function studyMarkdown(t: Tr = (en) => en): string {
     }
     out.push("", `**${t("What we learned", "学到了什么")}.** ${tb(d.learned)}`);
   });
+  out.push("", t("## How the α was spent", "## α 是怎样花掉的"), "", `| ${t("Budget", "预算")} | ${t("Tries", "尝试")} |`, "|---|---|");
+  for (const g of alphaGroups()) out.push(`| ${cell(tb(g.label))} | ${g.tries.map((x) => `${x.pass ? "✓" : "✗"} ${round(100 * x.alpha, 2)}%`).join(" · ")} |`);
   out.push("", t("## The budget-aware estimate (not a test)", "## 随预算规则的估计（不是检验）"), "");
   out.push(`| ${t("Budget", "预算")} | ${t("Budget-aware vs prior", "随预算规则对先验")} | ${t("Improved vs prior", "改进规则对先验")} | ${t("Budget-aware vs improved", "随预算规则对改进规则")} |`, "|---|---|---|---|");
   for (const r of AWARE_ROWS) out.push(`| ${r.budget} | ${r.rescued} / ${r.lost} | ${r.improved.rescued} / ${r.improved.lost} | ${r.differ ? `${r.vsImproved.rescued} / ${r.vsImproved.lost}` : t("same rule", "同一规则")} |`);
+  out.push("", t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", SIZE_LOOK_ROWS.map((r) => `${r.budget}: ${r.threeOnly} / ${r.ruleOnly}`).join(" · "));
   out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
 }
+
+const OPEN_TEXT: Text = {
+  en: "Every test above used 8-block towers. An exploratory look on 9-block towers (1,000 fresh seeds, now seen) refitted the rule there and found it takes the same form. Deferring to the prior at h_FF = 7 loses at small budgets and wins from 350 up, with the turn a little later than on 8 blocks. The counts below are the three-way rule's wins against the rule's at each budget. It suggests a planned test at a larger budget on fresh seeds; it is not one.",
+  zh: "上面每次检验都用 8 块的积木塔。在 9 块积木塔上的一次探索性观察（1,000 个新种子，现已看过）在那里重新拟合了规则，发现它的形式相同。在 h_FF = 7 处让给先验，在小预算下会输，从 350 起会赢，转折比 8 块时稍晚。下面的计数是每个预算下三向规则对规则的胜负。它提出了一个在新种子上、较大预算下的计划检验；它本身不是检验。",
+};
 
 const HABITS: Text[] = [
   { en: "Fix the rule before the seeds that test it, and never reuse those seeds for the same question.", zh: "在检验它的种子之前固定规则，并且永远不要为同一个问题重用这些种子。" },
@@ -163,6 +171,74 @@ const HABITS: Text[] = [
   { en: "Size a test from an estimate on fresh seeds when you can; a pilot on used seeds tends to promise too much.", zh: "能用新种子上的估计确定检验规模时就用它；已用种子上的预实验往往承诺过多。" },
   { en: "A pattern found after looking is a hypothesis. Give it its own plan and its own seeds.", zh: "看过之后发现的模式是一个假设。给它自己的计划和自己的种子。" },
 ];
+
+const SEQ_ZH: Record<string, string> = { "selection rule": "选择规则", "improved rule": "改进规则", "improved rule at 300": "300 下的改进规则", "three-way rule": "三向规则", "three-way rule at 325": "325 下的三向规则" };
+
+export interface AlphaGroup {
+  /** the sequence's name, or the test's id when it was planned on its own */
+  key: string;
+  label: Text;
+  shared: boolean;
+  tries: { id: string; label: Text; index: number; alpha: number; pass: boolean }[];
+}
+
+/** How each planned test of the selection study spent its α: the tests on their own at 5% each, then each sequence's tries. */
+export function alphaGroups(): AlphaGroup[] {
+  const groups: AlphaGroup[] = [];
+  for (const r of preregRows().filter((x) => x.id !== "domains")) {
+    const tr = { id: r.id, label: r.label, index: r.sequence?.index ?? 1, alpha: r.alpha, pass: r.own };
+    const key = r.sequence?.name ?? r.id;
+    const g = groups.find((x) => x.key === key);
+    if (g) g.tries.push(tr);
+    else groups.push({ key, label: r.sequence ? { en: `"${r.sequence.name}"`, zh: `“${SEQ_ZH[r.sequence.name] ?? r.sequence.name} (${r.sequence.name})”` } : r.label, shared: !!r.sequence, tries: [tr] });
+  }
+  for (const g of groups) g.tries.sort((a, b) => a.index - b.index);
+  return groups;
+}
+
+/** One bar per sequence (or test on its own), 5% wide; each try takes its α share, filled when it passed its own rule. */
+export function AlphaChart() {
+  const { t, tb } = useT();
+  const groups = alphaGroups();
+  const spent = groups.reduce((a, g) => a + g.tries.reduce((b, x) => b + x.alpha, 0), 0);
+  const alone = groups.filter((g) => !g.shared).length;
+  return (
+    <figure className="space-y-2" data-alpha-chart={`${groups.length}|${round(100 * spent, 2)}`}>
+      <figcaption className="max-w-3xl text-[13.5px]">
+        {t(
+          `How the ${groups.reduce((a, g) => a + g.tries.length, 0)} planned tests spent their α. Each bar is one 5% budget: the first ${alone} tests each had a whole one, while each named sequence split one over its tries in advance. A filled segment passed its own rule; an outlined one did not. In all, ${round(100 * spent, 2)}% was spent on this one question, which is why Holm over the whole record is stricter than any single plan.`,
+          `${groups.reduce((a, g) => a + g.tries.length, 0)} 次计划检验如何花费它们的 α。每条横条是一份 5% 的预算：前 ${alone} 次检验各自用了一整份，而每个命名序列事先把一份分给了它的各次尝试。实心段表示通过了自身规则；空心段表示没有通过。这个问题总共花费了 ${round(100 * spent, 2)}%，这就是为什么对整个记录做 Holm 校正比任何单个计划都严格。`,
+        )}
+      </figcaption>
+      <ul className="space-y-2">
+        {groups.map((g) => (
+          <li key={g.key} className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[14rem_1fr]" data-alpha-group={g.key}>
+            <span className="text-[12.5px]">
+              {tb(g.label)}
+              <span className="ml-1 font-mono text-[10px] text-muted">{g.shared ? t(`· ${g.tries.length} ${g.tries.length === 1 ? "try" : "tries"}`, `· ${g.tries.length} 次尝试`) : t("· on its own", "· 单独")}</span>
+            </span>
+            <div className="flex h-7 w-full gap-[2px]" role="list" aria-label={t(`${tb(g.label)}: α spent by each try`, `${tb(g.label)}：每次尝试花费的 α`)}>
+              {g.tries.map((x) => (
+                <div
+                  key={x.id}
+                  role="listitem"
+                  className={`flex min-w-0 items-center justify-center overflow-hidden rounded-[3px] border font-mono text-[10.5px] ${x.pass ? "border-accent bg-accent/25 text-fg" : "border-warn text-warn"}`}
+                  style={{ flexBasis: `${(100 * x.alpha) / 0.05}%` }}
+                  title={t(`${x.label.en}: α = ${round(100 * x.alpha, 2)}%, ${x.pass ? "passed" : "failed"}`, `${x.label.zh}：α = ${round(100 * x.alpha, 2)}%，${x.pass ? "通过" : "未通过"}`)}
+                  data-alpha-seg={`${x.id}:${x.alpha}:${x.pass ? "pass" : "fail"}`}
+                >
+                  <span className="truncate px-1">
+                    {x.pass ? "✓" : "✗"} {round(100 * x.alpha, 2)}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  );
+}
 
 const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
   passes: { en: "passes", zh: "通过" },
@@ -252,6 +328,10 @@ export function StudyPage() {
           </li>
         ))}
       </ol>
+      <section className="space-y-2" data-study-alpha>
+        <h2 className="font-serif text-xl text-fg">{t("How the α was spent", "α 是怎样花掉的")}</h2>
+        <AlphaChart />
+      </section>
       <section className="space-y-2" data-study-aware>
         <h2 className="font-serif text-xl text-fg">{t("The budget-aware estimate", "随预算规则的估计")}</h2>
         <p className="max-w-3xl text-[13.5px]">
@@ -261,6 +341,13 @@ export function StudyPage() {
           )}
         </p>
         <AwareTable rows={AWARE_ROWS} />
+      </section>
+      <section className="space-y-2" data-study-open>
+        <h2 className="font-serif text-xl text-fg">{t("An open question: other tower sizes", "一个开放问题：其他积木塔尺寸")}</h2>
+        <p className="max-w-3xl text-[13.5px]">{tb(OPEN_TEXT)}</p>
+        <p className="font-mono text-[12px]" data-study-open-rows={SIZE_LOOK_ROWS.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join("|")}>
+          {SIZE_LOOK_ROWS.map((r) => `${r.budget}: ${r.threeOnly} / ${r.ruleOnly}`).join(" · ")}
+        </p>
       </section>
       <section className="space-y-2">
         <h2 className="font-serif text-xl text-fg">{t("Habits worth keeping", "值得保留的习惯")}</h2>

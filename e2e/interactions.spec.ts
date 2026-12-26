@@ -1123,6 +1123,11 @@ test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs
   await expect(run325).toBeDisabled();
   await c.getByLabel("Three-way rule at 325 prediction").selectOption("direction");
   await expect(run325).toBeEnabled();
+  const z = page.locator("[data-portfolio] [data-priorcv] [data-select-size]");
+  const look = z.getByRole("button", { name: "▶ Look on seeds 32893–33892" });
+  await expect(look).toBeDisabled();
+  await z.getByLabel("Tower-size look prediction").selectOption("larger");
+  await expect(look).toBeEnabled();
 });
 
 test("the study walkthrough: the story links to it, and it lays out seven decisions with every planned test and a Markdown download", async ({ page }) => {
@@ -1135,6 +1140,10 @@ test("the study walkthrough: the story links to it, and it lays out seven decisi
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("How the selection study was run");
   await expect(s.locator("[data-study-decision]")).toHaveCount(7);
   await expect(s.locator('[data-study-row="threeway325"]')).toHaveAttribute("data-counts", "31/12");
+  await expect(s.locator("[data-alpha-chart]")).toHaveAttribute("data-alpha-chart", "8|40");
+  await expect(s.locator("[data-alpha-group]")).toHaveCount(8);
+  await expect(s.locator('[data-alpha-seg="improved2:0.025:fail"]')).toContainText("✗ 2.5%");
+  await expect(s.locator("[data-study-open-rows]")).toHaveAttribute("data-study-open-rows", "7/20|10/13|13/9|11/3|12/1|12/1");
   const [md] = await Promise.all([page.waitForEvent("download"), s.locator("[data-study-md]").click()]);
   expect(md.suggestedFilename()).toBe("selection-study.md");
   const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
@@ -1910,10 +1919,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: twenty-one checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: twenty-two checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(21);
+  await expect(page.locator("fieldset")).toHaveCount(22);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();

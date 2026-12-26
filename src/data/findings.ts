@@ -712,6 +712,20 @@ export const AWARE_ROWS: { budget: number; rescued: number; lost: number; vsImpr
   { budget: 375, rescued: 100, lost: 7, vsImproved: { rescued: 12, lost: 2 }, improved: { rescued: 102, lost: 19 }, differ: 34 },
 ];
 
+/**
+ * The exploratory look on 9-block towers, seeds 32893–33892: the rule fitted there (h_FF ≤ 6.5 → h_FF greedy, else
+ * goal count) with and without deferring to the prior at h_FF = 7, at each budget. A pilot, not a test; checked by a unit
+ * test in portfolio.test.ts.
+ */
+export const SIZE_LOOK_ROWS: { budget: number; threeOnly: number; ruleOnly: number; vsPrior: { rescued: number; lost: number } }[] = [
+  { budget: 250, threeOnly: 7, ruleOnly: 20, vsPrior: { rescued: 136, lost: 12 } },
+  { budget: 300, threeOnly: 10, ruleOnly: 13, vsPrior: { rescued: 135, lost: 16 } },
+  { budget: 350, threeOnly: 13, ruleOnly: 9, vsPrior: { rescued: 133, lost: 24 } },
+  { budget: 400, threeOnly: 11, ruleOnly: 3, vsPrior: { rescued: 128, lost: 28 } },
+  { budget: 450, threeOnly: 12, ruleOnly: 1, vsPrior: { rescued: 127, lost: 38 } },
+  { budget: 500, threeOnly: 12, ruleOnly: 1, vsPrior: { rescued: 127, lost: 44 } },
+];
+
 export const IMPROVED_CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
   { budget: 250, rescued: 62, lost: 5 },
   { budget: 300, rescued: 54, lost: 7 },

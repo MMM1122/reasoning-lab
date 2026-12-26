@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { type SizeLookRow, type SizeLookReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
@@ -1808,6 +1808,66 @@ export function ThreeWay325PlanView() {
             decisionRule: `Support if p < ${f.alpha} with more wins than losses; otherwise the test fails. No looks before the end.`,
             plan: { kind: "sign", n: f.n, alpha: f.alpha, rescue: f.rate * f.share, loss: f.rate * (1 - f.share), budget: f.sequence },
           },
+        })}
+      />
+    </div>
+  );
+}
+
+export type SizePrediction = "larger" | "never" | "every";
+/** Where deferring at h_FF = 7 wins more than it loses against the rule: at every budget, at none, from some budget up, or mixed. */
+export function sizeOutcome(rows: SizeLookRow[]): SizePrediction | "mixed" {
+  const d = rows.map((r) => r.threeOnly - r.ruleOnly);
+  if (d.every((x) => x > 0)) return "every";
+  if (d.every((x) => x <= 0)) return "never";
+  const first = d.findIndex((x) => x > 0);
+  return d.slice(first).every((x) => x > 0) ? "larger" : "mixed";
+}
+
+export function SizeLookView({ report: r, prediction }: { report: SizeLookReport; prediction: SizePrediction }) {
+  const { t } = useT();
+  const outcome = sizeOutcome(r.rows);
+  const ok = outcome === prediction;
+  const cross = r.rows.find((x) => x.threeOnly > x.ruleOnly);
+  return (
+    <div className="space-y-1" data-select-size-result data-select-size-verdict={outcome} data-rule={`${r.rule.feature}|${r.rule.threshold}|${r.rule.below}|${r.rule.above}`} data-defer-towers={`${r.deferTowers}|${r.differ}|${r.instances}`}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[26rem] border-collapse text-[12.5px]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Budget", "预算")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Three-way vs rule", "三向规则对规则")}</th>
+              <th className="py-1 text-right font-normal">{t("Rule vs prior", "规则对先验")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.rows.map((x) => (
+              <tr key={x.budget} className="border-b border-line/50" data-size-row={x.budget} data-counts={`${x.threeOnly}/${x.ruleOnly}|${x.vsPrior.rescued}/${x.vsPrior.lost}`}>
+                <td className="py-1 pr-2 font-mono">{x.budget}</td>
+                <td className={`py-1 pr-2 text-right font-mono ${x.threeOnly > x.ruleOnly ? "text-solution" : ""}`}>
+                  {x.threeOnly} / {x.ruleOnly}
+                </td>
+                <td className="py-1 text-right font-mono">
+                  {x.vsPrior.rescued} / {x.vsPrior.lost}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={ok ? "text-xs text-solution" : "text-xs text-warn"}>
+        {t(
+          `On ${r.instances} towers of ${r.cfg.blocks} blocks (seeds ${r.testSeeds[0]}–${r.testSeeds[1]}), the rule fitted on that size's seeds 1–180 is h_FF ≤ ${r.rule.threshold} → ${r.rule.below}, else ${r.rule.above}. ${r.deferTowers} towers start at h_FF = 7, and on ${r.differ} of them the prior's choice differs from the rule's. ${outcome === "larger" ? `Deferring there loses at small budgets and wins from ${cross!.budget} up, the same shape as on 8 blocks` : outcome === "never" ? "Deferring there never wins more than it loses" : outcome === "every" ? "Deferring there wins at every budget" : "Deferring there wins at some budgets and loses at others, with no clean turn"}${ok ? " — as you predicted." : " — not what you predicted."} This is an exploratory pilot on seeds now seen: it can suggest a planned test at a larger budget on fresh seeds, but it is not one.`,
+          `在 ${r.instances} 座 ${r.cfg.blocks} 块积木塔（种子 ${r.testSeeds[0]}–${r.testSeeds[1]}）上，在该尺寸种子 1–180 上拟合的规则是 h_FF ≤ ${r.rule.threshold} → ${r.rule.below}，否则 ${r.rule.above}。有 ${r.deferTowers} 座塔从 h_FF = 7 开始，其中 ${r.differ} 座上先验的选择与规则不同。${outcome === "larger" ? `在那里让给先验，在小预算下会输，从 ${cross!.budget} 起会赢，与 8 块时的形状相同` : outcome === "never" ? "在那里让给先验从不赢多于输" : outcome === "every" ? "在那里让给先验在每个预算下都赢" : "在那里让给先验在一些预算下赢、另一些预算下输，没有清晰的转折"}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}这是在现已看过的种子上的探索性预实验：它可以提出一个在新种子上、较大预算下的计划检验，但它本身不是检验。`,
+        )}
+      </p>
+      <SaveToNotebook
+        label={t("Save the 9-block look to the notebook", "把 9 块积木塔的观察保存到笔记本")}
+        build={() => ({
+          name: `Three-way rule on ${r.cfg.blocks}-block towers · exploratory look, seeds ${r.testSeeds[0]}–${r.testSeeds[1]}`,
+          module: "meta-reasoning",
+          configuration: { test: "selectsize", cfg: r.cfg, rule: r.rule, defer: r.defer, testSeeds: r.testSeeds },
+          results: r.rows.map((x) => `budget ${x.budget}: three-way vs rule ${x.threeOnly}/${x.ruleOnly}, rule vs prior ${x.vsPrior.rescued}/${x.vsPrior.lost}`).join("; "),
         })}
       />
     </div>

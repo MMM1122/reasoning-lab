@@ -516,4 +516,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The three rows are scored on the same towers, so a tower's outcome at one budget is strongly tied to its outcome at the next.", "三行在同一批积木塔上评分，所以一座塔在一个预算下的结果与它在下一个预算下的结果紧密相关。"),
     misconception: B("Counts from several analyses of the same data can be pooled as if they were new data.", "对同一数据做的几次分析所得的计数，可以当作新数据合并。"),
   },
+  {
+    id: "meta-reasoning-22",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "The budget-aware estimate ran on seeds 21943–23942, which no test had used, and at budget 325 the three-way rule beat the improved rule 11 against 3 there. You use that row to size a test at 325 on seeds 23943–32892. A colleague asks why not simply count the 11 against 3 as the test, since those seeds were fresh too. What is the best answer?",
+      "随预算规则的估计在种子 21943–23942 上运行，此前没有检验用过它们；在预算 325 下，三向规则在那里以 11 对 3 胜过改进规则。你用这一行来确定 325 下检验的规模，检验在种子 23943–32892 上运行。一位同事问：既然那些种子也是新的，为什么不直接把 11 对 3 当作检验？最好的回答是什么？",
+    ),
+    options: [
+      B("The question at 325 was chosen after seeing that row, so it can size a test but not be one; the test needs seeds that played no part in choosing it", "325 下的问题是在看到那一行之后才选定的，所以它可以确定检验的规模，但不能当作检验；检验需要没有参与选择它的种子"),
+      B("Seeds can only ever be used once, for any purpose", "种子无论用于什么目的都只能用一次"),
+      B("11 against 3 is too few disagreements for a sign test to be valid", "11 对 3 的分歧太少，符号检验不成立"),
+      B("There is no difference: fresh seeds are fresh, so 11 against 3 is as good a test as the new run", "没有区别：新种子就是新种子，所以 11 对 3 和新的运行一样是好的检验"),
+    ],
+    answer: 0,
+    why: B(
+      "Those seeds were fresh when the estimate ran, but the decision to ask about 325 came from looking at their result. A test of a question picked because its data looked promising inherits that selection, like a cell picked after seeing a curve. Using the row only to size the test is safe: a pilot that flatters the effect can at worst leave the test underpowered, and the verdict comes from new seeds that played no part in the choice.",
+      "那些种子在估计运行时是新的，但问 325 的决定来自看到它们的结果。因为数据看起来有希望而选出的问题，若用同样的数据检验，就会继承这种选择，就像看到曲线后挑出的一格。只用这一行来确定规模是安全的：一个夸大效应的预实验最坏只会让检验功效不足，而结论来自没有参与选择的新种子。",
+    ),
+    whyNot: B(
+      "Seeds can be reused for other purposes, such as describing or sizing; what they cannot do is test a question they helped choose. An exact sign test is valid for any number of disagreements, though a small one has little power. Freshness is about the question, not the seeds alone.",
+      "种子可以重复用于别的目的，比如描述或确定规模；它们不能做的是检验一个它们帮助选出的问题。精确符号检验对任意数量的分歧都成立，只是数量少时功效低。“新”是相对于问题而言的，而不只是种子本身。",
+    ),
+    assumption: B("The 325 question was asked because the estimate's row looked promising; the test's seeds were fixed in the plan before they were run.", "之所以问 325，是因为估计中那一行看起来有希望；检验的种子在运行之前已在计划中固定。"),
+    misconception: B("Seeds that no test had used are fresh for any question, even one chosen after seeing them.", "没有被检验用过的种子对任何问题都是新的，即使问题是看到它们之后才选的。"),
+  },
 ];

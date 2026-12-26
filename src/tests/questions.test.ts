@@ -17,7 +17,7 @@ import { partialOrderPlan } from "@/lib/algorithms/pop";
 import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
-import { signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
+import { AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
 import { AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are twenty-one, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => `meta-reasoning-${n}`));
+  it("are twenty-two, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -305,6 +305,11 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(above.map((r) => r.differ)).toEqual([34, 34, 34]);
     expect(AWARE_ROWS[0].differ + AWARE_ROWS[1].differ).toBe(0);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-21")!.answer).toBe(0);
+    // question 22: the estimate's 325 row sized the test, whose seeds follow the estimate's
+    expect(AWARE_ROWS.find((r) => r.budget === 325)!.vsImproved).toEqual({ rescued: 11, lost: 3 });
+    expect(AWARE_TEST).toEqual([21943, 23942]);
+    expect(THREEWAY325_TEST).toEqual([23943, 32892]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-22")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

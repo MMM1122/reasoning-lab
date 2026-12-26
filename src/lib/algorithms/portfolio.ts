@@ -2343,6 +2343,75 @@ export function selectionBudgetAware(cfg: LeagueInstanceConfig, p: PortfolioPara
   return { cfg: big, rule, defer, switchAbove, testSeeds: test, instances: te.length, rows };
 }
 
+/**
+ * An exploratory look at the three-way rule on another tower size: the rule fitted on that size's seeds 1–180 (split at
+ * `threshold` when one is given, as the improved rule is), and the same rule deferring to the prior where h_FF(start) is in
+ * `defer`, at each budget on one set of fresh seeds. A pilot, not a test.
+ */
+export const SIZE_LOOK_TEST: [number, number] = [32893, 33892];
+/** Towers of 9 blocks (the larger regime one size up); the budgets reach 500 because larger towers need more work. */
+export const SIZE_LOOK_BLOCKS = 9;
+export const SIZE_LOOK_BUDGETS = [250, 300, 350, 400, 450, 500];
+export const sizeLookCfg = (c: LeagueInstanceConfig): LeagueInstanceConfig => ({ ...regimeLarger(c), blocks: SIZE_LOOK_BLOCKS });
+export interface SizeLookRow {
+  budget: number;
+  threeOnly: number;
+  ruleOnly: number;
+  /** the rule against the prior, for reference */
+  vsPrior: { rescued: number; lost: number };
+}
+export interface SizeLookReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  defer: number[];
+  testSeeds: [number, number];
+  instances: number;
+  /** towers whose h_FF(start) is in `defer`, and of those where the prior's first choice differs from the rule's */
+  deferTowers: number;
+  differ: number;
+  /** how many test towers start at each h_FF */
+  ffCounts: { ff: number; n: number }[];
+  rows: SizeLookRow[];
+}
+
+export function selectionSizeLook(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = CURVE_BUDGETS, test: [number, number] = SIZE_LOOK_TEST, defer: number[] = [7], threshold: number | undefined = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): SizeLookReport {
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const base = fixSelectionRule(cfg, { ...p, budget: 250 }, train, tick);
+  const rule: SelectStump = threshold === undefined ? base.rule : { ...base.rule, threshold };
+  const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const threeOf = (m: MemberMeasure) => (defer.includes(m.h0!.ff) ? base.priorOf(m) : ruleOf(m));
+  const top = Math.max(...budgets);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(cfg, seed, { ...p, budget: top });
+    if (m) te.push(m);
+    tick();
+  }
+  const ffs = [...new Set(te.map((m) => m.h0!.ff))].sort((a, b) => a - b);
+  const rows = budgets.map((b) => {
+    const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
+    return {
+      budget: b,
+      threeOnly: te.filter((m) => ok(m, threeOf(m)) && !ok(m, ruleOf(m))).length,
+      ruleOnly: te.filter((m) => !ok(m, threeOf(m)) && ok(m, ruleOf(m))).length,
+      vsPrior: { rescued: te.filter((m) => ok(m, ruleOf(m)) && !ok(m, base.priorOf(m))).length, lost: te.filter((m) => !ok(m, ruleOf(m)) && ok(m, base.priorOf(m))).length },
+    };
+  });
+  return {
+    cfg,
+    rule,
+    defer,
+    testSeeds: test,
+    instances: te.length,
+    deferTowers: te.filter((m) => defer.includes(m.h0!.ff)).length,
+    differ: te.filter((m) => threeOf(m) !== ruleOf(m)).length,
+    ffCounts: ffs.map((ff) => ({ ff, n: te.filter((m) => m.h0!.ff === ff).length })),
+    rows,
+  };
+}
+
 export interface ReconsiderRow {
   budget: number;
   /** selection alone: the rule's member runs to the end */
