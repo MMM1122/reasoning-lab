@@ -2283,6 +2283,63 @@ export function selectionThreeWay(cfg: LeagueInstanceConfig, p: PortfolioParams,
   };
 }
 
+/** Try 2 of "three-way rule" (α = 2.5%, the sequence's last): the same comparison at budget 375, sized from both curves'
+ * h_FF = 7 cells at 375 (15 against 2 on seeds already used, shrunk with a = 4): 4,300 fresh seeds. */
+export const THREEWAY2_BUDGET = 375;
+export const THREEWAY2_TEST: [number, number] = [17643, 21942];
+
+/**
+ * A budget-aware rule: the improved rule at budgets up to `switchAbove`, and the three-way rule (the prior's choice where
+ * h_FF(start) is in `defer`) above it. An estimate, not a test: its rescues and losses against the prior, and against the
+ * improved rule, at each budget on one fresh set of seeds.
+ */
+export const AWARE_TEST: [number, number] = [21943, 23942];
+export interface AwareRow {
+  budget: number;
+  /** the budget-aware rule's member solves the tower and the prior's does not, and the reverse */
+  rescued: number;
+  lost: number;
+  /** the same against the improved rule (zero at budgets where the two rules agree) */
+  vsImproved: { rescued: number; lost: number };
+  /** the improved rule against the prior, for reference */
+  improved: { rescued: number; lost: number };
+  differ: number;
+}
+export interface AwareReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  defer: number[];
+  switchAbove: number;
+  testSeeds: [number, number];
+  instances: number;
+  rows: AwareRow[];
+}
+
+export function selectionBudgetAware(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = CURVE_BUDGETS, test: [number, number] = AWARE_TEST, switchAbove = 300, defer: number[] = [7], threshold = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): AwareReport {
+  const big = regimeLarger(cfg);
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const base = fixSelectionRule(big, { ...p, budget: 250 }, train, tick);
+  const rule: SelectStump = { ...base.rule, threshold };
+  const improvedOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const top = Math.max(...budgets);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(big, seed, { ...p, budget: top });
+    if (m) te.push(m);
+    tick();
+  }
+  const rows = budgets.map((b) => {
+    const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
+    const awareOf = (m: MemberMeasure) => (b > switchAbove && defer.includes(m.h0!.ff) ? base.priorOf(m) : improvedOf(m));
+    const pair = (a: (m: MemberMeasure) => MemberId, c: (m: MemberMeasure) => MemberId) => ({ rescued: te.filter((m) => ok(m, a(m)) && !ok(m, c(m))).length, lost: te.filter((m) => !ok(m, a(m)) && ok(m, c(m))).length });
+    const vsPrior = pair(awareOf, base.priorOf);
+    return { budget: b, ...vsPrior, vsImproved: pair(awareOf, improvedOf), improved: pair(improvedOf, base.priorOf), differ: te.filter((m) => awareOf(m) !== improvedOf(m)).length };
+  });
+  return { cfg: big, rule, defer, switchAbove, testSeeds: test, instances: te.length, rows };
+}
+
 export interface ReconsiderRow {
   budget: number;
   /** selection alone: the rule's member runs to the end */

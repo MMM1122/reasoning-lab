@@ -1,0 +1,222 @@
+"use client";
+import Link from "next/link";
+import { useT } from "@/hooks/useT";
+import { Callout, ModuleHeader } from "@/components/learning/Section";
+import { signTestP } from "@/lib/algorithms/portfolio";
+import { round } from "@/lib/statistics/stats";
+import { AwareTable } from "./ReplicationViews";
+import { AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+
+type Text = { en: string; zh: string };
+type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
+/** One row of a decision's table: a count from the findings data, and the α it was planned with (planned tests only). */
+export interface StudyRow {
+  id: string;
+  label: Text;
+  rescued: number;
+  lost: number;
+  kind: Kind;
+  alpha?: number;
+}
+export interface StudyDecision {
+  id: string;
+  title: Text;
+  knew: Text;
+  decided: Text;
+  rows: StudyRow[];
+  learned: Text;
+}
+
+const sel = (id: string, alpha?: number): StudyRow => {
+  const x = SELECTION_TESTS.find((r) => r.id === id)!;
+  return { id, label: x.label, rescued: x.rescued, lost: x.lost, kind: id === "sequential" ? "sequential" : x.kind, alpha };
+};
+const variant = (id: string, alpha?: number): StudyRow => {
+  const x = VARIANT_TESTS.find((r) => r.id === id)!;
+  return { id, label: x.label, rescued: x.rescued, lost: x.lost, kind: x.kind, alpha };
+};
+const improved = (id: string, alpha?: number): StudyRow => {
+  const x = IMPROVED_TESTS.find((r) => r.id === id)!;
+  return { id, label: x.label, rescued: x.rescued, lost: x.lost, kind: x.kind, alpha };
+};
+
+/** A planned test passes when p is below its α and the rule won more than it lost; other rows are not tests. */
+export function rowVerdict(r: StudyRow): "passes" | "fails" | "stopped" | "exploratory" | "check" | "estimate" {
+  if (r.kind === "sequential") return "stopped";
+  if (r.kind === "exploratory") return "exploratory";
+  if (r.kind === "replication") return "check";
+  if (r.kind === "estimate") return "estimate";
+  return signTestP(r.rescued, r.lost) < r.alpha! && r.rescued > r.lost ? "passes" : "fails";
+}
+
+/** The selection study as the decisions that shaped it, in the order they were made. Every count comes from src/data/findings.ts. */
+export function studyDecisions(): StudyDecision[] {
+  const c300 = IMPROVED_CURVE_ROWS.find((x) => x.budget === 300)!;
+  const c350 = IMPROVED_CURVE_ROWS.find((x) => x.budget === 350)!;
+  const tw2 = IMPROVED_TESTS.find((x) => x.id === "threeway2")!;
+  const tw2Pass = signTestP(tw2.rescued, tw2.lost) < 0.025 && tw2.rescued > tw2.lost;
+  return [
+    {
+      id: "fit",
+      title: { en: "Fit a rule, then look at new seeds", zh: "拟合一条规则，然后看新种子" },
+      knew: { en: "On larger towers at budget 250, the portfolio's prior often starts with a member that runs out of budget, and another member would have solved the tower.", zh: "在预算 250 的较大积木塔上，组合的先验常常从一个会耗尽预算的成员开始，而另一个成员本可以解出这座塔。" },
+      decided: { en: "Fit a one-split rule on h_FF(start) to pick the first member, on seeds 1–90, and then check it on seeds 91–180 without changing it.", zh: "在种子 1–90 上拟合一条基于 h_FF(start) 的单切分规则来选择第一个成员，然后不加改动地在种子 91–180 上检查它。" },
+      rows: [sel("tuned"), sel("fresh")],
+      learned: { en: "A rule picked on its own seeds looks better there than anywhere else: 10 against 0 shrank to 4 against 2.", zh: "在自己的种子上选出的规则，在那里看起来比在任何别处都好：10 对 0 缩到 4 对 2。" },
+    },
+    {
+      id: "single",
+      title: { en: "Test it, one test at a time, each at 5%", zh: "检验它，一次一个，每次 5%" },
+      knew: { en: "The rule was fixed. Only a test on seeds it had never seen, planned in advance, could say whether its edge was real.", zh: "规则已经固定。只有在它从未见过的种子上、事先计划好的检验，才能说明它的优势是否真实。" },
+      decided: { en: "Four pre-registered tests in a row, each with its own 5% rule: a first test, a powered one, a replication and a sequential replication.", zh: "连续四次预注册检验，每次都有自己的 5% 规则：第一次检验、一次足够功效的检验、一次复现和一次序贯复现。" },
+      rows: [sel("prereg", 0.05), sel("powered", 0.05), sel("replication", 0.05), sel("sequential", 0.05)],
+      learned: { en: "Two passed and two did not. With no budget split in advance, each new try raised the chance that some try passes when nothing works (10.9% after four). The number of tries belongs in the plan.", zh: "两次通过，两次没有。由于没有事先分配预算，每多一次尝试，在什么都无效时某次尝试通过的机会就更大（四次之后为 10.9%）。尝试的次数应写进计划。" },
+    },
+    {
+      id: "sequence1",
+      title: { en: "Plan three tries to share one 5% budget", zh: "计划三次尝试共享一份 5% 预算" },
+      knew: { en: "The rule probably helped at 250, but it was unclear how far the effect reached and whether its split was in the right place.", zh: "规则在 250 下很可能有帮助，但效应能延伸多远、切分是否在正确的位置都还不清楚。" },
+      decided: { en: "A sequence named \"selection rule\": three tries, front-loaded (2.5%, 1.25%, 1.25%). Try 1 asks again at 250, try 2 at budget 300, and try 3 a split at 6.5 seen in try 1's losses. Each later try was sized from a pilot.", zh: "一个名为“选择规则 (selection rule)”的序列：三次尝试，前重分配（2.5%、1.25%、1.25%）。第 1 次在 250 下再问一次，第 2 次在预算 300 下，第 3 次检验在第 1 次的损失中看到的 6.5 处切分。之后的每次尝试都由预实验确定规模。" },
+      rows: [sel("fifth", 0.025), sel("b300pilot"), sel("try2", 0.0125), variant("v6pilot"), variant("try3", 0.0125)],
+      learned: { en: "All three passed their shares, and the sequence was spent. Moving the split to 6.5 gave a new rule, the improved rule, which needed its own budget.", zh: "三次都通过了各自的份额，这个序列已用完。把切分移到 6.5 得到一条新规则，即改进规则，它需要自己的预算。" },
+    },
+    {
+      id: "sequence2",
+      title: { en: "A new budget for the improved rule", zh: "为改进规则开一份新预算" },
+      knew: { en: "The improved rule beat the original on fresh seeds, but it had never been compared with the prior itself.", zh: "改进规则在新种子上胜过了原规则，但它还从未直接与先验比较。" },
+      decided: { en: "A sequence named \"improved rule\": two tries at 2.5% each. Try 1 against the prior at 250; try 2 at budget 300, sized from a pilot on seeds already used.", zh: "一个名为“改进规则 (improved rule)”的序列：两次尝试，各 2.5%。第 1 次在 250 下对先验；第 2 次在预算 300 下，由已用种子上的预实验确定规模。" },
+      rows: [improved("improvedpilot"), improved("improved1", 0.025), improved("improved300pilot"), improved("improved2", 0.025)],
+      learned: { en: "Try 2 failed by its rule. Its pilot (56 against 4) was far rosier than the fresh seeds (11 against 3). A pilot on used seeds overstates the effect it is chosen to size.", zh: "第 2 次按其规则不通过。它的预实验（56 对 4）远比新种子（11 对 3）乐观。已用种子上的预实验会高估它要确定规模的效应。" },
+    },
+    {
+      id: "estimate",
+      title: { en: "Estimate first, then ask again", zh: "先估计，再问一次" },
+      knew: { en: "The failed try still stands. The question at 300 was open, and the next plan needed an effect size that was not inflated.", zh: "那次失败的尝试仍然成立。300 下的问题仍未解决，下一个计划需要一个没有被夸大的效应量。" },
+      decided: { en: `Estimate the improved rule's edge on fresh seeds (not a test), and draw its curve across budgets. Then a third sequence, "improved rule at 300": try 1 at 300 sized from the curve's ${c300.rescued} against ${c300.lost}, try 2 at 350 from ${c350.rescued} against ${c350.lost}.`, zh: `在新种子上估计改进规则的优势（不是检验），并画出它在各预算下的曲线。然后第三个序列“300 下的改进规则 (improved rule at 300)”：第 1 次在 300 下，由曲线的 ${c300.rescued} 对 ${c300.lost} 确定规模；第 2 次在 350 下，由 ${c350.rescued} 对 ${c350.lost} 确定规模。` },
+      rows: [improved("improvedest"), improved("improved3", 0.025), improved("improved4", 0.025)],
+      learned: { en: "Both tries passed. An estimate on fresh seeds sized the tests well where a pilot on used seeds had not.", zh: "两次都通过了。新种子上的估计很好地确定了检验规模，而已用种子上的预实验没有做到。" },
+    },
+    {
+      id: "threeway",
+      title: { en: "A mechanism from one cell", zh: "从一格里找到的机制" },
+      knew: { en: "Split by h_FF(start), the curves turned at h_FF = 7: there the prior's choice, h_FF greedy, starts to win as the budget grows. That cell was picked after seeing the curves, so it suggested a mechanism but could not test one.", zh: "按 h_FF(start) 拆分后，曲线在 h_FF = 7 处转向：随着预算增大，先验在那里的选择 h_FF 贪心 (greedy) 开始获胜。这一格是在看过曲线之后挑出的，所以它提出了一个机制，但不能检验它。" },
+      decided: { en: "A three-way rule: the prior's choice at h_FF = 7 and the improved rule elsewhere. A fourth sequence, \"three-way rule\": try 1 at 350, try 2 at 375, each sized from both curves' h_FF = 7 cells. The cells also showed the change would lose at 250, so it was never asked there.", zh: "一条三向规则：在 h_FF = 7 处用先验的选择，其他地方用改进规则。第四个序列“三向规则 (three-way rule)”：第 1 次在 350 下，第 2 次在 375 下，各由两条曲线的 h_FF = 7 一格确定规模。这些格子也显示该改动在 250 下会输，所以从未在那里提问。" },
+      rows: [improved("threeway1", 0.025), improved("threeway2", 0.025)],
+      learned: tw2Pass
+        ? { en: "Both tries passed, so deferring at h_FF = 7 helps at 350 and 375. It is a rule for the larger budgets: at 250 it would lose. All four sequences are now spent.", zh: "两次都通过了，所以在 h_FF = 7 处让给先验在 350 和 375 下都有帮助。它是一条用于较大预算的规则：在 250 下它会输。四个序列现已全部用完。" }
+        : { en: "Try 1 passed at 350, but try 2 did not pass at 375, so by the plan the evidence covers 350 only. All four sequences are now spent.", zh: "第 1 次在 350 下通过，但第 2 次在 375 下没有通过，所以按计划，证据只覆盖 350。四个序列现已全部用完。" },
+    },
+  ];
+}
+
+const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
+  passes: { en: "passes", zh: "通过" },
+  fails: { en: "fails", zh: "未通过" },
+  stopped: { en: "stopped for an effect", zh: "因效应而停止" },
+  exploratory: { en: "exploratory, not a test", zh: "探索性，不是检验" },
+  check: { en: "a check, no plan", zh: "检查，无计划" },
+  estimate: { en: "an estimate, not a test", zh: "估计，不是检验" },
+};
+
+export function StudyPage() {
+  const { t, tb } = useT();
+  const decisions = studyDecisions();
+  const planned = decisions.flatMap((d) => d.rows).filter((r) => r.kind === "preregistered" || r.kind === "sequential");
+  const passed = planned.filter((r) => rowVerdict(r) === "passes" || rowVerdict(r) === "stopped").length;
+  return (
+    <article className="space-y-6" data-study-page={`${decisions.length}|${planned.length}|${passed}`}>
+      <ModuleHeader
+        kicker={t("IV · Research · Exploratory sandbox", "IV · 研究 · 探索性沙盒")}
+        title={t("How the selection study was run", "选择研究是怎样进行的")}
+        subtitle={t("One question, asked carefully: on larger towers with a tight budget, can a one-split rule pick a better first planner than the portfolio's prior? Here are the decisions that shaped the answer, in the order they were made.", "一个被仔细提出的问题：在预算紧张的较大积木塔上，一条单切分规则能否比组合的先验选出更好的第一个规划器？下面是塑造这个答案的各个决定，按做出的顺序排列。")}
+      />
+      <Callout kind="speculative" title={t("Exploratory research sandbox", "探索性研究沙盒")}>
+        {t(
+          `Every number below is computed by the browser simulations in the Meta-Reasoning Lab and pinned by a unit test. The towers, planners and budgets are the lab's own constructions, so the results describe this sandbox, not planning in general. Of the ${planned.length} planned tests here, ${passed} passed their own rule.`,
+          `下面每个数字都由元推理实验室中的浏览器模拟计算，并由单元测试固定。积木塔、规划器和预算都是实验室自己的构造，所以结果描述的是这个沙盒，而不是一般的规划。这里的 ${planned.length} 次计划检验中，有 ${passed} 次通过了自己的规则。`,
+        )}
+      </Callout>
+      <p className="max-w-3xl text-[14px] text-muted">
+        {t(
+          "In each table, rescued counts towers the rule's choice solved within the budget and the prior's did not; lost counts the reverse. Towers both solve, or both miss, say nothing about which choice is better, so the exact sign test uses only these two counts. Rows marked exploratory or estimate are not tests: they sized or suggested the tests after them.",
+          "每张表中，挽救 (rescued) 计的是规则的选择在预算内解出、而先验的选择没有解出的积木塔；损失 (lost) 计的是相反的情况。两者都解出或都没解出的塔不能说明哪个选择更好，所以精确符号检验 (exact sign test) 只用这两个计数。标为探索性或估计的行不是检验：它们为之后的检验确定规模或提出想法。",
+        )}
+      </p>
+      <ol className="space-y-6">
+        {decisions.map((d, i) => (
+          <li key={d.id} className="space-y-2 border-l border-line pl-4" data-study-decision={d.id}>
+            <h2 className="font-serif text-xl text-fg">
+              <span className="mr-2 font-mono text-[12px] text-muted">{i + 1}.</span>
+              {tb(d.title)}
+            </h2>
+            <dl className="grid gap-x-3 gap-y-1 text-[13.5px] sm:grid-cols-[8rem_1fr]">
+              <dt className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("What we knew", "已知")}</dt>
+              <dd>{tb(d.knew)}</dd>
+              <dt className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Decision", "决定")}</dt>
+              <dd>{tb(d.decided)}</dd>
+            </dl>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[34rem] border-collapse text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+                    <th className="py-1 pr-2 font-normal">{t("Run", "运行")}</th>
+                    <th className="py-1 pr-2 text-right font-normal">{t("Rescued", "挽救")}</th>
+                    <th className="py-1 pr-2 text-right font-normal">{t("Lost", "损失")}</th>
+                    <th className="py-1 pr-2 text-right font-normal">p</th>
+                    <th className="py-1 pr-2 text-right font-normal">α</th>
+                    <th className="py-1 font-normal">{t("Verdict", "结论")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.rows.map((r) => {
+                    const v = rowVerdict(r);
+                    const p = signTestP(r.rescued, r.lost);
+                    return (
+                      <tr key={r.id} className="border-b border-line/50 align-baseline" data-study-row={r.id} data-verdict={v} data-counts={`${r.rescued}/${r.lost}`}>
+                        <td className="py-1 pr-2">{tb(r.label)}</td>
+                        <td className="py-1 pr-2 text-right font-mono">{r.rescued}</td>
+                        <td className="py-1 pr-2 text-right font-mono">{r.lost}</td>
+                        <td className="py-1 pr-2 text-right font-mono">{r.kind === "preregistered" ? (p < 0.0001 ? "< 0.0001" : round(p, 4)) : "—"}</td>
+                        <td className="py-1 pr-2 text-right font-mono">{r.alpha !== undefined ? `${round(100 * r.alpha, 2)}%` : "—"}</td>
+                        <td className={`py-1 font-mono text-[11px] ${v === "passes" ? "text-accent" : v === "fails" ? "text-warn" : "text-muted"}`}>{tb(VERDICT[v])}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[13.5px]">
+              <span className="mr-2 font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("What we learned", "学到了什么")}</span>
+              {tb(d.learned)}
+            </p>
+          </li>
+        ))}
+      </ol>
+      <section className="space-y-2" data-study-aware>
+        <h2 className="font-serif text-xl text-fg">{t("Where it stands: one rule for every budget", "现状：一条适用于各预算的规则")}</h2>
+        <p className="max-w-3xl text-[13.5px]">
+          {t(
+            "Put together, the tests suggest a budget-aware rule: the improved rule up to budget 300, and the three-way rule above it. Its edge over the prior, estimated on one fresh set of seeds (not a test), is below. Above 300 it gains only a few towers over the improved rule, because the two rules choose differently on so few.",
+            "合在一起，这些检验提出了一条随预算变化的规则：预算 300 及以下用改进规则，以上用三向规则。下面是它对先验的优势，在一组新种子上估计（不是检验）。在 300 以上它比改进规则只多赢几座塔，因为两条规则只在很少的塔上选择不同。",
+          )}
+        </p>
+        <AwareTable rows={AWARE_ROWS} />
+      </section>
+      <section className="space-y-2">
+        <h2 className="font-serif text-xl text-fg">{t("Habits worth keeping", "值得保留的习惯")}</h2>
+        <ul className="max-w-3xl list-disc space-y-1 pl-5 text-[13.5px]">
+          <li>{t("Fix the rule before the seeds that test it, and never reuse those seeds for the same question.", "在检验它的种子之前固定规则，并且永远不要为同一个问题重用这些种子。")}</li>
+          <li>{t("Decide how many tries a question gets, and split one α over them in advance.", "事先决定一个问题有几次尝试，并把一个 α 预先分给它们。")}</li>
+          <li>{t("A failed try stays in the record, even after a later try passes.", "失败的尝试会留在记录中，即使之后的尝试通过了。")}</li>
+          <li>{t("Size a test from an estimate on fresh seeds when you can; a pilot on used seeds tends to promise too much.", "能用新种子上的估计确定检验规模时就用它；已用种子上的预实验往往承诺过多。")}</li>
+          <li>{t("A pattern found after looking is a hypothesis. Give it its own plan and its own seeds.", "看过之后发现的模式是一个假设。给它自己的计划和自己的种子。")}</li>
+        </ul>
+      </section>
+      <p className="text-[13.5px]">
+        <Link href="/meta-reasoning#experiment" className="font-mono text-accent underline-offset-2 hover:underline">
+          {t("← Rerun any of these in the Meta-Reasoning Lab", "← 在元推理实验室中重新运行其中任何一项")}
+        </Link>
+      </p>
+    </article>
+  );
+}

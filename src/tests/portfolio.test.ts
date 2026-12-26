@@ -1,8 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { selectionBudgetAware, AWARE_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -898,6 +898,23 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     expect(r.rule.threshold).toBe(TRY3_THRESHOLD);
     expect(signTestP(30, 6)).toBeLessThan(0.025);
     expect(IMPROVED_TESTS.find((x) => x.id === "threeway1")).toMatchObject({ rescued: 30, lost: 6, seeds: THREEWAY_TEST, budget: 350, kind: "preregistered" });
+  });
+
+  it("try 2 of the three-way rule at 375 on seeds 17643–21942: 19 against 3 of 68 differing towers, below its 2.5% share", { timeout: 1500000 }, () => {
+    expect([THREEWAY2_BUDGET, ...THREEWAY2_TEST]).toEqual([375, 17643, 21942]);
+    expect(THREEWAY2_TEST[0]).toBe(THREEWAY_TEST[1] + 1);
+    const r = selectionThreeWay(blocks6, p, THREEWAY2_BUDGET, THREEWAY2_TEST);
+    expect([r.threeOnly, r.improvedOnly, r.differ, r.instances]).toEqual([19, 3, 68, 4300]);
+    expect(signTestP(19, 3)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "threeway2")).toMatchObject({ rescued: 19, lost: 3, seeds: THREEWAY2_TEST, budget: 375, kind: "preregistered" });
+  });
+
+  it("the budget-aware rule's estimate on seeds 21943–23942 reproduces AWARE_ROWS, and agrees with the improved rule up to 300", { timeout: 900000 }, () => {
+    expect(AWARE_TEST).toEqual([THREEWAY2_TEST[1] + 1, THREEWAY2_TEST[1] + 2000]);
+    const r = selectionBudgetAware(blocks6, p);
+    expect(r.instances).toBe(2000);
+    expect(r.rows).toEqual(AWARE_ROWS);
+    for (const row of r.rows.filter((x) => x.budget <= 300)) expect([row.differ, row.rescued, row.lost]).toEqual([0, row.improved.rescued, row.improved.lost]);
   });
 
   it("try 2 of the second budget at 350 on seeds 11193–11592: 18 against 2, below its 2.5% share", { timeout: 600000 }, () => {

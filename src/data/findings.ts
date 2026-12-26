@@ -292,6 +292,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 30, lost: 6, preregistered: true },
   },
   {
+    id: "threeway2",
+    block: "data-select-threeway2",
+    question: { en: "Does the three-way rule also beat the improved rule at budget 375? Try 2 of 2, the sequence's last 2.5%, on 4,300 fresh seeds sized from both curves' h_FF = 7 cells at 375.", zh: "三向规则在预算 375 下也胜过改进规则吗？两次中的第 2 次，序列最后的 2.5%，在由两条曲线 375 下 h_FF = 7 一格确定的 4,300 个新种子上运行。" },
+    result: { en: "Yes at 375 too: on seeds 17643–21942 the two rules choose differently on 68 towers; only the three-way rule's choice solves 19 and only the improved rule's 3, p ≈ 0.0009, below its 2.5% share. Both tries pass, and the sequence is spent. At 250 the change would still lose, so it supports deferring at h_FF = 7 only at the larger budgets.", zh: "在 375 下也能：在种子 17643–21942 上，两条规则在 68 个积木塔上选择不同；只有三向规则的选择能解出的有 19 个，只有改进规则的有 3 个，p ≈ 0.0009，低于它 2.5% 的份额。两次尝试都通过，这个序列已用完。在 250 下这个改动仍会输，所以它只支持在较大预算下于 h_FF = 7 处让给先验。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 19, lost: 3, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -588,6 +597,7 @@ export const PREREG_PLANS: Record<string, { label: { en: string; zh: string }; a
   improved3: { label: { en: "improved rule at 300, asked again", zh: "改进规则，300 下再问一次" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 1, tries: 2, rule: "front" } },
   improved4: { label: { en: "improved rule at 350", zh: "改进规则，350 下" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 2, tries: 2, rule: "front" } },
   threeway: { label: { en: "three-way rule vs improved, at 350", zh: "三向规则对改进规则，350 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 1, tries: 2, rule: "front" } },
+  threeway2: { label: { en: "three-way rule vs improved, at 375", zh: "三向规则对改进规则，375 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 2, tries: 2, rule: "front" } },
   domains: { label: { en: "road delivery, per-domain rule", zh: "道路配送，按领域的规则" }, alpha: 0.05 },
 };
 
@@ -673,11 +683,24 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
   { id: "improved3", label: { en: "improved rule against the prior at budget 300, seeds 10843–11192, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 10843–11192，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [10843, 11192], kind: "preregistered", budget: 300 },
   { id: "improved4", label: { en: "improved rule against the prior at budget 350, seeds 11193–11592, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 350，种子 11193–11592，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [11193, 11592], kind: "preregistered", budget: 350 },
   { id: "threeway1", label: { en: "three-way rule (the prior's choice at h_FF = 7) against the improved rule at budget 350, seeds 11593–17642, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "三向规则（在 h_FF = 7 处用先验的选择）对改进规则，预算 350，种子 11593–17642，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 30, lost: 6, seeds: [11593, 17642], kind: "preregistered", budget: 350 },
+  { id: "threeway2", label: { en: "three-way rule against the improved rule at budget 375, seeds 17643–21942, try 2 of 2 (α = 2.5%)", zh: "三向规则对改进规则，预算 375，种子 17643–21942，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 19, lost: 3, seeds: [17643, 21942], kind: "preregistered", budget: 375 },
   { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 
 /** The estimation curve on seeds 6313–7312: rule-only and prior-only solves at each budget (not a test). */
 /** The improved rule's estimation curve on seeds 9843–10842, against the prior (not a test). */
+/**
+ * The budget-aware rule (the improved rule up to 300, the three-way rule above) on seeds 21943–23942, against the prior
+ * and against the improved rule at each budget. An estimate, not a test; checked by a unit test in portfolio.test.ts.
+ */
+export const AWARE_ROWS: { budget: number; rescued: number; lost: number; vsImproved: { rescued: number; lost: number }; improved: { rescued: number; lost: number }; differ: number }[] = [
+  { budget: 250, rescued: 120, lost: 13, vsImproved: { rescued: 0, lost: 0 }, improved: { rescued: 120, lost: 13 }, differ: 0 },
+  { budget: 300, rescued: 118, lost: 17, vsImproved: { rescued: 0, lost: 0 }, improved: { rescued: 118, lost: 17 }, differ: 0 },
+  { budget: 325, rescued: 110, lost: 8, vsImproved: { rescued: 11, lost: 3 }, improved: { rescued: 113, lost: 19 }, differ: 34 },
+  { budget: 350, rescued: 107, lost: 7, vsImproved: { rescued: 12, lost: 2 }, improved: { rescued: 109, lost: 19 }, differ: 34 },
+  { budget: 375, rescued: 100, lost: 7, vsImproved: { rescued: 12, lost: 2 }, improved: { rescued: 102, lost: 19 }, differ: 34 },
+];
+
 export const IMPROVED_CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
   { budget: 250, rescued: 62, lost: 5 },
   { budget: 300, rescued: 54, lost: 7 },
