@@ -18,7 +18,7 @@ import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
 import { THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
-import { IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
+import { SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { round, wilson } from "@/lib/statistics/stats";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are twenty-five, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].map((n) => `meta-reasoning-${n}`));
+  it("are twenty-six, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -326,6 +326,9 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(seedsForPower(0.02 * 0.6, 0.02 * 0.4, 0.8, 0.05, 200000, 50)).toBe(10250);
     expect(seedsForPower(0.02 * 0.55, 0.02 * 0.45, 0.8, 0.05, 200000, 50)).toBe(40200);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-25")!.answer).toBe(0);
+    // question 26: the 7-block look lost at every budget and gets no test (the cost-benefit view gives it none)
+    expect(SIZE7_ROWS.every((r) => r.threeOnly < r.ruleOnly)).toBe(true);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-26")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

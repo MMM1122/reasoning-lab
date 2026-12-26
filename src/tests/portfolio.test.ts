@@ -1,8 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { sizeCfg, SIZE10_TEST, SIZE7_TEST, selectionDeferLook, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, selectionSizeLook, sizeLookCfg, SIZE_LOOK_TEST, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, selectionBudgetAware, AWARE_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { sizeCfg, SIZE10_TEST, SIZE7_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, startFFCounts, selectionDeferLook, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, selectionSizeLook, sizeLookCfg, SIZE_LOOK_TEST, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, selectionBudgetAware, AWARE_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { SIZE_FF_COUNTS, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -941,6 +941,33 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
       expect(r.rows).toEqual(rows);
       expect(r.byFF.map((b) => ({ budget: b.budget, cells: b.cells.map((c) => [c.ff, c.rescued, c.lost]) }))).toEqual(byFF);
     });
+
+  it("the planned test on 10-block towers at 500, seeds 39293–41492: 25 against 6 of 65 differing towers, below 5%", { timeout: 1800000 }, () => {
+    expect([SIZE10_TEST_BUDGET, ...SIZE10_PLANNED]).toEqual([500, SIZE7_TEST[1] + 1, SIZE7_TEST[1] + 2200]);
+    const r = selectionSizeLook(sizeCfg(blocks6, 10), p, [SIZE10_TEST_BUDGET], SIZE10_PLANNED, [7], null);
+    expect(r.rule).toEqual(SIZE10_META.rule);
+    expect([r.rows[0].threeOnly, r.rows[0].ruleOnly, r.differ, r.instances]).toEqual([25, 6, 65, 2200]);
+    expect(signTestP(25, 6)).toBeLessThan(0.05);
+    expect(IMPROVED_TESTS.find((x) => x.id === "size10")).toMatchObject({ rescued: 25, lost: 6, seeds: SIZE10_PLANNED, budget: 500, kind: "preregistered" });
+  });
+
+  it("the low-end pilot on 7-block towers, seeds 41493–42492: deferring at h_FF 1 to 6 against the refitted rule, as recorded", { timeout: 1500000 }, () => {
+    expect([...LOWTAIL_TEST, ...LOWTAIL_DEFER]).toEqual([SIZE10_PLANNED[1] + 1, SIZE10_PLANNED[1] + 1000, 1, 2, 3, 4, 5, 6]);
+    const r = selectionSizeLook(sizeCfg(blocks6, 7), p, SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, null);
+    expect(r.rule).toEqual(SIZE7_META.rule);
+    expect([r.instances, r.deferTowers, r.differ]).toEqual([LOWTAIL_META.instances, LOWTAIL_META.deferTowers, LOWTAIL_META.differ]);
+    expect(r.rows).toEqual(LOWTAIL_ROWS);
+  });
+
+  it("h_FF at the start, counted on each size's look seeds, matches the recorded counts and each look's h_FF = 7 towers", { timeout: 600000 }, () => {
+    const seedsOf: Record<number, [number, number]> = { 7: SIZE7_TEST, 8: IMPROVED_CURVE_TEST, 9: SIZE_LOOK_TEST, 10: SIZE10_TEST };
+    for (const { blocks, counts } of SIZE_FF_COUNTS) {
+      const got = startFFCounts(blocks === 8 ? regimeLarger(blocks6) : sizeCfg(blocks6, blocks), seedsOf[blocks]);
+      expect(got.map((c) => [c.ff, c.n])).toEqual(counts);
+    }
+    expect([7, 10].map((b) => SIZE_FF_COUNTS.find((x) => x.blocks === b)!.counts.find((c) => c[0] === 7)![1])).toEqual([SIZE7_META.deferTowers, SIZE10_META.deferTowers]);
+    expect(SIZE_FF_COUNTS.find((x) => x.blocks === 9)!.counts.find((c) => c[0] === 7)![1]).toBe(69);
+  });
 
   it("the size looks' seeds follow one another without overlap", () => {
     expect([SIZE10_TEST[0], SIZE7_TEST[0]]).toEqual([DEFER_LOOK_TEST[1] + 1, SIZE10_TEST[1] + 1]);

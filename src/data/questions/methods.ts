@@ -622,5 +622,31 @@ export const METHODS_QUESTIONS: Question[] = [
     ),
     assumption: B("The disagreement rate stays at 20 per 1,000 seeds; only the share changes.", "分歧率保持每 1,000 个种子 20 次；只有比例改变。"),
     misconception: B("The seeds a test needs scale in proportion to one over the effect, so a small effect costs only a little more.", "检验所需的种子与效应成反比，所以小效应只会多花一点。"),
+  },  {
+    id: "meta-reasoning-26",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "counterexample"],
+    prompt: B(
+      "On 7-block towers, an exploratory look found that deferring to the prior at h_FF = 7 lost to the refitted rule at every budget, so no planned test will be run there. How should that look appear in the study's record?",
+      "在 7 块积木塔上，一次探索性观察发现，在 h_FF = 7 处让给先验在每个预算下都输给重新拟合的规则，所以那里不会做计划检验。这次观察应该怎样出现在研究记录中？",
+    ),
+    options: [
+      B("Kept, labelled as an exploratory look rather than a failed test: leaving it out would make the idea look as if it worked at every size", "保留，并标为探索性观察而不是失败的检验：把它删掉会让这个想法看起来在每个尺寸上都有效"),
+      B("Left out, since only planned tests belong in a record", "删掉，因为只有计划检验才属于记录"),
+      B("Kept as a failed planned test, since it found no effect", "作为失败的计划检验保留，因为它没有发现效应"),
+      B("Left out until a planned test confirms that the idea fails on 7 blocks", "删掉，直到一次计划检验确认这个想法在 7 块上失败"),
+    ],
+    answer: 0,
+    why: B(
+      "A record that keeps the looks that worked and drops the one that did not tells a reader the idea carries over to every size tried, which is false: that is the file-drawer problem in miniature. The look is still exploratory (no plan, no α spent), so it is shown as a look, not as a test that failed. It also did work: asking why it failed showed that h_FF = 7 sits in the middle of 7-block towers but in the low tail of larger ones, which became the next question.",
+      "如果记录只保留有效的观察而删掉无效的那次，读者会以为这个想法能推广到试过的每个尺寸，而这是错的：这就是缩小版的“文件抽屉”问题。这次观察仍然是探索性的（没有计划，没有花费 α），所以它以观察的身份出现，而不是一次失败的检验。它也确实有用：追问它为什么失败，揭示出 h_FF = 7 在 7 块积木塔中位于中间，而在更大的积木塔中位于低端尾部，这成了下一个问题。",
+    ),
+    whyNot: B(
+      "Planned tests are what may be claimed as confirmed, but a record of only those hides how the questions were chosen. Calling the look a failed test would pretend a plan and an α that never existed. Waiting for a test before recording it means a result can vanish for good if the test is never run, as here, where the cost-benefit view gives it none.",
+      "计划检验是可以宣称被确认的结果，但只记录它们会掩盖问题是如何被挑选出来的。把这次观察称为失败的检验，等于假装有一个从未存在过的计划和 α。等到检验之后再记录，意味着如果检验从未进行，结果就会永远消失，正如这里成本收益视图不给它安排检验。",
+    ),
+    assumption: B("A study's record is read as a whole: what it leaves out shapes what it seems to show.", "研究记录是被整体阅读的：它略去的内容决定了它看起来显示了什么。"),
+    misconception: B("A null or negative exploratory result is not worth recording, since it did not find anything.", "零结果或负面的探索性结果不值得记录，因为它什么也没发现。"),
   },
 ];

@@ -319,6 +319,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 33, lost: 6, preregistered: true },
   },
   {
+    id: "size10",
+    block: "data-select-size10",
+    question: { en: "On 10-block towers, where the refitted rule splits on a different feature (gap), does deferring to the prior at h_FF = 7 beat it at budget 500? A one-try sequence at 5%, on 2,200 fresh seeds: the cheapest question in the cost-benefit view, sized from the look's 500 row (15 against 3, shrunk with a = 4).", zh: "在 10 块积木塔上，重新拟合的规则按另一个特征（差距 (gap)）切分，在 h_FF = 7 处让给先验能在预算 500 下胜过它吗？一个只有一次尝试、α = 5% 的序列，在 2,200 个新种子上：成本收益视图中最便宜的问题，由观察 500 一行（15 对 3，以 a = 4 收缩）确定规模。" },
+    result: { en: "Yes: on seeds 39293–41492 the two rules choose differently on 65 towers; only the three-way rule's choice solves 25 and only the refitted rule's 6, p ≈ 0.0009. Deferring at h_FF = 7 helps on 10 blocks too, even though the rule it overrides has a different form. On 7 blocks, where h_FF = 7 is a common start, the look found it losing at every budget, so the claim stays limited to the sizes tested.", zh: "能：在种子 39293–41492 上，两条规则在 65 座塔上选择不同；只有三向规则的选择能解出 25 座，只有重新拟合的规则的 6 座，p ≈ 0.0009。在 h_FF = 7 处让步在 10 块上也有帮助，尽管它所覆盖的规则形式不同。在 h_FF = 7 是常见起点的 7 块上，观察发现它在每个预算下都输，所以结论仍限于检验过的尺寸。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 25, lost: 6, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -618,6 +627,7 @@ export const PREREG_PLANS: Record<string, { label: { en: string; zh: string }; a
   threeway2: { label: { en: "three-way rule vs improved, at 375", zh: "三向规则对改进规则，375 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 2, tries: 2, rule: "front" } },
   threeway325: { label: { en: "three-way rule vs improved, at 325", zh: "三向规则对改进规则，325 下" }, alpha: 0.05, sequence: { name: "three-way rule at 325", index: 1, tries: 1, rule: "front" } },
   size450: { label: { en: "three-way vs refitted rule, 9 blocks at 450", zh: "三向规则对重新拟合的规则，9 块，450 下" }, alpha: 0.05, sequence: { name: "three-way rule on 9 blocks", index: 1, tries: 1, rule: "front" } },
+  size10: { label: { en: "three-way vs refitted rule, 10 blocks at 500", zh: "三向规则对重新拟合的规则，10 块，500 下" }, alpha: 0.05, sequence: { name: "three-way rule on 10 blocks", index: 1, tries: 1, rule: "front" } },
   domains: { label: { en: "road delivery, per-domain rule", zh: "道路配送，按领域的规则" }, alpha: 0.05 },
 };
 
@@ -706,6 +716,7 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
   { id: "threeway2", label: { en: "three-way rule against the improved rule at budget 375, seeds 17643–21942, try 2 of 2 (α = 2.5%)", zh: "三向规则对改进规则，预算 375，种子 17643–21942，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 19, lost: 3, seeds: [17643, 21942], kind: "preregistered", budget: 375 },
   { id: "threeway325", label: { en: "three-way rule against the improved rule at budget 325, seeds 23943–32892, a one-try sequence (α = 5%)", zh: "三向规则对改进规则，预算 325，种子 23943–32892，只有一次尝试的序列（α = 5%）" }, rescued: 31, lost: 12, seeds: [23943, 32892], kind: "preregistered", budget: 325 },
   { id: "size450", label: { en: "three-way rule against the refitted rule on 9-block towers at budget 450, seeds 33893–36292, a one-try sequence (α = 5%)", zh: "三向规则对重新拟合的规则，9 块积木塔，预算 450，种子 33893–36292，只有一次尝试的序列（α = 5%）" }, rescued: 33, lost: 6, seeds: [33893, 36292], kind: "preregistered", budget: 450 },
+  { id: "size10", label: { en: "three-way rule against the refitted rule on 10-block towers at budget 500, seeds 39293–41492, a one-try sequence (α = 5%)", zh: "三向规则对重新拟合的规则，10 块积木塔，预算 500，种子 39293–41492，只有一次尝试的序列（α = 5%）" }, rescued: 25, lost: 6, seeds: [39293, 41492], kind: "preregistered", budget: 500 },
   { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 
@@ -782,6 +793,24 @@ export const SIZE7_BYFF: { budget: number; cells: [number, number, number][] }[]
   { budget: 400, cells: [[3, 0, 1], [4, 0, 4], [5, 0, 1], [6, 0, 2], [7, 3, 0], [9, 3, 0]] },
   { budget: 450, cells: [[3, 0, 1], [4, 0, 3], [5, 0, 1], [6, 0, 1], [7, 3, 1], [9, 2, 0]] },
   { budget: 500, cells: [[3, 0, 1], [4, 0, 3], [5, 0, 1], [6, 0, 1], [7, 2, 1], [9, 2, 0]] },
+];
+
+/** h_FF at the start of each tower, counted by value, on each size's look seeds (7: 38293–39292, 8: 9843–10842, 9: 32893–33892, 10: 37293–38292). */
+export const SIZE_FF_COUNTS: { blocks: number; counts: [number, number][] }[] = [
+  { blocks: 7, counts: [[1, 7], [2, 12], [3, 23], [4, 59], [5, 101], [6, 131], [7, 189], [8, 209], [9, 147], [10, 100], [11, 20], [12, 2]] },
+  { blocks: 8, counts: [[2, 10], [3, 20], [4, 22], [5, 52], [6, 82], [7, 133], [8, 149], [9, 199], [10, 143], [11, 108], [12, 63], [13, 17], [14, 2]] },
+  { blocks: 9, counts: [[1, 4], [2, 4], [3, 7], [4, 22], [5, 17], [6, 34], [7, 69], [8, 107], [9, 160], [10, 148], [11, 179], [12, 131], [13, 88], [14, 25], [15, 5]] },
+  { blocks: 10, counts: [[1, 1], [4, 7], [5, 15], [6, 21], [7, 39], [8, 57], [9, 92], [10, 121], [11, 148], [12, 162], [13, 166], [14, 91], [15, 55], [16, 23], [17, 2]] },
+];
+/** Exploratory pilot on 7-block towers, seeds 41493–42492: deferring to the prior at h_FF 1 to 6 (that size's low end) against its refitted rule. */
+export const LOWTAIL_META = { instances: 1000, deferTowers: 381, differ: 123 };
+export const LOWTAIL_ROWS: SizeLookRowData[] = [
+  { budget: 250, threeOnly: 19, ruleOnly: 6, vsPrior: { rescued: 17, lost: 22 } },
+  { budget: 300, threeOnly: 17, ruleOnly: 2, vsPrior: { rescued: 8, lost: 20 } },
+  { budget: 350, threeOnly: 16, ruleOnly: 2, vsPrior: { rescued: 6, lost: 19 } },
+  { budget: 400, threeOnly: 13, ruleOnly: 2, vsPrior: { rescued: 4, lost: 16 } },
+  { budget: 450, threeOnly: 9, ruleOnly: 1, vsPrior: { rescued: 3, lost: 12 } },
+  { budget: 500, threeOnly: 8, ruleOnly: 1, vsPrior: { rescued: 2, lost: 11 } },
 ];
 
 /** Exploratory pilot on 9-block towers, seeds 36293–37292: deferring to the prior at h_FF 7 and 8 against at 7 alone (towers only each solves). */

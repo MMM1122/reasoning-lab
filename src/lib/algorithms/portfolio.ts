@@ -2435,6 +2435,26 @@ export function selectionSizeLook(cfg: LeagueInstanceConfig, p: PortfolioParams,
   };
 }
 
+/** The planned test on 10-block towers: the three-way rule against the refitted rule at budget 500, one try at 5%, 2,200 fresh seeds (sized from the look's 15 against 3, shrunk). */
+export const SIZE10_TEST_BUDGET = 500;
+export const SIZE10_PLANNED: [number, number] = [39293, 41492];
+/** Exploratory pilot on 7-block towers: defer to the prior on the low end of h_FF(start), 1 to 6, the part of that size's range where h_FF = 7 sits on larger towers (and where its refitted rule loses to the prior). */
+export const LOWTAIL_TEST: [number, number] = [41493, 42492];
+export const LOWTAIL_DEFER = [1, 2, 3, 4, 5, 6];
+
+/** h_FF at the start of each solvable tower (every member's h0 finite), counted by value: cheap, no search. */
+export function startFFCounts(cfg: LeagueInstanceConfig, seeds: [number, number]): { ff: number; n: number }[] {
+  const counts = new Map<number, number>();
+  for (let seed = seeds[0]; seed <= seeds[1]; seed++) {
+    const d = leagueInstance(cfg, seed);
+    const problem = toProblem(d, groundReachable(d));
+    const ff = hFF(problem, problem.init);
+    if (!Number.isFinite(ff) || !Number.isFinite(hLmCut(problem, problem.init))) continue;
+    counts.set(ff, (counts.get(ff) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([ff, n]) => ({ ff, n }));
+}
+
 export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
 export const DEFER_LOOK_BUDGETS = [400, 450, 500];
 export interface DeferLookReport {
