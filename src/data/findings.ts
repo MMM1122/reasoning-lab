@@ -728,7 +728,8 @@ export const AWARE_ROWS: { budget: number; rescued: number; lost: number; vsImpr
  * goal count) with and without deferring to the prior at h_FF = 7, at each budget. A pilot, not a test; checked by a unit
  * test in portfolio.test.ts.
  */
-export const SIZE_LOOK_ROWS: { budget: number; threeOnly: number; ruleOnly: number; vsPrior: { rescued: number; lost: number } }[] = [
+export type SizeLookRowData = { budget: number; threeOnly: number; ruleOnly: number; vsPrior: { rescued: number; lost: number } };
+export const SIZE_LOOK_ROWS: SizeLookRowData[] = [
   { budget: 250, threeOnly: 7, ruleOnly: 20, vsPrior: { rescued: 136, lost: 12 } },
   { budget: 300, threeOnly: 10, ruleOnly: 13, vsPrior: { rescued: 135, lost: 16 } },
   { budget: 350, threeOnly: 13, ruleOnly: 9, vsPrior: { rescued: 133, lost: 24 } },
@@ -745,6 +746,42 @@ export const SIZE_LOOK_BYFF: { budget: number; cells: [number, number, number][]
   { budget: 400, cells: [[4, 6, 0], [5, 5, 0], [6, 13, 0], [7, 3, 11], [8, 9, 10], [9, 20, 4], [10, 16, 3], [11, 25, 0], [12, 17, 0], [13, 9, 0], [14, 5, 0]] },
   { budget: 450, cells: [[4, 6, 0], [5, 5, 0], [6, 14, 0], [7, 1, 12], [8, 6, 13], [9, 20, 4], [10, 14, 7], [11, 26, 2], [12, 19, 0], [13, 11, 0], [14, 5, 0]] },
   { budget: 500, cells: [[4, 6, 0], [5, 5, 0], [6, 14, 0], [7, 1, 12], [8, 5, 13], [9, 19, 7], [10, 14, 9], [11, 27, 3], [12, 20, 0], [13, 11, 0], [14, 5, 0]] },
+];
+
+/** Exploratory looks at 10 and 7 blocks (seeds 37293–38292 and 38293–39292), each with the rule refitted on that size's seeds 1–180 and kept as fitted. */
+export const SIZE10_META = { rule: { feature: "gap" as const, threshold: 0.8452380952380952, below: "gc" as const, above: "ff" as const }, instances: 1000, deferTowers: 39, differ: 27 };
+export const SIZE10_ROWS: SizeLookRowData[] = [
+  { budget: 250, threeOnly: 3, ruleOnly: 5, vsPrior: { rescued: 101, lost: 13 } },
+  { budget: 300, threeOnly: 9, ruleOnly: 6, vsPrior: { rescued: 115, lost: 22 } },
+  { budget: 350, threeOnly: 12, ruleOnly: 6, vsPrior: { rescued: 128, lost: 28 } },
+  { budget: 400, threeOnly: 15, ruleOnly: 6, vsPrior: { rescued: 127, lost: 41 } },
+  { budget: 450, threeOnly: 16, ruleOnly: 5, vsPrior: { rescued: 133, lost: 44 } },
+  { budget: 500, threeOnly: 15, ruleOnly: 3, vsPrior: { rescued: 136, lost: 51 } },
+];
+export const SIZE10_BYFF: { budget: number; cells: [number, number, number][] }[] = [
+  { budget: 250, cells: [[4, 0, 1], [5, 5, 2], [6, 5, 1], [7, 5, 3], [8, 12, 1], [9, 18, 1], [10, 14, 0], [11, 13, 0], [12, 13, 0], [13, 7, 1], [14, 4, 3], [15, 4, 0], [16, 1, 0]] },
+  { budget: 300, cells: [[4, 0, 1], [5, 5, 3], [6, 5, 1], [7, 6, 9], [8, 13, 1], [9, 23, 1], [10, 15, 0], [11, 15, 1], [12, 16, 1], [13, 7, 1], [14, 4, 3], [15, 4, 0], [16, 2, 0]] },
+  { budget: 350, cells: [[4, 0, 2], [5, 4, 3], [6, 4, 1], [7, 6, 12], [8, 12, 1], [9, 26, 1], [10, 15, 3], [11, 19, 1], [12, 19, 0], [13, 8, 1], [14, 7, 3], [15, 6, 0], [16, 2, 0]] },
+  { budget: 400, cells: [[4, 0, 1], [5, 3, 4], [6, 3, 1], [7, 6, 15], [8, 10, 1], [9, 21, 4], [10, 16, 7], [11, 21, 4], [12, 20, 0], [13, 10, 1], [14, 8, 3], [15, 7, 0], [16, 2, 0]] },
+  { budget: 450, cells: [[4, 0, 1], [5, 2, 3], [6, 3, 1], [7, 5, 16], [8, 10, 1], [9, 17, 6], [10, 17, 8], [11, 23, 4], [12, 22, 0], [13, 17, 1], [14, 8, 3], [15, 7, 0], [16, 2, 0]] },
+  { budget: 500, cells: [[4, 0, 1], [5, 2, 3], [6, 3, 1], [7, 3, 15], [8, 9, 3], [9, 16, 9], [10, 16, 11], [11, 26, 5], [12, 22, 1], [13, 21, 1], [14, 8, 1], [15, 7, 0], [16, 3, 0]] },
+];
+export const SIZE7_META = { rule: { feature: "ff-gc" as const, threshold: 5.5, below: "gc" as const, above: "ff" as const }, instances: 1000, deferTowers: 189, differ: 29 };
+export const SIZE7_ROWS: SizeLookRowData[] = [
+  { budget: 250, threeOnly: 3, ruleOnly: 6, vsPrior: { rescued: 17, lost: 18 } },
+  { budget: 300, threeOnly: 3, ruleOnly: 4, vsPrior: { rescued: 12, lost: 14 } },
+  { budget: 350, threeOnly: 1, ruleOnly: 4, vsPrior: { rescued: 9, lost: 11 } },
+  { budget: 400, threeOnly: 0, ruleOnly: 3, vsPrior: { rescued: 6, lost: 8 } },
+  { budget: 450, threeOnly: 1, ruleOnly: 3, vsPrior: { rescued: 5, lost: 7 } },
+  { budget: 500, threeOnly: 1, ruleOnly: 2, vsPrior: { rescued: 4, lost: 7 } },
+];
+export const SIZE7_BYFF: { budget: number; cells: [number, number, number][] }[] = [
+  { budget: 250, cells: [[3, 0, 1], [4, 0, 6], [5, 0, 2], [6, 2, 6], [7, 6, 3], [8, 1, 0], [9, 8, 0]] },
+  { budget: 300, cells: [[3, 0, 1], [4, 0, 5], [5, 0, 1], [6, 1, 3], [7, 4, 3], [8, 0, 1], [9, 7, 0]] },
+  { budget: 350, cells: [[3, 0, 1], [4, 0, 5], [5, 0, 1], [6, 0, 2], [7, 4, 1], [8, 0, 1], [9, 5, 0]] },
+  { budget: 400, cells: [[3, 0, 1], [4, 0, 4], [5, 0, 1], [6, 0, 2], [7, 3, 0], [9, 3, 0]] },
+  { budget: 450, cells: [[3, 0, 1], [4, 0, 3], [5, 0, 1], [6, 0, 1], [7, 3, 1], [9, 2, 0]] },
+  { budget: 500, cells: [[3, 0, 1], [4, 0, 3], [5, 0, 1], [6, 0, 1], [7, 2, 1], [9, 2, 0]] },
 ];
 
 /** Exploratory pilot on 9-block towers, seeds 36293–37292: deferring to the prior at h_FF 7 and 8 against at 7 alone (towers only each solves). */

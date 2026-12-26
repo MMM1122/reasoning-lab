@@ -16,9 +16,9 @@ test("the study walkthrough fits a phone: its tables wrap instead of scrolling s
     await expect(page.locator("[data-study-page]")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     // every decision table, the estimate's table and the wider-deferral table fit their own width; the h_FF split is narrow too
-    const tables = page.locator("[data-study-decision] table, [data-aware-table], [data-select-defer-result] table, [data-size-byff] table, table[data-size-byff]");
+    const tables = page.locator("[data-study-decision] table, [data-aware-table], [data-select-defer-result] table, [data-size-byff] table, [data-sizes-compared] table, [data-next-tests] table");
     const n = await tables.count();
-    expect(n).toBeGreaterThanOrEqual(10);
+    expect(n).toBeGreaterThanOrEqual(13);
     for (let i = 0; i < n; i++) {
       const [sw, cw] = await tables.nth(i).evaluate((el) => [el.scrollWidth, el.parentElement!.clientWidth]);
       expect(sw).toBeLessThanOrEqual(cw + 1);

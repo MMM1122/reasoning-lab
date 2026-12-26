@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -148,7 +148,10 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [sizePrediction, setSizePrediction] = useState<SizePrediction | "">("");
   const [sizeTest, setSizeTest] = useState<{ report: SizeLookReport; key: string; prediction: PreregOutcome } | null>(null);
   const [sizeTestPrediction, setSizeTestPrediction] = useState<PreregOutcome | "">("");
-  const [sizeRun, setSizeRun] = useState<"look" | "test">("look");
+  const [sizeRun, setSizeRun] = useState<"look" | "test" | "other">("look");
+  const [otherBlocks, setOtherBlocks] = useState<10 | 7>(10);
+  const [otherSize, setOtherSize] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
+  const [otherPrediction, setOtherPrediction] = useState<SizePrediction | "">("");
   const [deferLook, setDeferLook] = useState<{ report: DeferLookReport; key: string; prediction: DeferPrediction } | null>(null);
   const [deferPrediction, setDeferPrediction] = useState<DeferPrediction | "">("");
   const [improved4, setImproved4] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
@@ -566,6 +569,18 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     setSizeRun("test");
     jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: SIZE_TEST[1] - SIZE_TEST[0] + 1 }, (_, i) => i + SIZE_TEST[0]), params, test: SIZE_TEST, budgets: [SIZE_TEST_BUDGET] }).then(
       (r) => r.kind === "selectsize" && setSizeTest({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runOtherSize = () => {
+    if (otherPrediction === "") return;
+    setError(null);
+    const k = `${msKey}|${otherBlocks}`,
+      pred = otherPrediction,
+      test = otherBlocks === 10 ? SIZE10_TEST : SIZE7_TEST;
+    setSizeRun("other");
+    jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, test, blocks: otherBlocks }).then(
+      (r) => r.kind === "selectsize" && setOtherSize({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -2955,8 +2970,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-size>
             <p className="text-xs text-muted">
               {t(
-                `Exploratory: does deferring to the prior at h_FF = 7 carry over to a larger tower size? On ${SIZE_LOOK_BLOCKS}-block towers the rule is fitted again on that size's seeds 1–180, then compared with and without deferring, at budgets ${SIZE_LOOK_BUDGETS[0]} to ${SIZE_LOOK_BUDGETS[SIZE_LOOK_BUDGETS.length - 1]} on ${SIZE_LOOK_TEST[1] - SIZE_LOOK_TEST[0] + 1} fresh seeds. (On 7 blocks the fitted rule splits on a different feature, so the idea does not apply.) A pilot, not a test: about three minutes in the background worker.`,
-                `探索性：在 h_FF = 7 处让给先验，能推广到更大的积木塔尺寸吗？在 ${SIZE_LOOK_BLOCKS} 块的积木塔上，规则在该尺寸的种子 1–180 上重新拟合，然后在 ${SIZE_LOOK_TEST[1] - SIZE_LOOK_TEST[0] + 1} 个新种子上、预算 ${SIZE_LOOK_BUDGETS[0]} 到 ${SIZE_LOOK_BUDGETS[SIZE_LOOK_BUDGETS.length - 1]} 下比较让与不让。（在 7 块时拟合的规则按另一个特征切分，所以这个想法不适用。）这是预实验，不是检验：后台线程 (worker) 中约三分钟。`,
+                `Exploratory: does deferring to the prior at h_FF = 7 carry over to a larger tower size? On ${SIZE_LOOK_BLOCKS}-block towers the rule is fitted again on that size's seeds 1–180, then compared with and without deferring, at budgets ${SIZE_LOOK_BUDGETS[0]} to ${SIZE_LOOK_BUDGETS[SIZE_LOOK_BUDGETS.length - 1]} on ${SIZE_LOOK_TEST[1] - SIZE_LOOK_TEST[0] + 1} fresh seeds. (7 and 10 blocks are in the block after the planned test.) A pilot, not a test: about three minutes in the background worker.`,
+                `探索性：在 h_FF = 7 处让给先验，能推广到更大的积木塔尺寸吗？在 ${SIZE_LOOK_BLOCKS} 块的积木塔上，规则在该尺寸的种子 1–180 上重新拟合，然后在 ${SIZE_LOOK_TEST[1] - SIZE_LOOK_TEST[0] + 1} 个新种子上、预算 ${SIZE_LOOK_BUDGETS[0]} 到 ${SIZE_LOOK_BUDGETS[SIZE_LOOK_BUDGETS.length - 1]} 下比较让与不让。（7 块和 10 块在计划检验之后的区块中。）这是预实验，不是检验：后台线程 (worker) 中约三分钟。`,
               )}
             </p>
             <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
@@ -3020,6 +3035,49 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {sizeTest && sizeTest.key === msKey && <SizeTestResult report={sizeTest.report} prediction={sizeTest.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-size-other>
+            <p className="text-xs text-muted">
+              {t(
+                "Exploratory: the same look at two more sizes. The rule is refitted on that size's seeds 1–180 and kept as fitted, whatever form it takes, then compared with deferring to the prior at h_FF = 7, on 1,000 fresh seeds. A pilot, not a test: a few minutes in the background worker.",
+                "探索性：在另外两个尺寸上做同样的观察。规则在该尺寸的种子 1–180 上重新拟合，不论形式如何都按拟合结果保留，然后在 1,000 个新种子上与在 h_FF = 7 处让给先验比较。这是预实验，不是检验：后台线程 (worker) 中几分钟。",
+              )}
+            </p>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <label className="flex items-center gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Size", "尺寸")}</span>
+                <select className={selectClass} value={otherBlocks} onChange={(e) => setOtherBlocks(Number(e.target.value) as 10 | 7)} aria-label={t("Other tower size", "其他积木塔尺寸")}>
+                  <option value={10}>{t("10 blocks (seeds 37293–38292)", "10 块（种子 37293–38292）")}</option>
+                  <option value={7}>{t("7 blocks (seeds 38293–39292)", "7 块（种子 38293–39292）")}</option>
+                </select>
+              </label>
+            </div>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`On ${otherBlocks}-block towers, deferring at h_FF = 7 will win…`, `在 ${otherBlocks} 块积木塔上，在 h_FF = 7 处让给先验会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={otherPrediction} onChange={(e) => setOtherPrediction(e.target.value as SizePrediction | "")} aria-label={t("Other-size look prediction", "其他尺寸观察预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="larger">{t("only from some budget up", "只从某个预算起赢")}</option>
+                <option value="every">{t("at every budget", "在每个预算下都赢")}</option>
+                <option value="never">{t("at no budget", "在任何预算下都不赢")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runOtherSize} disabled={running || otherPrediction === ""}>
+                {jobs.running === "selectsize" && sizeRun === "other" ? t("Running…", "运行中…") : t(`▶ Look on ${otherBlocks}-block towers`, `▶ 在 ${otherBlocks} 块积木塔上观察`)}
+              </button>
+              {jobs.running === "selectsize" && sizeRun === "other" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsize" && sizeRun === "other" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {otherSize && otherSize.key === `${msKey}|${otherBlocks}` && <SizeLookView report={otherSize.report} prediction={otherSize.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-defer>
             <p className="text-xs text-muted">

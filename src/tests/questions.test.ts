@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are twenty-four, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map((n) => `meta-reasoning-${n}`));
+  it("are twenty-five, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -322,6 +322,10 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect([THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET]).toEqual([325, 350, 375, 450]);
     expect(["threeway325", "threeway1", "threeway2", "size450"].map((id) => IMPROVED_TESTS.find((x) => x.id === id)!.budget)).toEqual([325, 350, 375, 450]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-24")!.answer).toBe(0);
+    // question 25: halving the net gain at 20 disagreements per 1,000 roughly quadruples the seeds
+    expect(seedsForPower(0.02 * 0.6, 0.02 * 0.4, 0.8, 0.05, 200000, 50)).toBe(10250);
+    expect(seedsForPower(0.02 * 0.55, 0.02 * 0.45, 0.8, 0.05, 200000, 50)).toBe(40200);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-25")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

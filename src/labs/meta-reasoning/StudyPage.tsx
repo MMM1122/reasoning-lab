@@ -6,7 +6,7 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { AwareTable, DeferLookView, SizeByFFView } from "./ReplicationViews";
+import { AwareTable, DeferLookView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
 import { preregRows, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
@@ -125,7 +125,7 @@ export function studyDecisions(): StudyDecision[] {
     {
       id: "size",
       title: { en: "Does it carry over to larger towers?", zh: "它能推广到更大的积木塔吗？" },
-      knew: { en: "Every test so far used 8-block towers. An exploratory look on 9-block towers (1,000 fresh seeds, now seen) refitted the rule there: it took the same form, and deferring at h_FF = 7 lost at small budgets and won from 350 up, 12 against 1 at 450. On 7 blocks the refitted rule splits on another feature, so the idea does not apply.", zh: "到目前为止每次检验都用 8 块积木塔。在 9 块积木塔上的一次探索性观察（1,000 个新种子，现已看过）在那里重新拟合了规则：它的形式相同，在 h_FF = 7 处让给先验在小预算下会输，从 350 起会赢，450 下为 12 对 1。在 7 块时重新拟合的规则按另一个特征切分，所以这个想法不适用。" },
+      knew: { en: "Every test so far used 8-block towers. An exploratory look on 9-block towers (1,000 fresh seeds, now seen) refitted the rule there: it took the same form, and deferring at h_FF = 7 lost at small budgets and won from 350 up, 12 against 1 at 450. On 7 blocks the refitted rule splits on another feature, so the idea was set aside there (a later look tried it anyway; see the open question below).", zh: "到目前为止每次检验都用 8 块积木塔。在 9 块积木塔上的一次探索性观察（1,000 个新种子，现已看过）在那里重新拟合了规则：它的形式相同，在 h_FF = 7 处让给先验在小预算下会输，从 350 起会赢，450 下为 12 对 1。在 7 块时重新拟合的规则按另一个特征切分，所以当时把这个想法放在一边（后来的一次观察还是试了它；见下面的开放问题）。" },
       decided: { en: "A sixth sequence, \"three-way rule on 9 blocks\", one try at 5% and budget 450. Taken at face value the pilot asked for 900 seeds; shrunk with a = 4 it asked for 2,400, and the test got those.", zh: "第六个序列“9 块上的三向规则 (three-way rule on 9 blocks)”，一次尝试，α = 5%，预算 450。按表面值，预实验只需要 900 个种子；以 a = 4 收缩后需要 2,400 个，检验用了这么多。" },
       rows: [improved("size450", 0.05)],
       learned: szPass
@@ -167,6 +167,9 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push(`| ${t("Budget", "预算")} | ${t("Budget-aware vs prior", "随预算规则对先验")} | ${t("Improved vs prior", "改进规则对先验")} | ${t("Budget-aware vs improved", "随预算规则对改进规则")} |`, "|---|---|---|---|");
   for (const r of AWARE_ROWS) out.push(`| ${r.budget} | ${r.rescued} / ${r.lost} | ${r.improved.rescued} / ${r.improved.lost} | ${r.differ ? `${r.vsImproved.rescued} / ${r.vsImproved.lost}` : t("same rule", "同一规则")} |`);
   out.push("", t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", `${t("Losses to the prior, summed over h_FF", "输给先验的数量，对 h_FF 求和")}: ${SIZE_LOOK_BYFF.map((b) => `${b.budget}: ${b.cells.reduce((a, c) => a + c[2], 0)}`).join(" · ")}`, "", tb(DEFER_TEXT), "", `${t("Deferring at h_FF 7 and 8 vs 7 alone (exploratory)", "在 h_FF 7 和 8 让给先验对只在 7（探索性）")}: ${DEFER_LOOK_ROWS.map((r) => `${r.budget}: ${r.wideOnly}/${r.narrowOnly}`).join(" · ")}`);
+  const sizes = sizesAcross();
+  out.push("", `${t("Three-way rule against each size's refitted rule (exploratory)", "三向规则对各尺寸重新拟合的规则（探索性）")}: ${sizes.map((z) => `${t(`${z.blocks} blocks`, `${z.blocks} 块`)} ${z.rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
+  out.push("", t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
 }
@@ -181,6 +184,11 @@ const DEFER_LOOK_META = { instances: 1000, added: 103, differ: 30 };
 const DEFER_TEXT: Text = {
   en: "A first look at that question, on 1,000 fresh 9-block towers: deferring at h_FF 7 and 8 against deferring at 7 alone. The wider rule came out ahead at each of the three budgets, but by only a handful of towers, and a planned test that took the pilot seriously would need about 11,000 fresh seeds. Whether that is worth it is the next decision.",
   zh: "在 1,000 座新的 9 块积木塔上对这个问题的第一次观察：在 h_FF 7 和 8 处让给先验，对比只在 7 处让给先验。更宽的规则在三个预算下都领先，但只多几座塔；一次认真对待这个预实验的计划检验大约需要 11,000 个新种子。是否值得，是下一个决定。",
+};
+
+const NEXT_TEXT: Text = {
+  en: "Every open question above could become a planned test, but each costs fresh seeds, and a small edge costs far more than a large one. Sizing each pilot the same way puts the choice in numbers.",
+  zh: "上面每个开放问题都可以变成一次计划检验，但每次都要花新种子，而且小优势比大优势贵得多。用同样的方法为每个预实验确定规模，就能用数字来做选择。",
 };
 
 const HABITS: Text[] = [
@@ -372,6 +380,13 @@ export function StudyPage() {
         <SizeByFFView byFF={SIZE_LOOK_BYFF} />
         <p className="max-w-3xl text-[13.5px]">{tb(DEFER_TEXT)}</p>
         <DeferLookView rows={DEFER_LOOK_ROWS} wide={[7, 8]} narrow={[7]} differ={DEFER_LOOK_META.differ} added={DEFER_LOOK_META.added} instances={DEFER_LOOK_META.instances} />
+        <h3 className="pt-2 font-serif text-lg text-fg">{t("Other sizes", "其他尺寸")}</h3>
+        <SizesComparedView />
+      </section>
+      <section className="space-y-2" data-study-next>
+        <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>
+        <p className="max-w-3xl text-[13.5px]">{tb(NEXT_TEXT)}</p>
+        <NextTestView />
       </section>
       <section className="space-y-2">
         <h2 className="font-serif text-xl text-fg">{t("Habits worth keeping", "值得保留的习惯")}</h2>

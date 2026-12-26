@@ -3,10 +3,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
-import { DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
-import { DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
+import { SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 import { StudyPage, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -420,6 +420,22 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
   });
 
+  it("other sizes and the next test: 7 blocks never, 9 and 10 from some budget up; the cheapest test is 10 blocks at 500 (2,200 seeds); in Chinese", () => {
+    expect(sizesAcross().map((z) => `${z.blocks}:${sizeOutcome(z.rows)}`)).toEqual(["7:never", "9:larger", "10:larger"]);
+    const c = nextTestCandidates();
+    expect(c.map((x) => [x.id, x.n])).toEqual([["size10-500", 2200], ["size10-450", 2750], ["defer8-500", 7950], ["defer8-450", 11150], ["size7-250", null]]);
+    expect(c[0].net).toBeCloseTo(1000 * 0.018 * (2 * (19 / 26) - 1), 10);
+    const texts = [visible(createElement(SizesComparedView)), visible(createElement(NextTestView))];
+    expect(texts[1]).toContain("2,200");
+    expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF", "gap", "gc"]))).filter((l) => l.length)).toEqual([]);
+    expect(renderToStaticMarkup(createElement(NextTestView))).toContain('data-next-tests="size10-500:2200|size10-450:2750|defer8-500:7950|defer8-450:11150|size7-250:—"');
+    // the look's view names a gap rule, rounds its threshold, and uses the generic split caption
+    const report = { cfg: { domain: "blocks" as const, blocks: 10, balls: 7, locations: 8, trucks: 2, packages: 5 }, rule: SIZE10_META.rule, defer: [7], testSeeds: [37293, 38292] as [number, number], instances: 1000, deferTowers: 39, differ: 27, ffCounts: [], rows: SIZE10_ROWS, byFF: SIZE10_BYFF.map((b) => ({ budget: b.budget, cells: b.cells.map(([ff, rescued, lost]) => ({ ff, rescued, lost })) })) };
+    const v = visible(createElement(SizeLookView, { report, prediction: "larger" }));
+    expect(v).toContain("差距 (gap) ≤ 0.845 → gc");
+    expect(leftovers(v, new Set([...ALLOWED, "h_FF", "gap", "gc", "LM-cut"]))).toEqual([]);
+  });
+
   it("the wider-deferral pilot: h_FF 7 and 8 against 7 alone, 10/5, 9/4, 10/4, about 11,000 seeds for a test at 450, and in Chinese", () => {
     expect(deferOutcome(DEFER_LOOK_ROWS)).toBe("wide");
     expect(deferOutcome([{ wideOnly: 3, narrowOnly: 5 }, { wideOnly: 2, narrowOnly: 2 }])).toBe("narrow");
@@ -486,6 +502,8 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(html).toContain('data-size-byff="12|16|24|28|38|44"');
     expect(html).toContain('data-defer-counts="10/5|9/4|10/4"');
     expect(html).toContain('data-defer-towers="103|30|1000"');
+    expect(html).toContain('data-sizes-compared="7:never|9:larger|10:larger"');
+    expect(html).toContain("data-study-next");
     expect(html).toContain('data-study-verdict-phone');
     expect([...html.matchAll(/data-study-decision="([^"]+)"/g)].map((m) => m[1])).toEqual(["fit", "single", "sequence1", "sequence2", "estimate", "threeway", "aware", "size"]);
     expect([...html.matchAll(/data-study-row="([^"]+)" data-verdict="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`)).toEqual([
@@ -501,6 +519,9 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(en).toContain("Of the 15 planned tests below, 12 passed their own rule.");
     expect(en).toContain("Losses to the prior, summed over h_FF: 250: 12 · 300: 16 · 350: 24 · 400: 28 · 450: 38 · 500: 44");
     expect(en).toContain("Deferring at h_FF 7 and 8 vs 7 alone (exploratory): 400: 10/5 · 450: 9/4 · 500: 10/4");
+    expect(en).toContain("## What to test next");
+    expect(en).toContain("- 10 blocks: three-way rule against the refitted rule, 500: 15/3 → 2200 seeds, 8.3 per 1,000");
+    expect(en).toContain("- 7 blocks: three-way rule against the refitted rule, 250: 3/6 → no test");
     expect(en).toContain('| "three-way rule at 325" | ✓ 5% |');
     expect(en).toContain("## An open question: other tower sizes");
     const zh = studyMarkdown((_en, z) => z);

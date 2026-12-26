@@ -587,8 +587,8 @@ export const METHODS_QUESTIONS: Question[] = [
     ],
     answer: 0,
     why: B(
-      "Each pass is a claim about the population its seeds were drawn from: towers of that size from this lab's generator, at that budget, with these planners and costs. Two sizes are two points; the effect could shrink, vanish or reverse elsewhere. The lab has already seen that: on 7 blocks the refitted rule splits on another feature, so the three-way idea does not even apply, and at small budgets deferring at h_FF = 7 lost on both sizes. Carrying a result over is a new question with its own plan.",
-      "每次通过都是关于其种子所来自总体的结论：本实验室生成器产生的该尺寸积木塔、在该预算下、使用这些规划器和代价。两个尺寸只是两个点；效应在别处可能变小、消失或反转。实验室已经看到过：在 7 块上，重新拟合的规则按另一个特征切分，所以三向的想法根本不适用；在小预算下，在 h_FF = 7 让给先验在两个尺寸上都输了。把结果推广出去是一个新问题，需要它自己的计划。",
+      "Each pass is a claim about the population its seeds were drawn from: towers of that size from this lab's generator, at that budget, with these planners and costs. Two sizes are two points; the effect could shrink, vanish or reverse elsewhere. The lab has already seen that: on 7 blocks deferring at h_FF = 7 lost to the refitted rule at every budget, and at small budgets it lost on 9 blocks too. Carrying a result over is a new question with its own plan.",
+      "每次通过都是关于其种子所来自总体的结论：本实验室生成器产生的该尺寸积木塔、在该预算下、使用这些规划器和代价。两个尺寸只是两个点；效应在别处可能变小、消失或反转。实验室已经看到过：在 7 块上，在 h_FF = 7 让给先验在每个预算下都输给重新拟合的规则；在小预算下，它在 9 块上也输了。把结果推广出去是一个新问题，需要它自己的计划。",
     ),
     whyNot: B(
       "Passing on two sizes does not cover sizes between or beyond them, and a benchmark's popularity says nothing about whether this mechanism carries to other domains. The 9-block test kept the same form (defer at h_FF = 7, the refitted rule elsewhere) and only refitted the threshold on that size's own seeds, so it does tell us something: that the mechanism holds there.",
@@ -596,5 +596,31 @@ export const METHODS_QUESTIONS: Question[] = [
     ),
     assumption: B("A planned test speaks for the population its seeds were drawn from, not for others.", "一次计划检验只代表其种子所来自的总体，而不代表其他总体。"),
     misconception: B("A result that replicates on a second setting holds in general (external validity is assumed rather than tested).", "在第二个设置上复现的结果就普遍成立（外部效度被假定而不是被检验）。"),
+  },  {
+    id: "meta-reasoning-25",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["calculation", "assumption"],
+    prompt: B(
+      "Two rules disagree on 20 towers per 1,000 seeds. If the better one wins 60% of those disagreements, a one-try sign test at α = 5% needs 10,250 fresh seeds for 80% power. If it won only 55% (half the net gain: 2 towers per 1,000 instead of 4), about how many seeds would the same test need?",
+      "两条规则在每 1,000 个种子中有 20 座塔意见不同。如果较好的那条赢下其中 60%，一次 α = 5% 的符号检验需要 10,250 个新种子才有 80% 功效。如果它只赢 55%（净收益减半：每 1,000 个种子 2 座而不是 4 座），同样的检验大约需要多少种子？",
+    ),
+    options: [
+      B("About 40,000: halving the effect roughly quadruples the seeds, because the noise in a count only shrinks like the square root of the seeds", "约 40,000：效应减半大约使种子数变为四倍，因为计数中的噪声只随种子数的平方根缩小"),
+      B("About 20,500: half the effect needs twice the seeds", "约 20,500：效应减半需要两倍的种子"),
+      B("About 10,250: the number of disagreements is the same, so the size is too", "约 10,250：分歧数相同，所以规模也相同"),
+      B("About 5,000: a smaller effect is easier to confirm", "约 5,000：较小的效应更容易确认"),
+    ],
+    answer: 0,
+    why: B(
+      "Over n seeds the net gain grows like n, but its chance spread grows like √n, so the signal-to-noise ratio grows like √n. To see half the effect just as clearly, √n must double, so n quadruples: signTestPower gives 40,200 seeds at a share of 0.55. That is why a small pilot edge can price a test out of reach: the lab's pilot of deferring at h_FF 7 and 8 on 9-block towers, shrunk to about 3 extra towers per 1,000, asks for about 11,000 seeds, when the 9-block test of a larger edge needed 2,400.",
+      "在 n 个种子上，净收益按 n 增长，但它的随机波动按 √n 增长，所以信噪比按 √n 增长。要同样清楚地看到一半的效应，√n 必须翻倍，所以 n 变为四倍：signTestPower 在比例 0.55 时给出 40,200 个种子。这就是为什么一个很小的预实验优势会让检验的代价高得难以承受：实验室在 9 块积木塔上在 h_FF 7 和 8 处让步的预实验，收缩后约每 1,000 座多 3 座，需要约 11,000 个种子，而 9 块检验中更大的优势只需要 2,400 个。",
+    ),
+    whyNot: B(
+      "Doubling the seeds is the intuition for a quantity that grows linearly, but the test has to beat chance, which grows like √n. The number of disagreements per seed is the same in both cases, but the share is what the test must tell from a coin flip, and 0.55 is much closer to one. A smaller effect is harder to confirm, never easier.",
+      "种子数翻倍是对线性增长量的直觉，但检验必须胜过随机波动，而波动按 √n 增长。两种情况下每个种子的分歧数相同，但检验要把比例与抛硬币区分开，而 0.55 离抛硬币近得多。较小的效应更难确认，而不是更容易。",
+    ),
+    assumption: B("The disagreement rate stays at 20 per 1,000 seeds; only the share changes.", "分歧率保持每 1,000 个种子 20 次；只有比例改变。"),
+    misconception: B("The seeds a test needs scale in proportion to one over the effect, so a small effect costs only a little more.", "检验所需的种子与效应成反比，所以小效应只会多花一点。"),
   },
 ];

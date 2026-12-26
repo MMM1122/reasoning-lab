@@ -2356,6 +2356,11 @@ export const SIZE_LOOK_BUDGETS = [250, 300, 350, 400, 450, 500];
 export const SIZE_TEST_BUDGET = 450;
 export const SIZE_TEST: [number, number] = [33893, 36292];
 export const sizeLookCfg = (c: LeagueInstanceConfig): LeagueInstanceConfig => ({ ...regimeLarger(c), blocks: SIZE_LOOK_BLOCKS });
+/** The larger regime at another tower size, for the looks on 7- and 10-block towers. */
+export const sizeCfg = (c: LeagueInstanceConfig, blocks: number): LeagueInstanceConfig => ({ ...regimeLarger(c), blocks });
+/** Exploratory looks at two more sizes, each with the rule refitted on that size's seeds 1–180 (its own form and threshold). */
+export const SIZE10_TEST: [number, number] = [37293, 38292];
+export const SIZE7_TEST: [number, number] = [38293, 39292];
 export interface SizeLookRow {
   budget: number;
   threeOnly: number;
@@ -2379,12 +2384,13 @@ export interface SizeLookReport {
   byFF: { budget: number; cells: { ff: number; rescued: number; lost: number }[] }[];
 }
 
-export function selectionSizeLook(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = CURVE_BUDGETS, test: [number, number] = SIZE_LOOK_TEST, defer: number[] = [7], threshold: number | undefined = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): SizeLookReport {
+/** threshold: the stump's threshold after refitting (the improved rule's 6.5 by default), or null to keep the refit's own. */
+export function selectionSizeLook(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = CURVE_BUDGETS, test: [number, number] = SIZE_LOOK_TEST, defer: number[] = [7], threshold: number | null = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): SizeLookReport {
   const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
   let done = 0;
   const tick = () => onProgress?.(++done, total);
   const base = fixSelectionRule(cfg, { ...p, budget: 250 }, train, tick);
-  const rule: SelectStump = threshold === undefined ? base.rule : { ...base.rule, threshold };
+  const rule: SelectStump = threshold === null ? base.rule : { ...base.rule, threshold };
   const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
   const threeOf = (m: MemberMeasure) => (defer.includes(m.h0!.ff) ? base.priorOf(m) : ruleOf(m));
   const top = Math.max(...budgets);

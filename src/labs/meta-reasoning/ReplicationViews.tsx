@@ -6,7 +6,7 @@ import { DEFER_LOOK_TEST, type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST,
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
-import { SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, sequenceBudget, shrinkEvidence, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
@@ -1828,6 +1828,8 @@ export function ThreeWay325PlanView() {
   );
 }
 
+const STUMP_FEATURE: Record<string, string> = { ff: "h_FF", gc: "gc", gap: "gap", "ff-gc": "h_FF / gc", "lmcut-ff": "LM-cut / h_FF" };
+const stumpFeature = (f: string) => STUMP_FEATURE[f] ?? f;
 export type SizePrediction = "larger" | "never" | "every";
 /** Where deferring at h_FF = 7 wins more than it loses against the rule: at every budget, at none, from some budget up, or mixed. */
 export function sizeOutcome(rows: SizeLookRow[]): SizePrediction | "mixed" {
@@ -1869,15 +1871,15 @@ export function SizeLookView({ report: r, prediction }: { report: SizeLookReport
           </tbody>
         </table>
       </div>
-      {r.byFF.length > 0 && <SizeByFFView byFF={r.byFF.map((b) => ({ budget: b.budget, cells: b.cells.map((c) => [c.ff, c.rescued, c.lost] as [number, number, number]) }))} />}
+      {r.byFF.length > 0 && <SizeByFFView generic={r.cfg.blocks !== 9} byFF={r.byFF.map((b) => ({ budget: b.budget, cells: b.cells.map((c) => [c.ff, c.rescued, c.lost] as [number, number, number]) }))} />}
       <p className={ok ? "text-xs text-solution" : "text-xs text-warn"}>
         {t(
-          `On ${r.instances} towers of ${r.cfg.blocks} blocks (seeds ${r.testSeeds[0]}–${r.testSeeds[1]}), the rule fitted on that size's seeds 1–180 is h_FF ≤ ${r.rule.threshold} → ${r.rule.below}, else ${r.rule.above}. ${r.deferTowers} towers start at h_FF = 7, and on ${r.differ} of them the prior's choice differs from the rule's. ${outcome === "larger" ? `Deferring there loses at small budgets and wins from ${cross!.budget} up, the same shape as on 8 blocks` : outcome === "never" ? "Deferring there never wins more than it loses" : outcome === "every" ? "Deferring there wins at every budget" : "Deferring there wins at some budgets and loses at others, with no clean turn"}${ok ? " — as you predicted." : " — not what you predicted."} This is an exploratory pilot on seeds now seen: it can suggest a planned test at a larger budget on fresh seeds, but it is not one.`,
-          `在 ${r.instances} 座 ${r.cfg.blocks} 块积木塔（种子 ${r.testSeeds[0]}–${r.testSeeds[1]}）上，在该尺寸种子 1–180 上拟合的规则是 h_FF ≤ ${r.rule.threshold} → ${r.rule.below}，否则 ${r.rule.above}。有 ${r.deferTowers} 座塔从 h_FF = 7 开始，其中 ${r.differ} 座上先验的选择与规则不同。${outcome === "larger" ? `在那里让给先验，在小预算下会输，从 ${cross!.budget} 起会赢，与 8 块时的形状相同` : outcome === "never" ? "在那里让给先验从不赢多于输" : outcome === "every" ? "在那里让给先验在每个预算下都赢" : "在那里让给先验在一些预算下赢、另一些预算下输，没有清晰的转折"}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}这是在现已看过的种子上的探索性预实验：它可以提出一个在新种子上、较大预算下的计划检验，但它本身不是检验。`,
+          `On ${r.instances} towers of ${r.cfg.blocks} blocks (seeds ${r.testSeeds[0]}–${r.testSeeds[1]}), the rule fitted on that size's seeds 1–180 is ${stumpFeature(r.rule.feature)} ≤ ${round(r.rule.threshold, 3)} → ${r.rule.below}, else ${r.rule.above}${r.rule.feature === "gap" ? " (gap is (h_FF − LM-cut) / gc at the start)" : ""}. ${r.deferTowers} towers start at h_FF = 7, and on ${r.differ} of them the prior's choice differs from the rule's. ${outcome === "larger" ? `Deferring there loses at small budgets and wins from ${cross!.budget} up, the same shape as on 8 blocks` : outcome === "never" ? "Deferring there never wins more than it loses" : outcome === "every" ? "Deferring there wins at every budget" : "Deferring there wins at some budgets and loses at others, with no clean turn"}${ok ? " — as you predicted." : " — not what you predicted."} This is an exploratory pilot on seeds now seen: it can suggest a planned test at a larger budget on fresh seeds, but it is not one.`,
+          `在 ${r.instances} 座 ${r.cfg.blocks} 块积木塔（种子 ${r.testSeeds[0]}–${r.testSeeds[1]}）上，在该尺寸种子 1–180 上拟合的规则是 ${r.rule.feature === "gap" ? "差距 (gap)" : stumpFeature(r.rule.feature)} ≤ ${round(r.rule.threshold, 3)} → ${r.rule.below}，否则 ${r.rule.above}${r.rule.feature === "gap" ? "（差距即起点的 (h_FF − LM-cut) / gc）" : ""}。有 ${r.deferTowers} 座塔从 h_FF = 7 开始，其中 ${r.differ} 座上先验的选择与规则不同。${outcome === "larger" ? `在那里让给先验，在小预算下会输，从 ${cross!.budget} 起会赢，与 8 块时的形状相同` : outcome === "never" ? "在那里让给先验从不赢多于输" : outcome === "every" ? "在那里让给先验在每个预算下都赢" : "在那里让给先验在一些预算下赢、另一些预算下输，没有清晰的转折"}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}这是在现已看过的种子上的探索性预实验：它可以提出一个在新种子上、较大预算下的计划检验，但它本身不是检验。`,
         )}
       </p>
       <SaveToNotebook
-        label={t("Save the 9-block look to the notebook", "把 9 块积木塔的观察保存到笔记本")}
+        label={t(`Save the ${r.cfg.blocks}-block look to the notebook`, `把 ${r.cfg.blocks} 块积木塔的观察保存到笔记本`)}
         build={() => ({
           name: `Three-way rule on ${r.cfg.blocks}-block towers · exploratory look, seeds ${r.testSeeds[0]}–${r.testSeeds[1]}`,
           module: "meta-reasoning",
@@ -1966,14 +1968,14 @@ export function SizeTestResult({ report: r, prediction }: { report: SizeLookRepo
 }
 
 /** The refitted rule against the prior on 9-block towers, by h_FF(start) and budget: where its losses come from as the budget grows. */
-export function SizeByFFView({ byFF }: { byFF: { budget: number; cells: [number, number, number][] }[] }) {
+export function SizeByFFView({ byFF, generic = false }: { byFF: { budget: number; cells: [number, number, number][] }[]; generic?: boolean }) {
   const { t } = useT();
   const ffs = [...new Set(byFF.flatMap((b) => b.cells.map((c) => c[0])))].sort((a, b) => a - b);
   const at = (b: (typeof byFF)[number], ff: number) => b.cells.find((c) => c[0] === ff);
   return (
     <div className="space-y-1" data-size-byff={byFF.map((b) => b.cells.reduce((a, c) => a + c[2], 0)).join("|")}>
       <p className="text-xs text-muted">
-        {t(
+        {generic ? t("The refitted rule against the prior, split by h_FF(start): rescued / lost in each cell, in amber where it loses more than it rescues. An exploratory split on seeds already seen.", "重新拟合的规则对先验，按 h_FF(start) 拆分：每格为挽救 / 损失，输多于挽救的格子以琥珀色标出。这是在已看过的种子上的探索性拆分。") : t(
           "The refitted rule against the prior, split by h_FF(start): rescued / lost in each cell. Losses grow first at h_FF = 7, then at 8, and start at 9 to 11 by the largest budgets, while the cells below the split stay all wins. An exploratory split on seeds already seen.",
           "重新拟合的规则对先验，按 h_FF(start) 拆分：每格为挽救 / 损失。损失先在 h_FF = 7 增长，然后在 8，到最大的预算时在 9 到 11 也开始出现，而切分点以下的格子始终全是赢。这是在已看过的种子上的探索性拆分。",
         )}
@@ -2007,6 +2009,144 @@ export function SizeByFFView({ byFF }: { byFF: { budget: number; cells: [number,
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+/** The three-way rule against each size's refitted rule, side by side (exploratory looks on seeds now seen). */
+export function sizesAcross() {
+  return [
+    { blocks: 7, rows: SIZE7_ROWS, rule: SIZE7_META.rule, deferTowers: SIZE7_META.deferTowers },
+    { blocks: 9, rows: SIZE_LOOK_ROWS, rule: { feature: "ff", threshold: 6.5, below: "ff", above: "gc" }, deferTowers: 69 },
+    { blocks: 10, rows: SIZE10_ROWS, rule: SIZE10_META.rule, deferTowers: SIZE10_META.deferTowers },
+  ];
+}
+
+export function SizesComparedView() {
+  const { t } = useT();
+  const sizes = sizesAcross();
+  const budgets = sizes[0].rows.map((r) => r.budget);
+  return (
+    <div className="space-y-1" data-sizes-compared={sizes.map((z) => `${z.blocks}:${sizeOutcome(z.rows)}`).join("|")}>
+      <p className="text-xs text-muted">
+        {t(
+          "Deferring to the prior at h_FF = 7 against the rule refitted on each size's own seeds 1–180: towers only the three-way rule solves / only the refitted rule solves, on 1,000 fresh seeds per size. The refitted rules differ: on 7 blocks it splits on h_FF / gc, on 9 blocks on h_FF (with the improved rule's threshold), on 10 blocks on gap. Exploratory looks on seeds now seen.",
+          "在 h_FF = 7 处让给先验，对比在每个尺寸自己的种子 1–180 上重新拟合的规则：只有三向规则解出的塔 / 只有重新拟合的规则解出的塔，每个尺寸 1,000 个新种子。重新拟合的规则各不相同：7 块时按 h_FF / gc 切分，9 块时按 h_FF（用改进规则的阈值），10 块时按差距 (gap)。这些是在现已看过的种子上的探索性观察。",
+        )}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="border-collapse font-mono text-[11.5px]">
+          <thead>
+            <tr className="border-b border-line text-left text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-3 font-normal">{t("Budget", "预算")}</th>
+              {sizes.map((z) => (
+                <th key={z.blocks} className="py-1 pr-3 text-right font-normal">
+                  {t(`${z.blocks} blocks`, `${z.blocks} 块`)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {budgets.map((b) => (
+              <tr key={b} className="border-b border-line/40" data-sizes-row={b}>
+                <td className="py-0.5 pr-3">{b}</td>
+                {sizes.map((z) => {
+                  const r = z.rows.find((x) => x.budget === b)!;
+                  return (
+                    <td key={z.blocks} className={`py-0.5 pr-3 text-right ${r.threeOnly > r.ruleOnly ? "text-solution" : r.threeOnly < r.ruleOnly ? "text-warn" : ""}`}>
+                      {r.threeOnly}/{r.ruleOnly}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `On 9 and 10 blocks deferring loses at the smallest budget and wins from 300 or 350 up, though the refitted rules take different forms. On 7 blocks it loses at every budget: there h_FF = 7 is a common starting value (${sizes[0].deferTowers} of 1,000 towers) rather than the hard case it is on larger towers, and the refitted rule already does as well as the prior. So the mechanism is about where h_FF = 7 falls in a size's range, not about the number 7.`,
+          `在 9 块和 10 块上，让给先验在最小预算下会输，从 300 或 350 起会赢，尽管重新拟合的规则形式不同。在 7 块上它在每个预算下都输：那里 h_FF = 7 是常见的起始值（1,000 座塔中有 ${sizes[0].deferTowers} 座），而不是较大积木塔上的难题，而且重新拟合的规则已经和先验一样好。所以这个机制关乎 h_FF = 7 落在该尺寸取值范围的哪里，而不是数字 7 本身。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+export interface NextCandidate {
+  id: string;
+  label: { en: string; zh: string };
+  budget: number;
+  pilot: { won: number; lost: number };
+  seeds: number;
+  share: number;
+  rate: number;
+  /** net towers gained per 1,000, from the shrunk share */
+  net: number;
+  /** fresh seeds a one-try test at 5% needs for 80% power, or null when the pilot points the other way */
+  n: number | null;
+}
+
+/** Candidate next tests from the recorded pilots, each sized as a one-try test at 5% with the pilot shrunk (a = 4), cheapest first. */
+export function nextTestCandidates(): NextCandidate[] {
+  const cand = (id: string, label: { en: string; zh: string }, budget: number, won: number, lost: number, seeds = 1000): NextCandidate => {
+    const sh = shrinkEvidence({ id, rescued: won, lost, seeds }, 4);
+    const rate = (won + lost) / seeds;
+    return { id, label, budget, pilot: { won, lost }, seeds, share: sh.share, rate, net: 1000 * rate * (2 * sh.share - 1), n: won > lost ? seedsForPower(rate * sh.share, rate * (1 - sh.share), 0.8, 0.05, 60000, 50) : null };
+  };
+  const d = (b: number) => DEFER_LOOK_ROWS.find((r) => r.budget === b)!;
+  const z10 = (b: number) => SIZE10_ROWS.find((r) => r.budget === b)!;
+  const z7 = SIZE7_ROWS[0];
+  const list = [
+    cand("defer8-450", { en: "9 blocks: defer at h_FF 7 and 8, not 7 alone", zh: "9 块：在 h_FF 7 和 8 处让步，而不只在 7" }, 450, d(450).wideOnly, d(450).narrowOnly),
+    cand("defer8-500", { en: "9 blocks: defer at h_FF 7 and 8, not 7 alone", zh: "9 块：在 h_FF 7 和 8 处让步，而不只在 7" }, 500, d(500).wideOnly, d(500).narrowOnly),
+    cand("size10-450", { en: "10 blocks: three-way rule against the refitted rule", zh: "10 块：三向规则对重新拟合的规则" }, 450, z10(450).threeOnly, z10(450).ruleOnly),
+    cand("size10-500", { en: "10 blocks: three-way rule against the refitted rule", zh: "10 块：三向规则对重新拟合的规则" }, 500, z10(500).threeOnly, z10(500).ruleOnly),
+    cand("size7-250", { en: "7 blocks: three-way rule against the refitted rule", zh: "7 块：三向规则对重新拟合的规则" }, z7.budget, z7.threeOnly, z7.ruleOnly),
+  ];
+  return list.sort((a, b) => (a.n ?? Infinity) - (b.n ?? Infinity));
+}
+
+export function NextTestView() {
+  const { t, tb } = useT();
+  const c = nextTestCandidates();
+  const best = c[0];
+  const defer = c.filter((x) => x.id.startsWith("defer8") && x.n !== null);
+  const cheapDefer = defer.reduce((a, x) => (x.n! < a.n! ? x : a), defer[0]);
+  return (
+    <div className="space-y-1" data-next-tests={c.map((x) => `${x.id}:${x.n ?? "—"}`).join("|")}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[30rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Question", "问题")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Pilot", "预实验")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Net gain per 1,000", "每 1,000 净收益")}</th>
+              <th className="py-1 text-right font-normal">{t("Seeds for a test", "检验所需种子")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {c.map((x) => (
+              <tr key={x.id} className="border-b border-line/50 align-baseline" data-next-test={x.id}>
+                <td className="py-1 pr-2">
+                  {tb(x.label)} <span className="font-mono text-muted">· {x.budget}</span>
+                </td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                  {x.pilot.won} / {x.pilot.lost}
+                </td>
+                <td className="py-1 pr-2 text-right font-mono">{x.n === null ? "—" : round(x.net, 1)}</td>
+                <td className="py-1 text-right font-mono">{x.n === null ? t("no test", "不检验") : x.n.toLocaleString("en-US")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `Each pilot is shrunk towards a coin flip (a = 4) and sized as a one-try test at 5% with 80% power. The net gain is what adopting the rule would add per 1,000 towers if the shrunk share were true. The cheapest question is ${best.label.en.toLowerCase()} at ${best.budget}: ${best.n!.toLocaleString("en-US")} seeds for about ${round(best.net, 1)} towers per 1,000. Deferring at h_FF = 8 as well would cost at least ${cheapDefer.n!.toLocaleString("en-US")} seeds for about ${round(cheapDefer.net, 1)}. A pilot that points the other way gets no test. These are estimates from seeds now seen, for choosing what to test, not results.`,
+          `每个预实验都向抛硬币收缩（a = 4），并按一次 α = 5%、功效 80% 的检验确定规模。净收益是：如果收缩后的比例为真，采用该规则每 1,000 座塔能多解出多少座。最便宜的问题是 ${best.label.zh}，预算 ${best.budget}：${best.n!.toLocaleString("en-US")} 个种子，约每 1,000 座 ${round(best.net, 1)} 座。在 h_FF = 8 也让步至少要 ${cheapDefer.n!.toLocaleString("en-US")} 个种子，约 ${round(cheapDefer.net, 1)} 座。方向相反的预实验不做检验。这些是在现已看过的种子上用于选择检验的估计，不是结果。`,
+        )}
+      </p>
     </div>
   );
 }
