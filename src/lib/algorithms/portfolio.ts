@@ -2429,6 +2429,61 @@ export function selectionSizeLook(cfg: LeagueInstanceConfig, p: PortfolioParams,
   };
 }
 
+export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
+export const DEFER_LOOK_BUDGETS = [400, 450, 500];
+export interface DeferLookReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  /** the wider deferral set (e.g. h_FF 7 and 8) and the narrower one it is compared with (h_FF 7 alone) */
+  wide: number[];
+  narrow: number[];
+  testSeeds: [number, number];
+  instances: number;
+  /** towers where the two choose different members (only where the wider set adds a value and the prior and rule disagree) */
+  differ: number;
+  /** towers whose starting h_FF is in the wider set but not the narrower one */
+  addedTowers: number;
+  rows: { budget: number; wideOnly: number; narrowOnly: number }[];
+}
+
+/**
+ * Exploratory: on fresh seeds, defer to the prior on a wider set of starting h_FF values (wide) and compare it, tower by
+ * tower, with deferring on a narrower set (narrow). The rule and prior are fixed on seeds 1-180 at budget 250, as in
+ * the 9-block look. Each row counts towers only the wide version solves within the budget, and only the narrow one.
+ */
+export function selectionDeferLook(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = DEFER_LOOK_BUDGETS, test: [number, number] = DEFER_LOOK_TEST, wide: number[] = [7, 8], narrow: number[] = [7], threshold: number | undefined = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): DeferLookReport {
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const base = fixSelectionRule(cfg, { ...p, budget: 250 }, train, tick);
+  const rule: SelectStump = threshold === undefined ? base.rule : { ...base.rule, threshold };
+  const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const pick = (set: number[]) => (m: MemberMeasure) => (set.includes(m.h0!.ff) ? base.priorOf(m) : ruleOf(m));
+  const wideOf = pick(wide);
+  const narrowOf = pick(narrow);
+  const top = Math.max(...budgets);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(cfg, seed, { ...p, budget: top });
+    if (m) te.push(m);
+    tick();
+  }
+  return {
+    cfg,
+    rule,
+    wide,
+    narrow,
+    testSeeds: test,
+    instances: te.length,
+    differ: te.filter((m) => wideOf(m) !== narrowOf(m)).length,
+    addedTowers: te.filter((m) => wide.includes(m.h0!.ff) && !narrow.includes(m.h0!.ff)).length,
+    rows: budgets.map((b) => {
+      const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
+      return { budget: b, wideOnly: te.filter((m) => ok(m, wideOf(m)) && !ok(m, narrowOf(m))).length, narrowOnly: te.filter((m) => !ok(m, wideOf(m)) && ok(m, narrowOf(m))).length };
+    }),
+  };
+}
+
 export interface ReconsiderRow {
   budget: number;
   /** selection alone: the rule's member runs to the end */

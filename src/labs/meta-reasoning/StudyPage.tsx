@@ -6,8 +6,8 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { AwareTable, SizeByFFView } from "./ReplicationViews";
-import { preregRows, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { AwareTable, DeferLookView, SizeByFFView } from "./ReplicationViews";
+import { preregRows, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -166,7 +166,7 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", t("## The budget-aware estimate (not a test)", "## 随预算规则的估计（不是检验）"), "");
   out.push(`| ${t("Budget", "预算")} | ${t("Budget-aware vs prior", "随预算规则对先验")} | ${t("Improved vs prior", "改进规则对先验")} | ${t("Budget-aware vs improved", "随预算规则对改进规则")} |`, "|---|---|---|---|");
   for (const r of AWARE_ROWS) out.push(`| ${r.budget} | ${r.rescued} / ${r.lost} | ${r.improved.rescued} / ${r.improved.lost} | ${r.differ ? `${r.vsImproved.rescued} / ${r.vsImproved.lost}` : t("same rule", "同一规则")} |`);
-  out.push("", t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", `${t("Losses to the prior, summed over h_FF", "输给先验的数量，对 h_FF 求和")}: ${SIZE_LOOK_BYFF.map((b) => `${b.budget}: ${b.cells.reduce((a, c) => a + c[2], 0)}`).join(" · ")}`);
+  out.push("", t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", `${t("Losses to the prior, summed over h_FF", "输给先验的数量，对 h_FF 求和")}: ${SIZE_LOOK_BYFF.map((b) => `${b.budget}: ${b.cells.reduce((a, c) => a + c[2], 0)}`).join(" · ")}`, "", tb(DEFER_TEXT), "", `${t("Deferring at h_FF 7 and 8 vs 7 alone (exploratory)", "在 h_FF 7 和 8 让给先验对只在 7（探索性）")}: ${DEFER_LOOK_ROWS.map((r) => `${r.budget}: ${r.wideOnly}/${r.narrowOnly}`).join(" · ")}`);
   out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
 }
@@ -174,6 +174,13 @@ export function studyMarkdown(t: Tr = (en) => en): string {
 const OPEN_TEXT: Text = {
   en: "On 9-block towers the refitted rule's losses to the prior grow with the budget, and not only at h_FF = 7: by 450 the h_FF = 8 cell loses too, and losses begin at 9 to 11. (The split below is from the look's seeds, so it is exploratory.) Whether deferring at h_FF = 8 as well would help at large budgets is a question for a new plan and fresh seeds.",
   zh: "在 9 块积木塔上，重新拟合的规则输给先验的数量随预算增长，而且不只在 h_FF = 7：到 450 时 h_FF = 8 一格也会输，9 到 11 也开始出现损失。（下面的拆分来自观察所用的种子，所以是探索性的。）在较大预算下，是否在 h_FF = 8 也让给先验会有帮助，是需要新计划和新种子的问题。",
+};
+
+/** The exploratory pilot of deferring at h_FF 7 and 8 (seeds 36293–37292), as the run recorded it. */
+const DEFER_LOOK_META = { instances: 1000, added: 103, differ: 30 };
+const DEFER_TEXT: Text = {
+  en: "A first look at that question, on 1,000 fresh 9-block towers: deferring at h_FF 7 and 8 against deferring at 7 alone. The wider rule came out ahead at each of the three budgets, but by only a handful of towers, and a planned test that took the pilot seriously would need about 11,000 fresh seeds. Whether that is worth it is the next decision.",
+  zh: "在 1,000 座新的 9 块积木塔上对这个问题的第一次观察：在 h_FF 7 和 8 处让给先验，对比只在 7 处让给先验。更宽的规则在三个预算下都领先，但只多几座塔；一次认真对待这个预实验的计划检验大约需要 11,000 个新种子。是否值得，是下一个决定。",
 };
 
 const HABITS: Text[] = [
@@ -218,8 +225,8 @@ export function AlphaChart() {
     <figure className="space-y-2" data-alpha-chart={`${groups.length}|${round(100 * spent, 2)}`}>
       <figcaption className="max-w-3xl text-[13.5px]">
         {t(
-          `How the ${groups.reduce((a, g) => a + g.tries.length, 0)} planned tests spent their α. Each bar is one 5% budget: the first ${alone} tests each had a whole one, while each named sequence split one over its tries in advance. A filled segment passed its own rule; an outlined one did not. In all, ${round(100 * spent, 2)}% was spent on this one question, which is why Holm over the whole record is stricter than any single plan.`,
-          `${groups.reduce((a, g) => a + g.tries.length, 0)} 次计划检验如何花费它们的 α。每条横条是一份 5% 的预算：前 ${alone} 次检验各自用了一整份，而每个命名序列事先把一份分给了它的各次尝试。实心段表示通过了自身规则；空心段表示没有通过。这个问题总共花费了 ${round(100 * spent, 2)}%，这就是为什么对整个记录做 Holm 校正比任何单个计划都严格。`,
+          `How the ${groups.reduce((a, g) => a + g.tries.length, 0)} planned tests on this question spent their α (the test across domains asked a different question, so it is left out). Each bar is one 5% budget: the first ${alone} tests each had a whole one, while each named sequence split one over its tries in advance. A filled segment passed its own rule; an outlined one did not. In all, ${round(100 * spent, 2)}% was spent on this one question, which is why Holm over the whole record is stricter than any single plan.`,
+          `${groups.reduce((a, g) => a + g.tries.length, 0)} 次针对这个问题的计划检验如何花费它们的 α（跨领域 (domains) 的检验问的是另一个问题，所以不在其中）。每条横条是一份 5% 的预算：前 ${alone} 次检验各自用了一整份，而每个命名序列事先把一份分给了它的各次尝试。实心段表示通过了自身规则；空心段表示没有通过。这个问题总共花费了 ${round(100 * spent, 2)}%，这就是为什么对整个记录做 Holm 校正比任何单个计划都严格。`,
         )}
       </figcaption>
       <ul className="space-y-2">
@@ -304,15 +311,15 @@ export function StudyPage() {
               <dd>{tb(d.decided)}</dd>
             </dl>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[34rem] border-collapse text-[12.5px]">
+              <table className="w-full border-collapse text-[12.5px] sm:min-w-[34rem]">
                 <thead>
                   <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
                     <th className="py-1 pr-2 font-normal">{t("Run", "运行")}</th>
                     <th className="py-1 pr-2 text-right font-normal">{t("Rescued", "挽救")}</th>
                     <th className="py-1 pr-2 text-right font-normal">{t("Lost", "损失")}</th>
                     <th className="py-1 pr-2 text-right font-normal">p</th>
-                    <th className="py-1 pr-2 text-right font-normal">α</th>
-                    <th className="py-1 font-normal">{t("Verdict", "结论")}</th>
+                    <th className="py-1 pr-2 text-right font-normal normal-case">α</th>
+                    <th className="hidden py-1 font-normal sm:table-cell">{t("Verdict", "结论")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -321,12 +328,17 @@ export function StudyPage() {
                     const p = signTestP(r.rescued, r.lost);
                     return (
                       <tr key={r.id} className="border-b border-line/50 align-baseline" data-study-row={r.id} data-verdict={v} data-counts={`${r.rescued}/${r.lost}`}>
-                        <td className="py-1 pr-2">{tb(r.label)}</td>
+                        <td className="py-1 pr-2">
+                          {tb(r.label)}
+                          <span className={`block font-mono text-[11px] sm:hidden ${v === "passes" ? "text-accent" : v === "fails" ? "text-warn" : "text-muted"}`} data-study-verdict-phone>
+                            {tb(VERDICT[v])}
+                          </span>
+                        </td>
                         <td className="py-1 pr-2 text-right font-mono">{r.rescued}</td>
                         <td className="py-1 pr-2 text-right font-mono">{r.lost}</td>
-                        <td className="py-1 pr-2 text-right font-mono">{r.kind === "preregistered" ? (p < 0.0001 ? "< 0.0001" : round(p, 4)) : "—"}</td>
+                        <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">{r.kind === "preregistered" ? (p < 0.0001 ? "< 0.0001" : round(p, 4)) : "—"}</td>
                         <td className="py-1 pr-2 text-right font-mono">{r.alpha !== undefined ? `${round(100 * r.alpha, 2)}%` : "—"}</td>
-                        <td className={`py-1 font-mono text-[11px] ${v === "passes" ? "text-accent" : v === "fails" ? "text-warn" : "text-muted"}`}>{tb(VERDICT[v])}</td>
+                        <td className={`hidden py-1 font-mono text-[11px] sm:table-cell ${v === "passes" ? "text-accent" : v === "fails" ? "text-warn" : "text-muted"}`}>{tb(VERDICT[v])}</td>
                       </tr>
                     );
                   })}
@@ -358,6 +370,8 @@ export function StudyPage() {
         <h2 className="font-serif text-xl text-fg">{t("An open question: other tower sizes", "一个开放问题：其他积木塔尺寸")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(OPEN_TEXT)}</p>
         <SizeByFFView byFF={SIZE_LOOK_BYFF} />
+        <p className="max-w-3xl text-[13.5px]">{tb(DEFER_TEXT)}</p>
+        <DeferLookView rows={DEFER_LOOK_ROWS} wide={[7, 8]} narrow={[7]} differ={DEFER_LOOK_META.differ} added={DEFER_LOOK_META.added} instances={DEFER_LOOK_META.instances} />
       </section>
       <section className="space-y-2">
         <h2 className="font-serif text-xl text-fg">{t("Habits worth keeping", "值得保留的习惯")}</h2>

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST, SIZE_TEST, SIZE_TEST_BUDGET, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { DEFER_LOOK_TEST, type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST, SIZE_TEST, SIZE_TEST_BUDGET, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
@@ -1730,7 +1730,7 @@ export function AwareTable({ rows }: { rows: AwareRow[] }) {
   const { t } = useT();
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[30rem] border-collapse text-[12.5px]" data-aware-table>
+      <table className="w-full border-collapse text-[12.5px] sm:min-w-[30rem]" data-aware-table>
         <thead>
           <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
             <th className="py-1 pr-2 font-normal">{t("Budget", "预算")}</th>
@@ -1979,12 +1979,12 @@ export function SizeByFFView({ byFF }: { byFF: { budget: number; cells: [number,
         )}
       </p>
       <div className="overflow-x-auto">
-        <table className="border-collapse font-mono text-[11.5px]">
+        <table className="border-collapse font-mono text-[11px] sm:text-[11.5px]">
           <thead>
             <tr className="border-b border-line text-left text-[10px] uppercase tracking-widest text-muted">
-              <th className="py-1 pr-3 font-normal">h_FF</th>
+              <th className="py-1 pr-2 sm:pr-3 font-normal">h_FF</th>
               {byFF.map((b) => (
-                <th key={b.budget} className="py-1 pr-3 text-right font-normal">
+                <th key={b.budget} className="py-1 pr-2 sm:pr-3 text-right font-normal">
                   {b.budget}
                 </th>
               ))}
@@ -1993,11 +1993,11 @@ export function SizeByFFView({ byFF }: { byFF: { budget: number; cells: [number,
           <tbody>
             {ffs.map((ff) => (
               <tr key={ff} className="border-b border-line/40" data-size-byff-row={ff}>
-                <td className="py-0.5 pr-3">{ff}</td>
+                <td className="py-0.5 pr-2 sm:pr-3">{ff}</td>
                 {byFF.map((b) => {
                   const c = at(b, ff);
                   return (
-                    <td key={b.budget} className={`py-0.5 pr-3 text-right ${c && c[2] > c[1] ? "text-warn" : ""}`}>
+                    <td key={b.budget} className={`py-0.5 pr-2 sm:pr-3 text-right ${c && c[2] > c[1] ? "text-warn" : ""}`}>
                       {c ? `${c[1]}/${c[2]}` : "—"}
                     </td>
                   );
@@ -2007,6 +2007,67 @@ export function SizeByFFView({ byFF }: { byFF: { budget: number; cells: [number,
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+export type DeferPrediction = "wide" | "narrow" | "mixed";
+/** Whether deferring at h_FF 7 and 8 solves more towers than deferring at 7 alone: at every budget, at none, or at some. */
+export function deferOutcome(rows: { wideOnly: number; narrowOnly: number }[]): DeferPrediction {
+  const d = rows.map((r) => r.wideOnly - r.narrowOnly);
+  return d.every((x) => x > 0) ? "wide" : d.every((x) => x <= 0) ? "narrow" : "mixed";
+}
+
+/** What a planned test at one of the pilot's budgets would need: its counts shrunk with a = 4, one try at 5%, 80% power. */
+export function deferTestSize(row: { budget: number; wideOnly: number; narrowOnly: number }, seeds = DEFER_LOOK_TEST[1] - DEFER_LOOK_TEST[0] + 1) {
+  const d = row.wideOnly + row.narrowOnly;
+  const rate = d / seeds;
+  const sh = shrinkEvidence({ id: "defer", rescued: row.wideOnly, lost: row.narrowOnly, seeds }, 4);
+  const n = row.wideOnly > row.narrowOnly ? seedsForPower(rate * sh.share, rate * (1 - sh.share), 0.8, 0.05, 60000, 50) : null;
+  return { budget: row.budget, share: sh.share, rate, n, p: signTestP(row.wideOnly, row.narrowOnly) };
+}
+
+export function DeferLookView({ rows, wide, narrow, differ, added, instances, prediction }: { rows: { budget: number; wideOnly: number; narrowOnly: number }[]; wide: number[]; narrow: number[]; differ: number; added: number; instances: number; prediction?: DeferPrediction }) {
+  const { t } = useT();
+  const outcome = deferOutcome(rows);
+  const sizes = rows.map((r) => deferTestSize(r));
+  const at450 = sizes.find((x) => x.budget === 450) ?? sizes[0];
+  const ok = prediction === undefined || outcome === prediction;
+  const gaps = rows.map((r) => r.wideOnly - r.narrowOnly);
+  const gap = Math.min(...gaps) === Math.max(...gaps) ? `${gaps[0]}` : `${Math.min(...gaps)} to ${Math.max(...gaps)}`;
+  const near = sizes.some((x) => x.p < 0.1);
+  return (
+    <div className="space-y-1" data-select-defer-result data-select-defer-verdict={outcome} data-defer-counts={rows.map((r) => `${r.wideOnly}/${r.narrowOnly}`).join("|")} data-defer-towers={`${added}|${differ}|${instances}`} data-defer-n={sizes.map((x) => x.n ?? "—").join("|")}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[26rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Budget", "预算")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t(`h_FF ${wide.join(", ")} vs ${narrow.join(", ")}`, `h_FF ${wide.join("、")} 对 ${narrow.join("、")}`)}</th>
+              <th className="py-1 pr-2 text-right font-normal">p</th>
+              <th className="py-1 text-right font-normal">{t("Seeds a test would need", "检验所需种子")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.budget} className="border-b border-line/50" data-defer-row={r.budget}>
+                <td className="py-1 pr-2 font-mono">{r.budget}</td>
+                <td className={`py-1 pr-2 text-right font-mono ${r.wideOnly > r.narrowOnly ? "text-solution" : ""}`}>
+                  {r.wideOnly} / {r.narrowOnly}
+                </td>
+                <td className="py-1 pr-2 text-right font-mono">{round(sizes[i].p, 3)}</td>
+                <td className="py-1 text-right font-mono">{sizes[i].n === null ? "—" : sizes[i].n!.toLocaleString("en-US")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={ok ? "text-xs text-solution" : "text-xs text-warn"}>
+        {t(
+          `On ${instances} fresh 9-block towers, ${added} start at h_FF = ${wide.filter((x) => !narrow.includes(x)).join(", ")}, and on ${differ} of them the prior's choice differs from the refitted rule's. ${outcome === "wide" ? `Deferring there as well solved more towers at every budget, but only by ${gap} in ${instances.toLocaleString("en-US")}${near ? "" : ", and no row comes near 5%"}` : outcome === "narrow" ? "Deferring there as well never solved more towers" : "Deferring there as well won at some budgets and lost at others"}${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."} Shrunk towards a coin flip, the ${at450.budget} row (share ${round(at450.share, 3)}, ${round(1000 * at450.rate, 0)} disagreements per 1,000 seeds) would need ${at450.n === null ? "more seeds than any plan here" : `${at450.n.toLocaleString("en-US")} fresh seeds`} for a one-try test at 5% with 80% power. This is an exploratory pilot on seeds now seen, not a test.`,
+          `在 ${instances} 座新的 9 块积木塔上，有 ${added} 座从 h_FF = ${wide.filter((x) => !narrow.includes(x)).join("、")} 开始，其中 ${differ} 座上先验的选择与重新拟合的规则不同。${outcome === "wide" ? `在那里也让给先验，在每个预算下都多解出一些塔，但 ${instances.toLocaleString("en-US")} 座中只多 ${gap.replace(" to ", " 到 ")} 座${near ? "" : "，没有一行接近 5%"}` : outcome === "narrow" ? "在那里也让给先验从未多解出塔" : "在那里也让给先验在一些预算下赢、另一些预算下输"}${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}向抛硬币收缩后，${at450.budget} 一行（比例 ${round(at450.share, 3)}，每 1,000 个种子 ${round(1000 * at450.rate, 0)} 次分歧）需要 ${at450.n === null ? "比这里任何计划都多的种子" : `${at450.n.toLocaleString("en-US")} 个新种子`}，才能让一次 α = 5% 的检验有 80% 功效。这是在现已看过的种子上的探索性预实验，不是检验。`,
+        )}
+      </p>
     </div>
   );
 }

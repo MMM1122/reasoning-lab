@@ -1135,6 +1135,11 @@ test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs
   await expect(run9).toBeDisabled();
   await n9.getByLabel("Nine-block test prediction").selectOption("clear");
   await expect(run9).toBeEnabled();
+  const dl = page.locator("[data-portfolio] [data-priorcv] [data-select-defer]");
+  const runDl = dl.getByRole("button", { name: "▶ Look on seeds 36293–37292" });
+  await expect(runDl).toBeDisabled();
+  await dl.getByLabel("Wider deferral prediction").selectOption("wide");
+  await expect(runDl).toBeEnabled();
 });
 
 test("the study walkthrough: the story links to it, and it lays out eight decisions with every planned test and a Markdown download", async ({ page }) => {
@@ -1153,6 +1158,8 @@ test("the study walkthrough: the story links to it, and it lays out eight decisi
   await expect(s.locator('[data-alpha-seg="improved2:0.025:fail"]')).toContainText("✗ 2.5%");
   await expect(s.locator("[data-size-byff]")).toHaveAttribute("data-size-byff", "12|16|24|28|38|44");
   await expect(s.locator('[data-size-byff-row="8"] td').nth(5)).toHaveText("6/13");
+  await expect(s.locator("[data-select-defer-result]")).toHaveAttribute("data-defer-counts", "10/5|9/4|10/4");
+  await expect(s.locator("[data-select-defer-result]")).toHaveAttribute("data-defer-n", "11600|11150|7950");
   const [md] = await Promise.all([page.waitForEvent("download"), s.locator("[data-study-md]").click()]);
   expect(md.suggestedFilename()).toBe("selection-study.md");
   const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
@@ -1929,10 +1936,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: twenty-three checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: twenty-four checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(23);
+  await expect(page.locator("fieldset")).toHaveCount(24);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();

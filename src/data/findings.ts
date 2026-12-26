@@ -747,6 +747,13 @@ export const SIZE_LOOK_BYFF: { budget: number; cells: [number, number, number][]
   { budget: 500, cells: [[4, 6, 0], [5, 5, 0], [6, 14, 0], [7, 1, 12], [8, 5, 13], [9, 19, 7], [10, 14, 9], [11, 27, 3], [12, 20, 0], [13, 11, 0], [14, 5, 0]] },
 ];
 
+/** Exploratory pilot on 9-block towers, seeds 36293–37292: deferring to the prior at h_FF 7 and 8 against at 7 alone (towers only each solves). */
+export const DEFER_LOOK_ROWS: { budget: number; wideOnly: number; narrowOnly: number }[] = [
+  { budget: 400, wideOnly: 10, narrowOnly: 5 },
+  { budget: 450, wideOnly: 9, narrowOnly: 4 },
+  { budget: 500, wideOnly: 10, narrowOnly: 4 },
+];
+
 export const IMPROVED_CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
   { budget: 250, rescued: 62, lost: 5 },
   { budget: 300, rescued: 54, lost: 7 },

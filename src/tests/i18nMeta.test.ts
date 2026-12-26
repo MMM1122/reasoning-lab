@@ -3,10 +3,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
-import { SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
-import { SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
+import { DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 import { StudyPage, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -420,6 +420,25 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
   });
 
+  it("the wider-deferral pilot: h_FF 7 and 8 against 7 alone, 10/5, 9/4, 10/4, about 11,000 seeds for a test at 450, and in Chinese", () => {
+    expect(deferOutcome(DEFER_LOOK_ROWS)).toBe("wide");
+    expect(deferOutcome([{ wideOnly: 3, narrowOnly: 5 }, { wideOnly: 2, narrowOnly: 2 }])).toBe("narrow");
+    expect(deferOutcome([{ wideOnly: 3, narrowOnly: 5 }, { wideOnly: 4, narrowOnly: 2 }])).toBe("mixed");
+    expect(DEFER_LOOK_ROWS.map((r) => deferTestSize(r).n)).toEqual([11600, 11150, 7950]);
+    expect(deferTestSize(DEFER_LOOK_ROWS[1]).share).toBeCloseTo(13 / 21, 12);
+    expect(DEFER_LOOK_ROWS.every((r) => deferTestSize(r).p > 0.1)).toBe(true);
+    const props = { rows: DEFER_LOOK_ROWS, wide: [7, 8], narrow: [7], differ: 30, added: 103, instances: 1000 };
+    const texts = [visible(createElement(DeferLookView, props))];
+    for (const prediction of ["wide", "narrow", "mixed"] as const) texts.push(visible(createElement(DeferLookView, { ...props, prediction })));
+    texts.push(visible(createElement(DeferLookView, { ...props, rows: [{ budget: 400, wideOnly: 2, narrowOnly: 5 }, { budget: 450, wideOnly: 6, narrowOnly: 1 }] })));
+    expect(texts[1]).toContain("与你的预测一致");
+    expect(texts[1]).toContain("11,150");
+    expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(DeferLookView, { ...props, prediction: "wide" }));
+    expect(html).toContain('data-select-defer-verdict="wide"');
+    expect(html).toContain('data-defer-n="11600|11150|7950"');
+  });
+
   it("the 9-block test: 2,400 seeds from the look's 12 against 1 (900 at face value), its result view, and in Chinese", () => {
     const f = sizeTestPlan();
     expect([f.pilot.rescued, f.pilot.lost, f.seeds, f.n, f.raw, f.alpha, f.start, f.last]).toEqual([12, 1, 1000, 2400, 900, 0.05, SIZE_TEST[0], SIZE_TEST[1]]);
@@ -465,6 +484,9 @@ describe("the meta lab's replication in Chinese mode", () => {
       "three-way rule:0.025+,0.025+", "three-way rule at 325:0.05+", "three-way rule on 9 blocks:0.05+",
     ]);
     expect(html).toContain('data-size-byff="12|16|24|28|38|44"');
+    expect(html).toContain('data-defer-counts="10/5|9/4|10/4"');
+    expect(html).toContain('data-defer-towers="103|30|1000"');
+    expect(html).toContain('data-study-verdict-phone');
     expect([...html.matchAll(/data-study-decision="([^"]+)"/g)].map((m) => m[1])).toEqual(["fit", "single", "sequence1", "sequence2", "estimate", "threeway", "aware", "size"]);
     expect([...html.matchAll(/data-study-row="([^"]+)" data-verdict="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`)).toEqual([
       "tuned:exploratory", "fresh:check", "prereg:fails", "powered:passes", "replication:fails", "sequential:stopped",
@@ -478,6 +500,7 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(en).toContain(`| three-way rule against the improved rule at budget 325, seeds 23943–32892, a one-try sequence (α = 5%) | 31 | 12 | ${signTestP(31, 12).toFixed(4)} | 5% | passes |`);
     expect(en).toContain("Of the 15 planned tests below, 12 passed their own rule.");
     expect(en).toContain("Losses to the prior, summed over h_FF: 250: 12 · 300: 16 · 350: 24 · 400: 28 · 450: 38 · 500: 44");
+    expect(en).toContain("Deferring at h_FF 7 and 8 vs 7 alone (exploratory): 400: 10/5 · 450: 9/4 · 500: 10/4");
     expect(en).toContain('| "three-way rule at 325" | ✓ 5% |');
     expect(en).toContain("## An open question: other tower sizes");
     const zh = studyMarkdown((_en, z) => z);

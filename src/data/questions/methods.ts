@@ -570,4 +570,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The disagreement rate (13 per 1,000 seeds) carries over to the test's seeds; only the share is shrunk.", "分歧率（每 1,000 个种子 13 次）延续到检验的种子；只有比例被收缩。"),
     misconception: B("A pilot's share can be used as it is to size the test, since it was measured on real data.", "预实验的比例可以原样用来确定检验规模，因为它是在真实数据上测得的。"),
   },
+  {
+    id: "meta-reasoning-24",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "counterexample"],
+    prompt: B(
+      "The three-way rule passed planned tests on 8-block towers at budgets 325, 350 and 375, and on 9-block towers at 450, each against a rule fitted on that size's own seeds 1–180. What do these passes license?",
+      "三向规则在 8 块积木塔上预算 325、350 和 375 下，以及在 9 块积木塔上预算 450 下，都通过了计划检验，每次都是对照在该尺寸自己的种子 1–180 上拟合的规则。这些通过能支持什么结论？",
+    ),
+    options: [
+      B("The rule helps on 8- and 9-block towers of this generator at those budgets; other sizes, budgets, planners and domains each need their own check", "该规则在这个生成器的 8 块和 9 块积木塔上、在这些预算下有帮助；其他尺寸、预算、规划器和领域都各自需要检验"),
+      B("The rule helps on towers of any size, since it passed on two sizes", "该规则对任何尺寸的积木塔都有帮助，因为它在两个尺寸上都通过了"),
+      B("The rule helps in every planning domain, since blocks world is a standard benchmark", "该规则在每个规划领域都有帮助，因为积木世界是标准基准"),
+      B("Nothing, since the 9-block test used a different rule from the 8-block tests", "什么也不能支持，因为 9 块检验使用的规则与 8 块检验不同"),
+    ],
+    answer: 0,
+    why: B(
+      "Each pass is a claim about the population its seeds were drawn from: towers of that size from this lab's generator, at that budget, with these planners and costs. Two sizes are two points; the effect could shrink, vanish or reverse elsewhere. The lab has already seen that: on 7 blocks the refitted rule splits on another feature, so the three-way idea does not even apply, and at small budgets deferring at h_FF = 7 lost on both sizes. Carrying a result over is a new question with its own plan.",
+      "每次通过都是关于其种子所来自总体的结论：本实验室生成器产生的该尺寸积木塔、在该预算下、使用这些规划器和代价。两个尺寸只是两个点；效应在别处可能变小、消失或反转。实验室已经看到过：在 7 块上，重新拟合的规则按另一个特征切分，所以三向的想法根本不适用；在小预算下，在 h_FF = 7 让给先验在两个尺寸上都输了。把结果推广出去是一个新问题，需要它自己的计划。",
+    ),
+    whyNot: B(
+      "Passing on two sizes does not cover sizes between or beyond them, and a benchmark's popularity says nothing about whether this mechanism carries to other domains. The 9-block test kept the same form (defer at h_FF = 7, the refitted rule elsewhere) and only refitted the threshold on that size's own seeds, so it does tell us something: that the mechanism holds there.",
+      "在两个尺寸上通过并不能覆盖它们之间或之外的尺寸，一个基准的流行程度也不能说明这个机制是否能推广到其他领域。9 块检验保留了相同的形式（在 h_FF = 7 让给先验，其他地方用重新拟合的规则），只是在该尺寸自己的种子上重新拟合了阈值，所以它确实告诉了我们一些东西：这个机制在那里成立。",
+    ),
+    assumption: B("A planned test speaks for the population its seeds were drawn from, not for others.", "一次计划检验只代表其种子所来自的总体，而不代表其他总体。"),
+    misconception: B("A result that replicates on a second setting holds in general (external validity is assumed rather than tested).", "在第二个设置上复现的结果就普遍成立（外部效度被假定而不是被检验）。"),
+  },
 ];
