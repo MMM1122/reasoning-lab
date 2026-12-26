@@ -2352,6 +2352,9 @@ export const SIZE_LOOK_TEST: [number, number] = [32893, 33892];
 /** Towers of 9 blocks (the larger regime one size up); the budgets reach 500 because larger towers need more work. */
 export const SIZE_LOOK_BLOCKS = 9;
 export const SIZE_LOOK_BUDGETS = [250, 300, 350, 400, 450, 500];
+/** The planned test on 9-block towers: the three-way rule against the refitted rule at budget 450, one try at 5%, sized from the look's 450 row (12 against 1, shrunk with a = 4): 2,400 fresh seeds. */
+export const SIZE_TEST_BUDGET = 450;
+export const SIZE_TEST: [number, number] = [33893, 36292];
 export const sizeLookCfg = (c: LeagueInstanceConfig): LeagueInstanceConfig => ({ ...regimeLarger(c), blocks: SIZE_LOOK_BLOCKS });
 export interface SizeLookRow {
   budget: number;
@@ -2372,6 +2375,8 @@ export interface SizeLookReport {
   /** how many test towers start at each h_FF */
   ffCounts: { ff: number; n: number }[];
   rows: SizeLookRow[];
+  /** the rule against the prior at each budget, split by h_FF(start) (cells with no disagreement left out) */
+  byFF: { budget: number; cells: { ff: number; rescued: number; lost: number }[] }[];
 }
 
 export function selectionSizeLook(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets = CURVE_BUDGETS, test: [number, number] = SIZE_LOOK_TEST, defer: number[] = [7], threshold: number | undefined = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): SizeLookReport {
@@ -2409,6 +2414,18 @@ export function selectionSizeLook(cfg: LeagueInstanceConfig, p: PortfolioParams,
     differ: te.filter((m) => threeOf(m) !== ruleOf(m)).length,
     ffCounts: ffs.map((ff) => ({ ff, n: te.filter((m) => m.h0!.ff === ff).length })),
     rows,
+    byFF: budgets.map((b) => {
+      const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
+      return {
+        budget: b,
+        cells: ffs
+          .map((ff) => {
+            const at = te.filter((m) => m.h0!.ff === ff);
+            return { ff, rescued: at.filter((m) => ok(m, ruleOf(m)) && !ok(m, base.priorOf(m))).length, lost: at.filter((m) => !ok(m, ruleOf(m)) && ok(m, base.priorOf(m))).length };
+          })
+          .filter((c) => c.rescued + c.lost > 0),
+      };
+    }),
   };
 }
 

@@ -6,8 +6,8 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { AwareTable } from "./ReplicationViews";
-import { preregRows, SIZE_LOOK_ROWS, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { AwareTable, SizeByFFView } from "./ReplicationViews";
+import { preregRows, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -59,6 +59,8 @@ export function studyDecisions(): StudyDecision[] {
   const tw2Pass = signTestP(tw2.rescued, tw2.lost) < 0.025 && tw2.rescued > tw2.lost;
   const tw3 = IMPROVED_TESTS.find((x) => x.id === "threeway325")!;
   const tw3Pass = signTestP(tw3.rescued, tw3.lost) < 0.05 && tw3.rescued > tw3.lost;
+  const sz = IMPROVED_TESTS.find((x) => x.id === "size450")!;
+  const szPass = signTestP(sz.rescued, sz.lost) < 0.05 && sz.rescued > sz.lost;
   return [
     {
       id: "fit",
@@ -120,6 +122,16 @@ export function studyDecisions(): StudyDecision[] {
         ? { en: "It passed, with a share close to the plan's. Every budget where the budget-aware rule switches now has a planned test behind it, though each answers its own question; together they are not one test of the whole rule.", zh: "它通过了，比例接近计划所依据的值。随预算规则切换的每个预算现在都有计划检验作支撑，不过每次检验回答的是各自的问题；合在一起并不是对整条规则的一次检验。" }
         : { en: "It did not pass, so by the plan the switch at 325 rests on the estimate alone. The budget-aware rule could switch above 325 instead.", zh: "它没有通过，所以按计划，325 下的切换只靠估计支撑。随预算规则可以改为在 325 以上才切换。" },
     },
+    {
+      id: "size",
+      title: { en: "Does it carry over to larger towers?", zh: "它能推广到更大的积木塔吗？" },
+      knew: { en: "Every test so far used 8-block towers. An exploratory look on 9-block towers (1,000 fresh seeds, now seen) refitted the rule there: it took the same form, and deferring at h_FF = 7 lost at small budgets and won from 350 up, 12 against 1 at 450. On 7 blocks the refitted rule splits on another feature, so the idea does not apply.", zh: "到目前为止每次检验都用 8 块积木塔。在 9 块积木塔上的一次探索性观察（1,000 个新种子，现已看过）在那里重新拟合了规则：它的形式相同，在 h_FF = 7 处让给先验在小预算下会输，从 350 起会赢，450 下为 12 对 1。在 7 块时重新拟合的规则按另一个特征切分，所以这个想法不适用。" },
+      decided: { en: "A sixth sequence, \"three-way rule on 9 blocks\", one try at 5% and budget 450. Taken at face value the pilot asked for 900 seeds; shrunk with a = 4 it asked for 2,400, and the test got those.", zh: "第六个序列“9 块上的三向规则 (three-way rule on 9 blocks)”，一次尝试，α = 5%，预算 450。按表面值，预实验只需要 900 个种子；以 a = 4 收缩后需要 2,400 个，检验用了这么多。" },
+      rows: [improved("size450", 0.05)],
+      learned: szPass
+        ? { en: "It passed, so the mechanism found on 8-block towers holds on 9 blocks at a large budget. The look's split by h_FF also shows the refitted rule losing at h_FF = 8 as the budget grows, an idea for the next test rather than a result.", zh: "它通过了，所以在 8 块积木塔上发现的机制在较大预算下对 9 块也成立。观察按 h_FF 的拆分还显示，随着预算增大，重新拟合的规则在 h_FF = 8 也开始输，这是下一次检验的想法，而不是结果。" }
+        : { en: "It did not pass, so by the plan the mechanism is shown on 8-block towers only.", zh: "它没有通过，所以按计划，这个机制只在 8 块积木塔上得到证明。" },
+    },
   ];
 }
 
@@ -154,14 +166,14 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", t("## The budget-aware estimate (not a test)", "## 随预算规则的估计（不是检验）"), "");
   out.push(`| ${t("Budget", "预算")} | ${t("Budget-aware vs prior", "随预算规则对先验")} | ${t("Improved vs prior", "改进规则对先验")} | ${t("Budget-aware vs improved", "随预算规则对改进规则")} |`, "|---|---|---|---|");
   for (const r of AWARE_ROWS) out.push(`| ${r.budget} | ${r.rescued} / ${r.lost} | ${r.improved.rescued} / ${r.improved.lost} | ${r.differ ? `${r.vsImproved.rescued} / ${r.vsImproved.lost}` : t("same rule", "同一规则")} |`);
-  out.push("", t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", SIZE_LOOK_ROWS.map((r) => `${r.budget}: ${r.threeOnly} / ${r.ruleOnly}`).join(" · "));
+  out.push("", t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", `${t("Losses to the prior, summed over h_FF", "输给先验的数量，对 h_FF 求和")}: ${SIZE_LOOK_BYFF.map((b) => `${b.budget}: ${b.cells.reduce((a, c) => a + c[2], 0)}`).join(" · ")}`);
   out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
 }
 
 const OPEN_TEXT: Text = {
-  en: "Every test above used 8-block towers. An exploratory look on 9-block towers (1,000 fresh seeds, now seen) refitted the rule there and found it takes the same form. Deferring to the prior at h_FF = 7 loses at small budgets and wins from 350 up, with the turn a little later than on 8 blocks. The counts below are the three-way rule's wins against the rule's at each budget. It suggests a planned test at a larger budget on fresh seeds; it is not one.",
-  zh: "上面每次检验都用 8 块的积木塔。在 9 块积木塔上的一次探索性观察（1,000 个新种子，现已看过）在那里重新拟合了规则，发现它的形式相同。在 h_FF = 7 处让给先验，在小预算下会输，从 350 起会赢，转折比 8 块时稍晚。下面的计数是每个预算下三向规则对规则的胜负。它提出了一个在新种子上、较大预算下的计划检验；它本身不是检验。",
+  en: "On 9-block towers the refitted rule's losses to the prior grow with the budget, and not only at h_FF = 7: by 450 the h_FF = 8 cell loses too, and losses begin at 9 to 11. (The split below is from the look's seeds, so it is exploratory.) Whether deferring at h_FF = 8 as well would help at large budgets is a question for a new plan and fresh seeds.",
+  zh: "在 9 块积木塔上，重新拟合的规则输给先验的数量随预算增长，而且不只在 h_FF = 7：到 450 时 h_FF = 8 一格也会输，9 到 11 也开始出现损失。（下面的拆分来自观察所用的种子，所以是探索性的。）在较大预算下，是否在 h_FF = 8 也让给先验会有帮助，是需要新计划和新种子的问题。",
 };
 
 const HABITS: Text[] = [
@@ -172,7 +184,7 @@ const HABITS: Text[] = [
   { en: "A pattern found after looking is a hypothesis. Give it its own plan and its own seeds.", zh: "看过之后发现的模式是一个假设。给它自己的计划和自己的种子。" },
 ];
 
-const SEQ_ZH: Record<string, string> = { "selection rule": "选择规则", "improved rule": "改进规则", "improved rule at 300": "300 下的改进规则", "three-way rule": "三向规则", "three-way rule at 325": "325 下的三向规则" };
+const SEQ_ZH: Record<string, string> = { "selection rule": "选择规则", "improved rule": "改进规则", "improved rule at 300": "300 下的改进规则", "three-way rule": "三向规则", "three-way rule at 325": "325 下的三向规则", "three-way rule on 9 blocks": "9 块上的三向规则" };
 
 export interface AlphaGroup {
   /** the sequence's name, or the test's id when it was planned on its own */
@@ -345,9 +357,7 @@ export function StudyPage() {
       <section className="space-y-2" data-study-open>
         <h2 className="font-serif text-xl text-fg">{t("An open question: other tower sizes", "一个开放问题：其他积木塔尺寸")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(OPEN_TEXT)}</p>
-        <p className="font-mono text-[12px]" data-study-open-rows={SIZE_LOOK_ROWS.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join("|")}>
-          {SIZE_LOOK_ROWS.map((r) => `${r.budget}: ${r.threeOnly} / ${r.ruleOnly}`).join(" · ")}
-        </p>
+        <SizeByFFView byFF={SIZE_LOOK_BYFF} />
       </section>
       <section className="space-y-2">
         <h2 className="font-serif text-xl text-fg">{t("Habits worth keeping", "值得保留的习惯")}</h2>

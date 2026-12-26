@@ -18,7 +18,7 @@ import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
 import { AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
-import { AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
+import { SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { round, wilson } from "@/lib/statistics/stats";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are twenty-two, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22].map((n) => `meta-reasoning-${n}`));
+  it("are twenty-three, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -310,6 +310,14 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(AWARE_TEST).toEqual([21943, 23942]);
     expect(THREEWAY325_TEST).toEqual([23943, 32892]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-22")!.answer).toBe(0);
+    // question 23: the 9-block look's 450 row, sized raw (900) and shrunk with a = 4 (2,400), and the raw size's power at the shrunk share
+    const r450 = SIZE_LOOK_ROWS.find((r) => r.budget === 450)!;
+    expect([r450.threeOnly, r450.ruleOnly]).toEqual([12, 1]);
+    const rate = 13 / 1000;
+    expect(seedsForPower(rate * 12 / 13, rate / 13, 0.8, 0.05, 30000, 50)).toBe(900);
+    expect(seedsForPower(rate * 16 / 21, rate * 5 / 21, 0.8, 0.05, 30000, 50)).toBe(2400);
+    expect(round(signTestPower(900, rate * 16 / 21, rate * 5 / 21, 0.05), 2)).toBe(0.33);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-23")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

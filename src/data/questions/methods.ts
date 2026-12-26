@@ -543,4 +543,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The 325 question was asked because the estimate's row looked promising; the test's seeds were fixed in the plan before they were run.", "之所以问 325，是因为估计中那一行看起来有希望；检验的种子在运行之前已在计划中固定。"),
     misconception: B("Seeds that no test had used are fresh for any question, even one chosen after seeing them.", "没有被检验用过的种子对任何问题都是新的，即使问题是看到它们之后才选的。"),
   },
+  {
+    id: "meta-reasoning-23",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["calculation", "assumption"],
+    prompt: B(
+      "On 1,000 seeds of 9-block towers, the three-way rule beat the rule 12 against 1 at budget 450. Taken at face value (a share of 12/13 ≈ 0.92), 900 fresh seeds give 80% power at α = 5%. Shrunk with a = 4, (12 + 4) / (13 + 8) ≈ 0.76, the plan asks for 2,400. If the true share were 0.76, what power would the 900-seed test have, and why shrink?",
+      "在 1,000 个 9 块积木塔种子上，三向规则在预算 450 下以 12 对 1 胜过规则。按表面值（比例 12/13 ≈ 0.92），900 个新种子在 α = 5% 下有 80% 功效。以 a = 4 收缩，(12 + 4) / (13 + 8) ≈ 0.76，计划需要 2,400 个。如果真实比例是 0.76，900 个种子的检验功效是多少？为什么要收缩？",
+    ),
+    options: [
+      B("About 33%: a lopsided pilot on few disagreements usually overstates the share, so sizing on it leaves the test likely to miss a real effect", "约 33%：分歧很少时，一边倒的预实验通常会高估比例，所以按它确定规模会让检验很可能错过真实效应"),
+      B("Still about 80%, since power depends only on the number of seeds", "仍约 80%，因为功效只取决于种子数"),
+      B("About 95%, since a smaller share is easier to detect", "约 95%，因为比例越小越容易检测"),
+      B("It cannot be computed without running the test", "不运行检验就无法计算"),
+    ],
+    answer: 0,
+    why: B(
+      "Power depends on the share as well as the seeds: at 0.76 and 13 disagreements per 1,000 seeds, 900 seeds give about 33% power (checked by signTestPower). With only 13 disagreements, a pilot of 12 against 1 is far more extreme than the share it estimates is likely to be, the same pull that made earlier pilots look rosier than the tests that followed. Shrinking towards a coin flip with a = 4 adds four imagined wins and four losses, so the plan pays for more seeds rather than risk an underpowered test.",
+      "功效既取决于种子数也取决于比例：在比例 0.76、每 1,000 个种子 13 次分歧时，900 个种子的功效约为 33%（由 signTestPower 检查）。只有 13 次分歧时，12 对 1 的预实验很可能比它所估计的比例极端得多，正是这种拉力让早先的预实验看起来比之后的检验更乐观。以 a = 4 向抛硬币收缩，相当于加上四次假想的赢和四次假想的输，所以计划宁愿多付种子，也不冒功效不足的风险。",
+    ),
+    whyNot: B(
+      "The same number of seeds gives less power when the share is closer to a coin flip, not more. Power for a planned sign test is computed before running it, from an assumed share and disagreement rate; that is what the plan does.",
+      "当比例更接近抛硬币时，同样的种子数给出的功效更低，而不是更高。计划中的符号检验的功效是在运行之前，根据假定的比例和分歧率计算的；计划正是这样做的。",
+    ),
+    assumption: B("The disagreement rate (13 per 1,000 seeds) carries over to the test's seeds; only the share is shrunk.", "分歧率（每 1,000 个种子 13 次）延续到检验的种子；只有比例被收缩。"),
+    misconception: B("A pilot's share can be used as it is to size the test, since it was measured on real data.", "预实验的比例可以原样用来确定检验规模，因为它是在真实数据上测得的。"),
+  },
 ];
