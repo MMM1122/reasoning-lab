@@ -3,11 +3,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
-import { AwareResult, awareOutcome, ThreeWayPlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { AWARE_TEST, THREEWAY2_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
-import { StudyPage } from "@/labs/meta-reasoning/StudyPage";
+import { StudyPage, studyMarkdown } from "@/labs/meta-reasoning/StudyPage";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -97,6 +97,7 @@ describe("the meta lab's replication in Chinese mode", () => {
       "improved4=18 / 2 · p &lt; 0.001",
       "threeway=30 / 6 · p &lt; 0.001",
       "threeway2=19 / 3 · p &lt; 0.001",
+      "threeway325=31 / 12 · p = 0.005",
     ]);
   });
 
@@ -308,9 +309,9 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(html).toContain('data-picks="17/3/0"');
   });
 
-  it("the findings' table of pre-registered tests: thirteen rows, ten passing their own α, nine surviving Holm, and in Chinese", () => {
+  it("the findings' table of pre-registered tests: fourteen rows, eleven passing their own α, ten surviving Holm, and in Chinese", () => {
     const html = renderToStaticMarkup(createElement(PreregTable, { go: () => undefined }));
-    expect(html).toContain('data-findings-prereg="13|10|9"');
+    expect(html).toContain('data-findings-prereg="14|11|10"');
     expect([...html.matchAll(/data-prereg-row="([^"]+)" data-own="([^"]+)" data-holm="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}:${m[3]}`)).toEqual([
       "prereg:fail:fail",
       "powered:pass:fail",
@@ -324,18 +325,19 @@ describe("the meta lab's replication in Chinese mode", () => {
       "improved4:pass:pass",
       "threeway:pass:pass",
       "threeway2:pass:pass",
+      "threeway325:pass:pass",
       "domains:pass:pass",
     ]);
-    expect(html).toContain('data-within="10"');
+    expect(html).toContain('data-within="11"');
     const text = visible(createElement(PreregTable, { go: () => undefined }));
     expect(text).toContain("3 次中的第 2 次（selection rule）");
     expect(leftovers(text, ALLOWED)).toEqual([]);
     // the Markdown in both languages: one row per test, and in Chinese no English outside the kept terms
     const en = preregMarkdown();
     expect(en.startsWith("# Pre-registered tests")).toBe(true);
-    expect(en.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Test"))).toHaveLength(13);
+    expect(en.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Test"))).toHaveLength(14);
     expect(en).toContain('| improved rule at 300 | "improved rule" 2 of 2 | 2.5% | 11 | 3 | 0.0574 | fails | 0.0574 |');
-    expect(en).toContain("10 pass their own rule; 10 pass within their sequence; 9 survive Holm over all tests.");
+    expect(en).toContain("11 pass their own rule; 11 pass within their sequence; 10 survive Holm over all tests.");
     // the three-way rule's two tries: weighted Holm doubles the smaller p (weight 1/2); once it is rejected, try 2 keeps its own p
     expect(en).toContain(`| three-way rule vs improved, at 350 | "three-way rule" 1 of 2 | 2.5% | 30 | 6 | < 0.0001 | passes | ${(2 * signTestP(30, 6)).toFixed(4)} |`);
     expect(en).toContain(`| three-way rule vs improved, at 375 | "three-way rule" 2 of 2 | 2.5% | 19 | 3 | ${signTestP(19, 3).toFixed(4)} | passes | ${signTestP(19, 3).toFixed(4)} |`);
@@ -382,6 +384,23 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(html).toContain('data-pilot="15/2"');
   });
 
+  it("the three-way rule at 325: a one-try plan sized from the budget-aware estimate (11 against 3), 8,950 seeds at 5%, and its views in Chinese", () => {
+    const f = threeWayPlan(3);
+    expect([f.budget, f.pilot.rescued, f.pilot.lost, f.seeds, f.n, f.alpha, f.start, f.last, f.left]).toEqual([325, 11, 3, 2000, 8950, 0.05, THREEWAY325_TEST[0], THREEWAY325_TEST[1], 0]);
+    expect(f.share).toBeCloseTo(15 / 22, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, defer: [7], budget: 325, testSeeds: THREEWAY325_TEST, instances: 8950, differ: 141, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(ThreeWay325PlanView))];
+    for (const [threeOnly, improvedOnly] of [[31, 12], [20, 14], [5, 9]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(ThreeWayResult, { report: { ...base, threeOnly, improvedOnly }, prediction, which: 3 })));
+    expect(texts[1]).toContain("325 下的检验通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(ThreeWay325PlanView));
+    expect(html).toMatch(/data-select-threeway-plan="8950\|0\.05\|23943\|32892\|80"/);
+    expect(html).toContain('data-pilot="11/3"');
+  });
+
   it("the budget-aware rule's estimate: its table, the verdict on the prediction, and its view in Chinese", () => {
     const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
     const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
@@ -397,16 +416,25 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
   });
 
-  it("the study walkthrough page: six decisions, thirteen planned tests, ten passing, and in Chinese", () => {
+  it("the study walkthrough page: seven decisions, fourteen planned tests, eleven passing, its Markdown, and in Chinese", () => {
     const html = renderToStaticMarkup(createElement(StudyPage));
-    expect(html).toContain('data-study-page="6|13|10"');
-    expect([...html.matchAll(/data-study-decision="([^"]+)"/g)].map((m) => m[1])).toEqual(["fit", "single", "sequence1", "sequence2", "estimate", "threeway"]);
+    expect(html).toContain('data-study-page="7|14|11"');
+    expect(html).toContain('data-study-md="zh"');
+    expect([...html.matchAll(/data-study-decision="([^"]+)"/g)].map((m) => m[1])).toEqual(["fit", "single", "sequence1", "sequence2", "estimate", "threeway", "aware"]);
     expect([...html.matchAll(/data-study-row="([^"]+)" data-verdict="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`)).toEqual([
       "tuned:exploratory", "fresh:check", "prereg:fails", "powered:passes", "replication:fails", "sequential:stopped",
       "fifth:passes", "b300pilot:exploratory", "try2:passes", "v6pilot:exploratory", "try3:passes",
       "improvedpilot:exploratory", "improved1:passes", "improved300pilot:exploratory", "improved2:fails",
-      "improvedest:estimate", "improved3:passes", "improved4:passes", "threeway1:passes", "threeway2:passes",
+      "improvedest:estimate", "improved3:passes", "improved4:passes", "threeway1:passes", "threeway2:passes", "threeway325:passes",
     ]);
+    const en = studyMarkdown();
+    expect(en.startsWith("# How the selection study was run")).toBe(true);
+    expect(en.split("\n").filter((l) => /^## \d\. /.test(l))).toHaveLength(7);
+    expect(en).toContain(`| three-way rule against the improved rule at budget 325, seeds 23943–32892, a one-try sequence (α = 5%) | 31 | 12 | ${signTestP(31, 12).toFixed(4)} | 5% | passes |`);
+    expect(en).toContain("Of the 14 planned tests below, 11 passed their own rule.");
+    const zh = studyMarkdown((_en, z) => z);
+    expect(zh.startsWith("# 选择研究是怎样进行的")).toBe(true);
+    expect(leftovers(zh, new Set([...ALLOWED, "IV"]))).toEqual([]);
     expect(html).toContain("两次都通过了，所以在 h_FF = 7 处让给先验在 350 和 375 下都有帮助。");
     const text = visible(createElement(StudyPage));
     expect(text).toContain("选择研究是怎样进行的");

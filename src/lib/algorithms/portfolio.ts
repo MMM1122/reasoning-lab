@@ -2294,6 +2294,9 @@ export const THREEWAY2_TEST: [number, number] = [17643, 21942];
  * improved rule, at each budget on one fresh set of seeds.
  */
 export const AWARE_TEST: [number, number] = [21943, 23942];
+/** The three-way rule at 325, a one-try sequence at 5%, sized from the budget-aware estimate's 325 row (11 against 3): 8,950 fresh seeds. */
+export const THREEWAY325_BUDGET = 325;
+export const THREEWAY325_TEST: [number, number] = [23943, 32892];
 export interface AwareRow {
   budget: number;
   /** the budget-aware rule's member solves the tower and the prior's does not, and the reverse */

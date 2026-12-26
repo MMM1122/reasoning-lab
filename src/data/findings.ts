@@ -301,6 +301,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 19, lost: 3, preregistered: true },
   },
   {
+    id: "threeway325",
+    block: "data-select-threeway325",
+    question: { en: "Does the three-way rule beat the improved rule at budget 325, where the budget-aware rule first switches to it? A one-try sequence at 5%, on 8,950 fresh seeds sized from the budget-aware estimate's 325 row.", zh: "在随预算规则首次换用三向规则的预算 325 下，三向规则胜过改进规则吗？一个只有一次尝试、α = 5% 的序列，在由随预算规则估计中 325 一行确定的 8,950 个新种子上运行。" },
+    result: { en: "Yes: on seeds 23943–32892 the two rules choose differently on 141 towers; only the three-way rule's choice solves 31 and only the improved rule's 12, p ≈ 0.005, below 5%. The share (0.72) is close to what the plan was sized for. With 350 and 375 already passed, the switch above 300 now has a planned test at every budget the budget-aware rule uses it.", zh: "能：在种子 23943–32892 上，两条规则在 141 个积木塔上选择不同；只有三向规则的选择能解出的有 31 个，只有改进规则的有 12 个，p ≈ 0.005，低于 5%。比例 (0.72) 接近计划所依据的值。加上已通过的 350 和 375，300 以上的切换在随预算规则用到它的每个预算下都有了计划检验。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 31, lost: 12, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -598,6 +607,7 @@ export const PREREG_PLANS: Record<string, { label: { en: string; zh: string }; a
   improved4: { label: { en: "improved rule at 350", zh: "改进规则，350 下" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 2, tries: 2, rule: "front" } },
   threeway: { label: { en: "three-way rule vs improved, at 350", zh: "三向规则对改进规则，350 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 1, tries: 2, rule: "front" } },
   threeway2: { label: { en: "three-way rule vs improved, at 375", zh: "三向规则对改进规则，375 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 2, tries: 2, rule: "front" } },
+  threeway325: { label: { en: "three-way rule vs improved, at 325", zh: "三向规则对改进规则，325 下" }, alpha: 0.05, sequence: { name: "three-way rule at 325", index: 1, tries: 1, rule: "front" } },
   domains: { label: { en: "road delivery, per-domain rule", zh: "道路配送，按领域的规则" }, alpha: 0.05 },
 };
 
@@ -684,6 +694,7 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
   { id: "improved4", label: { en: "improved rule against the prior at budget 350, seeds 11193–11592, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 350，种子 11193–11592，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [11193, 11592], kind: "preregistered", budget: 350 },
   { id: "threeway1", label: { en: "three-way rule (the prior's choice at h_FF = 7) against the improved rule at budget 350, seeds 11593–17642, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "三向规则（在 h_FF = 7 处用先验的选择）对改进规则，预算 350，种子 11593–17642，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 30, lost: 6, seeds: [11593, 17642], kind: "preregistered", budget: 350 },
   { id: "threeway2", label: { en: "three-way rule against the improved rule at budget 375, seeds 17643–21942, try 2 of 2 (α = 2.5%)", zh: "三向规则对改进规则，预算 375，种子 17643–21942，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 19, lost: 3, seeds: [17643, 21942], kind: "preregistered", budget: 375 },
+  { id: "threeway325", label: { en: "three-way rule against the improved rule at budget 325, seeds 23943–32892, a one-try sequence (α = 5%)", zh: "三向规则对改进规则，预算 325，种子 23943–32892，只有一次尝试的序列（α = 5%）" }, rescued: 31, lost: 12, seeds: [23943, 32892], kind: "preregistered", budget: 325 },
   { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 

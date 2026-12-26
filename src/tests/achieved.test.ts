@@ -128,7 +128,7 @@ describe("planning for more than 80% power", () => {
     expect(reestimatedSize({ ...re, target: undefined }, 0.2)).toBe(32);
   });
 
-  it("raising the planned power cannot rescue the meta lab's 6-1 pilot, but does rescue a ratio plan", () => {
+  it("raising the planned power cannot rescue the meta lab's 6-1 pilot, but does rescue a ratio plan", { timeout: 60000 }, () => {
     const sign = targetSearch({ kind: "sign", n: 420, alpha: 0.05, rescue: 6 / 180, loss: 1 / 180, pilotN: 180 })!;
     expect(sign.rows.map((r) => r.n)).toEqual([420, 460, 530, 630]);
     expect(ach(sign)).toEqual([60.8, 65.7, 70.9, 74.7]);

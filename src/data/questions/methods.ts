@@ -489,4 +489,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The cell, and the reading of what happens inside it, were chosen after the curve was seen; the fresh seeds of a later test played no part in that choice.", "这一格以及对格内情况的解读，是在看到曲线之后选的；之后检验的新种子没有参与这一选择。"),
     misconception: B("A subgroup picked after seeing the data can be tested with the same data, or tells you nothing at all.", "看到数据后挑出的子组可以用同样的数据检验，或者完全不能说明任何东西。"),
   },
+  {
+    id: "meta-reasoning-21",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "On one set of 2,000 fresh towers, the budget-aware rule beats the improved rule 11 against 3 at budget 325, 12 against 2 at 350 and 12 against 2 at 375. Someone adds these up to 35 against 7 and runs a sign test, getting p < 0.0001. Why is that p-value not a fair summary?",
+      "在同一组 2,000 座新积木塔上，随预算规则在预算 325 下以 11 对 3、350 下以 12 对 2、375 下以 12 对 2 胜过改进规则。有人把它们加起来得到 35 对 7，并做符号检验，得到 p < 0.0001。为什么这个 p 值不是公平的总结？",
+    ),
+    options: [
+      B("The three budgets reuse the same towers, so mostly the same wins are counted up to three times", "三个预算重复使用同一批积木塔，所以大多是同样的胜利被计了最多三次"),
+      B("A sign test cannot be used on counts above 30", "符号检验不能用于大于 30 的计数"),
+      B("The budgets differ, so the wins cannot be compared at all", "预算不同，所以这些胜利根本无法比较"),
+      B("Adding counts is fine; the only problem is that 325 was never tested on its own", "把计数相加没有问题；唯一的问题是 325 从未被单独检验"),
+    ],
+    answer: 0,
+    why: B(
+      "A sign test treats every win and loss as an independent tower. Here each budget is scored on the same 2,000 towers, and a tower the three-way rule rescues at 325 is usually rescued again at 350 and 375 (the two rules choose differently on the same 34 towers at every budget). Summing counts many towers two or three times, so the summed test acts as if it had about three times the evidence. A fair summary keeps the budgets apart, or tests each on its own fresh seeds.",
+      "符号检验把每一次胜负都当作一座独立的积木塔。这里每个预算都在同样 2,000 座塔上评分，三向规则在 325 下挽救的一座塔，通常在 350 和 375 下也会被再次挽救（两条规则在每个预算下都在同样 34 座塔上选择不同）。相加会把许多塔计两次或三次，所以合计的检验好像拥有约三倍的证据。公平的总结是把各预算分开，或者在各自的新种子上分别检验。",
+    ),
+    whyNot: B(
+      "The exact sign test works for any number of disagreements. Results at different budgets can be compared side by side, and that is what the table does. Testing 325 on its own is a separate question; even if it were tested, adding the three budgets' counts would still double count towers.",
+      "精确符号检验适用于任意数量的分歧。不同预算下的结果可以并排比较，表格正是这样做的。单独检验 325 是另一个问题；即使检验过，把三个预算的计数相加仍会重复计算积木塔。",
+    ),
+    assumption: B("The three rows are scored on the same towers, so a tower's outcome at one budget is strongly tied to its outcome at the next.", "三行在同一批积木塔上评分，所以一座塔在一个预算下的结果与它在下一个预算下的结果紧密相关。"),
+    misconception: B("Counts from several analyses of the same data can be pooled as if they were new data.", "对同一数据做的几次分析所得的计数，可以当作新数据合并。"),
+  },
 ];

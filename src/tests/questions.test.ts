@@ -18,7 +18,7 @@ import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
 import { signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
-import { CURVE_FF7, holmAdjust } from "@/data/findings";
+import { AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { round, wilson } from "@/lib/statistics/stats";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are twenty, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((n) => `meta-reasoning-${n}`));
+  it("are twenty-one, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -297,6 +297,14 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(CURVE_FF7.improved[4]).toEqual([1, 10]);
     expect(CURVE_FF7.rule[0]).toEqual([9, 3]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-20")!.answer).toBe(0);
+    // question 21: the budget-aware rows above 300 against the improved rule, their sum, and the same 34 differing towers at each budget
+    const above = AWARE_ROWS.filter((r) => r.budget > 300);
+    expect(above.map((r) => [r.vsImproved.rescued, r.vsImproved.lost])).toEqual([[11, 3], [12, 2], [12, 2]]);
+    expect(above.reduce((a, r) => [a[0] + r.vsImproved.rescued, a[1] + r.vsImproved.lost], [0, 0])).toEqual([35, 7]);
+    expect(signTestP(35, 7)).toBeLessThan(0.0001);
+    expect(above.map((r) => r.differ)).toEqual([34, 34, 34]);
+    expect(AWARE_ROWS[0].differ + AWARE_ROWS[1].differ).toBe(0);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-21")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

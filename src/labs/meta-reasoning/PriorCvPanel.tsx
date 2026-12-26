@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, AWARE_TEST, type AwareReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWayResult, AwareResult, type AwarePrediction, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -137,7 +137,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [cellWhich, setCellWhich] = useState<"rule" | "improved">("rule");
   const [threeWay, setThreeWay] = useState<{ report: ThreeWayReport; key: string; prediction: PreregOutcome } | null>(null);
   const [threeWayPrediction, setThreeWayPrediction] = useState<PreregOutcome | "">("");
-  const [twRun, setTwRun] = useState<1 | 2>(1);
+  const [twRun, setTwRun] = useState<1 | 2 | 3>(1);
+  const [threeWay325, setThreeWay325] = useState<{ report: ThreeWayReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [threeWay325Prediction, setThreeWay325Prediction] = useState<PreregOutcome | "">("");
   const [threeWay2, setThreeWay2] = useState<{ report: ThreeWayReport; key: string; prediction: PreregOutcome } | null>(null);
   const [threeWay2Prediction, setThreeWay2Prediction] = useState<PreregOutcome | "">("");
   const [aware, setAware] = useState<{ report: AwareReport; key: string; prediction: AwarePrediction } | null>(null);
@@ -524,6 +526,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     setTwRun(2);
     jobs.run({ kind: "selectthreeway", cfg, seeds: Array.from({ length: THREEWAY2_TEST[1] - THREEWAY2_TEST[0] + 1 }, (_, i) => i + THREEWAY2_TEST[0]), params, budget: THREEWAY2_BUDGET, test: THREEWAY2_TEST }).then(
       (r) => r.kind === "selectthreeway" && setThreeWay2({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runThreeWay325 = () => {
+    if (threeWay325Prediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = threeWay325Prediction;
+    setTwRun(3);
+    jobs.run({ kind: "selectthreeway", cfg, seeds: Array.from({ length: THREEWAY325_TEST[1] - THREEWAY325_TEST[0] + 1 }, (_, i) => i + THREEWAY325_TEST[0]), params, budget: THREEWAY325_BUDGET, test: THREEWAY325_TEST }).then(
+      (r) => r.kind === "selectthreeway" && setThreeWay325({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -2864,6 +2877,41 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {aware && aware.key === msKey && <AwareResult report={aware.report} prediction={aware.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-threeway325>
+            <p className="text-xs text-muted">
+              {t(
+                `The budget-aware rule switches to the three-way rule above 300, but no test has asked about budget ${THREEWAY325_BUDGET}. This asks it once, as a sequence of its own with the whole 5%, sized from the estimate's ${THREEWAY325_BUDGET} row. The rules differ on so few towers that it needs many seeds: about ten minutes in the background worker.`,
+                `随预算规则在 300 以上换成三向规则，但还没有检验问过预算 ${THREEWAY325_BUDGET}。这里问一次，作为一个独立序列，用全部 5%，规模由估计中 ${THREEWAY325_BUDGET} 一行确定。两条规则只在很少的积木塔上不同，所以需要很多种子：后台线程 (worker) 中约十分钟。`,
+              )}
+            </p>
+            <ThreeWay325PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${THREEWAY325_BUDGET} on seeds ${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]} the three-way rule will…`, `在预算 ${THREEWAY325_BUDGET}、种子 ${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]} 上，三向规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={threeWay325Prediction} onChange={(e) => setThreeWay325Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Three-way rule at 325 prediction", "三向规则 325 下的预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass (p < 0.05)", "通过（p < 0.05）")}</option>
+                <option value="direction">{t("win more, but not below 0.05", "赢得更多，但没有低于 0.05")}</option>
+                <option value="reversed">{t("win no more than the improved rule", "不比改进规则赢得更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runThreeWay325} disabled={running || threeWay325Prediction === ""}>
+                {jobs.running === "selectthreeway" && twRun === 3 ? t("Running…", "运行中…") : t(`▶ Run once on ${THREEWAY325_TEST[1] - THREEWAY325_TEST[0] + 1} fresh seeds (${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]})`, `▶ 在 ${THREEWAY325_TEST[1] - THREEWAY325_TEST[0] + 1} 个新种子（${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]}）上运行一次`)}
+              </button>
+              {jobs.running === "selectthreeway" && twRun === 3 && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectthreeway" && twRun === 3 && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {threeWay325 && threeWay325.key === msKey && <ThreeWayResult report={threeWay325.report} prediction={threeWay325.prediction} which={3} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-study-block>
             <p className="text-xs text-muted">

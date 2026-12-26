@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useT } from "@/hooks/useT";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
+import { buttonClass } from "@/components/simulation/Controls";
+import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { AwareTable } from "./ReplicationViews";
@@ -55,6 +57,8 @@ export function studyDecisions(): StudyDecision[] {
   const c350 = IMPROVED_CURVE_ROWS.find((x) => x.budget === 350)!;
   const tw2 = IMPROVED_TESTS.find((x) => x.id === "threeway2")!;
   const tw2Pass = signTestP(tw2.rescued, tw2.lost) < 0.025 && tw2.rescued > tw2.lost;
+  const tw3 = IMPROVED_TESTS.find((x) => x.id === "threeway325")!;
+  const tw3Pass = signTestP(tw3.rescued, tw3.lost) < 0.05 && tw3.rescued > tw3.lost;
   return [
     {
       id: "fit",
@@ -103,11 +107,62 @@ export function studyDecisions(): StudyDecision[] {
       decided: { en: "A three-way rule: the prior's choice at h_FF = 7 and the improved rule elsewhere. A fourth sequence, \"three-way rule\": try 1 at 350, try 2 at 375, each sized from both curves' h_FF = 7 cells. The cells also showed the change would lose at 250, so it was never asked there.", zh: "一条三向规则：在 h_FF = 7 处用先验的选择，其他地方用改进规则。第四个序列“三向规则 (three-way rule)”：第 1 次在 350 下，第 2 次在 375 下，各由两条曲线的 h_FF = 7 一格确定规模。这些格子也显示该改动在 250 下会输，所以从未在那里提问。" },
       rows: [improved("threeway1", 0.025), improved("threeway2", 0.025)],
       learned: tw2Pass
-        ? { en: "Both tries passed, so deferring at h_FF = 7 helps at 350 and 375. It is a rule for the larger budgets: at 250 it would lose. All four sequences are now spent.", zh: "两次都通过了，所以在 h_FF = 7 处让给先验在 350 和 375 下都有帮助。它是一条用于较大预算的规则：在 250 下它会输。四个序列现已全部用完。" }
+        ? { en: "Both tries passed, so deferring at h_FF = 7 helps at 350 and 375. It is a rule for the larger budgets: at 250 it would lose. All four sequences so far are spent.", zh: "两次都通过了，所以在 h_FF = 7 处让给先验在 350 和 375 下都有帮助。它是一条用于较大预算的规则：在 250 下它会输。到此为止的四个序列都已用完。" }
         : { en: "Try 1 passed at 350, but try 2 did not pass at 375, so by the plan the evidence covers 350 only. All four sequences are now spent.", zh: "第 1 次在 350 下通过，但第 2 次在 375 下没有通过，所以按计划，证据只覆盖 350。四个序列现已全部用完。" },
+    },
+    {
+      id: "aware",
+      title: { en: "One rule for every budget, and its gap at 325", zh: "一条适用于各预算的规则，以及它在 325 的缺口" },
+      knew: { en: "Put together, the tests suggest a budget-aware rule: the improved rule up to 300 and the three-way rule above. An estimate on fresh seeds (below) showed it gaining at 325 too, but no test had asked about 325.", zh: "合在一起，这些检验提出了一条随预算变化的规则：300 及以下用改进规则，以上用三向规则。新种子上的估计（见下）显示它在 325 下也有收益，但还没有检验问过 325。" },
+      decided: { en: "A fifth sequence, \"three-way rule at 325\", with a single try and the whole 5%, sized from the estimate's 325 row. The estimate's seeds were fresh but already seen, so the test got new ones.", zh: "第五个序列“325 下的三向规则 (three-way rule at 325)”，只有一次尝试，用全部 5%，规模由估计中 325 一行确定。估计用的种子是新的但已看过，所以检验用了另一批新种子。" },
+      rows: [improved("threeway325", 0.05)],
+      learned: tw3Pass
+        ? { en: "It passed, with a share close to the plan's. Every budget where the budget-aware rule switches now has a planned test behind it, though each answers its own question; together they are not one test of the whole rule.", zh: "它通过了，比例接近计划所依据的值。随预算规则切换的每个预算现在都有计划检验作支撑，不过每次检验回答的是各自的问题；合在一起并不是对整条规则的一次检验。" }
+        : { en: "It did not pass, so by the plan the switch at 325 rests on the estimate alone. The budget-aware rule could switch above 325 instead.", zh: "它没有通过，所以按计划，325 下的切换只靠估计支撑。随预算规则可以改为在 325 以上才切换。" },
     },
   ];
 }
+
+type Tr = (en: string, zh: string) => string;
+const cell = (x: string) => x.replace(/\|/g, "\\|");
+
+/** The whole page as Markdown in the page's language: each decision with its table, the budget-aware estimate and the habits. */
+export function studyMarkdown(t: Tr = (en) => en): string {
+  const tb = (b: Text) => t(b.en, b.zh);
+  const decisions = studyDecisions();
+  const planned = decisions.flatMap((d) => d.rows).filter((r) => r.kind === "preregistered" || r.kind === "sequential");
+  const passed = planned.filter((r) => rowVerdict(r) === "passes" || rowVerdict(r) === "stopped").length;
+  const out = [
+    t("# How the selection study was run", "# 选择研究是怎样进行的"),
+    "",
+    t(
+      `An exploratory research sandbox: every count comes from the Meta-Reasoning Lab's browser simulations and is pinned by a unit test. Of the ${planned.length} planned tests below, ${passed} passed their own rule. Rescued counts towers the rule's choice solved within the budget and the prior's did not; lost counts the reverse.`,
+      `探索性研究沙盒：每个计数都来自元推理实验室的浏览器模拟，并由单元测试固定。下面 ${planned.length} 次计划检验中，有 ${passed} 次通过了自己的规则。挽救 (rescued) 计的是规则的选择在预算内解出、而先验的选择没有解出的积木塔；损失 (lost) 计的是相反的情况。`,
+    ),
+  ];
+  decisions.forEach((d, i) => {
+    out.push("", `## ${i + 1}. ${tb(d.title)}`, "", `**${t("What we knew", "已知")}.** ${tb(d.knew)}`, "", `**${t("Decision", "决定")}.** ${tb(d.decided)}`, "");
+    out.push(`| ${t("Run", "运行")} | ${t("Rescued", "挽救")} | ${t("Lost", "损失")} | p | α | ${t("Verdict", "结论")} |`, "|---|---|---|---|---|---|");
+    for (const r of d.rows) {
+      const p = signTestP(r.rescued, r.lost);
+      out.push(`| ${cell(tb(r.label))} | ${r.rescued} | ${r.lost} | ${r.kind === "preregistered" ? (p < 0.0001 ? "< 0.0001" : round(p, 4)) : "—"} | ${r.alpha !== undefined ? `${round(100 * r.alpha, 2)}%` : "—"} | ${tb(VERDICT[rowVerdict(r)])} |`);
+    }
+    out.push("", `**${t("What we learned", "学到了什么")}.** ${tb(d.learned)}`);
+  });
+  out.push("", t("## The budget-aware estimate (not a test)", "## 随预算规则的估计（不是检验）"), "");
+  out.push(`| ${t("Budget", "预算")} | ${t("Budget-aware vs prior", "随预算规则对先验")} | ${t("Improved vs prior", "改进规则对先验")} | ${t("Budget-aware vs improved", "随预算规则对改进规则")} |`, "|---|---|---|---|");
+  for (const r of AWARE_ROWS) out.push(`| ${r.budget} | ${r.rescued} / ${r.lost} | ${r.improved.rescued} / ${r.improved.lost} | ${r.differ ? `${r.vsImproved.rescued} / ${r.vsImproved.lost}` : t("same rule", "同一规则")} |`);
+  out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
+  return out.join("\n");
+}
+
+const HABITS: Text[] = [
+  { en: "Fix the rule before the seeds that test it, and never reuse those seeds for the same question.", zh: "在检验它的种子之前固定规则，并且永远不要为同一个问题重用这些种子。" },
+  { en: "Decide how many tries a question gets, and split one α over them in advance.", zh: "事先决定一个问题有几次尝试，并把一个 α 预先分给它们。" },
+  { en: "A failed try stays in the record, even after a later try passes.", zh: "失败的尝试会留在记录中，即使之后的尝试通过了。" },
+  { en: "Size a test from an estimate on fresh seeds when you can; a pilot on used seeds tends to promise too much.", zh: "能用新种子上的估计确定检验规模时就用它；已用种子上的预实验往往承诺过多。" },
+  { en: "A pattern found after looking is a hypothesis. Give it its own plan and its own seeds.", zh: "看过之后发现的模式是一个假设。给它自己的计划和自己的种子。" },
+];
 
 const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
   passes: { en: "passes", zh: "通过" },
@@ -119,7 +174,7 @@ const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
 };
 
 export function StudyPage() {
-  const { t, tb } = useT();
+  const { t, tb, lang } = useT();
   const decisions = studyDecisions();
   const planned = decisions.flatMap((d) => d.rows).filter((r) => r.kind === "preregistered" || r.kind === "sequential");
   const passed = planned.filter((r) => rowVerdict(r) === "passes" || rowVerdict(r) === "stopped").length;
@@ -136,6 +191,11 @@ export function StudyPage() {
           `下面每个数字都由元推理实验室中的浏览器模拟计算，并由单元测试固定。积木塔、规划器和预算都是实验室自己的构造，所以结果描述的是这个沙盒，而不是一般的规划。这里的 ${planned.length} 次计划检验中，有 ${passed} 次通过了自己的规则。`,
         )}
       </Callout>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={buttonClass} data-study-md={lang} onClick={() => download(`selection-study${lang === "zh" ? ".zh" : ""}.md`, studyMarkdown(t), "text/markdown")}>
+          ⤓ {t("Download this page as Markdown", "下载本页 (Markdown)")}
+        </button>
+      </div>
       <p className="max-w-3xl text-[14px] text-muted">
         {t(
           "In each table, rescued counts towers the rule's choice solved within the budget and the prior's did not; lost counts the reverse. Towers both solve, or both miss, say nothing about which choice is better, so the exact sign test uses only these two counts. Rows marked exploratory or estimate are not tests: they sized or suggested the tests after them.",
@@ -193,11 +253,11 @@ export function StudyPage() {
         ))}
       </ol>
       <section className="space-y-2" data-study-aware>
-        <h2 className="font-serif text-xl text-fg">{t("Where it stands: one rule for every budget", "现状：一条适用于各预算的规则")}</h2>
+        <h2 className="font-serif text-xl text-fg">{t("The budget-aware estimate", "随预算规则的估计")}</h2>
         <p className="max-w-3xl text-[13.5px]">
           {t(
-            "Put together, the tests suggest a budget-aware rule: the improved rule up to budget 300, and the three-way rule above it. Its edge over the prior, estimated on one fresh set of seeds (not a test), is below. Above 300 it gains only a few towers over the improved rule, because the two rules choose differently on so few.",
-            "合在一起，这些检验提出了一条随预算变化的规则：预算 300 及以下用改进规则，以上用三向规则。下面是它对先验的优势，在一组新种子上估计（不是检验）。在 300 以上它比改进规则只多赢几座塔，因为两条规则只在很少的塔上选择不同。",
+            "The budget-aware rule (the improved rule up to 300, the three-way rule above) against the prior and against the improved rule at each budget, estimated on one fresh set of seeds (not a test). Above 300 it gains only a few towers over the improved rule, because the two rules choose differently on so few.",
+            "随预算规则（300 及以下用改进规则，以上用三向规则）在每个预算下对先验和对改进规则的比较，在一组新种子上估计（不是检验）。在 300 以上它比改进规则只多赢几座塔，因为两条规则只在很少的塔上选择不同。",
           )}
         </p>
         <AwareTable rows={AWARE_ROWS} />
@@ -205,11 +265,9 @@ export function StudyPage() {
       <section className="space-y-2">
         <h2 className="font-serif text-xl text-fg">{t("Habits worth keeping", "值得保留的习惯")}</h2>
         <ul className="max-w-3xl list-disc space-y-1 pl-5 text-[13.5px]">
-          <li>{t("Fix the rule before the seeds that test it, and never reuse those seeds for the same question.", "在检验它的种子之前固定规则，并且永远不要为同一个问题重用这些种子。")}</li>
-          <li>{t("Decide how many tries a question gets, and split one α over them in advance.", "事先决定一个问题有几次尝试，并把一个 α 预先分给它们。")}</li>
-          <li>{t("A failed try stays in the record, even after a later try passes.", "失败的尝试会留在记录中，即使之后的尝试通过了。")}</li>
-          <li>{t("Size a test from an estimate on fresh seeds when you can; a pilot on used seeds tends to promise too much.", "能用新种子上的估计确定检验规模时就用它；已用种子上的预实验往往承诺过多。")}</li>
-          <li>{t("A pattern found after looking is a hypothesis. Give it its own plan and its own seeds.", "看过之后发现的模式是一个假设。给它自己的计划和自己的种子。")}</li>
+          {HABITS.map((h) => (
+            <li key={h.en}>{tb(h)}</li>
+          ))}
         </ul>
       </section>
       <p className="text-[13.5px]">
