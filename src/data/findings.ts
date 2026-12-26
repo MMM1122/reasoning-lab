@@ -328,6 +328,15 @@ export const FINDINGS: Finding[] = [
     test: { rescued: 25, lost: 6, preregistered: true },
   },
   {
+    id: "lowtail7",
+    block: "data-select-lowtail7",
+    question: { en: "On 7-block towers, does deferring to the prior on that size's low end (h_FF 1 to 6) beat the refitted rule at budget 300? The explanation came from asking why deferring at h_FF = 7 failed there, and an exploratory pilot agreed. A one-try sequence at 5%, on 1,450 fresh seeds sized from the pilot's 300 row (17 against 2, shrunk with a = 4).", zh: "在 7 块积木塔上，在该尺寸的低端（h_FF 1 到 6）让给先验，能在预算 300 下胜过重新拟合的规则吗？这个解释来自追问在 h_FF = 7 处让步为什么在那里失败，一次探索性预实验与之一致。一个只有一次尝试、α = 5% 的序列，在由预实验 300 一行（17 对 2，以 a = 4 收缩）确定的 1,450 个新种子上运行。" },
+    result: { en: "Yes: on seeds 42493–43942 the two rules choose differently on 180 towers; only the low-end rule's choice solves 15 and only the refitted rule's 3, p ≈ 0.008. So on 7 blocks the turn is real but sits lower, where the low tail of that size's range is. The share (0.83) is close to the pilot's. One caveat carries over from the pilot: on these seeds the refitted rule loses to the prior overall (14 against 17), so part of the gain is handing a third of the towers back to the prior.", zh: "能：在种子 42493–43942 上，两条规则在 180 座塔上选择不同；只有低端规则的选择能解出 15 座，只有重新拟合的规则的 3 座，p ≈ 0.008。所以在 7 块上这个转折是真实的，只是位置更低，位于该尺寸取值范围的低端尾部。比例 (0.83) 接近预实验。预实验的一个提醒仍然成立：在这些种子上，重新拟合的规则总体上输给先验（14 对 17），所以一部分收益来自把三分之一的塔交还给先验。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 15, lost: 3, preregistered: true },
+  },
+  {
     id: "boundary",
     block: "data-select-boundary",
     question: { en: "At what budget does the selection effect end?", zh: "选择效应在什么预算下结束？" },
@@ -628,6 +637,7 @@ export const PREREG_PLANS: Record<string, { label: { en: string; zh: string }; a
   threeway325: { label: { en: "three-way rule vs improved, at 325", zh: "三向规则对改进规则，325 下" }, alpha: 0.05, sequence: { name: "three-way rule at 325", index: 1, tries: 1, rule: "front" } },
   size450: { label: { en: "three-way vs refitted rule, 9 blocks at 450", zh: "三向规则对重新拟合的规则，9 块，450 下" }, alpha: 0.05, sequence: { name: "three-way rule on 9 blocks", index: 1, tries: 1, rule: "front" } },
   size10: { label: { en: "three-way vs refitted rule, 10 blocks at 500", zh: "三向规则对重新拟合的规则，10 块，500 下" }, alpha: 0.05, sequence: { name: "three-way rule on 10 blocks", index: 1, tries: 1, rule: "front" } },
+  lowtail7: { label: { en: "low-end rule vs refitted rule, 7 blocks at 300", zh: "低端规则对重新拟合的规则，7 块，300 下" }, alpha: 0.05, sequence: { name: "low-end rule on 7 blocks", index: 1, tries: 1, rule: "front" } },
   domains: { label: { en: "road delivery, per-domain rule", zh: "道路配送，按领域的规则" }, alpha: 0.05 },
 };
 
@@ -717,6 +727,7 @@ export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; re
   { id: "threeway325", label: { en: "three-way rule against the improved rule at budget 325, seeds 23943–32892, a one-try sequence (α = 5%)", zh: "三向规则对改进规则，预算 325，种子 23943–32892，只有一次尝试的序列（α = 5%）" }, rescued: 31, lost: 12, seeds: [23943, 32892], kind: "preregistered", budget: 325 },
   { id: "size450", label: { en: "three-way rule against the refitted rule on 9-block towers at budget 450, seeds 33893–36292, a one-try sequence (α = 5%)", zh: "三向规则对重新拟合的规则，9 块积木塔，预算 450，种子 33893–36292，只有一次尝试的序列（α = 5%）" }, rescued: 33, lost: 6, seeds: [33893, 36292], kind: "preregistered", budget: 450 },
   { id: "size10", label: { en: "three-way rule against the refitted rule on 10-block towers at budget 500, seeds 39293–41492, a one-try sequence (α = 5%)", zh: "三向规则对重新拟合的规则，10 块积木塔，预算 500，种子 39293–41492，只有一次尝试的序列（α = 5%）" }, rescued: 25, lost: 6, seeds: [39293, 41492], kind: "preregistered", budget: 500 },
+  { id: "lowtail7", label: { en: "deferring at h_FF 1 to 6 against the refitted rule on 7-block towers at budget 300, seeds 42493–43942, a one-try sequence (α = 5%)", zh: "在 h_FF 1 到 6 让步对重新拟合的规则，7 块积木塔，预算 300，种子 42493–43942，只有一次尝试的序列（α = 5%）" }, rescued: 15, lost: 3, seeds: [42493, 43942], kind: "preregistered", budget: 300 },
   { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
 ];
 
@@ -811,6 +822,36 @@ export const LOWTAIL_ROWS: SizeLookRowData[] = [
   { budget: 400, threeOnly: 13, ruleOnly: 2, vsPrior: { rescued: 4, lost: 16 } },
   { budget: 450, threeOnly: 9, ruleOnly: 1, vsPrior: { rescued: 3, lost: 12 } },
   { budget: 500, threeOnly: 8, ruleOnly: 1, vsPrior: { rescued: 2, lost: 11 } },
+];
+
+/**
+ * Exploratory look at a size-free rule on seeds 43943–44442 at each size: defer on the bottom fifth of h_FF(start) (read off training
+ * seeds 1–180) against the refitted rule, with each size's own tested deferral set beside it, on the same towers.
+ */
+export interface DeferSetData {
+  name: string;
+  defer: number[];
+  deferTowers: number;
+  differ: number;
+  rows: { budget: number; threeOnly: number; ruleOnly: number }[];
+}
+export const BOTTOM_LOOK_ROWS: { blocks: number; instances: number; sets: DeferSetData[] }[] = [
+  { blocks: 7, instances: 500, sets: [
+    { name: "bottom", defer: [1, 2, 3, 4], deferTowers: 59, differ: 34, rows: [{ budget: 300, threeOnly: 0, ruleOnly: 0 }, { budget: 400, threeOnly: 0, ruleOnly: 0 }, { budget: 500, threeOnly: 0, ruleOnly: 0 }] },
+    { name: "own", defer: [1, 2, 3, 4, 5, 6], deferTowers: 173, differ: 59, rows: [{ budget: 300, threeOnly: 7, ruleOnly: 1 }, { budget: 400, threeOnly: 5, ruleOnly: 0 }, { budget: 500, threeOnly: 4, ruleOnly: 0 }] },
+  ] },
+  { blocks: 8, instances: 500, sets: [
+    { name: "bottom", defer: [1, 3, 4, 5, 6], deferTowers: 104, differ: 65, rows: [{ budget: 300, threeOnly: 0, ruleOnly: 27 }, { budget: 400, threeOnly: 0, ruleOnly: 27 }, { budget: 500, threeOnly: 0, ruleOnly: 26 }] },
+    { name: "own", defer: [7], deferTowers: 52, differ: 8, rows: [{ budget: 300, threeOnly: 1, ruleOnly: 2 }, { budget: 400, threeOnly: 2, ruleOnly: 0 }, { budget: 500, threeOnly: 2, ruleOnly: 0 }] },
+  ] },
+  { blocks: 9, instances: 500, sets: [
+    { name: "bottom", defer: [3, 4, 5, 6, 7], deferTowers: 77, differ: 48, rows: [{ budget: 300, threeOnly: 7, ruleOnly: 16 }, { budget: 400, threeOnly: 9, ruleOnly: 13 }, { budget: 500, threeOnly: 9, ruleOnly: 12 }] },
+    { name: "own", defer: [7], deferTowers: 44, differ: 27, rows: [{ budget: 300, threeOnly: 6, ruleOnly: 6 }, { budget: 400, threeOnly: 9, ruleOnly: 3 }, { budget: 500, threeOnly: 9, ruleOnly: 2 }] },
+  ] },
+  { blocks: 10, instances: 500, sets: [
+    { name: "bottom", defer: [4, 5, 6, 7, 8], deferTowers: 70, differ: 47, rows: [{ budget: 300, threeOnly: 9, ruleOnly: 8 }, { budget: 400, threeOnly: 13, ruleOnly: 8 }, { budget: 500, threeOnly: 21, ruleOnly: 6 }] },
+    { name: "own", defer: [7], deferTowers: 20, differ: 16, rows: [{ budget: 300, threeOnly: 3, ruleOnly: 4 }, { budget: 400, threeOnly: 4, ruleOnly: 2 }, { budget: 500, threeOnly: 6, ruleOnly: 1 }] },
+  ] },
 ];
 
 /** Exploratory pilot on 9-block towers, seeds 36293–37292: deferring to the prior at h_FF 7 and 8 against at 7 alone (towers only each solves). */

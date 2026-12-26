@@ -649,4 +649,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("A study's record is read as a whole: what it leaves out shapes what it seems to show.", "研究记录是被整体阅读的：它略去的内容决定了它看起来显示了什么。"),
     misconception: B("A null or negative exploratory result is not worth recording, since it did not find anything.", "零结果或负面的探索性结果不值得记录，因为它什么也没发现。"),
   },
+  {
+    id: "meta-reasoning-27",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "comparison"],
+    prompt: B(
+      "The low-tail explanation came from asking why deferring at h_FF = 7 failed on 7-block towers. A pilot on 1,000 fresh towers then agreed with it, best at budget 300 (17 against 2, p < 0.001 taken alone). Why does the study still run a planned test at 300 before it counts the explanation as confirmed?",
+      "低端尾部的解释来自追问：为什么在 h_FF = 7 处让步在 7 块积木塔上失败。随后在 1,000 个新塔上的预实验与之一致，在预算 300 时最好（17 对 2，单独看 p < 0.001）。为什么研究仍要在 300 做一次计划检验，才把这个解释算作已确认？",
+    ),
+    options: [
+      B("The explanation was shaped to fit the result that suggested it, and the pilot looked at six budgets with no α set in advance, so the best budget's p-value overstates the evidence; a planned test fixes one budget, fresh seeds and α before it runs", "这个解释是为了契合启发它的结果而形成的，而预实验看了六个预算，且没有事先设定 α，所以最好那个预算的 p 值夸大了证据；计划检验在运行前就固定了一个预算、新种子和 α"),
+      B("The pilot reused seeds from the 7-block look, so its towers were not new", "预实验重复使用了 7 块观察的种子，所以它的塔不是新的"),
+      B("17 against 2 is too few towers for any test to mean anything", "17 对 2 的塔太少，任何检验都没有意义"),
+      B("Only because this effect points the opposite way from the results on 8 to 10 blocks", "只是因为这个效应与 8 到 10 块上的结果方向相反"),
+    ],
+    answer: 0,
+    why: B(
+      "An explanation built to account for a result cannot also be tested by that result: it was chosen to fit. The pilot's fresh seeds helped, but it reported six budgets, and the test's budget is the one where the pilot looked best, so that p-value is the best of six rather than one planned comparison. The planned test fixes the deferral set (h_FF 1 to 6), one budget, seeds no one has looked at and α = 5% before it runs, and its size comes from the pilot shrunk toward a coin flip, so it does not count on the pilot's luck.",
+      "为解释某个结果而构造的解释，不能再用这个结果来检验：它本来就是被挑来契合的。预实验用了新种子，这有帮助，但它报告了六个预算，而检验所用的预算正是预实验看起来最好的那个，所以那个 p 值是六个中最好的，而不是一次计划好的比较。计划检验在运行前就固定了让步集合（h_FF 1 到 6）、一个预算、没有人看过的种子和 α = 5%，它的规模来自朝抛硬币方向收缩后的预实验结果，所以不依赖预实验的运气。",
+    ),
+    whyNot: B(
+      "The pilot's seeds (41493–42492) were fresh, so reuse is not the problem. 17 against 2 is lopsided enough that its size is not the issue either: the issue is how it was picked. And the direction of the effect has nothing to do with it: a result that agreed with the other sizes would need a planned test just the same if it had been found this way.",
+      "预实验的种子（41493–42492）是新的，所以重复使用不是问题。17 对 2 足够悬殊，规模也不是问题：问题在于它是怎样被挑出来的。效应的方向也与此无关：如果一个与其他尺寸一致的结果也是这样被发现的，它同样需要计划检验。",
+    ),
+    assumption: B("A p-value means what it says only for a comparison chosen before the data were seen.", "p 值只有对在看到数据之前选定的比较，才表示它字面上的含义。"),
+    misconception: B("Once fresh data agree with an explanation, it is confirmed, however the explanation and the comparison were chosen.", "只要新数据与解释一致，它就被确认了，无论这个解释和比较是怎样挑出来的。"),
+  },
 ];

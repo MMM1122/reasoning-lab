@@ -6,8 +6,8 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
-import { preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -63,6 +63,8 @@ export function studyDecisions(): StudyDecision[] {
   const szPass = signTestP(sz.rescued, sz.lost) < 0.05 && sz.rescued > sz.lost;
   const s10 = IMPROVED_TESTS.find((x) => x.id === "size10")!;
   const s10Pass = signTestP(s10.rescued, s10.lost) < 0.05 && s10.rescued > s10.lost;
+  const lt7 = IMPROVED_TESTS.find((x) => x.id === "lowtail7")!;
+  const lt7Pass = signTestP(lt7.rescued, lt7.lost) < 0.05 && lt7.rescued > lt7.lost;
   return [
     {
       id: "fit",
@@ -144,6 +146,16 @@ export function studyDecisions(): StudyDecision[] {
         ? { en: "It passed, so deferring at h_FF = 7 helps on 8, 9 and 10 blocks at large budgets, even where the rule it overrides takes another form. It does not help on 7 blocks, so the claim is about where h_FF = 7 falls in a size's range rather than about every size.", zh: "它通过了，所以在较大预算下，在 h_FF = 7 处让步对 8、9 和 10 块都有帮助，即使它所覆盖的规则形式不同。它对 7 块没有帮助，所以结论关乎 h_FF = 7 落在该尺寸取值范围的哪里，而不是对每个尺寸都成立。" }
         : { en: "It did not pass, so by the plan the mechanism is shown on 8 and 9 blocks only.", zh: "它没有通过，所以按计划，这个机制只在 8 块和 9 块上得到证明。" },
     },
+    {
+      id: "lowtail7",
+      title: { en: "Why not on 7 blocks, and a test of the answer", zh: "为什么 7 块不行，以及对这个答案的检验" },
+      knew: { en: "On 7 blocks a third of towers start below h_FF = 7, against 4% to 19% on the larger sizes, so 7 is mid-range there. A pilot on 1,000 fresh 7-block towers deferred on that size's low end (h_FF 1 to 6) instead, and won at every budget, 17 against 2 at 300. But the explanation was found by looking at why the 7-block look failed, and the pilot reported six budgets.", zh: "在 7 块上，三分之一的塔起点低于 h_FF = 7，而在更大的尺寸上只有 4% 到 19%，所以 7 在那里位于中部。在 1,000 座新的 7 块积木塔上的预实验改为在该尺寸低端（h_FF 1 到 6）让步，在每个预算下都赢了，300 下为 17 对 2。但这个解释是通过追问 7 块观察为什么失败而找到的，而且预实验报告了六个预算。" },
+      decided: { en: "An eighth sequence, \"low-end rule on 7 blocks\", one try at 5% and budget 300, on the 1,450 seeds the cost-benefit table asked for (the pilot alone would have asked for far fewer).", zh: "第八个序列“7 块上的低端规则 (low-end rule on 7 blocks)”，一次尝试，α = 5%，预算 300，用成本收益表要求的 1,450 个种子（只看预实验本身会要求少得多）。" },
+      rows: [improved("lowtail7", 0.05)],
+      learned: lt7Pass
+        ? { en: "It passed, so on 7 blocks deferring to the prior helps too, just lower in the range. The claim is now about where a value falls in each size's range, not about h_FF = 7. On these seeds the refitted rule also loses to the prior overall, so some of the gain is the prior's own.", zh: "它通过了，所以在 7 块上让给先验同样有帮助，只是在取值范围中更低的位置。现在的结论关乎一个值落在各尺寸取值范围的哪里，而不是 h_FF = 7。在这些种子上，重新拟合的规则总体上也输给先验，所以一部分收益属于先验本身。" }
+        : { en: "It did not pass, so the low-end explanation stays a pilot's suggestion.", zh: "它没有通过，所以低端解释仍只是预实验的提示。" },
+    },
   ];
 }
 
@@ -182,6 +194,7 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   const sizes = sizesAcross();
   out.push("", `${t("Three-way rule against each size's refitted rule (exploratory)", "三向规则对各尺寸重新拟合的规则（探索性）")}: ${sizes.map((z) => `${t(`${z.blocks} blocks`, `${z.blocks} 块`)} ${z.rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
   out.push("", tb(LOWTAIL_TEXT), "", `${t("7 blocks, deferring at h_FF 1 to 6 vs the refitted rule (exploratory)", "7 块，在 h_FF 1 到 6 让步对重新拟合的规则（探索性）")}: ${LOWTAIL_ROWS.map((r) => `${r.budget}: ${r.threeOnly}/${r.ruleOnly}`).join(" · ")}`);
+  out.push("", tb(BOTTOM_TEXT), "", `${t("Bottom fifth vs the refitted rule at 300, 400, 500 (exploratory)", "最低五分之一对重新拟合的规则，300、400、500 下（探索性）")}: ${BOTTOM_LOOK_ROWS.map((l) => `${t(`${l.blocks} blocks`, `${l.blocks} 块`)} ${l.sets[0].rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
   out.push("", t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
@@ -204,6 +217,11 @@ const LOWTAIL_TEXT: Text = {
   zh: "为什么在 h_FF = 7 处让步在 7 块上失败？在更大的积木塔上，h_FF = 7 处于取值范围的低端尾部，但在 7 块上有三分之一的塔起点低于它。如果机制跟随每个尺寸取值范围的低端而不是数字 7，那么在 7 块上改为在 h_FF 1 到 6 处让步应该会有帮助。在 1,000 个新种子上的预实验显示确实如此，而且在每个预算下都是，只有一个保留：那里重新拟合的规则本来就比先验弱。",
 };
 
+const BOTTOM_TEXT: Text = {
+  en: "The low-end test passed, but its explanation names a different set on each size. If the mechanism really followed the low end of the range, one rule with no fixed number should do: defer on the bottom fifth of each size's h_FF counts (read off the training seeds). An exploratory look on 500 fresh towers per size, with each size's tested set beside it on the same towers, says it does not.",
+  zh: "低端检验通过了，但它的解释在每个尺寸上给出不同的集合。如果机制真的跟随取值范围的低端，一条没有固定数字的规则就够了：在每个尺寸 h_FF 计数的最低五分之一（按训练种子确定）让步。在每个尺寸 500 座新塔上的探索性观察（同一批塔上并列该尺寸已检验的集合）表明并非如此。",
+};
+
 const NEXT_TEXT: Text = {
   en: "Every open question above could become a planned test, but each costs fresh seeds, and a small edge costs far more than a large one. Sizing each pilot the same way puts the choice in numbers.",
   zh: "上面每个开放问题都可以变成一次计划检验，但每次都要花新种子，而且小优势比大优势贵得多。用同样的方法为每个预实验确定规模，就能用数字来做选择。",
@@ -217,7 +235,7 @@ const HABITS: Text[] = [
   { en: "A pattern found after looking is a hypothesis. Give it its own plan and its own seeds.", zh: "看过之后发现的模式是一个假设。给它自己的计划和自己的种子。" },
 ];
 
-const SEQ_ZH: Record<string, string> = { "selection rule": "选择规则", "improved rule": "改进规则", "improved rule at 300": "300 下的改进规则", "three-way rule": "三向规则", "three-way rule at 325": "325 下的三向规则", "three-way rule on 9 blocks": "9 块上的三向规则", "three-way rule on 10 blocks": "10 块上的三向规则" };
+const SEQ_ZH: Record<string, string> = { "selection rule": "选择规则", "improved rule": "改进规则", "improved rule at 300": "300 下的改进规则", "three-way rule": "三向规则", "three-way rule at 325": "325 下的三向规则", "three-way rule on 9 blocks": "9 块上的三向规则", "three-way rule on 10 blocks": "10 块上的三向规则", "low-end rule on 7 blocks": "7 块上的低端规则" };
 
 export interface AlphaGroup {
   /** the sequence's name, or the test's id when it was planned on its own */
@@ -403,6 +421,8 @@ export function StudyPage() {
         <FFPositionView />
         <p className="max-w-3xl text-[13.5px]">{tb(LOWTAIL_TEXT)}</p>
         <LowTailView rows={LOWTAIL_ROWS} {...LOWTAIL_META} />
+        <p className="max-w-3xl text-[13.5px]">{tb(BOTTOM_TEXT)}</p>
+        <BottomShareView looks={BOTTOM_LOOK_ROWS} />
       </section>
       <section className="space-y-2" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>

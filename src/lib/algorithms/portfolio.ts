@@ -2455,6 +2455,82 @@ export function startFFCounts(cfg: LeagueInstanceConfig, seeds: [number, number]
   return [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([ff, n]) => ({ ff, n }));
 }
 
+/** The planned test the cost-benefit table picked next: deferring at h_FF 1 to 6 on 7-block towers against the refitted rule at budget 300, one try at 5%, 1,450 fresh seeds (sized from the pilot's 17 against 2, shrunk). */
+export const LOWTAIL_TEST_BUDGET = 300;
+export const LOWTAIL_PLANNED: [number, number] = [42493, 43942];
+
+/** A deferral rule with no fixed number: defer on every h_FF(start) value whose cumulative share of the training towers stays at or below `share` (the bottom fifth by default). */
+export const BOTTOM_SHARE = 0.2;
+export function bottomShareSet(counts: { ff: number; n: number }[], share = BOTTOM_SHARE): number[] {
+  const n = counts.reduce((s, c) => s + c.n, 0);
+  const out: number[] = [];
+  let cum = 0;
+  for (const c of [...counts].sort((x, y) => x.ff - y.ff)) {
+    cum += c.n;
+    if (cum > share * n) break;
+    out.push(c.ff);
+  }
+  return out;
+}
+
+export const BOTTOM_LOOK_TEST: [number, number] = [43943, 44442];
+export const BOTTOM_LOOK_BUDGETS = [300, 400, 500];
+export interface DeferSetsReport {
+  cfg: LeagueInstanceConfig;
+  rule: SelectStump;
+  instances: number;
+  sets: { name: string; defer: number[]; deferTowers: number; differ: number; rows: { budget: number; threeOnly: number; ruleOnly: number }[] }[];
+}
+
+/** Several deferral sets against the same refitted rule on the same fresh towers, measured once. */
+export function selectionDeferSets(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets: number[], test: [number, number], sets: { name: string; defer: number[] }[], threshold: number | null = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): DeferSetsReport {
+  const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const base = fixSelectionRule(cfg, { ...p, budget: 250 }, train, tick);
+  const rule: SelectStump = threshold === null ? base.rule : { ...base.rule, threshold };
+  const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+  const top = Math.max(...budgets);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(cfg, seed, { ...p, budget: top });
+    if (m) te.push(m);
+    tick();
+  }
+  return {
+    cfg,
+    rule,
+    instances: te.length,
+    sets: sets.map(({ name, defer }) => {
+      const threeOf = (m: MemberMeasure) => (defer.includes(m.h0!.ff) ? base.priorOf(m) : ruleOf(m));
+      return {
+        name,
+        defer,
+        deferTowers: te.filter((m) => defer.includes(m.h0!.ff)).length,
+        differ: te.filter((m) => threeOf(m) !== ruleOf(m)).length,
+        rows: budgets.map((b) => {
+          const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
+          return { budget: b, threeOnly: te.filter((m) => ok(m, threeOf(m)) && !ok(m, ruleOf(m))).length, ruleOnly: te.filter((m) => !ok(m, threeOf(m)) && ok(m, ruleOf(m))).length };
+        }),
+      };
+    }),
+  };
+}
+
+/** Each size's own deferral set, as tested: h_FF = 7 on 8 to 10 blocks, h_FF 1 to 6 on 7 blocks. */
+export const ownDeferSet = (blocks: number): number[] => (blocks === 7 ? LOWTAIL_DEFER : [7]);
+/** The configuration each size's tests used: 8 blocks is the larger regime, the others change its block count. */
+export const sizeConfigOf = (c: LeagueInstanceConfig, blocks: number): LeagueInstanceConfig => (blocks === 8 ? regimeLarger(c) : sizeCfg(c, blocks));
+/**
+ * The size-free rule on one size: defer on the bottom fifth of h_FF(start), read off the training seeds' counts, against the refitted
+ * rule (with the improved rule's threshold on 8 and 9 blocks, as fitted on 7 and 10), with the size's own tested set beside it.
+ */
+export function bottomShareLook(base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, test: [number, number] = BOTTOM_LOOK_TEST, budgets = BOTTOM_LOOK_BUDGETS, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): DeferSetsReport {
+  const cfg = sizeConfigOf(base, blocks);
+  const bottom = bottomShareSet(startFFCounts(cfg, train));
+  return selectionDeferSets(cfg, p, budgets, test, [{ name: "bottom", defer: bottom }, { name: "own", defer: ownDeferSet(blocks) }], blocks === 8 || blocks === 9 ? TRY3_THRESHOLD : null, train, onProgress);
+}
+
 export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
 export const DEFER_LOOK_BUDGETS = [400, 450, 500];
 export interface DeferLookReport {

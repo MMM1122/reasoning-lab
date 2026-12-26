@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, BOTTOM_LOOK_TEST, BOTTOM_LOOK_BUDGETS, type DeferSetsReport, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -148,11 +148,16 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [sizePrediction, setSizePrediction] = useState<SizePrediction | "">("");
   const [sizeTest, setSizeTest] = useState<{ report: SizeLookReport; key: string; prediction: PreregOutcome } | null>(null);
   const [sizeTestPrediction, setSizeTestPrediction] = useState<PreregOutcome | "">("");
-  const [sizeRun, setSizeRun] = useState<"look" | "test" | "other" | "test10" | "lowtail">("look");
+  const [sizeRun, setSizeRun] = useState<"look" | "test" | "other" | "test10" | "lowtail" | "test7">("look");
   const [lowTail, setLowTail] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
   const [lowTailPrediction, setLowTailPrediction] = useState<SizePrediction | "">("");
   const [size10Test, setSize10Test] = useState<{ report: SizeLookReport; key: string; prediction: PreregOutcome } | null>(null);
   const [size10Prediction, setSize10Prediction] = useState<PreregOutcome | "">("");
+  const [lowTailTest, setLowTailTest] = useState<{ report: SizeLookReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [lowTailTestPrediction, setLowTailTestPrediction] = useState<PreregOutcome | "">("");
+  const [bottomBlocks, setBottomBlocks] = useState<7 | 8 | 9 | 10>(10);
+  const [bottomLook, setBottomLook] = useState<{ report: DeferSetsReport; key: string; prediction: BottomPrediction } | null>(null);
+  const [bottomPrediction, setBottomPrediction] = useState<BottomPrediction | "">("");
   const [otherBlocks, setOtherBlocks] = useState<10 | 7>(10);
   const [otherSize, setOtherSize] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
   const [otherPrediction, setOtherPrediction] = useState<SizePrediction | "">("");
@@ -596,6 +601,27 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     setSizeRun("test10");
     jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: SIZE10_PLANNED[1] - SIZE10_PLANNED[0] + 1 }, (_, i) => i + SIZE10_PLANNED[0]), params, test: SIZE10_PLANNED, budgets: [SIZE10_TEST_BUDGET], blocks: 10 }).then(
       (r) => r.kind === "selectsize" && setSize10Test({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runLowTailTest = () => {
+    if (lowTailTestPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = lowTailTestPrediction;
+    setSizeRun("test7");
+    jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: LOWTAIL_PLANNED[1] - LOWTAIL_PLANNED[0] + 1 }, (_, i) => i + LOWTAIL_PLANNED[0]), params, test: LOWTAIL_PLANNED, budgets: [LOWTAIL_TEST_BUDGET], blocks: 7, defer: LOWTAIL_DEFER }).then(
+      (r) => r.kind === "selectsize" && setLowTailTest({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runBottom = () => {
+    if (bottomPrediction === "") return;
+    setError(null);
+    const k = `${msKey}|${bottomBlocks}`,
+      pred = bottomPrediction;
+    jobs.run({ kind: "selectsets", cfg, seeds: Array.from({ length: BOTTOM_LOOK_TEST[1] - BOTTOM_LOOK_TEST[0] + 1 }, (_, i) => i + BOTTOM_LOOK_TEST[0]), params, test: BOTTOM_LOOK_TEST, blocks: bottomBlocks }).then(
+      (r) => r.kind === "selectsets" && setBottomLook({ report: r.report, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -3173,6 +3199,85 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {lowTail && lowTail.key === msKey && <LowTailView rows={lowTail.report.rows} deferTowers={lowTail.report.deferTowers} differ={lowTail.report.differ} instances={lowTail.report.instances} prediction={lowTail.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-lowtail7>
+            <p className="text-xs text-muted">
+              {t(
+                `The next planned test from the cost-benefit table: on 7-block towers at budget ${LOWTAIL_TEST_BUDGET}, does deferring to the prior on that size's low end (h_FF ${LOWTAIL_DEFER[0]} to ${LOWTAIL_DEFER[LOWTAIL_DEFER.length - 1]}) beat the refitted rule? The explanation was found after the fact, so the pilot above only suggests it; this test fixes the set, the budget, fresh seeds and α before it runs. A sequence of its own with one try at 5%. A few minutes in the background worker.`,
+                `成本收益表中的下一个计划检验：在预算 ${LOWTAIL_TEST_BUDGET} 的 7 块积木塔上，在该尺寸的低端（h_FF ${LOWTAIL_DEFER[0]} 到 ${LOWTAIL_DEFER[LOWTAIL_DEFER.length - 1]}）让给先验，能胜过重新拟合的规则吗？这个解释是事后找到的，所以上面的预实验只是提示；这次检验在运行前固定了集合、预算、新种子和 α。一个独立序列，只有一次尝试，α = 5%。后台线程 (worker) 中几分钟。`,
+              )}
+            </p>
+            <SizeTestPlanView blocks={7} />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${LOWTAIL_TEST_BUDGET} on seeds ${LOWTAIL_PLANNED[0]}–${LOWTAIL_PLANNED[1]} the low-end rule will…`, `在预算 ${LOWTAIL_TEST_BUDGET}、种子 ${LOWTAIL_PLANNED[0]}–${LOWTAIL_PLANNED[1]} 上，低端规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={lowTailTestPrediction} onChange={(e) => setLowTailTestPrediction(e.target.value as PreregOutcome | "")} aria-label={t("Low-end test prediction", "低端检验预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass (p < 0.05)", "通过（p < 0.05）")}</option>
+                <option value="direction">{t("win more, but not below 0.05", "赢得更多，但没有低于 0.05")}</option>
+                <option value="reversed">{t("win no more than the refitted rule", "不比重新拟合的规则赢得更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runLowTailTest} disabled={running || lowTailTestPrediction === ""}>
+                {jobs.running === "selectsize" && sizeRun === "test7" ? t("Running…", "运行中…") : t(`▶ Run once on ${LOWTAIL_PLANNED[1] - LOWTAIL_PLANNED[0] + 1} fresh seeds (${LOWTAIL_PLANNED[0]}–${LOWTAIL_PLANNED[1]})`, `▶ 在 ${LOWTAIL_PLANNED[1] - LOWTAIL_PLANNED[0] + 1} 个新种子（${LOWTAIL_PLANNED[0]}–${LOWTAIL_PLANNED[1]}）上运行一次`)}
+              </button>
+              {jobs.running === "selectsize" && sizeRun === "test7" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsize" && sizeRun === "test7" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {lowTailTest && lowTailTest.key === msKey && <SizeTestResult report={lowTailTest.report} prediction={lowTailTest.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-bottom>
+            <p className="text-xs text-muted">
+              {t(
+                `Exploratory: if the mechanism follows the low end of each size's range, one rule with no fixed number should work everywhere. This one defers to the prior on the bottom fifth of h_FF(start), read off the training seeds' counts, and is compared with the refitted rule on ${BOTTOM_LOOK_TEST[1] - BOTTOM_LOOK_TEST[0] + 1} fresh seeds (${BOTTOM_LOOK_TEST[0]}–${BOTTOM_LOOK_TEST[1]}) at ${BOTTOM_LOOK_BUDGETS.join(", ")}, with the size's tested set beside it on the same towers. From a minute on 7 blocks to a few minutes on 10 in the background worker.`,
+                `探索性：如果机制跟随每个尺寸取值范围的低端，那么一条没有固定数字的规则应该在每个尺寸上都有效。这条规则在 h_FF(start) 的最低五分之一（按训练种子的计数确定）让给先验，并在 ${BOTTOM_LOOK_TEST[1] - BOTTOM_LOOK_TEST[0] + 1} 个新种子（${BOTTOM_LOOK_TEST[0]}–${BOTTOM_LOOK_TEST[1]}）上、在 ${BOTTOM_LOOK_BUDGETS.join("、")} 下与重新拟合的规则比较，同一批塔上并列该尺寸已检验的集合。在后台线程 (worker) 中，7 块约一分钟，10 块要几分钟。`,
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Tower size", "积木塔尺寸")}</span>
+              <select className={selectClass} value={bottomBlocks} onChange={(e) => setBottomBlocks(Number(e.target.value) as 7 | 8 | 9 | 10)} aria-label={t("Bottom-fifth tower size", "最低五分之一的积木塔尺寸")}>
+                {[7, 8, 9, 10].map((b) => (
+                  <option key={b} value={b}>
+                    {t(`${b} blocks`, `${b} 块`)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At ${BOTTOM_LOOK_BUDGETS[BOTTOM_LOOK_BUDGETS.length - 1]}, deferring on the bottom fifth will… the refitted rule`, `在 ${BOTTOM_LOOK_BUDGETS[BOTTOM_LOOK_BUDGETS.length - 1]} 下，在最低五分之一让步会……重新拟合的规则`)}</span>
+              <select className={`${selectClass} max-w-full`} value={bottomPrediction} onChange={(e) => setBottomPrediction(e.target.value as BottomPrediction | "")} aria-label={t("Bottom-fifth prediction", "最低五分之一预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="wins">{t("beat", "胜过")}</option>
+                <option value="even">{t("tie with", "打平")}</option>
+                <option value="loses">{t("lose to", "输给")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runBottom} disabled={running || bottomPrediction === ""}>
+                {jobs.running === "selectsets" ? t("Running…", "运行中…") : t(`▶ Look on ${bottomBlocks}-block towers`, `▶ 在 ${bottomBlocks} 块积木塔上观察`)}
+              </button>
+              {jobs.running === "selectsets" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsets" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {bottomLook && bottomLook.key === `${msKey}|${bottomBlocks}` && <BottomShareView looks={[{ blocks: bottomLook.report.cfg.blocks, instances: bottomLook.report.instances, sets: bottomLook.report.sets }]} prediction={bottomLook.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-defer>
             <p className="text-xs text-muted">
