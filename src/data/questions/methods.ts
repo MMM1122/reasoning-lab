@@ -701,5 +701,31 @@ export const METHODS_QUESTIONS: Question[] = [
     ),
     assumption: B("Evidence for a rule has to come from cases that could have gone against it.", "支持一条规则的证据，必须来自本可能与它相反的情况。"),
     misconception: B("A rule that explains every case it was built from is thereby well supported.", "一条能解释它据以构造的每个情况的规则，因此就得到了充分支持。"),
+  },  {
+    id: "meta-reasoning-29",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "comparison"],
+    prompt: B(
+      "The same 180 training seeds were enough to fit the two-member selection rule (one feature and one threshold), yet a deferral set fitted on them did worse on fresh towers than a hand-picked h_FF = 7 that a 1,000-seed look had suggested. Why can the same training seeds serve one fit and not the other?",
+      "同样的 180 个训练种子足以拟合两成员选择规则（一个特征和一个阈值），但在它们上拟合的让步集合在新塔上却不如由 1,000 个种子的观察提示、人工选定的 h_FF = 7。为什么同一批训练种子能支撑一种拟合，却支撑不了另一种？",
+    ),
+    options: [
+      B("The rule's one threshold is chosen using every training tower, but the deferral set makes a separate choice for each h_FF value from only the towers where the prior and the rule disagree in outcome, a handful per value", "规则的一个阈值是用所有训练塔选出的，而让步集合要为每个 h_FF 值分别做选择，依据的只是先验与规则结果不同的那些塔，每个值只有寥寥几座"),
+      B("The deferral set was fitted at budget 500 and the rule at 250, and fits at larger budgets are always worse", "让步集合在预算 500 下拟合，规则在 250 下拟合，而较大预算下的拟合总是更差"),
+      B("The training seeds were reused for the deferral set, so it was tested on its own data", "让步集合重复使用了训练种子，所以它是在自己的数据上检验的"),
+      B("A deferral set has fewer choices to make than a threshold, so it needs fewer seeds, not more", "让步集合要做的选择比阈值少，所以它需要的种子更少，而不是更多"),
+    ],
+    answer: 0,
+    why: B(
+      "What a fit needs is not the number of seeds but the number of informative cases behind each choice. The threshold is one choice informed by every training tower. The deferral set is one yes-or-no choice per h_FF value, and only towers where the prior and the rule disagree in outcome bear on it; on 10 blocks the values it picked rested on one to five such towers each. With so few, chance picks neighbours of 7 that lose on fresh towers.",
+      "拟合需要的不是种子的数量，而是每个选择背后有信息量的情况的数量。阈值是一个由所有训练塔共同决定的选择。让步集合是为每个 h_FF 值各做一次“是或否”的选择，只有先验与规则结果不同的塔才与它有关；在 10 块上，它选中的每个值只依据一到五座这样的塔。这么少的塔，会让随机性选中 7 的邻近值，而这些值在新塔上会输。",
+    ),
+    whyNot: B(
+      "The budgets differ, but nothing makes fits at 500 worse in general. The fitted set was judged on fresh seeds (44443–44942), not on its training seeds. And it makes more choices than a threshold, one per h_FF value, which is why it needs more data.",
+      "两者预算确实不同，但没有什么让 500 下的拟合普遍更差。拟合的集合是在新种子（44443–44942）上评判的，而不是在训练种子上。它要做的选择也比阈值多：每个 h_FF 值一个，这正是它需要更多数据的原因。",
+    ),
+    assumption: B("Each choice a fit makes is only as reliable as the cases that bear on that choice.", "拟合所做的每个选择，其可靠程度只取决于与该选择有关的那些情况。"),
+    misconception: B("If a sample was big enough for one model, it is big enough for any model fitted to the same data.", "如果一个样本对一个模型足够大，那么对同一数据上拟合的任何模型都足够大。"),
   },
 ];

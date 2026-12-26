@@ -824,6 +824,55 @@ export const LOWTAIL_ROWS: SizeLookRowData[] = [
   { budget: 500, threeOnly: 8, ruleOnly: 1, vsPrior: { rescued: 2, lost: 11 } },
 ];
 
+/**
+ * Exploratory look on 10-block towers at the fitted deferral set as the training set grows (seeds 1–180, 1–500, 1–1000), each rule and
+ * set refitted on its own training seeds and compared on the same fresh seeds 44943–45442. Cells: rule rescued / lost against the prior at
+ * 500 on the training seeds. At 500 training seeds the refitted rule takes gc everywhere (an infinite threshold).
+ */
+export const GROWTH_ROWS: { train: number; rule: { feature: "ff" | "gc" | "gap" | "ff-gc" | "lmcut-ff"; threshold: number; below: "gc" | "ff" | "lmcut"; above: "gc" | "ff" | "lmcut" }; defer: number[]; cells: [number, number, number][]; sets: DeferSetData[] }[] = [
+  {
+    train: 180,
+    rule: { feature: "gap", threshold: 0.8452380952380952, below: "gc", above: "ff" },
+    defer: [6, 7, 8],
+    cells: [[6, 0, 1], [7, 0, 4], [8, 2, 3], [9, 4, 2], [10, 4, 3], [11, 6, 0], [12, 4, 0], [13, 3, 0], [14, 1, 0], [15, 1, 0]],
+    sets: [
+      { name: "fitted", defer: [6, 7, 8], deferTowers: 51, differ: 30, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 6 }, { budget: 400, threeOnly: 8, ruleOnly: 5 }, { budget: 500, threeOnly: 11, ruleOnly: 3 }] },
+      { name: "own", defer: [7], deferTowers: 15, differ: 11, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 1 }, { budget: 400, threeOnly: 5, ruleOnly: 1 }, { budget: 500, threeOnly: 6, ruleOnly: 0 }] },
+    ],
+  },
+  {
+    train: 500,
+    rule: { feature: "ff-gc", threshold: Infinity, below: "gc", above: "gc" },
+    defer: [4, 5, 7, 8],
+    cells: [[3, 1, 0], [4, 0, 1], [5, 0, 1], [6, 2, 1], [7, 1, 6], [8, 2, 5], [9, 9, 6], [10, 5, 5], [11, 10, 0], [12, 13, 0], [13, 10, 0], [14, 7, 0], [15, 4, 0], [16, 1, 0]],
+    sets: [
+      { name: "fitted", defer: [4, 5, 7, 8], deferTowers: 52, differ: 30, rows: [{ budget: 300, threeOnly: 3, ruleOnly: 4 }, { budget: 400, threeOnly: 8, ruleOnly: 5 }, { budget: 500, threeOnly: 12, ruleOnly: 2 }] },
+      { name: "own", defer: [7], deferTowers: 15, differ: 11, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 1 }, { budget: 400, threeOnly: 5, ruleOnly: 1 }, { budget: 500, threeOnly: 6, ruleOnly: 0 }] },
+    ],
+  },
+  {
+    train: 1000,
+    rule: { feature: "gap", threshold: 0.13392857142857142, below: "ff", above: "gc" },
+    defer: [6, 7, 8, 10],
+    cells: [[3, 1, 0], [5, 2, 1], [6, 2, 4], [7, 3, 8], [8, 5, 8], [9, 19, 13], [10, 8, 12], [11, 26, 3], [12, 22, 0], [13, 21, 0], [14, 12, 0], [15, 6, 0], [16, 3, 0]],
+    sets: [
+      { name: "fitted", defer: [6, 7, 8, 10], deferTowers: 122, differ: 52, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 13 }, { budget: 400, threeOnly: 9, ruleOnly: 15 }, { budget: 500, threeOnly: 14, ruleOnly: 11 }] },
+      { name: "own", defer: [7], deferTowers: 15, differ: 12, rows: [{ budget: 300, threeOnly: 2, ruleOnly: 1 }, { budget: 400, threeOnly: 5, ruleOnly: 2 }, { budget: 500, threeOnly: 6, ruleOnly: 1 }] },
+    ],
+  },
+
+];
+
+/** Each size's refitted rule as its tests used it: refitted on seeds 1–180 at 250, with the improved rule's threshold 6.5 on 8 and 9 blocks. */
+export const SIZE_RULES: Record<number, { feature: "ff" | "gc" | "gap" | "ff-gc" | "lmcut-ff"; threshold: number; below: "gc" | "ff" | "lmcut"; above: "gc" | "ff" | "lmcut" }> = {
+  7: SIZE7_META.rule,
+  8: { feature: "ff", threshold: 6.5, below: "ff", above: "gc" },
+  9: { feature: "ff", threshold: 6.5, below: "ff", above: "gc" },
+  10: SIZE10_META.rule,
+};
+/** The planned tests on each size, by record id. */
+export const SIZE_TESTS: Record<number, string[]> = { 7: ["lowtail7"], 8: ["threeway325", "threeway1", "threeway2"], 9: ["size450"], 10: ["size10"] };
+
 /** The low-end pilot (seeds 41493–42492) split by h_FF(start): deferring at each value alone against the refitted rule, at 250 to 500 (seen seeds). */
 export const LOWTAIL_BYFF: { ff: number; deferTowers: number; differ: number; rows: [number, number][] }[] = [
   { ff: 1, deferTowers: 9, differ: 9, rows: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] },

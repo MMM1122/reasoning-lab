@@ -1,8 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { selectionDeferSets, fittedDeferSet, fittedSetLook, FITTED_LOOK_TEST, bottomShareSet, bottomShareLook, ownDeferSet, sizeConfigOf, BOTTOM_LOOK_TEST, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, sizeCfg, SIZE10_TEST, SIZE7_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, startFFCounts, selectionDeferLook, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, selectionSizeLook, sizeLookCfg, SIZE_LOOK_TEST, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, selectionBudgetAware, AWARE_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { fittedGrowthLook, GROWTH_TEST, GROWTH_TRAINS, selectionDeferSets, fittedDeferSet, fittedSetLook, FITTED_LOOK_TEST, bottomShareSet, bottomShareLook, ownDeferSet, sizeConfigOf, BOTTOM_LOOK_TEST, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, sizeCfg, SIZE10_TEST, SIZE7_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, startFFCounts, selectionDeferLook, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, selectionSizeLook, sizeLookCfg, SIZE_LOOK_TEST, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, selectionBudgetAware, AWARE_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { LOWTAIL_BYFF, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, SIZE_FF_COUNTS, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { GROWTH_ROWS, LOWTAIL_BYFF, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, SIZE_FF_COUNTS, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -1004,6 +1004,28 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
       expect(r.instances).toBe(look.instances);
       expect(r.sets).toEqual(look.sets);
     });
+
+  it("the growth look's recorded data agrees with the 180-seed fit and look, and its seeds follow the fitted look's", () => {
+    expect(GROWTH_TEST).toEqual([FITTED_LOOK_TEST[1] + 1, FITTED_LOOK_TEST[1] + 500]);
+    expect(GROWTH_TRAINS).toEqual(GROWTH_ROWS.map((g) => g.train));
+    const g180 = GROWTH_ROWS.find((g) => g.train === 180)!;
+    expect(g180.cells).toEqual(FITTED_TRAIN_CELLS.find((x) => x.blocks === 10)!.cells);
+    expect(g180.defer).toEqual(FITTED_LOOK_ROWS.find((l) => l.blocks === 10)!.sets[0].defer);
+    expect(g180.rule).toEqual(SIZE10_META.rule);
+    // h_FF = 7 is fitted in at every size, and its training evidence grows
+    expect(GROWTH_ROWS.map((g) => g.defer.includes(7))).toEqual([true, true, true]);
+    expect(GROWTH_ROWS.map((g) => g.cells.find((c) => c[0] === 7)!.slice(1))).toEqual([[0, 4], [1, 6], [3, 8]]);
+    // the fitted set is read the same way at every size: defer wherever the rule lost more than it rescued
+    for (const g of GROWTH_ROWS) expect(g.defer).toEqual(g.cells.filter((c) => c[2] > c[1]).map((c) => c[0]));
+    // the tested set's towers are the same fresh seeds at every size, so its h_FF = 7 towers never change
+    expect(new Set(GROWTH_ROWS.map((g) => g.sets[1].deferTowers))).toEqual(new Set([15]));
+  });
+
+  it("the fitted set refitted on 180, 500 and 1,000 training seeds of 10-block towers, and its look on seeds 44943–45442, as recorded", { timeout: 3000000 }, () => {
+    const r = fittedGrowthLook(blocks6, p, 10);
+    expect(r.instances).toBe(GROWTH_TEST[1] - GROWTH_TEST[0] + 1);
+    expect(r.rows.map((x) => ({ ...x, cells: x.cells.map((c) => [c.ff, c.rescued, c.lost]) }))).toEqual(GROWTH_ROWS);
+  });
 
   it("h_FF at the start, counted on each size's look seeds, matches the recorded counts and each look's h_FF = 7 towers", { timeout: 600000 }, () => {
     const seedsOf: Record<number, [number, number]> = { 7: SIZE7_TEST, 8: IMPROVED_CURVE_TEST, 9: SIZE_LOOK_TEST, 10: SIZE10_TEST };

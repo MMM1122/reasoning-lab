@@ -2549,6 +2549,71 @@ export function fittedSetLook(base: LeagueInstanceConfig, p: PortfolioParams, bl
   return selectionDeferSets(sizeConfigOf(base, blocks), p, budgets, test, [{ name: "fitted", defer: fitted }, { name: "own", defer: ownDeferSet(blocks) }], blocks === 8 || blocks === 9 ? TRY3_THRESHOLD : null, train, onProgress);
 }
 
+/** Training sizes for the growth look, and its fresh seeds: the fitted set is refitted on seeds 1–n for each n. */
+export const GROWTH_TRAINS = [180, 500, 1000];
+export const GROWTH_TEST: [number, number] = [44943, 45442];
+export interface GrowthReport {
+  cfg: LeagueInstanceConfig;
+  instances: number;
+  rows: { train: number; rule: SelectStump; defer: number[]; cells: { ff: number; rescued: number; lost: number }[]; sets: DeferSetsReport["sets"] }[];
+}
+/**
+ * The fitted deferral set as the training set grows: for each n, refit the rule on seeds 1–n (at 250), read the h_FF cells where the
+ * prior beat it at FITTED_BUDGET on those seeds, and compare that set and the size's tested set with the rule on one shared set of
+ * fresh towers (measured once). Gives the same numbers as fittedDeferSet followed by selectionDeferSets for each n.
+ */
+export function fittedGrowthLook(base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, trains = GROWTH_TRAINS, test: [number, number] = GROWTH_TEST, budgets = BOTTOM_LOOK_BUDGETS, onProgress?: (done: number, total: number) => void): GrowthReport {
+  const cfg = sizeConfigOf(base, blocks);
+  const threshold = blocks === 8 || blocks === 9 ? TRY3_THRESHOLD : null;
+  const total = trains.reduce((a, n) => a + 2 * n, 0) + (test[1] - test[0] + 1);
+  let done = 0;
+  const tick = () => onProgress?.(++done, total);
+  const top = Math.max(...budgets, FITTED_BUDGET);
+  const te: MemberMeasure[] = [];
+  for (let seed = test[0]; seed <= test[1]; seed++) {
+    const m = measureMembers(cfg, seed, { ...p, budget: top });
+    if (m) te.push(m);
+    tick();
+  }
+  const own = ownDeferSet(blocks);
+  const rows = trains.map((n) => {
+    const base2 = fixSelectionRule(cfg, { ...p, budget: 250 }, [1, n], tick);
+    const rule: SelectStump = threshold === null ? base2.rule : { ...base2.rule, threshold };
+    const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
+    const tr: MemberMeasure[] = [];
+    for (let seed = 1; seed <= n; seed++) {
+      const m = measureMembers(cfg, seed, { ...p, budget: FITTED_BUDGET });
+      if (m) tr.push(m);
+      tick();
+    }
+    const okAt = (b: number) => (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
+    const ok5 = okAt(FITTED_BUDGET);
+    const ffs = [...new Set(tr.map((m) => m.h0!.ff))].sort((a, b) => a - b);
+    const cells = ffs
+      .map((ff) => {
+        const at = tr.filter((m) => m.h0!.ff === ff);
+        return { ff, rescued: at.filter((m) => ok5(m, ruleOf(m)) && !ok5(m, base2.priorOf(m))).length, lost: at.filter((m) => !ok5(m, ruleOf(m)) && ok5(m, base2.priorOf(m))).length };
+      })
+      .filter((c) => c.rescued + c.lost > 0);
+    const defer = cells.filter((c) => c.lost > c.rescued).map((c) => c.ff);
+    const sets = [{ name: "fitted", defer }, { name: "own", defer: own }].map(({ name, defer: d }) => {
+      const threeOf = (m: MemberMeasure) => (d.includes(m.h0!.ff) ? base2.priorOf(m) : ruleOf(m));
+      return {
+        name,
+        defer: d,
+        deferTowers: te.filter((m) => d.includes(m.h0!.ff)).length,
+        differ: te.filter((m) => threeOf(m) !== ruleOf(m)).length,
+        rows: budgets.map((b) => {
+          const ok = okAt(b);
+          return { budget: b, threeOnly: te.filter((m) => ok(m, threeOf(m)) && !ok(m, ruleOf(m))).length, ruleOnly: te.filter((m) => !ok(m, threeOf(m)) && ok(m, ruleOf(m))).length };
+        }),
+      };
+    });
+    return { train: n, rule, defer, cells, sets };
+  });
+  return { cfg, instances: te.length, rows };
+}
+
 export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
 export const DEFER_LOOK_BUDGETS = [400, 450, 500];
 export interface DeferLookReport {

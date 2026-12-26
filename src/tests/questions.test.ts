@@ -17,8 +17,8 @@ import { partialOrderPlan } from "@/lib/algorithms/pop";
 import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
-import { LOWTAIL_TEST, LOWTAIL_TEST_BUDGET, THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
-import { BOTTOM_LOOK_ROWS, LOWTAIL_ROWS, SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
+import { FITTED_LOOK_TEST, LOWTAIL_TEST, LOWTAIL_TEST_BUDGET, THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
+import { FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, LOWTAIL_ROWS, SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { round, wilson } from "@/lib/statistics/stats";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are twenty-eight, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].map((n) => `meta-reasoning-${n}`));
+  it("are twenty-nine, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -342,6 +342,12 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(signTestP(0, 26)).toBeLessThan(0.001);
     expect(["size450", "size10", "lowtail7"].every((id) => { const x = IMPROVED_TESTS.find((y) => y.id === id)!; return x.rescued > x.lost && signTestP(x.rescued, x.lost) < 0.05; })).toBe(true);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-28")!.answer).toBe(0);
+    // question 29: on 10 blocks the picked values rested on one to five disagreeing training towers each, and the look used fresh seeds
+    const picked = FITTED_TRAIN_CELLS.find((x) => x.blocks === 10)!.cells.filter((c) => c[2] > c[1]).map((c) => c[1] + c[2]);
+    expect([Math.min(...picked), Math.max(...picked)]).toEqual([1, 5]);
+    expect(FITTED_LOOK_TEST[0]).toBeGreaterThan(180);
+    expect(FITTED_LOOK_TEST).toEqual([44443, 44942]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-29")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

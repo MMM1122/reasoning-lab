@@ -6,7 +6,7 @@ import { SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAI
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
-import { LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, sequenceBudget, shrinkEvidence, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
@@ -2386,6 +2386,8 @@ export function BottomShareView({ looks, prediction, kind = "bottom" }: { looks:
   const ownBetter = looks.filter((l) => at(own(l)).threeOnly - at(own(l)).ruleOnly > at(bottom(l)).threeOnly - at(bottom(l)).ruleOnly);
   const one = looks.length === 1 ? looks[0] : null;
   const ok = prediction === undefined || (one !== null && bottomOutcome(bottom(one)) === prediction);
+  // the most disagreeing training towers behind any value the recorded fitted sets picked
+  const pickedMax = Math.max(...FITTED_TRAIN_CELLS.flatMap((x) => x.cells.filter((c) => c[2] > c[1]).map((c) => c[1] + c[2])));
   return (
     <div className="space-y-1" data-defer-kind={kind} data-bottom-share={looks.map((l) => `${l.blocks}:${at(bottom(l)).threeOnly}/${at(bottom(l)).ruleOnly}`).join("|")} data-bottom-sets={looks.map((l) => `${l.blocks}:${ffSetLabel(bottom(l).defer)}`).join("|")}>
       <div className="overflow-x-auto">
@@ -2428,13 +2430,159 @@ export function BottomShareView({ looks, prediction, kind = "bottom" }: { looks:
             )
           : fitted
             ? t(
-                `The fitted sets (h_FF ${looks.map((l) => `${l.blocks}: ${bottom(l).defer.length ? ffSetLabel(bottom(l).defer) : "none"}`).join("; ")}) rest on one to four training towers per value. They pick h_FF = 7 on 7 blocks, the value whose look lost, and nothing at all on 9 blocks. Each size's tested set does better on ${ownBetter.length} of ${looks.length} sizes at ${top}, and on 10 blocks the fitted set loses at the smaller budgets (${bottom(looks[looks.length - 1]).rows[0].threeOnly} against ${bottom(looks[looks.length - 1]).rows[0].ruleOnly} at ${budgets[0]}). 180 training seeds hold too few disagreements to fit a deferral set; the tested sets came from looks on 1,000 seeds. An exploratory look on fresh seeds, not a test.`,
-                `拟合的集合（h_FF ${looks.map((l) => `${l.blocks} 块：${bottom(l).defer.length ? ffSetLabel(bottom(l).defer) : "无"}`).join("；")}）每个值只依据一到四座训练塔。它们在 7 块上选中 h_FF = 7，正是观察中输掉的那个值，在 9 块上什么也没选。在 ${top} 下，各尺寸已检验的集合在 ${looks.length} 个尺寸中的 ${ownBetter.length} 个上更好；在 10 块上，拟合的集合在较小预算下会输（${budgets[0]} 下 ${bottom(looks[looks.length - 1]).rows[0].threeOnly} 对 ${bottom(looks[looks.length - 1]).rows[0].ruleOnly}）。180 个训练种子中的分歧太少，不足以拟合让步集合；已检验的集合来自 1,000 个种子上的观察。这是在新种子上的探索性观察，不是检验。`,
+                `The fitted sets (h_FF ${looks.map((l) => `${l.blocks}: ${bottom(l).defer.length ? ffSetLabel(bottom(l).defer) : "none"}`).join("; ")}) rest on one to ${pickedMax} training towers per value. They pick h_FF = 7 on 7 blocks, the value whose look lost, and nothing at all on 9 blocks. Each size's tested set does better on ${ownBetter.length} of ${looks.length} sizes at ${top}, and on 10 blocks the fitted set loses at the smaller budgets (${bottom(looks[looks.length - 1]).rows[0].threeOnly} against ${bottom(looks[looks.length - 1]).rows[0].ruleOnly} at ${budgets[0]}). 180 training seeds hold too few disagreements to fit a deferral set; the tested sets came from looks on 1,000 seeds. An exploratory look on fresh seeds, not a test.`,
+                `拟合的集合（h_FF ${looks.map((l) => `${l.blocks} 块：${bottom(l).defer.length ? ffSetLabel(bottom(l).defer) : "无"}`).join("；")}）每个值只依据一到 ${pickedMax} 座训练塔。它们在 7 块上选中 h_FF = 7，正是观察中输掉的那个值，在 9 块上什么也没选。在 ${top} 下，各尺寸已检验的集合在 ${looks.length} 个尺寸中的 ${ownBetter.length} 个上更好；在 10 块上，拟合的集合在较小预算下会输（${budgets[0]} 下 ${bottom(looks[looks.length - 1]).rows[0].threeOnly} 对 ${bottom(looks[looks.length - 1]).rows[0].ruleOnly}）。180 个训练种子中的分歧太少，不足以拟合让步集合；已检验的集合来自 1,000 个种子上的观察。这是在新种子上的探索性观察，不是检验。`,
               )
             : t(
                 `At ${top}, the bottom-fifth rule beats the refitted rule on ${by("wins").length ? sizes(by("wins")) : "no size"}, ties on ${by("even").length ? sizes(by("even")) : "none"} and loses on ${by("loses").length ? sizes(by("loses")) : "none"}. Each size's tested set does better on ${ownBetter.length} of ${looks.length} sizes. So a fixed share of the range does not carry the mechanism: on 7 blocks the towers at h_FF 1 to 4 change nothing, so the tested rule's gain comes from h_FF 5 and 6; on 8 and 9 blocks deferring below 7 hurts, because there the refitted rule's choice below its split beats the prior's. An exploratory look on fresh seeds, not a test.`,
                 `在 ${top} 下，最低五分之一规则在 ${by("wins").length ? sizesZh(by("wins")) : "没有尺寸"} 上胜过重新拟合的规则，在 ${by("even").length ? sizesZh(by("even")) : "没有尺寸"} 上打平，在 ${by("loses").length ? sizesZh(by("loses")) : "没有尺寸"} 上输。各尺寸已检验的集合在 ${looks.length} 个尺寸中的 ${ownBetter.length} 个上更好。所以固定的范围比例并不承载这个机制：在 7 块上，h_FF 1 到 4 的塔没有带来任何变化，所以已检验规则的收益来自 h_FF 5 和 6；在 8 块和 9 块上，在 7 以下让步反而有害，因为那里重新拟合的规则在切分点以下的选择胜过先验。这是在新种子上的探索性观察，不是检验。`,
               )}
+      </p>
+    </div>
+  );
+}
+
+type GrowthRow = { train: number; rule: { feature: string; threshold: number; below: string; above: string }; defer: number[]; cells: [number, number, number][]; sets: DeferSetData[] };
+/** A rule as text: "always gc" when both sides pick the same member (or the threshold is infinite). */
+export function ruleLabel(r: { feature: string; threshold: number; below: string; above: string }): { en: string; zh: string } {
+  if (r.below === r.above || !Number.isFinite(r.threshold)) return { en: `always ${Number.isFinite(r.threshold) || r.threshold > 0 ? r.below : r.above}`, zh: `总是 ${Number.isFinite(r.threshold) || r.threshold > 0 ? r.below : r.above}` };
+  const f = stumpFeature(r.feature);
+  return { en: `${f} ≤ ${round(r.threshold, 3)} → ${r.below} / ${r.above}`, zh: `${r.feature === "gap" ? "差距 (gap)" : f} ≤ ${round(r.threshold, 3)} → ${r.below} / ${r.above}` };
+}
+
+/** The fitted deferral set as the training set grows, beside h_FF = 7 alone, on the same fresh towers. */
+export function GrowthView({ rows, prediction }: { rows: GrowthRow[]; prediction?: GrowthPrediction }) {
+  const { t, tb } = useT();
+  const budgets = rows[0].sets[0].rows.map((r) => r.budget);
+  const outcome = growthOutcome(rows);
+  const ok = prediction === undefined || prediction === outcome;
+  const seven = rows.map((r) => r.cells.find((c) => c[0] === 7));
+  const first = (x: DeferSetData) => x.rows[0];
+  const ownWins = rows.filter((r) => first(r.sets[1]).threeOnly > first(r.sets[1]).ruleOnly).length;
+  const own = ownWins === rows.length ? { en: "wins every time", zh: "每次都赢" } : ownWins === 0 ? { en: "wins none of the times", zh: "一次也没赢" } : { en: `wins ${ownWins} of ${rows.length} times`, zh: `${rows.length} 次中赢 ${ownWins} 次` };
+  return (
+    <div className="space-y-1" data-growth={rows.map((r) => `${r.train}:${ffSetLabel(r.defer)}`).join("|")} data-growth-verdict={outcome} data-growth-300={rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join("|")}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[28rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Training seeds", "训练种子")}</th>
+              <th className="py-1 pr-2 font-normal">{t("Defer at h_FF", "让步的 h_FF")}</th>
+              {budgets.map((b) => (
+                <th key={b} className="py-1 pr-2 text-right font-normal">
+                  {b}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.flatMap((r) =>
+              r.sets.map((x) => (
+                <tr key={`${r.train}-${x.name}`} className="border-b border-line/50 align-baseline" data-growth-row={`${r.train}-${x.name}`}>
+                  <td className="py-1 pr-2 font-mono">{x.name === "fitted" ? r.train : ""}</td>
+                  <td className="py-1 pr-2">
+                    <span className="font-mono">{x.defer.length ? ffSetLabel(x.defer) : "—"}</span> <span className="text-muted">{x.name === "fitted" ? t("fitted", "拟合") : t("tested", "已检验")}</span>
+                    {x.name === "fitted" && <span className="block font-mono text-[11px] text-muted">{tb(ruleLabel(r.rule))}</span>}
+                  </td>
+                  {x.rows.map((y) => (
+                    <td key={y.budget} className={`whitespace-nowrap py-1 pr-2 text-right font-mono ${y.threeOnly > y.ruleOnly ? "text-solution" : y.threeOnly < y.ruleOnly ? "text-warn" : ""}`}>
+                      {y.threeOnly} / {y.ruleOnly}
+                    </td>
+                  ))}
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className={ok ? "text-xs" : "text-xs text-warn"}>
+        {t(
+          `h_FF = 7 is in the fitted set at every training size, and the training evidence for it grows (rescued / lost ${seven.map((c) => (c ? `${c[1]}/${c[2]}` : "—")).join(", ")}). But each fitted set also takes neighbours of 7, and the refitted rule underneath changes with the training size (${rows.map((r) => ruleLabel(r.rule).en).join("; ")}). At ${budgets[0]} ${outcome === "never" ? "every fitted set loses to the rule" : outcome === "later" ? "the fitted set only catches up with more training" : "every fitted set beats the rule"} (${rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join(", ")}), while h_FF = 7 alone ${own.en} (${rows.map((r) => `${first(r.sets[1]).threeOnly}/${first(r.sets[1]).ruleOnly}`).join(", ")})${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."} ${outcome === "always" ? "" : "More training did not steadily help, because fitting a set on top of a rule that is itself refitted moves two things at once. "}An exploratory look on fresh seeds, not a test.`,
+          `h_FF = 7 在每个训练规模下都在拟合的集合中，而且支持它的训练证据在增长（挽救 / 损失 ${seven.map((c) => (c ? `${c[1]}/${c[2]}` : "—")).join("、")}）。但每个拟合的集合也会带上 7 的邻近值，而底下重新拟合的规则也随训练规模变化（${rows.map((r) => ruleLabel(r.rule).zh).join("；")}）。在 ${budgets[0]} 下，${outcome === "never" ? "每个拟合的集合都输给规则" : outcome === "later" ? "拟合的集合只有在更多训练后才追上" : "每个拟合的集合都胜过规则"}（${rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join("、")}），而只在 h_FF = 7 让步${own.zh}（${rows.map((r) => `${first(r.sets[1]).threeOnly}/${first(r.sets[1]).ruleOnly}`).join("、")}）${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}${outcome === "always" ? "" : "更多训练并没有稳定地带来帮助，因为在一条本身也在重新拟合的规则上再拟合集合，等于同时改变了两样东西。"}这是在新种子上的探索性观察，不是检验。`,
+        )}
+      </p>
+    </div>
+  );
+}
+export type GrowthPrediction = "never" | "later" | "always";
+/** At the smallest budget: does the fitted set lose to the rule at every training size, start winning only with more training, or win throughout? */
+export function growthOutcome(rows: GrowthRow[]): GrowthPrediction {
+  const wins = rows.map((r) => r.sets[0].rows[0].threeOnly > r.sets[0].rows[0].ruleOnly);
+  return wins.every((w) => !w) ? "never" : wins.every((w) => w) ? "always" : "later";
+}
+
+/** One row per tower size: its refitted rule, its tested deferral set, its planned tests and the two size-free attempts at the largest budget. */
+export function sizeSummary() {
+  return [7, 8, 9, 10].map((blocks) => {
+    const tests = SIZE_TESTS[blocks].map((id) => IMPROVED_TESTS.find((x) => x.id === id)!);
+    const bottom = BOTTOM_LOOK_ROWS.find((l) => l.blocks === blocks)!;
+    const fitted = FITTED_LOOK_ROWS.find((l) => l.blocks === blocks)!;
+    const last = (x: DeferSetData) => x.rows[x.rows.length - 1];
+    return {
+      blocks,
+      rule: SIZE_RULES[blocks],
+      tested: ownDeferSetOf(blocks),
+      tests: tests.map((x) => ({ id: x.id, budget: x.budget!, won: x.rescued, lost: x.lost, p: signTestP(x.rescued, x.lost), pass: x.rescued > x.lost && signTestP(x.rescued, x.lost) < 0.05 })),
+      bottom: { defer: bottom.sets[0].defer, row: last(bottom.sets[0]), own: last(bottom.sets[1]) },
+      fitted: { defer: fitted.sets[0].defer, row: last(fitted.sets[0]), own: last(fitted.sets[1]) },
+    };
+  });
+}
+const ownDeferSetOf = (blocks: number) => (blocks === 7 ? LOWTAIL_DEFER : [7]);
+
+export function SizesSummaryView() {
+  const { t, tb } = useT();
+  const rows = sizeSummary();
+  const allPass = rows.every((r) => r.tests.every((x) => x.pass));
+  const net = (x: { threeOnly: number; ruleOnly: number }) => x.threeOnly - x.ruleOnly;
+  const worse = (k: "bottom" | "fitted") => rows.filter((r) => net(r[k].row) < net(r[k].own)).length;
+  return (
+    <div className="space-y-1" data-sizes-summary={rows.map((r) => `${r.blocks}:${r.tests.map((x) => `${x.won}/${x.lost}`).join(",")}`).join("|")} data-summary-worse={`${worse("bottom")}|${worse("fitted")}`}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[34rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Blocks", "块数")}</th>
+              <th className="py-1 pr-2 font-normal">{t("Rule · deferral", "规则 · 让步")}</th>
+              <th className="py-1 pr-2 font-normal">{t("Planned tests", "计划检验")}</th>
+              <th className="py-1 font-normal">{t("Bottom fifth · fitted, at 500", "最低五分之一 · 拟合，500 下")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.blocks} className="border-b border-line/50 align-baseline" data-sizes-summary-row={r.blocks}>
+                <td className="py-1 pr-2 font-mono">{r.blocks}</td>
+                <td className="py-1 pr-2">
+                  <span className="font-mono">
+                    {tb(ruleLabel(r.rule))}
+                  </span>
+                  <span className="block text-muted">{t(`defer at h_FF ${ffSetLabel(r.tested)}`, `在 h_FF ${ffSetLabel(r.tested)} 让步`)}</span>
+                </td>
+                <td className="py-1 pr-2 font-mono">
+                  {r.tests.map((x) => (
+                    <span key={x.id} className={`block whitespace-nowrap ${x.pass ? "text-solution" : "text-warn"}`}>
+                      {x.budget}: {x.won}/{x.lost}
+                    </span>
+                  ))}
+                </td>
+                <td className="py-1 font-mono">
+                  <span className={`block whitespace-nowrap ${net(r.bottom.row) < net(r.bottom.own) ? "text-warn" : ""}`}>
+                    {r.bottom.row.threeOnly}/{r.bottom.row.ruleOnly} <span className="text-muted">({r.bottom.own.threeOnly}/{r.bottom.own.ruleOnly})</span>
+                  </span>
+                  <span className={`block whitespace-nowrap ${net(r.fitted.row) < net(r.fitted.own) ? "text-warn" : ""}`}>
+                    {r.fitted.row.threeOnly}/{r.fitted.row.ruleOnly} <span className="text-muted">({r.fitted.own.threeOnly}/{r.fitted.own.ruleOnly})</span>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `Each planned test counts towers only the deferring rule solved against towers only the refitted rule solved, on its own fresh seeds; the last column shows the two size-free attempts on their fresh seeds, with the tested set on the same towers in brackets. ${allPass ? "Every planned test on every size passed." : "Not every planned test passed."} The bottom fifth did worse than the tested set on ${worse("bottom")} of 4 sizes and the fitted set on ${worse("fitted")} of 4. What the record supports: on each size tried, deferring to the prior's first choice on one low part of the h_FF range beats that size's refitted rule at the budgets tested, where the part was picked from a look on about 1,000 seeds and then tested. It does not support a single rule across sizes, nor one fitted on 180 seeds.`,
+          `每次计划检验比较的是在它自己的新种子上，只有让步规则能解出的塔与只有重新拟合的规则能解出的塔；最后一列是两次与尺寸无关的尝试在它们的新种子上的结果，括号中是同一批塔上已检验的集合。${allPass ? "每个尺寸上的每次计划检验都通过了。" : "并非每次计划检验都通过了。"}最低五分之一在 4 个尺寸中的 ${worse("bottom")} 个上不如已检验的集合，拟合的集合在 ${worse("fitted")} 个上不如。记录所支持的是：在试过的每个尺寸上，在 h_FF 取值范围的某个低段让给先验的首选，在检验过的预算下胜过该尺寸重新拟合的规则，而这个低段是从约 1,000 个种子的观察中选出、然后再检验的。它不支持一条跨尺寸的统一规则，也不支持在 180 个种子上拟合的规则。`,
+        )}
       </p>
     </div>
   );

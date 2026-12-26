@@ -6,8 +6,8 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
-import { FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -198,6 +198,10 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   const nar = lowTailNarrowing();
   out.push("", tb(SPLIT_TEXT), "", `${t(`7 blocks, deferring at one h_FF value alone vs the refitted rule at ${nar.budget} (exploratory)`, `7 块，只在一个 h_FF 值让步对重新拟合的规则，${nar.budget} 下（探索性）`)}: ${LOWTAIL_BYFF.map((x) => `${x.ff}: ${x.rows[1][0]}/${x.rows[1][1]}`).join(" · ")}`);
   out.push("", tb(FITTED_TEXT), "", `${t("Fitted set vs the refitted rule at 300, 400, 500 (exploratory)", "拟合的集合对重新拟合的规则，300、400、500 下（探索性）")}: ${FITTED_LOOK_ROWS.map((l) => `${t(`${l.blocks} blocks`, `${l.blocks} 块`)} [${l.sets[0].defer.length ? ffSetLabel(l.sets[0].defer) : "—"}] ${l.sets[0].rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
+  out.push("", tb(GROWTH_TEXT), "", `${t("10 blocks, fitted set by training seeds vs the refitted rule at 300, 400, 500 (exploratory)", "10 块，按训练种子数拟合的集合对重新拟合的规则，300、400、500 下（探索性）")}: ${GROWTH_ROWS.map((g) => `${g.train} [${g.defer.length ? ffSetLabel(g.defer) : "—"}] ${g.sets[0].rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
+  out.push("", t("## What the size results support", "## 尺寸结果支持什么"), "", `| ${t("Blocks", "块数")} | ${t("Refitted rule", "重新拟合的规则")} | ${t("Deferral", "让步")} | ${t("Planned tests", "计划检验")} | ${t("Bottom fifth at 500", "最低五分之一，500 下")} | ${t("Fitted at 500", "拟合，500 下")} |`, "|---|---|---|---|---|---|");
+  for (const r of sizeSummary()) out.push(`| ${r.blocks} | ${cell(tb(ruleLabel(r.rule)))} | h_FF ${ffSetLabel(r.tested)} | ${r.tests.map((x) => `${x.budget}: ${x.won}/${x.lost}`).join(", ")} | ${r.bottom.row.threeOnly}/${r.bottom.row.ruleOnly} (${r.bottom.own.threeOnly}/${r.bottom.own.ruleOnly}) | ${r.fitted.row.threeOnly}/${r.fitted.row.ruleOnly} (${r.fitted.own.threeOnly}/${r.fitted.own.ruleOnly}) |`);
+  out.push("", tb(SIZES_TEXT));
   out.push("", t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
@@ -233,6 +237,16 @@ const SPLIT_TEXT: Text = {
 const FITTED_TEXT: Text = {
   en: "If no fixed share works, perhaps each size's set can be fitted from data: on the training seeds 1–180, defer wherever the prior's choice beat the refitted rule's at 500. A look on 500 fresh towers per size, beside the tested sets, shows why the tested sets came from bigger looks.",
   zh: "如果没有固定比例可行，也许每个尺寸的集合可以从数据中拟合：在训练种子 1–180 上，凡是 500 下先验的选择胜过重新拟合的规则的地方都让步。在每个尺寸 500 座新塔上的观察（并列已检验的集合）说明了为什么已检验的集合来自更大的观察。",
+};
+
+const GROWTH_TEXT: Text = {
+  en: "Was 180 training seeds simply too few? On 10-block towers, refitting the rule and the set on 180, 500 and 1,000 training seeds, and looking at each on the same 500 fresh towers, says more training alone does not fix it.",
+  zh: "180 个训练种子只是太少了吗？在 10 块积木塔上，分别在 180、500 和 1,000 个训练种子上重新拟合规则和集合，并在同样 500 座新塔上观察，结果表明仅靠更多训练并不能解决问题。",
+};
+
+const SIZES_TEXT: Text = {
+  en: "On each size tried, deferring to the prior's first choice on one low part of the h_FF range beats that size's refitted rule at the budgets tested; each part was picked from a look on about 1,000 seeds and then given a planned test on fresh seeds. Neither size-free attempt did as well as the tested sets, so the record does not support one rule across sizes.",
+  zh: "在试过的每个尺寸上，在 h_FF 取值范围的某个低段让给先验的首选，在检验过的预算下胜过该尺寸重新拟合的规则；每个低段都是从约 1,000 个种子的观察中选出，然后在新种子上做计划检验的。两次与尺寸无关的尝试都不如已检验的集合，所以记录不支持一条跨尺寸的统一规则。",
 };
 
 const NEXT_TEXT: Text = {
@@ -440,6 +454,12 @@ export function StudyPage() {
         <BottomShareView looks={BOTTOM_LOOK_ROWS} />
         <p className="max-w-3xl text-[13.5px]">{tb(FITTED_TEXT)}</p>
         <BottomShareView looks={FITTED_LOOK_ROWS} kind="fitted" />
+        <p className="max-w-3xl text-[13.5px]">{tb(GROWTH_TEXT)}</p>
+        <GrowthView rows={GROWTH_ROWS} />
+      </section>
+      <section className="space-y-2" data-study-sizes>
+        <h2 className="font-serif text-xl text-fg">{t("What the size results support", "尺寸结果支持什么")}</h2>
+        <SizesSummaryView />
       </section>
       <section className="space-y-2" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>
