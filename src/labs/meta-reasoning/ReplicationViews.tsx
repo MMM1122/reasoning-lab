@@ -6,6 +6,7 @@ import { SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAI
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
+import { SEED_LEDGER, ledgerClashes, ledgerTotals, type LedgerEntry, type LedgerKind } from "@/data/seedLedger";
 import { SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, sequenceBudget, shrinkEvidence, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve } from "@/lib/statistics/achieved";
@@ -2459,6 +2460,12 @@ export function GrowthView({ rows, prediction }: { rows: GrowthRow[]; prediction
   const seven = rows.map((r) => r.cells.find((c) => c[0] === 7));
   const first = (x: DeferSetData) => x.rows[0];
   const ownWins = rows.filter((r) => first(r.sets[1]).threeOnly > first(r.sets[1]).ruleOnly).length;
+  const in7 = rows.filter((r) => r.defer.includes(7)).length;
+  const fixed = rows.every((r) => JSON.stringify(r.rule) === JSON.stringify(rows[0].rule));
+  const last = (x: DeferSetData) => x.rows[x.rows.length - 1];
+  const top = budgets[budgets.length - 1];
+  const net = (x: { threeOnly: number; ruleOnly: number }) => x.threeOnly - x.ruleOnly;
+  const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
   const own = ownWins === rows.length ? { en: "wins every time", zh: "每次都赢" } : ownWins === 0 ? { en: "wins none of the times", zh: "一次也没赢" } : { en: `wins ${ownWins} of ${rows.length} times`, zh: `${rows.length} 次中赢 ${ownWins} 次` };
   return (
     <div className="space-y-1" data-growth={rows.map((r) => `${r.train}:${ffSetLabel(r.defer)}`).join("|")} data-growth-verdict={outcome} data-growth-300={rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join("|")}>
@@ -2497,18 +2504,124 @@ export function GrowthView({ rows, prediction }: { rows: GrowthRow[]; prediction
       </div>
       <p className={ok ? "text-xs" : "text-xs text-warn"}>
         {t(
-          `h_FF = 7 is in the fitted set at every training size, and the training evidence for it grows (rescued / lost ${seven.map((c) => (c ? `${c[1]}/${c[2]}` : "—")).join(", ")}). But each fitted set also takes neighbours of 7, and the refitted rule underneath changes with the training size (${rows.map((r) => ruleLabel(r.rule).en).join("; ")}). At ${budgets[0]} ${outcome === "never" ? "every fitted set loses to the rule" : outcome === "later" ? "the fitted set only catches up with more training" : "every fitted set beats the rule"} (${rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join(", ")}), while h_FF = 7 alone ${own.en} (${rows.map((r) => `${first(r.sets[1]).threeOnly}/${first(r.sets[1]).ruleOnly}`).join(", ")})${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."} ${outcome === "always" ? "" : "More training did not steadily help, because fitting a set on top of a rule that is itself refitted moves two things at once. "}An exploratory look on fresh seeds, not a test.`,
-          `h_FF = 7 在每个训练规模下都在拟合的集合中，而且支持它的训练证据在增长（挽救 / 损失 ${seven.map((c) => (c ? `${c[1]}/${c[2]}` : "—")).join("、")}）。但每个拟合的集合也会带上 7 的邻近值，而底下重新拟合的规则也随训练规模变化（${rows.map((r) => ruleLabel(r.rule).zh).join("；")}）。在 ${budgets[0]} 下，${outcome === "never" ? "每个拟合的集合都输给规则" : outcome === "later" ? "拟合的集合只有在更多训练后才追上" : "每个拟合的集合都胜过规则"}（${rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join("、")}），而只在 h_FF = 7 让步${own.zh}（${rows.map((r) => `${first(r.sets[1]).threeOnly}/${first(r.sets[1]).ruleOnly}`).join("、")}）${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}${outcome === "always" ? "" : "更多训练并没有稳定地带来帮助，因为在一条本身也在重新拟合的规则上再拟合集合，等于同时改变了两样东西。"}这是在新种子上的探索性观察，不是检验。`,
+          `h_FF = 7 is in the fitted set at ${in7 === rows.length ? "every training size" : `${in7} of ${rows.length} training sizes`} (rescued / lost there in training: ${seven.map((c) => (c ? `${c[1]}/${c[2]}` : "—")).join(", ")}), and the sets around it are ${rows.map((r) => `[${r.defer.length ? ffSetLabel(r.defer) : "—"}]`).join(", ")}. ${fixed ? `The rule underneath is held at its tested 180-seed fit (${ruleLabel(rows[0].rule).en}), so only the set changes.` : `The refitted rule underneath changes with the training size too (${rows.map((r) => ruleLabel(r.rule).en).join("; ")}).`} At ${budgets[0]} ${OUTCOME_EN[outcome]} (${rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join(", ")}), while h_FF = 7 alone ${own.en} (${rows.map((r) => `${first(r.sets[1]).threeOnly}/${first(r.sets[1]).ruleOnly}`).join(", ")})${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."} At ${top} the fitted set nets ${rows.map((r) => signed(net(last(r.sets[0])))).join(", ")} against ${rows.map((r) => signed(net(last(r.sets[1])))).join(", ")} for h_FF = 7 alone. ${fixed ? "Differences between rows belong to the set, but each set still rests on a few disagreeing training towers per h_FF value, and the fresh towers number only 500. " : outcome === "always" ? "" : "More training did not steadily help, because fitting a set on top of a rule that is itself refitted moves two things at once. "}An exploratory look on fresh seeds, not a test.`,
+          `h_FF = 7 ${in7 === rows.length ? "在每个训练规模下都" : `在 ${rows.length} 个训练规模中的 ${in7} 个`}在拟合的集合中（训练中那里的挽救 / 损失：${seven.map((c) => (c ? `${c[1]}/${c[2]}` : "—")).join("、")}），它周围的集合是 ${rows.map((r) => `[${r.defer.length ? ffSetLabel(r.defer) : "—"}]`).join("、")}。${fixed ? `底下的规则固定为已检验的 180 种子拟合（${ruleLabel(rows[0].rule).zh}），所以只有集合在变。` : `底下重新拟合的规则也随训练规模变化（${rows.map((r) => ruleLabel(r.rule).zh).join("；")}）。`}在 ${budgets[0]} 下，${OUTCOME_ZH[outcome]}（${rows.map((r) => `${first(r.sets[0]).threeOnly}/${first(r.sets[0]).ruleOnly}`).join("、")}），而只在 h_FF = 7 让步${own.zh}（${rows.map((r) => `${first(r.sets[1]).threeOnly}/${first(r.sets[1]).ruleOnly}`).join("、")}）${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}在 ${top} 下，拟合的集合净胜 ${rows.map((r) => signed(net(last(r.sets[0])))).join("、")}，只在 h_FF = 7 让步为 ${rows.map((r) => signed(net(last(r.sets[1])))).join("、")}。${fixed ? "行与行之间的差异属于集合，但每个集合在每个 h_FF 值上仍只依据几座结果不同的训练塔，新塔也只有 500 座。" : outcome === "always" ? "" : "更多训练并没有稳定地带来帮助，因为在一条本身也在重新拟合的规则上再拟合集合，等于同时改变了两样东西。"}这是在新种子上的探索性观察，不是检验。`,
         )}
       </p>
     </div>
   );
 }
-export type GrowthPrediction = "never" | "later" | "always";
-/** At the smallest budget: does the fitted set lose to the rule at every training size, start winning only with more training, or win throughout? */
+export type GrowthPrediction = "never" | "later" | "always" | "mixed";
+const OUTCOME_EN: Record<GrowthPrediction, string> = { never: "every fitted set loses to the rule", later: "the fitted set starts beating the rule only with more training", always: "every fitted set beats the rule", mixed: "the fitted set beats the rule at some training sizes and not others, with no steady trend" };
+const OUTCOME_ZH: Record<GrowthPrediction, string> = { never: "每个拟合的集合都输给规则", later: "拟合的集合只有在更多训练后才开始胜过规则", always: "每个拟合的集合都胜过规则", mixed: "拟合的集合在一些训练规模下胜过规则、另一些下不然，没有稳定的趋势" };
+/** At the smallest budget: does the fitted set lose to the rule at every training size, win from some size on, win throughout, or neither? */
 export function growthOutcome(rows: GrowthRow[]): GrowthPrediction {
   const wins = rows.map((r) => r.sets[0].rows[0].threeOnly > r.sets[0].rows[0].ruleOnly);
-  return wins.every((w) => !w) ? "never" : wins.every((w) => w) ? "always" : "later";
+  if (wins.every((w) => !w)) return "never";
+  if (wins.every((w) => w)) return "always";
+  const from = wins.indexOf(true);
+  return wins.slice(from).every((w) => w) ? "later" : "mixed";
+}
+
+export const LEDGER_KIND: Record<LedgerKind, { en: string; zh: string }> = {
+  train: { en: "training", zh: "训练" },
+  look: { en: "look or estimate", zh: "观察或估计" },
+  test: { en: "planned test", zh: "计划检验" },
+};
+const LANE_CLASS: Record<LedgerKind, string> = { train: "border border-fg/70", look: "bg-accent-2/70", test: "bg-accent" };
+
+/** Every seed range of the study on one axis per tower size, one lane per kind of use, with the clash check and the full table. */
+export function SeedLedgerView({ ledger = SEED_LEDGER }: { ledger?: LedgerEntry[] }) {
+  const { t, tb } = useT();
+  const clashes = ledgerClashes(ledger);
+  const totals = ledgerTotals(ledger);
+  const max = Math.max(...ledger.map((x) => x.seeds[1]));
+  const ticks = Array.from({ length: Math.floor(max / 10000) + 1 }, (_, i) => i * 10000);
+  const kinds: LedgerKind[] = ["train", "look", "test"];
+  return (
+    <figure className="space-y-2" data-seed-ledger={`${ledger.length}|${clashes.length}`} data-ledger-totals={totals.map((x) => `${x.blocks}:${x.train}/${x.look}/${x.test}`).join("|")}>
+      <ul className="space-y-2">
+        {totals.map((z) => (
+          <li key={z.blocks} className="grid items-center gap-x-3 gap-y-1 sm:grid-cols-[6rem_1fr]" data-ledger-size={z.blocks}>
+            <span className="text-[12.5px]">
+              {t(`${z.blocks} blocks`, `${z.blocks} 块`)}
+              <span className="block font-mono text-[10px] text-muted">{t(`${z.test.toLocaleString("en-US")} test seeds`, `${z.test.toLocaleString("en-US")} 个检验种子`)}</span>
+            </span>
+            <div className="space-y-[2px] rounded-[3px] border border-line p-[2px]" role="img" aria-label={t(`${z.blocks} blocks: ${z.train} training, ${z.look} look and ${z.test} planned-test seeds, up to seed ${z.last}`, `${z.blocks} 块：${z.train} 个训练种子、${z.look} 个观察种子、${z.test} 个计划检验种子，最大到种子 ${z.last}`)}>
+              {kinds.map((k) => (
+                <div key={k} className="relative h-2 w-full">
+                  {ledger
+                    .filter((x) => x.kind === k && x.blocks.includes(z.blocks))
+                    .map((x) => (
+                      <span
+                        key={x.id}
+                        className={`absolute inset-y-0 rounded-[2px] ${LANE_CLASS[k]}`}
+                        style={{ left: `${(100 * (x.seeds[0] - 1)) / max}%`, width: `max(2px, calc(${(100 * (x.seeds[1] - x.seeds[0] + 1)) / max}% - 2px))` }}
+                        title={`${tb(x.label)}: ${x.seeds[0]}–${x.seeds[1]} (${tb(LEDGER_KIND[k])})`}
+                        data-ledger-seg={`${z.blocks}:${x.id}`}
+                      />
+                    ))}
+                </div>
+              ))}
+            </div>
+          </li>
+        ))}
+        <li className="grid gap-x-3 sm:grid-cols-[6rem_1fr]" aria-hidden="true">
+          <span />
+          <div className="relative h-4 font-mono text-[10px] text-muted">
+            {ticks.map((v) => (
+              <span key={v} className="absolute -translate-x-1/2 first:translate-x-0" style={{ left: `${(100 * v) / max}%` }}>
+                {v === 0 ? "1" : `${v / 1000}k`}
+              </span>
+            ))}
+          </div>
+        </li>
+      </ul>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted">
+        {kinds.map((k, i) => (
+          <span key={k} className="inline-flex items-center gap-1">
+            <span className={`inline-block h-2 w-4 rounded-[2px] ${LANE_CLASS[k]}`} aria-hidden="true" />
+            {t(`${["top", "middle", "bottom"][i]} lane: ${LEDGER_KIND[k].en}`, `${["上", "中", "下"][i]}道：${LEDGER_KIND[k].zh}`)}
+          </span>
+        ))}
+      </p>
+      <p className={clashes.length ? "text-xs text-warn" : "text-xs"} data-ledger-verdict={clashes.length ? "clash" : "fresh"}>
+        {clashes.length
+          ? t(`Planned tests that reuse seeds used earlier on the same size: ${clashes.map((c) => `${c.id} (after ${c.earlier})`).join(", ")}.`, `在同一尺寸上重复使用早先种子的计划检验：${clashes.map((c) => `${c.id}（在 ${c.earlier} 之后）`).join("、")}。`)
+          : t(
+              `No planned test reuses a seed used earlier on the same tower size. The next fresh range on every size starts at seed ${max + 1}.`,
+              `没有任何计划检验重复使用同一尺寸上早先用过的种子。每个尺寸上下一段新种子从 ${max + 1} 开始。`,
+            )}
+      </p>
+      <details className="text-[12.5px]">
+        <summary className="cursor-pointer text-muted">{t(`All ${ledger.length} ranges`, `全部 ${ledger.length} 段`)}</summary>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse" data-ledger-table>
+            <thead>
+              <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+                <th className="py-1 pr-2 font-normal">{t("Seeds", "种子")}</th>
+                <th className="py-1 pr-2 font-normal">{t("Blocks", "块数")}</th>
+                <th className="py-1 font-normal">{t("Use", "用途")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ledger.map((x) => (
+                <tr key={x.id} className="border-b border-line/50 align-baseline" data-ledger-row={x.id}>
+                  <td className="whitespace-nowrap py-1 pr-2 font-mono">
+                    {x.seeds[0]}–{x.seeds[1]}
+                  </td>
+                  <td className="py-1 pr-2 font-mono">{x.blocks.length === 4 ? "7–10" : x.blocks.join(", ")}</td>
+                  <td className="py-1">
+                    {tb(x.label)} <span className="text-muted">· {tb(LEDGER_KIND[x.kind])}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </figure>
+  );
 }
 
 /** One row per tower size: its refitted rule, its tested deferral set, its planned tests and the two size-free attempts at the largest budget. */

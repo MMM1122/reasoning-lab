@@ -6,8 +6,9 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
-import { GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
+import { FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -199,9 +200,14 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", tb(SPLIT_TEXT), "", `${t(`7 blocks, deferring at one h_FF value alone vs the refitted rule at ${nar.budget} (exploratory)`, `7 块，只在一个 h_FF 值让步对重新拟合的规则，${nar.budget} 下（探索性）`)}: ${LOWTAIL_BYFF.map((x) => `${x.ff}: ${x.rows[1][0]}/${x.rows[1][1]}`).join(" · ")}`);
   out.push("", tb(FITTED_TEXT), "", `${t("Fitted set vs the refitted rule at 300, 400, 500 (exploratory)", "拟合的集合对重新拟合的规则，300、400、500 下（探索性）")}: ${FITTED_LOOK_ROWS.map((l) => `${t(`${l.blocks} blocks`, `${l.blocks} 块`)} [${l.sets[0].defer.length ? ffSetLabel(l.sets[0].defer) : "—"}] ${l.sets[0].rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
   out.push("", tb(GROWTH_TEXT), "", `${t("10 blocks, fitted set by training seeds vs the refitted rule at 300, 400, 500 (exploratory)", "10 块，按训练种子数拟合的集合对重新拟合的规则，300、400、500 下（探索性）")}: ${GROWTH_ROWS.map((g) => `${g.train} [${g.defer.length ? ffSetLabel(g.defer) : "—"}] ${g.sets[0].rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
+  out.push("", tb(FIXED_TEXT), "", `${t("10 blocks, rule held at its 180-seed fit, set by training seeds vs the rule at 300, 400, 500 (exploratory)", "10 块，规则固定为 180 种子拟合，按训练种子数拟合的集合对规则，300、400、500 下（探索性）")}: ${FIXED_RULE_ROWS.map((g) => `${g.train} [${g.defer.length ? ffSetLabel(g.defer) : "—"}] ${g.sets[0].rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
   out.push("", t("## What the size results support", "## 尺寸结果支持什么"), "", `| ${t("Blocks", "块数")} | ${t("Refitted rule", "重新拟合的规则")} | ${t("Deferral", "让步")} | ${t("Planned tests", "计划检验")} | ${t("Bottom fifth at 500", "最低五分之一，500 下")} | ${t("Fitted at 500", "拟合，500 下")} |`, "|---|---|---|---|---|---|");
   for (const r of sizeSummary()) out.push(`| ${r.blocks} | ${cell(tb(ruleLabel(r.rule)))} | h_FF ${ffSetLabel(r.tested)} | ${r.tests.map((x) => `${x.budget}: ${x.won}/${x.lost}`).join(", ")} | ${r.bottom.row.threeOnly}/${r.bottom.row.ruleOnly} (${r.bottom.own.threeOnly}/${r.bottom.own.ruleOnly}) | ${r.fitted.row.threeOnly}/${r.fitted.row.ruleOnly} (${r.fitted.own.threeOnly}/${r.fitted.own.ruleOnly}) |`);
   out.push("", tb(SIZES_TEXT));
+  const clashes = ledgerClashes();
+  out.push("", t("## Seed ledger", "## 种子台账"), "", tb(LEDGER_TEXT), "", `| ${t("Seeds", "种子")} | ${t("Blocks", "块数")} | ${t("Use", "用途")} | ${t("Range", "种子段")} |`, "|---|---|---|---|");
+  for (const x of SEED_LEDGER) out.push(`| ${x.seeds[0]}–${x.seeds[1]} | ${x.blocks.join(", ")} | ${tb(LEDGER_KIND[x.kind])} | ${cell(tb(x.label))} |`);
+  out.push("", clashes.length ? t(`Planned tests that reuse earlier seeds on the same size: ${clashes.map((c) => `${c.id} (${c.earlier})`).join(", ")}.`, `在同一尺寸上重复使用早先种子的计划检验：${clashes.map((c) => `${c.id}（${c.earlier}）`).join("、")}。`) : t("No planned test reuses a seed used earlier on the same tower size.", "没有任何计划检验重复使用同一尺寸上早先用过的种子。"));
   out.push("", t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
@@ -242,6 +248,16 @@ const FITTED_TEXT: Text = {
 const GROWTH_TEXT: Text = {
   en: "Was 180 training seeds simply too few? On 10-block towers, refitting the rule and the set on 180, 500 and 1,000 training seeds, and looking at each on the same 500 fresh towers, says more training alone does not fix it.",
   zh: "180 个训练种子只是太少了吗？在 10 块积木塔上，分别在 180、500 和 1,000 个训练种子上重新拟合规则和集合，并在同样 500 座新塔上观察，结果表明仅靠更多训练并不能解决问题。",
+};
+
+const FIXED_TEXT: Text = {
+  en: "That look moved two things at once, the rule and the set. Holding the rule and prior at their tested 180-seed fit and refitting only the set, on 500 newer fresh towers, changes one factor at a time.",
+  zh: "那次观察同时改变了两样东西：规则和集合。把规则和先验固定在已检验的 180 种子拟合上，只重新拟合集合，并在另外 500 座新塔上观察，就是一次只改变一个因素。",
+};
+
+const LEDGER_TEXT: Text = {
+  en: "A planned test is only as fresh as its seeds. Every range of tower seeds the study used, by size and in the order first used: training, exploratory looks and estimates, and planned tests. A seed gives a different tower on each size, so ranges only clash within a size.",
+  zh: "计划检验的新鲜程度取决于它的种子。研究用过的每一段积木塔种子，按尺寸并按首次使用的顺序列出：训练、探索性观察与估计、计划检验。同一个种子在每个尺寸上给出不同的塔，所以只有同一尺寸内的种子段才会冲突。",
 };
 
 const SIZES_TEXT: Text = {
@@ -456,10 +472,19 @@ export function StudyPage() {
         <BottomShareView looks={FITTED_LOOK_ROWS} kind="fitted" />
         <p className="max-w-3xl text-[13.5px]">{tb(GROWTH_TEXT)}</p>
         <GrowthView rows={GROWTH_ROWS} />
+        <p className="max-w-3xl text-[13.5px]">{tb(FIXED_TEXT)}</p>
+        <div data-study-fixed>
+          <GrowthView rows={FIXED_RULE_ROWS} />
+        </div>
       </section>
       <section className="space-y-2" data-study-sizes>
         <h2 className="font-serif text-xl text-fg">{t("What the size results support", "尺寸结果支持什么")}</h2>
         <SizesSummaryView />
+      </section>
+      <section className="space-y-2" data-study-ledger>
+        <h2 className="font-serif text-xl text-fg">{t("Seed ledger", "种子台账")}</h2>
+        <p className="max-w-3xl text-[13.5px]">{tb(LEDGER_TEXT)}</p>
+        <SeedLedgerView />
       </section>
       <section className="space-y-2" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>

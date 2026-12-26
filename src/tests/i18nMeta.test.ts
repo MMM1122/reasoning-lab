@@ -4,10 +4,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
-import { GrowthView, growthOutcome, ruleLabel, SizesSummaryView, sizeSummary, LowTailSplitView, lowTailNarrowing, BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { SeedLedgerView, GrowthView, growthOutcome, ruleLabel, SizesSummaryView, sizeSummary, LowTailSplitView, lowTailNarrowing, BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
-import { GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
+import { FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 import { StudyPage, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -530,6 +530,25 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
   });
 
+  it("the growth look with the rule held fixed, and the seed ledger, in Chinese", () => {
+    expect(growthOutcome(FIXED_RULE_ROWS)).toBe("mixed");
+    const html = renderToStaticMarkup(createElement(GrowthView, { rows: FIXED_RULE_ROWS }));
+    expect(html).toContain('data-growth="180:6–8|500:4, 7–8|1000:4–7"');
+    expect(html).toContain('data-growth-300="6/5|3/5|7/4"');
+    const led = renderToStaticMarkup(createElement(SeedLedgerView));
+    expect(led).toContain('data-seed-ledger="32|0"');
+    expect(led).toContain('data-ledger-totals="7:180/3000/1450|8:180/7000/26712|9:180/3000/2400|10:1000/3000/2200"');
+    expect(led.match(/data-ledger-row=/g)).toHaveLength(32);
+    expect(led).toContain('data-ledger-verdict="fresh"');
+    const texts = [visible(createElement(GrowthView, { rows: FIXED_RULE_ROWS })), visible(createElement(GrowthView, { rows: FIXED_RULE_ROWS, prediction: "mixed" })), visible(createElement(SeedLedgerView))];
+    expect(texts[0]).toContain("所以只有集合在变");
+    expect(texts[0]).toContain("没有稳定的趋势");
+    expect(texts[0]).toContain("+8、+4、+10");
+    expect(texts[1]).toContain("与你的预测一致");
+    expect(texts[2]).toContain("没有任何计划检验重复使用");
+    expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
+  });
+
   it("the wider-deferral pilot: h_FF 7 and 8 against 7 alone, 10/5, 9/4, 10/4, about 11,000 seeds for a test at 450, and in Chinese", () => {
     expect(deferOutcome(DEFER_LOOK_ROWS)).toBe("wide");
     expect(deferOutcome([{ wideOnly: 3, narrowOnly: 5 }, { wideOnly: 2, narrowOnly: 2 }])).toBe("narrow");
@@ -621,6 +640,10 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(en).toContain("## 10. Why not on 7 blocks, and a test of the answer");
     expect(en).toContain("10 blocks, fitted set by training seeds vs the refitted rule at 300, 400, 500 (exploratory): 180 [6–8] 2/6, 8/5, 11/3 · 500 [4–5, 7–8] 3/4, 8/5, 12/2 · 1000 [6–8, 10] 2/13, 9/15, 14/11");
     expect(en).toContain("## What the size results support");
+    expect(en).toContain("10 blocks, rule held at its 180-seed fit, set by training seeds vs the rule at 300, 400, 500 (exploratory): 180 [6–8] 6/5, 11/4, 14/6 · 500 [4, 7–8] 3/5, 7/4, 10/6 · 1000 [4–7] 7/4, 10/2, 12/2");
+    expect(en).toContain("## Seed ledger");
+    expect(en).toContain("| 45443–45942 | 10 | look or estimate | fitted set, rule held fixed |");
+    expect(en).toContain("No planned test reuses a seed used earlier on the same tower size.");
     expect(en).toContain("| 10 | gap ≤ 0.845 → gc / ff | h_FF 7 | 500: 25/6 |");
     expect(en).toContain("7 blocks, deferring at one h_FF value alone vs the refitted rule at 300 (exploratory): 1: 0/0 · 2: 0/0 · 3: 1/0 · 4: 0/0 · 5: 3/0 · 6: 13/2");
     expect(en).toContain("Fitted set vs the refitted rule at 300, 400, 500 (exploratory): 7 blocks [7] 2/2, 1/0, 1/0 · 8 blocks [9] 0/5, 0/1, 1/1 · 9 blocks [—] 0/0, 0/0, 0/0 · 10 blocks [6–8] 2/13, 5/8, 7/3");

@@ -728,4 +728,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("Each choice a fit makes is only as reliable as the cases that bear on that choice.", "拟合所做的每个选择，其可靠程度只取决于与该选择有关的那些情况。"),
     misconception: B("If a sample was big enough for one model, it is big enough for any model fitted to the same data.", "如果一个样本对一个模型足够大，那么对同一数据上拟合的任何模型都足够大。"),
   },
+  {
+    id: "meta-reasoning-30",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "comparison"],
+    prompt: B(
+      "On 10-block towers the selection rule and the deferral set were both refitted on 180, 500 and 1,000 training seeds, and the fitted set's result on fresh towers moved up and down rather than improving steadily. What is the main reason this look cannot say whether more training helps the deferral set?",
+      "在 10 块积木塔上，选择规则和让步集合都分别在 180、500 和 1,000 个训练种子上重新拟合，拟合的集合在新塔上的结果上下波动，而不是稳定改善。这次观察无法说明更多训练是否有助于让步集合，主要原因是什么？",
+    ),
+    options: [
+      B("Two things changed at once: each larger training set gave a different rule as well as a different set, so a change in the result cannot be credited to the set", "同时变了两样东西：每个更大的训练集既给出不同的集合，也给出不同的规则，所以结果的变化无法归因于集合"),
+      B("The fresh towers were different for each training size, so the three results are not comparable", "每个训练规模用的新塔不同，所以三个结果不可比较"),
+      B("Three training sizes are too few to fit a curve, so no comparison between them means anything", "三个训练规模太少，拟合不了曲线，所以它们之间的任何比较都没有意义"),
+      B("Larger training sets always overfit, so the 1,000-seed fit had to be worst", "更大的训练集总是过拟合，所以 1,000 个种子的拟合必然最差"),
+    ],
+    answer: 0,
+    why: B(
+      "The look compares fitted sets, but the set is defined relative to the rule it defers from, and the rule was refitted at each training size (at 500 seeds it even became \"always gc\"). When two factors move together, the comparison confounds them. Holding the rule fixed (the tested 180-seed rule) and refitting only the set changes one factor at a time, so any difference belongs to the set.",
+      "这次观察比较的是拟合的集合，但集合是相对于它所让步的规则来定义的，而规则在每个训练规模下都重新拟合了（在 500 个种子时甚至变成“总是 gc”）。两个因素一起变化时，比较就把它们混在了一起 (confounded)。固定规则（已检验的 180 种子规则），只重新拟合集合，一次只改变一个因素，这样任何差异就属于集合。",
+    ),
+    whyNot: B(
+      "All three were compared on the same 500 fresh towers (seeds 44943–45442), so the towers are not the problem. Three sizes cannot give a curve, but they can still show whether one factor matters if only that factor changes. And nothing forces a larger training set to fit worse; more data usually helps a fit with many choices.",
+      "三者都在同样的 500 座新塔（种子 44943–45442）上比较，所以问题不在塔。三个规模给不出曲线，但如果只改变一个因素，它们仍能显示这个因素是否重要。也没有什么迫使更大的训练集拟合得更差；对于要做很多选择的拟合，更多数据通常有帮助。",
+    ),
+    assumption: B("A comparison can credit a difference to one factor only if the other factors are held fixed.", "只有当其他因素保持不变时，比较才能把差异归因于某一个因素。"),
+    misconception: B("If an outcome does not improve as a setting grows, the setting does not matter.", "如果结果没有随某个设置增大而改善，这个设置就不重要。"),
+  },
 ];

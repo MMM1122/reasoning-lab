@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, BOTTOM_LOOK_TEST, BOTTOM_LOOK_BUDGETS, FITTED_LOOK_TEST, FITTED_BUDGET, GROWTH_TEST, GROWTH_TRAINS, type GrowthReport, type DeferSetsReport, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, BOTTOM_LOOK_TEST, BOTTOM_LOOK_BUDGETS, FITTED_LOOK_TEST, FITTED_BUDGET, GROWTH_TEST, GROWTH_TRAINS, FIXED_RULE_TEST, FIXED_RULE_TRAIN, type GrowthReport, type DeferSetsReport, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -164,6 +164,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [setsRun, setSetsRun] = useState<"bottom" | "fitted">("bottom");
   const [growth, setGrowth] = useState<{ report: GrowthReport; key: string; prediction: GrowthPrediction } | null>(null);
   const [growthPrediction, setGrowthPrediction] = useState<GrowthPrediction | "">("");
+  const [growthFixed, setGrowthFixed] = useState(false);
   const [otherBlocks, setOtherBlocks] = useState<10 | 7>(10);
   const [otherSize, setOtherSize] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
   const [otherPrediction, setOtherPrediction] = useState<SizePrediction | "">("");
@@ -643,13 +644,16 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
+  const growthTest = growthFixed ? FIXED_RULE_TEST : GROWTH_TEST;
   const runGrowth = () => {
     if (growthPrediction === "") return;
     setError(null);
     const k = msKey,
       pred = growthPrediction;
-    jobs.run({ kind: "selectgrowth", cfg, seeds: Array.from({ length: GROWTH_TEST[1] - GROWTH_TEST[0] + 1 }, (_, i) => i + GROWTH_TEST[0]), params, test: GROWTH_TEST, trains: GROWTH_TRAINS }).then(
-      (r) => r.kind === "selectgrowth" && setGrowth({ report: r.report, key: k, prediction: pred }),
+    const test = growthFixed ? FIXED_RULE_TEST : GROWTH_TEST,
+      fixed = growthFixed;
+    jobs.run({ kind: "selectgrowth", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, test, trains: GROWTH_TRAINS, fixed }).then(
+      (r) => r.kind === "selectgrowth" && setGrowth({ report: r.report, key: `${k}|${fixed}`, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -3354,18 +3358,26 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-growth>
             <p className="text-xs text-muted">
               {t(
-                `Exploratory: does the fitted set get better with more training? On 10-block towers, refit the rule and the deferral set on training seeds 1–n for n = ${GROWTH_TRAINS.join(", ")}, and compare each with h_FF = 7 alone on the same ${GROWTH_TEST[1] - GROWTH_TEST[0] + 1} fresh seeds (${GROWTH_TEST[0]}–${GROWTH_TEST[1]}). The longest run here: about fifteen minutes in the background worker.`,
-                `探索性：拟合的集合会随更多训练而变好吗？在 10 块积木塔上，对 n = ${GROWTH_TRAINS.join("、")}，在训练种子 1–n 上重新拟合规则和让步集合，并在同样 ${GROWTH_TEST[1] - GROWTH_TEST[0] + 1} 个新种子（${GROWTH_TEST[0]}–${GROWTH_TEST[1]}）上与只在 h_FF = 7 让步比较。这是这里最长的运行：后台线程 (worker) 中约十五分钟。`,
+                `Exploratory: does the fitted set get better with more training? On 10-block towers, fit the deferral set on training seeds 1–n for n = ${GROWTH_TRAINS.join(", ")}, ${growthFixed ? `keeping the rule and prior at their tested fit on seeds 1–${FIXED_RULE_TRAIN} so only the set changes` : "refitting the rule and prior on the same seeds each time"}, and compare each with h_FF = 7 alone on the same ${growthTest[1] - growthTest[0] + 1} fresh seeds (${growthTest[0]}–${growthTest[1]}). The longest run here: about ${growthFixed ? "twelve" : "fifteen"} minutes in the background worker.`,
+                `探索性：拟合的集合会随更多训练而变好吗？在 10 块积木塔上，对 n = ${GROWTH_TRAINS.join("、")}，在训练种子 1–n 上拟合让步集合，${growthFixed ? `规则和先验保持在种子 1–${FIXED_RULE_TRAIN} 上已检验的拟合，所以只有集合在变` : "每次都在同样的种子上重新拟合规则和先验"}，并在同样 ${growthTest[1] - growthTest[0] + 1} 个新种子（${growthTest[0]}–${growthTest[1]}）上与只在 h_FF = 7 让步比较。这是这里最长的运行：后台线程 (worker) 中约${growthFixed ? "十二" : "十五"}分钟。`,
               )}
             </p>
             <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
               <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
-              <span>{t(`At ${BOTTOM_LOOK_BUDGETS[0]}, the fitted set will beat the refitted rule…`, `在 ${BOTTOM_LOOK_BUDGETS[0]} 下，拟合的集合会胜过重新拟合的规则……`)}</span>
+              <span>{t(`At ${BOTTOM_LOOK_BUDGETS[0]}, the fitted set will beat the rule…`, `在 ${BOTTOM_LOOK_BUDGETS[0]} 下，拟合的集合会胜过规则……`)}</span>
               <select className={`${selectClass} max-w-full`} value={growthPrediction} onChange={(e) => setGrowthPrediction(e.target.value as GrowthPrediction | "")} aria-label={t("Training-size prediction", "训练规模预测")}>
                 <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
                 <option value="always">{t("at every training size", "在每个训练规模下")}</option>
                 <option value="later">{t("only with more training", "只有在更多训练后")}</option>
+                <option value="mixed">{t("at some sizes, with no steady trend", "在部分规模下，没有稳定趋势")}</option>
                 <option value="never">{t("at no training size", "在任何训练规模下都不")}</option>
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span>{t("The rule underneath", "底下的规则")}</span>
+              <select className={`${selectClass} max-w-full`} value={growthFixed ? "fixed" : "refit"} onChange={(e) => setGrowthFixed(e.target.value === "fixed")} aria-label={t("Rule under the fitted set", "拟合集合底下的规则")}>
+                <option value="refit">{t("refitted on each training set", "在每个训练集上重新拟合")}</option>
+                <option value="fixed">{t(`held at its tested ${FIXED_RULE_TRAIN}-seed fit`, `固定为已检验的 ${FIXED_RULE_TRAIN} 种子拟合`)}</option>
               </select>
             </label>
             <div className="flex flex-wrap items-center gap-2">
@@ -3383,7 +3395,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
                 </span>
               )}
             </div>
-            {growth && growth.key === msKey && <GrowthView rows={growth.report.rows.map((r) => ({ ...r, cells: r.cells.map((c): [number, number, number] => [c.ff, c.rescued, c.lost]) }))} prediction={growth.prediction} />}
+            {growth && growth.key === `${msKey}|${growthFixed}` && <GrowthView rows={growth.report.rows.map((r) => ({ ...r, cells: r.cells.map((c): [number, number, number] => [c.ff, c.rescued, c.lost]) }))} prediction={growth.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-defer>
             <p className="text-xs text-muted">

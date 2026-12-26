@@ -2562,10 +2562,10 @@ export interface GrowthReport {
  * prior beat it at FITTED_BUDGET on those seeds, and compare that set and the size's tested set with the rule on one shared set of
  * fresh towers (measured once). Gives the same numbers as fittedDeferSet followed by selectionDeferSets for each n.
  */
-export function fittedGrowthLook(base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, trains = GROWTH_TRAINS, test: [number, number] = GROWTH_TEST, budgets = BOTTOM_LOOK_BUDGETS, onProgress?: (done: number, total: number) => void): GrowthReport {
+export function fittedGrowthLook(base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, trains = GROWTH_TRAINS, test: [number, number] = GROWTH_TEST, budgets = BOTTOM_LOOK_BUDGETS, onProgress?: (done: number, total: number) => void, ruleTrain?: number): GrowthReport {
   const cfg = sizeConfigOf(base, blocks);
   const threshold = blocks === 8 || blocks === 9 ? TRY3_THRESHOLD : null;
-  const total = trains.reduce((a, n) => a + 2 * n, 0) + (test[1] - test[0] + 1);
+  const total = trains.reduce((a, n) => a + (ruleTrain === undefined ? 2 * n : n), 0) + (ruleTrain ?? 0) + (test[1] - test[0] + 1);
   let done = 0;
   const tick = () => onProgress?.(++done, total);
   const top = Math.max(...budgets, FITTED_BUDGET);
@@ -2576,8 +2576,9 @@ export function fittedGrowthLook(base: LeagueInstanceConfig, p: PortfolioParams,
     tick();
   }
   const own = ownDeferSet(blocks);
+  const fixed = ruleTrain === undefined ? null : fixSelectionRule(cfg, { ...p, budget: 250 }, [1, ruleTrain], tick);
   const rows = trains.map((n) => {
-    const base2 = fixSelectionRule(cfg, { ...p, budget: 250 }, [1, n], tick);
+    const base2 = fixed ?? fixSelectionRule(cfg, { ...p, budget: 250 }, [1, n], tick);
     const rule: SelectStump = threshold === null ? base2.rule : { ...base2.rule, threshold };
     const ruleOf = (m: MemberMeasure) => (featureFrom(rule.feature, m.h0!) <= rule.threshold ? rule.below : rule.above);
     const tr: MemberMeasure[] = [];
@@ -2613,6 +2614,13 @@ export function fittedGrowthLook(base: LeagueInstanceConfig, p: PortfolioParams,
   });
   return { cfg, instances: te.length, rows };
 }
+
+/** Fresh seeds for the growth look with the rule and prior held at their tested 180-seed fit, so only the deferral set changes. */
+export const FIXED_RULE_TEST: [number, number] = [45443, 45942];
+export const FIXED_RULE_TRAIN = 180;
+/** The growth look with one factor changed at a time: the rule and prior stay fitted on seeds 1–180, and only the set is refitted on 1–n. */
+export const fixedRuleGrowthLook = (base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, trains = GROWTH_TRAINS, test: [number, number] = FIXED_RULE_TEST, onProgress?: (done: number, total: number) => void): GrowthReport =>
+  fittedGrowthLook(base, p, blocks, trains, test, BOTTOM_LOOK_BUDGETS, onProgress, FIXED_RULE_TRAIN);
 
 export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
 export const DEFER_LOOK_BUDGETS = [400, 450, 500];

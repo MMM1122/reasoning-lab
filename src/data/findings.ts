@@ -829,7 +829,15 @@ export const LOWTAIL_ROWS: SizeLookRowData[] = [
  * set refitted on its own training seeds and compared on the same fresh seeds 44943–45442. Cells: rule rescued / lost against the prior at
  * 500 on the training seeds. At 500 training seeds the refitted rule takes gc everywhere (an infinite threshold).
  */
-export const GROWTH_ROWS: { train: number; rule: { feature: "ff" | "gc" | "gap" | "ff-gc" | "lmcut-ff"; threshold: number; below: "gc" | "ff" | "lmcut"; above: "gc" | "ff" | "lmcut" }; defer: number[]; cells: [number, number, number][]; sets: DeferSetData[] }[] = [
+export interface GrowthRowData {
+  train: number;
+  rule: { feature: "ff" | "gc" | "gap" | "ff-gc" | "lmcut-ff"; threshold: number; below: "gc" | "ff" | "lmcut"; above: "gc" | "ff" | "lmcut" };
+  defer: number[];
+  /** h_FF, towers the rule rescued, towers it lost (against the prior at FITTED_BUDGET on the training seeds) */
+  cells: [number, number, number][];
+  sets: DeferSetData[];
+}
+export const GROWTH_ROWS: GrowthRowData[] = [
   {
     train: 180,
     rule: { feature: "gap", threshold: 0.8452380952380952, below: "gc", above: "ff" },
@@ -861,6 +869,43 @@ export const GROWTH_ROWS: { train: number; rule: { feature: "ff" | "gc" | "gap" 
     ],
   },
 
+];
+
+/**
+ * The growth look with one factor changed at a time, on 10-block towers: the rule and prior stay at their tested fit on seeds 1–180 and
+ * only the deferral set is refitted on seeds 1–180, 1–500 and 1–1000, each compared with the rule on the same fresh seeds 45443–45942.
+ */
+export const FIXED_RULE_ROWS: GrowthRowData[] = [
+  {
+    train: 180,
+    rule: { feature: "gap", threshold: 0.8452380952380952, below: "gc", above: "ff" },
+    defer: [6, 7, 8],
+    cells: [[6, 0, 1], [7, 0, 4], [8, 2, 3], [9, 4, 2], [10, 4, 3], [11, 6, 0], [12, 4, 0], [13, 3, 0], [14, 1, 0], [15, 1, 0]],
+    sets: [
+      { name: "fitted", defer: [6, 7, 8], deferTowers: 73, differ: 33, rows: [{ budget: 300, threeOnly: 6, ruleOnly: 5 }, { budget: 400, threeOnly: 11, ruleOnly: 4 }, { budget: 500, threeOnly: 14, ruleOnly: 6 }] },
+      { name: "own", defer: [7], deferTowers: 22, differ: 16, rows: [{ budget: 300, threeOnly: 3, ruleOnly: 2 }, { budget: 400, threeOnly: 5, ruleOnly: 0 }, { budget: 500, threeOnly: 7, ruleOnly: 0 }] },
+    ],
+  },
+  {
+    train: 500,
+    rule: { feature: "gap", threshold: 0.8452380952380952, below: "gc", above: "ff" },
+    defer: [4, 7, 8],
+    cells: [[3, 1, 0], [4, 0, 1], [5, 1, 1], [6, 2, 1], [7, 1, 6], [8, 3, 5], [9, 11, 6], [10, 7, 5], [11, 11, 1], [12, 14, 0], [13, 10, 0], [14, 4, 0], [15, 5, 0], [16, 1, 0]],
+    sets: [
+      { name: "fitted", defer: [4, 7, 8], deferTowers: 63, differ: 29, rows: [{ budget: 300, threeOnly: 3, ruleOnly: 5 }, { budget: 400, threeOnly: 7, ruleOnly: 4 }, { budget: 500, threeOnly: 10, ruleOnly: 6 }] },
+      { name: "own", defer: [7], deferTowers: 22, differ: 16, rows: [{ budget: 300, threeOnly: 3, ruleOnly: 2 }, { budget: 400, threeOnly: 5, ruleOnly: 0 }, { budget: 500, threeOnly: 7, ruleOnly: 0 }] },
+    ],
+  },
+  {
+    train: 1000,
+    rule: { feature: "gap", threshold: 0.8452380952380952, below: "gc", above: "ff" },
+    defer: [4, 5, 6, 7],
+    cells: [[3, 1, 0], [4, 0, 2], [5, 1, 4], [6, 2, 5], [7, 1, 11], [8, 9, 8], [9, 22, 13], [10, 12, 12], [11, 32, 5], [12, 23, 0], [13, 21, 0], [14, 7, 1], [15, 10, 0], [16, 1, 0]],
+    sets: [
+      { name: "fitted", defer: [4, 5, 6, 7], deferTowers: 48, differ: 29, rows: [{ budget: 300, threeOnly: 7, ruleOnly: 4 }, { budget: 400, threeOnly: 10, ruleOnly: 2 }, { budget: 500, threeOnly: 12, ruleOnly: 2 }] },
+      { name: "own", defer: [7], deferTowers: 22, differ: 16, rows: [{ budget: 300, threeOnly: 3, ruleOnly: 2 }, { budget: 400, threeOnly: 5, ruleOnly: 0 }, { budget: 500, threeOnly: 7, ruleOnly: 0 }] },
+    ],
+  },
 ];
 
 /** Each size's refitted rule as its tests used it: refitted on seeds 1–180 at 250, with the improved rule's threshold 6.5 on 8 and 9 blocks. */
