@@ -1,6 +1,7 @@
 import { holmAdjust } from "@/lib/statistics/power";
 export { holmAdjust };
 import { signTestP } from "@/lib/algorithms/portfolio";
+import { sequenceHolm } from "@/lib/persistence/prereg";
 
 /**
  * The record of the meta-lab's portfolio experiments: every question asked so far, what the instances we tried
@@ -235,6 +236,96 @@ export const FINDINGS: Finding[] = [
     verdict: "gain",
     replication: "untried",
     test: { rescued: 85, lost: 32, preregistered: true },
+  },
+  {
+    id: "try3",
+    block: "data-select-try3",
+    question: { en: "Does moving h_FF = 6 to the other side of the rule's split help? Try 3, the last 1.25% of the planned sequence, on 1,120 fresh seeds, testing a pattern first seen in the fifth try's losses.", zh: "把 h_FF = 6 移到规则切分的另一侧有帮助吗？第 3 次尝试，计划序列的最后 1.25%，在 1,120 个新种子上检验最初在第五次尝试的损失中看到的模式。" },
+    result: { en: "Yes: on seeds 5193–6312 the two rules pick differently on 100 instances; only the variant's choice solves 30 and only the original's 7, p ≈ 0.0002, below its 1.25% share. Weighted Holm within the sequence keeps all three tries. The pattern was found by looking at the fifth try's losses, so its pilot (28 against 4 on those same seeds) was exploratory; this test on fresh seeds is what counts. The variant was fixed at budget 250 only.", zh: "有：在种子 5193–6312 上，两条规则在 100 个实例上选择不同；只有变体的选择能解出的有 30 个，只有原规则的有 7 个，p ≈ 0.0002，低于它 1.25% 的份额。序列内的加权 Holm 校正保留全部三次尝试。这个模式是查看第五次尝试的损失时发现的，所以它的预实验（在同样那些种子上 28 对 4）是探索性的；在新种子上的这次检验才算数。变体只在预算 250 下固定。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 30, lost: 7, preregistered: true },
+  },
+  {
+    id: "improved",
+    block: "data-select-improved",
+    question: { en: "Does the improved rule (split at 6.5) beat the prior's first choice? Try 1 of a new planned sequence of two (front-loaded, α = 2.5%), on 260 fresh seeds sized from its counts on try 3's seeds.", zh: "改进规则（切分点 6.5）胜过先验的第一选择吗？新计划序列两次尝试中的第 1 次（前重分配，α = 2.5%），在由第 3 次尝试种子上的计数确定的 260 个新种子上运行。" },
+    result: { en: "Yes: on seeds 7313–7572 only the improved rule's choice solves 18 instances and only the prior's none, p ≈ 0.00001, below its 2.5% share. The pilot (67 against 6) came from the seeds try 3 used, so the plan was sized on seeds already seen; the test itself is fresh. 260 seeds is a small sample, and the share at a perfect 18 against 0 overstates the effect.", zh: "能：在种子 7313–7572 上，只有改进规则的选择能解出的有 18 个，只有先验的为 0 个，p ≈ 0.00001，低于它 2.5% 的份额。预实验（67 对 6）来自第 3 次尝试用过的种子，所以计划是在已见过的种子上确定规模的；检验本身是新的。260 个种子是小样本，18 对 0 的完美比例高估了效应。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 18, lost: 0, preregistered: true },
+  },
+  {
+    id: "improved2",
+    block: "data-select-improved2",
+    question: { en: "Does the improved rule's edge over the prior reach budget 300? Try 2 of its sequence (the last 2.5%), on 270 fresh seeds sized from a pilot at 300 on the curve's seeds.", zh: "改进规则对先验的优势能延伸到预算 300 吗？它的序列的第 2 次尝试（最后的 2.5%），在由曲线种子上预算 300 的预实验确定的 270 个新种子上运行。" },
+    result: { en: "Not by its rule: on seeds 7573–7842 the improved rule rescued 11 and lost 3, p ≈ 0.057, above its 2.5% share. The direction held, but the share (0.79) came out below the 0.88 the plan was sized for from the pilot (56 against 4, on seeds already used), and 270 seeds are too few for a share near 0.8. The sequence is spent, so the question stays open.", zh: "按其规则没有：在种子 7573–7842 上，改进规则挽救 11、丢 3，p ≈ 0.057，高于它 2.5% 的份额。方向保持了，但比例（0.79）低于计划依据预实验（56 对 4，在已用过的种子上）得出的 0.88，而对于接近 0.8 的比例，270 个种子太少。序列已用完，所以这个问题仍未解决。" },
+    verdict: "weak",
+    replication: "untried",
+    test: { rescued: 11, lost: 3, preregistered: true },
+  },
+  {
+    id: "improved3",
+    block: "data-select-improved3",
+    question: { en: "Asked again with a new planned budget: does the improved rule's edge over the prior reach budget 300? Try 1 of two (front-loaded, α = 2.5%), on 350 fresh seeds sized from the improved curve's 300 row.", zh: "用一份新的计划预算再问一次：改进规则对先验的优势能延伸到预算 300 吗？两次尝试中的第 1 次（前重分配，α = 2.5%），在由改进规则曲线 300 一行确定的 350 个新种子上运行。" },
+    result: { en: "Yes: on seeds 10843–11192 the improved rule rescued 18 and lost 2 at budget 300, p ≈ 0.0004, below its 2.5% share. Unlike the failed try before it, this plan was sized from an estimate on fresh seeds (54 against 7, shrunk to 0.84), and the share it found (0.9) is close to that. The earlier failure still stands as a result; this is a new question with its own budget, and 2.5% of it is left.", zh: "能：在种子 10843–11192 上，改进规则在预算 300 下挽救 18、丢 2，p ≈ 0.0004，低于它 2.5% 的份额。与之前那次失败的尝试不同，这份计划由新种子上的估计（54 对 7，收缩为 0.84）确定规模，而它得到的比例（0.9）与之接近。先前的失败仍作为结果保留；这是一个有自己预算的新问题，还剩 2.5%。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 18, lost: 2, preregistered: true },
+  },
+  {
+    id: "improved4",
+    block: "data-select-improved4",
+    question: { en: "Does the improved rule's edge over the prior reach budget 350? Try 2 of the second budget (its last 2.5%), on 400 fresh seeds sized from the improved curve's 350 row.", zh: "改进规则对先验的优势能延伸到预算 350 吗？第二份预算的第 2 次尝试（最后的 2.5%），在由改进规则曲线 350 一行确定的 400 个新种子上运行。" },
+    result: { en: "Yes: on seeds 11193–11592 the improved rule rescued 18 and lost 2 at budget 350, p ≈ 0.0004, below its 2.5% share; weighted Holm over the two tries keeps both. Its plan came from an estimate on fresh seeds (57 against 11, shrunk to 0.80), and the share it found (0.9) is higher than that. The budget is spent. The original rule's boundary test found no clear effect at 375, so the improved rule's edge reaches further than the original's did, on these generated towers.", zh: "能：在种子 11193–11592 上，改进规则在预算 350 下挽救 18、丢 2，p ≈ 0.0004，低于它 2.5% 的份额；对两次尝试做加权 Holm 校正后两者都保留。它的计划来自新种子上的估计（57 对 11，收缩为 0.80），而它得到的比例（0.9）比这更高。预算已用完。原规则的边界检验在 375 下没有发现明确效应，所以在这些生成的积木塔上，改进规则的优势比原规则延伸得更远。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 18, lost: 2, preregistered: true },
+  },
+  {
+    id: "threeway",
+    block: "data-select-threeway",
+    question: { en: "Does deferring to the prior's first choice at h_FF = 7 beat the improved rule at budget 350? Try 1 of a new planned sequence of two (α = 2.5%), on 6,050 fresh seeds sized from both curves' h_FF = 7 cells.", zh: "在 h_FF = 7 处听从先验的第一选择，能在预算 350 下胜过改进规则吗？新计划序列两次尝试中的第 1 次（α = 2.5%），在由两条曲线的 h_FF = 7 一格确定的 6,050 个新种子上运行。" },
+    result: { en: "Yes at 350: on seeds 11593–17642 the two rules choose differently on 98 towers; only the three-way rule's choice solves 30 and only the improved rule's 6, p ≈ 0.00007, below its 2.5% share. The idea came from a cell picked after seeing the curves, and its pilot (14 against 3) was read from those same seeds; this test on fresh seeds is what counts. It was asked at 350 only: on the original curve's seeds at 250 the same change loses 3 against 9, so it is a rule for the larger budget, not a better rule everywhere.", zh: "在 350 下能：在种子 11593–17642 上，两条规则在 98 个积木塔上选择不同；只有三向规则的选择能解出的有 30 个，只有改进规则的有 6 个，p ≈ 0.00007，低于它 2.5% 的份额。这个想法来自看到曲线后挑出的一格，它的预实验（14 对 3）也读自同样那些种子；在新种子上的这次检验才算数。它只在 350 下检验：在原规则曲线的种子上，同样的改动在 250 下是 3 对 9 的损失，所以它是较大预算下的规则，而不是处处更好的规则。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 30, lost: 6, preregistered: true },
+  },
+  {
+    id: "threeway2",
+    block: "data-select-threeway2",
+    question: { en: "Does the three-way rule also beat the improved rule at budget 375? Try 2 of 2, the sequence's last 2.5%, on 4,300 fresh seeds sized from both curves' h_FF = 7 cells at 375.", zh: "三向规则在预算 375 下也胜过改进规则吗？两次中的第 2 次，序列最后的 2.5%，在由两条曲线 375 下 h_FF = 7 一格确定的 4,300 个新种子上运行。" },
+    result: { en: "Yes at 375 too: on seeds 17643–21942 the two rules choose differently on 68 towers; only the three-way rule's choice solves 19 and only the improved rule's 3, p ≈ 0.0009, below its 2.5% share. Both tries pass, and the sequence is spent. At 250 the change would still lose, so it supports deferring at h_FF = 7 only at the larger budgets.", zh: "在 375 下也能：在种子 17643–21942 上，两条规则在 68 个积木塔上选择不同；只有三向规则的选择能解出的有 19 个，只有改进规则的有 3 个，p ≈ 0.0009，低于它 2.5% 的份额。两次尝试都通过，这个序列已用完。在 250 下这个改动仍会输，所以它只支持在较大预算下于 h_FF = 7 处让给先验。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 19, lost: 3, preregistered: true },
+  },
+  {
+    id: "threeway325",
+    block: "data-select-threeway325",
+    question: { en: "Does the three-way rule beat the improved rule at budget 325, where the budget-aware rule first switches to it? A one-try sequence at 5%, on 8,950 fresh seeds sized from the budget-aware estimate's 325 row.", zh: "在随预算规则首次换用三向规则的预算 325 下，三向规则胜过改进规则吗？一个只有一次尝试、α = 5% 的序列，在由随预算规则估计中 325 一行确定的 8,950 个新种子上运行。" },
+    result: { en: "Yes: on seeds 23943–32892 the two rules choose differently on 141 towers; only the three-way rule's choice solves 31 and only the improved rule's 12, p ≈ 0.005, below 5%. The share (0.72) is close to what the plan was sized for. With 350 and 375 already passed, the switch above 300 now has a planned test at every budget the budget-aware rule uses it.", zh: "能：在种子 23943–32892 上，两条规则在 141 个积木塔上选择不同；只有三向规则的选择能解出的有 31 个，只有改进规则的有 12 个，p ≈ 0.005，低于 5%。比例 (0.72) 接近计划所依据的值。加上已通过的 350 和 375，300 以上的切换在随预算规则用到它的每个预算下都有了计划检验。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 31, lost: 12, preregistered: true },
+  },
+  {
+    id: "size450",
+    block: "data-select-size450",
+    question: { en: "On 9-block towers, does deferring to the prior at h_FF = 7 beat the rule refitted for that size, at budget 450? A one-try sequence at 5%, on 2,400 fresh seeds sized from the exploratory look's 450 row (12 against 1, shrunk with a = 4).", zh: "在 9 块积木塔上，在 h_FF = 7 处让给先验，能在预算 450 下胜过为该尺寸重新拟合的规则吗？一个只有一次尝试、α = 5% 的序列，在由探索性观察 450 一行（12 对 1，以 a = 4 收缩）确定的 2,400 个新种子上运行。" },
+    result: { en: "Yes: on seeds 33893–36292 the two rules choose differently on 107 towers; only the three-way rule's choice solves 33 and only the refitted rule's 6, p < 0.0001. The idea found on 8-block towers carries over to 9 blocks at a large budget. The look's split by h_FF also shows the losses spreading to h_FF = 8 as the budget grows, so h_FF = 7 may not be the only cell worth deferring on larger towers.", zh: "能：在种子 33893–36292 上，两条规则在 107 个积木塔上选择不同；只有三向规则的选择能解出的有 33 个，只有重新拟合的规则的有 6 个，p < 0.0001。在 8 块积木塔上发现的想法，在较大预算下推广到了 9 块。观察按 h_FF 的拆分还显示，随着预算增大，损失扩散到 h_FF = 8，所以在较大的塔上，h_FF = 7 可能不是唯一值得让给先验的一格。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 33, lost: 6, preregistered: true },
+  },
+  {
+    id: "size10",
+    block: "data-select-size10",
+    question: { en: "On 10-block towers, where the refitted rule splits on a different feature (gap), does deferring to the prior at h_FF = 7 beat it at budget 500? A one-try sequence at 5%, on 2,200 fresh seeds: the cheapest question in the cost-benefit view, sized from the look's 500 row (15 against 3, shrunk with a = 4).", zh: "在 10 块积木塔上，重新拟合的规则按另一个特征（差距 (gap)）切分，在 h_FF = 7 处让给先验能在预算 500 下胜过它吗？一个只有一次尝试、α = 5% 的序列，在 2,200 个新种子上：成本收益视图中最便宜的问题，由观察 500 一行（15 对 3，以 a = 4 收缩）确定规模。" },
+    result: { en: "Yes: on seeds 39293–41492 the two rules choose differently on 65 towers; only the three-way rule's choice solves 25 and only the refitted rule's 6, p ≈ 0.0009. Deferring at h_FF = 7 helps on 10 blocks too, even though the rule it overrides has a different form. On 7 blocks, where h_FF = 7 is a common start, the look found it losing at every budget, so the claim stays limited to the sizes tested.", zh: "能：在种子 39293–41492 上，两条规则在 65 座塔上选择不同；只有三向规则的选择能解出 25 座，只有重新拟合的规则的 6 座，p ≈ 0.0009。在 h_FF = 7 处让步在 10 块上也有帮助，尽管它所覆盖的规则形式不同。在 h_FF = 7 是常见起点的 7 块上，观察发现它在每个预算下都输，所以结论仍限于检验过的尺寸。" },
+    verdict: "gain",
+    replication: "untried",
+    test: { rescued: 25, lost: 6, preregistered: true },
   },
   {
     id: "boundary",
@@ -516,6 +607,52 @@ export function binomialTail(n: number, q: number, k: number): number {
  * clear gains chance alone would give if every question had a `rate` chance of a false one, and Holm's correction over
  * the sign tests that were pre-registered.
  */
+/**
+ * How each pre-registered test was planned: its own α and, for the tries of a planned sequence, the sequence's name,
+ * the try's number and the number of tries. A unit test checks that every pre-registered row has an entry and that
+ * each share matches spendAlpha for its sequence.
+ */
+export const PREREG_PLANS: Record<string, { label: { en: string; zh: string }; alpha: number; sequence?: { name: string; index: number; tries: number; rule: "front" | "even" } }> = {
+  prereg: { label: { en: "first test, seeds 181–360", zh: "第一次检验，种子 181–360" }, alpha: 0.05 },
+  powered: { label: { en: "powered test, seeds 361–780", zh: "足够功效的检验，种子 361–780" }, alpha: 0.05 },
+  replication: { label: { en: "replication, seeds 781–1380", zh: "复现，种子 781–1380" }, alpha: 0.05 },
+  fifth: { label: { en: "fifth try, at 250", zh: "第五次尝试，250 下" }, alpha: 0.025, sequence: { name: "selection rule", index: 1, tries: 3, rule: "front" } },
+  try2: { label: { en: "rule at 300", zh: "规则，300 下" }, alpha: 0.0125, sequence: { name: "selection rule", index: 2, tries: 3, rule: "front" } },
+  try3: { label: { en: "split at 6.5 vs the rule", zh: "切分点 6.5 对原规则" }, alpha: 0.0125, sequence: { name: "selection rule", index: 3, tries: 3, rule: "front" } },
+  improved: { label: { en: "improved rule at 250", zh: "改进规则，250 下" }, alpha: 0.025, sequence: { name: "improved rule", index: 1, tries: 2, rule: "front" } },
+  improved2: { label: { en: "improved rule at 300", zh: "改进规则，300 下" }, alpha: 0.025, sequence: { name: "improved rule", index: 2, tries: 2, rule: "front" } },
+  improved3: { label: { en: "improved rule at 300, asked again", zh: "改进规则，300 下再问一次" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 1, tries: 2, rule: "front" } },
+  improved4: { label: { en: "improved rule at 350", zh: "改进规则，350 下" }, alpha: 0.025, sequence: { name: "improved rule at 300", index: 2, tries: 2, rule: "front" } },
+  threeway: { label: { en: "three-way rule vs improved, at 350", zh: "三向规则对改进规则，350 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 1, tries: 2, rule: "front" } },
+  threeway2: { label: { en: "three-way rule vs improved, at 375", zh: "三向规则对改进规则，375 下" }, alpha: 0.025, sequence: { name: "three-way rule", index: 2, tries: 2, rule: "front" } },
+  threeway325: { label: { en: "three-way rule vs improved, at 325", zh: "三向规则对改进规则，325 下" }, alpha: 0.05, sequence: { name: "three-way rule at 325", index: 1, tries: 1, rule: "front" } },
+  size450: { label: { en: "three-way vs refitted rule, 9 blocks at 450", zh: "三向规则对重新拟合的规则，9 块，450 下" }, alpha: 0.05, sequence: { name: "three-way rule on 9 blocks", index: 1, tries: 1, rule: "front" } },
+  size10: { label: { en: "three-way vs refitted rule, 10 blocks at 500", zh: "三向规则对重新拟合的规则，10 块，500 下" }, alpha: 0.05, sequence: { name: "three-way rule on 10 blocks", index: 1, tries: 1, rule: "front" } },
+  domains: { label: { en: "road delivery, per-domain rule", zh: "道路配送，按领域的规则" }, alpha: 0.05 },
+};
+
+/**
+ * One row per pre-registered test, in record order: its plan, counts, p-value, its own verdict, weighted Holm within its
+ * sequence (tries of a sequence only; tests on their own keep their p), and Holm over every pre-registered test.
+ */
+export function preregRows(records: readonly (readonly Finding[])[] = [FINDINGS, PLANNING_FINDINGS]) {
+  const c = chanceReport(records);
+  const byId = new Map(records.flat().map((f) => [f.id, f]));
+  const within = new Map<string, number>();
+  const names = [...new Set(Object.values(PREREG_PLANS).flatMap((x) => (x.sequence ? [x.sequence.name] : [])))];
+  for (const name of names) {
+    const tries = c.preregistered.filter((x) => PREREG_PLANS[x.id]?.sequence?.name === name);
+    const q = PREREG_PLANS[tries[0].id].sequence!;
+    const adj = sequenceHolm(q.tries, q.rule, new Map(tries.map((x) => [PREREG_PLANS[x.id].sequence!.index, x.p])));
+    for (const x of tries) within.set(x.id, adj.get(PREREG_PLANS[x.id].sequence!.index)!);
+  }
+  return c.preregistered.map((x) => {
+    const f = byId.get(x.id)!;
+    const plan = PREREG_PLANS[x.id];
+    return { id: x.id, label: plan.label, sequence: plan.sequence, alpha: plan.alpha, rescued: f.test!.rescued, lost: f.test!.lost, p: x.p, own: x.p < plan.alpha && f.test!.rescued > f.test!.lost, within: within.get(x.id) ?? x.p, holm: x.holm };
+  });
+}
+
 export function chanceReport(records: readonly (readonly Finding[])[], rate = 0.05) {
   const all = records.flat();
   const gains = all.filter((f) => f.verdict === "gain");
@@ -552,4 +689,155 @@ export const SELECTION_TESTS: { id: string; label: { en: string; zh: string }; r
   { id: "b1000", label: { en: "… at budget 1,000", zh: "……预算 1,000" }, rescued: 3, lost: 3, kind: "preregistered" },
   { id: "road", label: { en: "road delivery, seeds 361–780 (rule: always goal count)", zh: "道路配送，种子 361–780（规则：总是 goal count）" }, rescued: 27, lost: 0, kind: "preregistered" },
   { id: "robot", label: { en: "robot, seeds 361–780 (nothing to rescue)", zh: "机器人，种子 361–780（没有可挽救的）" }, rescued: 0, lost: 0, kind: "preregistered" },
+];
+
+/**
+ * Tests of the rule's variant (threshold 6.5 instead of 5.5, so h_FF = 6 moves to the other side) against the rule as
+ * fixed. Kept apart from SELECTION_TESTS, which all compare the rule with the prior's first choice. Counts are checked
+ * in src/tests/portfolio.test.ts.
+ */
+export const VARIANT_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; seeds: [number, number]; kind: "exploratory" | "preregistered" }[] = [
+  { id: "v6pilot", label: { en: "variant against rule, the fifth try's seeds 1533–2652 (where the pattern was seen)", zh: "变体对原规则，第五次尝试的种子 1533–2652（模式正是在这里看到的）" }, rescued: 28, lost: 4, seeds: [1533, 2652], kind: "exploratory" },
+  { id: "try3", label: { en: "variant against rule, seeds 5193–6312, try 3 of 3 in the planned budget (α = 1.25%)", zh: "变体对原规则，种子 5193–6312，计划预算中 3 次尝试的第 3 次（α = 1.25%）" }, rescued: 30, lost: 7, seeds: [5193, 6312], kind: "preregistered" },
+];
+
+/**
+ * The improved rule (threshold 6.5) against the prior's first choice: its counts on try 3's seeds, which sized the test
+ * (exploratory for this question), and try 1 of the new sequence "improved rule" on fresh seeds.
+ */
+export const IMPROVED_TESTS: { id: string; label: { en: string; zh: string }; rescued: number; lost: number; seeds: [number, number]; kind: "exploratory" | "preregistered" | "estimate"; budget?: number }[] = [
+  { id: "improvedpilot", label: { en: "improved rule against the prior, try 3's seeds 5193–6312 (pilot)", zh: "改进规则对先验，第 3 次尝试的种子 5193–6312（预实验）" }, rescued: 67, lost: 6, seeds: [5193, 6312], kind: "exploratory" },
+  { id: "improved1", label: { en: "improved rule against the prior, seeds 7313–7572, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，种子 7313–7572，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 0, seeds: [7313, 7572], kind: "preregistered" },
+  { id: "improved300pilot", label: { en: "improved rule against the prior at budget 300, the curve's seeds 6313–7312 (pilot)", zh: "改进规则对先验，预算 300，曲线的种子 6313–7312（预实验）" }, rescued: 56, lost: 4, seeds: [6313, 7312], kind: "exploratory", budget: 300 },
+  { id: "improved2", label: { en: "improved rule against the prior at budget 300, seeds 7573–7842, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 7573–7842，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 11, lost: 3, seeds: [7573, 7842], kind: "preregistered", budget: 300 },
+  { id: "improved3", label: { en: "improved rule against the prior at budget 300, seeds 10843–11192, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "改进规则对先验，预算 300，种子 10843–11192，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [10843, 11192], kind: "preregistered", budget: 300 },
+  { id: "improved4", label: { en: "improved rule against the prior at budget 350, seeds 11193–11592, try 2 of 2 (α = 2.5%)", zh: "改进规则对先验，预算 350，种子 11193–11592，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 18, lost: 2, seeds: [11193, 11592], kind: "preregistered", budget: 350 },
+  { id: "threeway1", label: { en: "three-way rule (the prior's choice at h_FF = 7) against the improved rule at budget 350, seeds 11593–17642, try 1 of 2 in a new planned budget (α = 2.5%)", zh: "三向规则（在 h_FF = 7 处用先验的选择）对改进规则，预算 350，种子 11593–17642，新计划预算中 2 次尝试的第 1 次（α = 2.5%）" }, rescued: 30, lost: 6, seeds: [11593, 17642], kind: "preregistered", budget: 350 },
+  { id: "threeway2", label: { en: "three-way rule against the improved rule at budget 375, seeds 17643–21942, try 2 of 2 (α = 2.5%)", zh: "三向规则对改进规则，预算 375，种子 17643–21942，2 次尝试的第 2 次（α = 2.5%）" }, rescued: 19, lost: 3, seeds: [17643, 21942], kind: "preregistered", budget: 375 },
+  { id: "threeway325", label: { en: "three-way rule against the improved rule at budget 325, seeds 23943–32892, a one-try sequence (α = 5%)", zh: "三向规则对改进规则，预算 325，种子 23943–32892，只有一次尝试的序列（α = 5%）" }, rescued: 31, lost: 12, seeds: [23943, 32892], kind: "preregistered", budget: 325 },
+  { id: "size450", label: { en: "three-way rule against the refitted rule on 9-block towers at budget 450, seeds 33893–36292, a one-try sequence (α = 5%)", zh: "三向规则对重新拟合的规则，9 块积木塔，预算 450，种子 33893–36292，只有一次尝试的序列（α = 5%）" }, rescued: 33, lost: 6, seeds: [33893, 36292], kind: "preregistered", budget: 450 },
+  { id: "size10", label: { en: "three-way rule against the refitted rule on 10-block towers at budget 500, seeds 39293–41492, a one-try sequence (α = 5%)", zh: "三向规则对重新拟合的规则，10 块积木塔，预算 500，种子 39293–41492，只有一次尝试的序列（α = 5%）" }, rescued: 25, lost: 6, seeds: [39293, 41492], kind: "preregistered", budget: 500 },
+  { id: "improvedest", label: { en: "improved rule against the prior at budget 250, seeds 7843–9842 (an estimate, not a test)", zh: "改进规则对先验，预算 250，种子 7843–9842（估计，不是检验）" }, rescued: 108, lost: 8, seeds: [7843, 9842], kind: "estimate" },
+];
+
+/** The estimation curve on seeds 6313–7312: rule-only and prior-only solves at each budget (not a test). */
+/** The improved rule's estimation curve on seeds 9843–10842, against the prior (not a test). */
+/**
+ * The budget-aware rule (the improved rule up to 300, the three-way rule above) on seeds 21943–23942, against the prior
+ * and against the improved rule at each budget. An estimate, not a test; checked by a unit test in portfolio.test.ts.
+ */
+export const AWARE_ROWS: { budget: number; rescued: number; lost: number; vsImproved: { rescued: number; lost: number }; improved: { rescued: number; lost: number }; differ: number }[] = [
+  { budget: 250, rescued: 120, lost: 13, vsImproved: { rescued: 0, lost: 0 }, improved: { rescued: 120, lost: 13 }, differ: 0 },
+  { budget: 300, rescued: 118, lost: 17, vsImproved: { rescued: 0, lost: 0 }, improved: { rescued: 118, lost: 17 }, differ: 0 },
+  { budget: 325, rescued: 110, lost: 8, vsImproved: { rescued: 11, lost: 3 }, improved: { rescued: 113, lost: 19 }, differ: 34 },
+  { budget: 350, rescued: 107, lost: 7, vsImproved: { rescued: 12, lost: 2 }, improved: { rescued: 109, lost: 19 }, differ: 34 },
+  { budget: 375, rescued: 100, lost: 7, vsImproved: { rescued: 12, lost: 2 }, improved: { rescued: 102, lost: 19 }, differ: 34 },
+];
+
+/**
+ * The exploratory look on 9-block towers, seeds 32893–33892: the rule fitted there (h_FF ≤ 6.5 → h_FF greedy, else
+ * goal count) with and without deferring to the prior at h_FF = 7, at each budget. A pilot, not a test; checked by a unit
+ * test in portfolio.test.ts.
+ */
+export type SizeLookRowData = { budget: number; threeOnly: number; ruleOnly: number; vsPrior: { rescued: number; lost: number } };
+export const SIZE_LOOK_ROWS: SizeLookRowData[] = [
+  { budget: 250, threeOnly: 7, ruleOnly: 20, vsPrior: { rescued: 136, lost: 12 } },
+  { budget: 300, threeOnly: 10, ruleOnly: 13, vsPrior: { rescued: 135, lost: 16 } },
+  { budget: 350, threeOnly: 13, ruleOnly: 9, vsPrior: { rescued: 133, lost: 24 } },
+  { budget: 400, threeOnly: 11, ruleOnly: 3, vsPrior: { rescued: 128, lost: 28 } },
+  { budget: 450, threeOnly: 12, ruleOnly: 1, vsPrior: { rescued: 127, lost: 38 } },
+  { budget: 500, threeOnly: 12, ruleOnly: 1, vsPrior: { rescued: 127, lost: 44 } },
+];
+
+/** The same look split by h_FF(start): the refitted rule against the prior, [h_FF, rescued, lost], cells with no disagreement left out. */
+export const SIZE_LOOK_BYFF: { budget: number; cells: [number, number, number][] }[] = [
+  { budget: 250, cells: [[4, 6, 0], [5, 4, 0], [6, 12, 1], [7, 20, 7], [8, 13, 3], [9, 22, 0], [10, 18, 1], [11, 19, 0], [12, 12, 0], [13, 6, 0], [14, 4, 0]] },
+  { budget: 300, cells: [[4, 6, 0], [5, 4, 0], [6, 13, 1], [7, 13, 10], [8, 12, 4], [9, 21, 0], [10, 18, 1], [11, 21, 0], [12, 15, 0], [13, 8, 0], [14, 4, 0]] },
+  { budget: 350, cells: [[4, 6, 0], [5, 4, 0], [6, 13, 0], [7, 9, 13], [8, 11, 8], [9, 20, 1], [10, 17, 2], [11, 24, 0], [12, 16, 0], [13, 9, 0], [14, 4, 0]] },
+  { budget: 400, cells: [[4, 6, 0], [5, 5, 0], [6, 13, 0], [7, 3, 11], [8, 9, 10], [9, 20, 4], [10, 16, 3], [11, 25, 0], [12, 17, 0], [13, 9, 0], [14, 5, 0]] },
+  { budget: 450, cells: [[4, 6, 0], [5, 5, 0], [6, 14, 0], [7, 1, 12], [8, 6, 13], [9, 20, 4], [10, 14, 7], [11, 26, 2], [12, 19, 0], [13, 11, 0], [14, 5, 0]] },
+  { budget: 500, cells: [[4, 6, 0], [5, 5, 0], [6, 14, 0], [7, 1, 12], [8, 5, 13], [9, 19, 7], [10, 14, 9], [11, 27, 3], [12, 20, 0], [13, 11, 0], [14, 5, 0]] },
+];
+
+/** Exploratory looks at 10 and 7 blocks (seeds 37293–38292 and 38293–39292), each with the rule refitted on that size's seeds 1–180 and kept as fitted. */
+export const SIZE10_META = { rule: { feature: "gap" as const, threshold: 0.8452380952380952, below: "gc" as const, above: "ff" as const }, instances: 1000, deferTowers: 39, differ: 27 };
+export const SIZE10_ROWS: SizeLookRowData[] = [
+  { budget: 250, threeOnly: 3, ruleOnly: 5, vsPrior: { rescued: 101, lost: 13 } },
+  { budget: 300, threeOnly: 9, ruleOnly: 6, vsPrior: { rescued: 115, lost: 22 } },
+  { budget: 350, threeOnly: 12, ruleOnly: 6, vsPrior: { rescued: 128, lost: 28 } },
+  { budget: 400, threeOnly: 15, ruleOnly: 6, vsPrior: { rescued: 127, lost: 41 } },
+  { budget: 450, threeOnly: 16, ruleOnly: 5, vsPrior: { rescued: 133, lost: 44 } },
+  { budget: 500, threeOnly: 15, ruleOnly: 3, vsPrior: { rescued: 136, lost: 51 } },
+];
+export const SIZE10_BYFF: { budget: number; cells: [number, number, number][] }[] = [
+  { budget: 250, cells: [[4, 0, 1], [5, 5, 2], [6, 5, 1], [7, 5, 3], [8, 12, 1], [9, 18, 1], [10, 14, 0], [11, 13, 0], [12, 13, 0], [13, 7, 1], [14, 4, 3], [15, 4, 0], [16, 1, 0]] },
+  { budget: 300, cells: [[4, 0, 1], [5, 5, 3], [6, 5, 1], [7, 6, 9], [8, 13, 1], [9, 23, 1], [10, 15, 0], [11, 15, 1], [12, 16, 1], [13, 7, 1], [14, 4, 3], [15, 4, 0], [16, 2, 0]] },
+  { budget: 350, cells: [[4, 0, 2], [5, 4, 3], [6, 4, 1], [7, 6, 12], [8, 12, 1], [9, 26, 1], [10, 15, 3], [11, 19, 1], [12, 19, 0], [13, 8, 1], [14, 7, 3], [15, 6, 0], [16, 2, 0]] },
+  { budget: 400, cells: [[4, 0, 1], [5, 3, 4], [6, 3, 1], [7, 6, 15], [8, 10, 1], [9, 21, 4], [10, 16, 7], [11, 21, 4], [12, 20, 0], [13, 10, 1], [14, 8, 3], [15, 7, 0], [16, 2, 0]] },
+  { budget: 450, cells: [[4, 0, 1], [5, 2, 3], [6, 3, 1], [7, 5, 16], [8, 10, 1], [9, 17, 6], [10, 17, 8], [11, 23, 4], [12, 22, 0], [13, 17, 1], [14, 8, 3], [15, 7, 0], [16, 2, 0]] },
+  { budget: 500, cells: [[4, 0, 1], [5, 2, 3], [6, 3, 1], [7, 3, 15], [8, 9, 3], [9, 16, 9], [10, 16, 11], [11, 26, 5], [12, 22, 1], [13, 21, 1], [14, 8, 1], [15, 7, 0], [16, 3, 0]] },
+];
+export const SIZE7_META = { rule: { feature: "ff-gc" as const, threshold: 5.5, below: "gc" as const, above: "ff" as const }, instances: 1000, deferTowers: 189, differ: 29 };
+export const SIZE7_ROWS: SizeLookRowData[] = [
+  { budget: 250, threeOnly: 3, ruleOnly: 6, vsPrior: { rescued: 17, lost: 18 } },
+  { budget: 300, threeOnly: 3, ruleOnly: 4, vsPrior: { rescued: 12, lost: 14 } },
+  { budget: 350, threeOnly: 1, ruleOnly: 4, vsPrior: { rescued: 9, lost: 11 } },
+  { budget: 400, threeOnly: 0, ruleOnly: 3, vsPrior: { rescued: 6, lost: 8 } },
+  { budget: 450, threeOnly: 1, ruleOnly: 3, vsPrior: { rescued: 5, lost: 7 } },
+  { budget: 500, threeOnly: 1, ruleOnly: 2, vsPrior: { rescued: 4, lost: 7 } },
+];
+export const SIZE7_BYFF: { budget: number; cells: [number, number, number][] }[] = [
+  { budget: 250, cells: [[3, 0, 1], [4, 0, 6], [5, 0, 2], [6, 2, 6], [7, 6, 3], [8, 1, 0], [9, 8, 0]] },
+  { budget: 300, cells: [[3, 0, 1], [4, 0, 5], [5, 0, 1], [6, 1, 3], [7, 4, 3], [8, 0, 1], [9, 7, 0]] },
+  { budget: 350, cells: [[3, 0, 1], [4, 0, 5], [5, 0, 1], [6, 0, 2], [7, 4, 1], [8, 0, 1], [9, 5, 0]] },
+  { budget: 400, cells: [[3, 0, 1], [4, 0, 4], [5, 0, 1], [6, 0, 2], [7, 3, 0], [9, 3, 0]] },
+  { budget: 450, cells: [[3, 0, 1], [4, 0, 3], [5, 0, 1], [6, 0, 1], [7, 3, 1], [9, 2, 0]] },
+  { budget: 500, cells: [[3, 0, 1], [4, 0, 3], [5, 0, 1], [6, 0, 1], [7, 2, 1], [9, 2, 0]] },
+];
+
+/** h_FF at the start of each tower, counted by value, on each size's look seeds (7: 38293–39292, 8: 9843–10842, 9: 32893–33892, 10: 37293–38292). */
+export const SIZE_FF_COUNTS: { blocks: number; counts: [number, number][] }[] = [
+  { blocks: 7, counts: [[1, 7], [2, 12], [3, 23], [4, 59], [5, 101], [6, 131], [7, 189], [8, 209], [9, 147], [10, 100], [11, 20], [12, 2]] },
+  { blocks: 8, counts: [[2, 10], [3, 20], [4, 22], [5, 52], [6, 82], [7, 133], [8, 149], [9, 199], [10, 143], [11, 108], [12, 63], [13, 17], [14, 2]] },
+  { blocks: 9, counts: [[1, 4], [2, 4], [3, 7], [4, 22], [5, 17], [6, 34], [7, 69], [8, 107], [9, 160], [10, 148], [11, 179], [12, 131], [13, 88], [14, 25], [15, 5]] },
+  { blocks: 10, counts: [[1, 1], [4, 7], [5, 15], [6, 21], [7, 39], [8, 57], [9, 92], [10, 121], [11, 148], [12, 162], [13, 166], [14, 91], [15, 55], [16, 23], [17, 2]] },
+];
+/** Exploratory pilot on 7-block towers, seeds 41493–42492: deferring to the prior at h_FF 1 to 6 (that size's low end) against its refitted rule. */
+export const LOWTAIL_META = { instances: 1000, deferTowers: 381, differ: 123 };
+export const LOWTAIL_ROWS: SizeLookRowData[] = [
+  { budget: 250, threeOnly: 19, ruleOnly: 6, vsPrior: { rescued: 17, lost: 22 } },
+  { budget: 300, threeOnly: 17, ruleOnly: 2, vsPrior: { rescued: 8, lost: 20 } },
+  { budget: 350, threeOnly: 16, ruleOnly: 2, vsPrior: { rescued: 6, lost: 19 } },
+  { budget: 400, threeOnly: 13, ruleOnly: 2, vsPrior: { rescued: 4, lost: 16 } },
+  { budget: 450, threeOnly: 9, ruleOnly: 1, vsPrior: { rescued: 3, lost: 12 } },
+  { budget: 500, threeOnly: 8, ruleOnly: 1, vsPrior: { rescued: 2, lost: 11 } },
+];
+
+/** Exploratory pilot on 9-block towers, seeds 36293–37292: deferring to the prior at h_FF 7 and 8 against at 7 alone (towers only each solves). */
+export const DEFER_LOOK_ROWS: { budget: number; wideOnly: number; narrowOnly: number }[] = [
+  { budget: 400, wideOnly: 10, narrowOnly: 5 },
+  { budget: 450, wideOnly: 9, narrowOnly: 4 },
+  { budget: 500, wideOnly: 10, narrowOnly: 4 },
+];
+
+export const IMPROVED_CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
+  { budget: 250, rescued: 62, lost: 5 },
+  { budget: 300, rescued: 54, lost: 7 },
+  { budget: 325, rescued: 57, lost: 10 },
+  { budget: 350, rescued: 57, lost: 11 },
+  { budget: 375, rescued: 51, lost: 13 },
+];
+
+/** The h_FF(start) = 7 cell of each curve (rescued/lost at each budget of CURVE_BUDGETS), as the runs recorded it. */
+export const CURVE_FF7: { rule: [number, number][]; improved: [number, number][] } = {
+  rule: [[9, 3], [4, 4], [2, 5], [1, 5], [1, 5]],
+  improved: [[3, 3], [1, 6], [1, 8], [2, 9], [1, 10]],
+};
+
+export const CURVE_ROWS: { budget: number; rescued: number; lost: number }[] = [
+  { budget: 250, rescued: 49, lost: 8 },
+  { budget: 300, rescued: 38, lost: 9 },
+  { budget: 325, rescued: 34, lost: 11 },
+  { budget: 350, rescued: 29, lost: 11 },
+  { budget: 375, rescued: 27, lost: 11 },
 ];

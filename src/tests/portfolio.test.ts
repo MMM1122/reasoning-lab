@@ -1,7 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { sizeCfg, SIZE10_TEST, SIZE7_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, startFFCounts, selectionDeferLook, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, selectionSizeLook, sizeLookCfg, SIZE_LOOK_TEST, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, selectionBudgetAware, AWARE_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
+import { SIZE_FF_COUNTS, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -795,6 +796,233 @@ describe("try 2: the same rule at budget 300", () => {
     expect([r.selOnly, r.priorOnly, r.instances, r.budget]).toEqual([85, 32, 2540, 300]);
     expect(signTestP(85, 32)).toBeLessThan(0.0125);
     expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(117);
+  });
+});
+
+describe("try 3: h_FF = 6 moved to the other side of the split, and the estimation curve", () => {
+  const p = { ...DEFAULT_PORTFOLIO, unit: "work" as const, budget: 500, metaCost: 5, switchCost: 25 };
+
+  it("the exploratory pilot on the fifth try's seeds: the variant alone solves 28, the rule alone 4, all at h_FF = 6", { timeout: 600000 }, () => {
+    const r = selectionVariant(blocks6, p, FIFTH_TEST);
+    expect([r.variantOnly, r.originalOnly, r.differ, r.instances]).toEqual([28, 4, 83, 1120]);
+    expect(r.rule).toEqual({ feature: "ff", threshold: 5.5, below: "ff", above: "gc" });
+    expect(r.variant).toEqual({ ...r.rule, threshold: TRY3_THRESHOLD });
+    expect(VARIANT_TESTS.find((x) => x.id === "v6pilot")).toMatchObject({ rescued: 28, lost: 4, seeds: FIFTH_TEST });
+    // the variant against the prior on the same seeds
+    expect(r.vsPrior).toEqual({ rescued: 59, lost: 8 });
+  });
+
+  it("on 1,120 fresh seeds (5193–6312) the variant alone solves 30 and the rule alone 7: p ≈ 0.0002, below its 1.25% share", { timeout: 600000 }, () => {
+    expect(TRY3_TEST).toEqual([5193, 6312]);
+    const r = selectionVariant(blocks6, p, TRY3_TEST);
+    expect([r.variantOnly, r.originalOnly, r.differ, r.instances]).toEqual([30, 7, 100, 1120]);
+    expect(signTestP(30, 7)).toBeLessThan(0.0125);
+    expect(r.outcomes.filter((o) => o !== 0)).toHaveLength(37);
+    expect(VARIANT_TESTS.find((x) => x.id === "try3")).toMatchObject({ rescued: 30, lost: 7, seeds: TRY3_TEST });
+    // the improved rule against the prior on these seeds: the pilot that sized its own test
+    expect(r.vsPrior).toEqual({ rescued: 67, lost: 6 });
+    expect(IMPROVED_TESTS.find((x) => x.id === "improvedpilot")).toMatchObject({ rescued: 67, lost: 6, seeds: TRY3_TEST });
+  });
+
+  it("the estimation curve on seeds 6313–7312 matches the recorded rows, and its disagreements thin out with the budget", { timeout: 600000 }, () => {
+    const r = selectionBudgetBoundary(blocks6, p, CURVE_BUDGETS, undefined, CURVE_TEST);
+    expect(r.rows.map((x) => ({ budget: x.budget, rescued: x.selOnly, lost: x.priorOnly }))).toEqual(CURVE_ROWS);
+    expect(r.instances).toBe(1000);
+    const d = r.rows.map((x) => x.selOnly + x.priorOnly);
+    for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThanOrEqual(d[i - 1]);
+    // split by h_FF(start): the cells add up to each row, the rule never loses below its split, and h_FF = 7 turns
+    for (const row of r.rows) expect([row.byFF!.reduce((a, c) => a + c.rescued, 0), row.byFF!.reduce((a, c) => a + c.lost, 0)]).toEqual([row.selOnly, row.priorOnly]);
+    for (const row of r.rows) expect(row.byFF!.filter((c) => c.ff <= 5.5).every((c) => c.lost === 0)).toBe(true);
+    const at7 = r.rows.map((row) => row.byFF!.find((c) => c.ff === 7)!);
+    expect([at7[0].rescued, at7[0].lost, at7[4].rescued, at7[4].lost]).toEqual([9, 3, 1, 5]);
+  });
+
+  it("the improved rule against the prior on 260 fresh seeds (7313–7572): 18 against 0, below its 2.5% share", { timeout: 600000 }, () => {
+    expect(IMPROVED_TEST).toEqual([7313, 7572]);
+    const r = selectionVariant(blocks6, p, IMPROVED_TEST);
+    expect([r.vsPrior.rescued, r.vsPrior.lost, r.instances]).toEqual([18, 0, 260]);
+    expect(signTestP(18, 0)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved1")).toMatchObject({ rescued: 18, lost: 0, seeds: IMPROVED_TEST });
+  });
+
+  it("the improved rule at budget 300: 56 against 4 on the curve's seeds (its pilot), 11 against 3 on seeds 7573–7842 (p ≈ 0.057, misses 2.5%)", { timeout: 600000 }, () => {
+    const pilot = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, CURVE_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([pilot.selOnly, pilot.priorOnly, pilot.instances]).toEqual([56, 4, 1000]);
+    expect(pilot.rule.threshold).toBe(TRY3_THRESHOLD);
+    // without the threshold it is the original rule, matching the curve's 300 row
+    const orig = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, CURVE_TEST);
+    expect([orig.selOnly, orig.priorOnly]).toEqual([38, 9]);
+    expect(IMPROVED2_TEST).toEqual([7573, 7842]);
+    const r = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, IMPROVED2_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([r.selOnly, r.priorOnly, r.instances]).toEqual([11, 3, 270]);
+    expect(signTestP(11, 3)).toBeGreaterThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved2")).toMatchObject({ rescued: 11, lost: 3, seeds: IMPROVED2_TEST, budget: 300 });
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved300pilot")).toMatchObject({ rescued: 56, lost: 4, seeds: CURVE_TEST, budget: 300 });
+  });
+
+  it("the estimate on 2,000 fresh seeds (7843–9842): the improved rule against the prior 108 against 8, against the rule 54 against 7", { timeout: 900000 }, () => {
+    expect(ESTIMATE_TEST).toEqual([7843, 9842]);
+    const r = selectionVariant(blocks6, p, ESTIMATE_TEST);
+    expect([r.vsPrior.rescued, r.vsPrior.lost, r.variantOnly, r.originalOnly, r.instances]).toEqual([108, 8, 54, 7, 2000]);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improvedest")).toMatchObject({ rescued: 108, lost: 8, seeds: ESTIMATE_TEST, kind: "estimate" });
+  });
+
+  it("the new try at 300 on seeds 10843–11192: 18 against 2, below its 2.5% share", { timeout: 600000 }, () => {
+    expect(IMPROVED3_TEST).toEqual([10843, 11192]);
+    const r = selectionAtBudget(blocks6, p, IMPROVED2_BUDGET, IMPROVED3_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([r.selOnly, r.priorOnly, r.instances]).toEqual([18, 2, 350]);
+    expect(signTestP(18, 2)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved3")).toMatchObject({ rescued: 18, lost: 2, seeds: IMPROVED3_TEST, budget: 300, kind: "preregistered" });
+  });
+
+  it("inside the h_FF = 7 cell of both curves: the rule always picks goal count, the prior sometimes h_FF, and the rows reproduce the curves' cells", { timeout: 900000 }, () => {
+    const a = selectionCellLook(blocks6, p, 7, [...CURVE_BUDGETS], CURVE_TEST);
+    expect([a.instances, a.inCell, a.rows.length]).toEqual([1000, 130, 24]);
+    expect(a.priorPicks).toEqual({ gc: 106, ff: 24, lmcut: 0 });
+    expect(a.rows.every((r) => r.rule === "gc" && r.prior === "ff")).toBe(true);
+    expect(CURVE_BUDGETS.map((b) => cellCounts(a.rows, b)).map((c) => [c.rescued, c.lost])).toEqual(CURVE_FF7.rule);
+    // the prior's choice: 12 solved under 250, 11 only between 250 and 375, 1 not by 375
+    const band = (w: number | null) => (w === null ? 2 : w < 250 ? 0 : 1);
+    expect([0, 1, 2].map((k) => a.rows.filter((r) => band(r.workPrior) === k).length)).toEqual([12, 11, 1]);
+    const b = selectionCellLook(blocks6, p, 7, [...CURVE_BUDGETS], IMPROVED_CURVE_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([b.instances, b.inCell, b.rows.length]).toEqual([1000, 133, 17]);
+    expect(b.priorPicks).toEqual({ gc: 116, ff: 17, lmcut: 0 });
+    expect(CURVE_BUDGETS.map((x) => cellCounts(b.rows, x)).map((c) => [c.rescued, c.lost])).toEqual(CURVE_FF7.improved);
+    expect([0, 1, 2].map((k) => b.rows.filter((r) => band(r.workPrior) === k).length)).toEqual([5, 10, 2]);
+  });
+
+  it("the three-way rule against the improved rule at 350 on seeds 11593–17642: 30 against 6 of 98 differing towers, below its 2.5% share", { timeout: 1500000 }, () => {
+    expect([THREEWAY_BUDGET, ...THREEWAY_TEST]).toEqual([350, 11593, 17642]);
+    const r = selectionThreeWay(blocks6, p);
+    expect([r.threeOnly, r.improvedOnly, r.differ, r.instances]).toEqual([30, 6, 98, 6050]);
+    expect(r.rule.threshold).toBe(TRY3_THRESHOLD);
+    expect(signTestP(30, 6)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "threeway1")).toMatchObject({ rescued: 30, lost: 6, seeds: THREEWAY_TEST, budget: 350, kind: "preregistered" });
+  });
+
+  it("try 2 of the three-way rule at 375 on seeds 17643–21942: 19 against 3 of 68 differing towers, below its 2.5% share", { timeout: 1500000 }, () => {
+    expect([THREEWAY2_BUDGET, ...THREEWAY2_TEST]).toEqual([375, 17643, 21942]);
+    expect(THREEWAY2_TEST[0]).toBe(THREEWAY_TEST[1] + 1);
+    const r = selectionThreeWay(blocks6, p, THREEWAY2_BUDGET, THREEWAY2_TEST);
+    expect([r.threeOnly, r.improvedOnly, r.differ, r.instances]).toEqual([19, 3, 68, 4300]);
+    expect(signTestP(19, 3)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "threeway2")).toMatchObject({ rescued: 19, lost: 3, seeds: THREEWAY2_TEST, budget: 375, kind: "preregistered" });
+  });
+
+  it("the three-way rule at 325 on seeds 23943–32892: 31 against 12 of 141 differing towers, below 5%", { timeout: 2400000 }, () => {
+    expect([THREEWAY325_BUDGET, ...THREEWAY325_TEST]).toEqual([325, AWARE_TEST[1] + 1, AWARE_TEST[1] + 8950]);
+    const r = selectionThreeWay(blocks6, p, THREEWAY325_BUDGET, THREEWAY325_TEST);
+    expect([r.threeOnly, r.improvedOnly, r.differ, r.instances]).toEqual([31, 12, 141, 8950]);
+    expect(signTestP(31, 12)).toBeLessThan(0.05);
+    expect(IMPROVED_TESTS.find((x) => x.id === "threeway325")).toMatchObject({ rescued: 31, lost: 12, seeds: THREEWAY325_TEST, budget: 325, kind: "preregistered" });
+  });
+
+  it("the exploratory look on 9-block towers: the refitted rule has the improved rule's form, and deferring at h_FF = 7 turns from losing to winning at 350", { timeout: 900000 }, () => {
+    const cfg = sizeLookCfg(blocks6);
+    expect(cfg).toEqual({ ...regimeLarger(blocks6), blocks: 9 });
+    expect(SIZE_LOOK_TEST).toEqual([32893, 33892]);
+    const r = selectionSizeLook(cfg, p, SIZE_LOOK_BUDGETS);
+    expect(r.rule).toMatchObject({ feature: "ff", threshold: 6.5, below: "ff", above: "gc" });
+    expect([r.instances, r.deferTowers, r.differ]).toEqual([1000, 69, 46]);
+    expect(r.ffCounts.find((x) => x.ff === 7)!.n).toBe(69);
+    expect(r.rows).toEqual(SIZE_LOOK_ROWS);
+    expect(r.byFF.map((b) => ({ budget: b.budget, cells: b.cells.map((c) => [c.ff, c.rescued, c.lost]) }))).toEqual(SIZE_LOOK_BYFF);
+  });
+
+  for (const [blocks, test, meta, rows, byFF] of [
+    [10, SIZE10_TEST, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF],
+    [7, SIZE7_TEST, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF],
+  ] as const)
+    it(`the exploratory look on ${blocks}-block towers, with the rule refitted and kept as fitted, as recorded`, { timeout: 1500000 }, () => {
+      const r = selectionSizeLook(sizeCfg(blocks6, blocks), p, SIZE_LOOK_BUDGETS, [...test], [7], null);
+      expect(r.cfg.blocks).toBe(blocks);
+      expect(r.rule).toEqual(meta.rule);
+      expect([r.instances, r.deferTowers, r.differ]).toEqual([meta.instances, meta.deferTowers, meta.differ]);
+      expect(r.rows).toEqual(rows);
+      expect(r.byFF.map((b) => ({ budget: b.budget, cells: b.cells.map((c) => [c.ff, c.rescued, c.lost]) }))).toEqual(byFF);
+    });
+
+  it("the planned test on 10-block towers at 500, seeds 39293–41492: 25 against 6 of 65 differing towers, below 5%", { timeout: 1800000 }, () => {
+    expect([SIZE10_TEST_BUDGET, ...SIZE10_PLANNED]).toEqual([500, SIZE7_TEST[1] + 1, SIZE7_TEST[1] + 2200]);
+    const r = selectionSizeLook(sizeCfg(blocks6, 10), p, [SIZE10_TEST_BUDGET], SIZE10_PLANNED, [7], null);
+    expect(r.rule).toEqual(SIZE10_META.rule);
+    expect([r.rows[0].threeOnly, r.rows[0].ruleOnly, r.differ, r.instances]).toEqual([25, 6, 65, 2200]);
+    expect(signTestP(25, 6)).toBeLessThan(0.05);
+    expect(IMPROVED_TESTS.find((x) => x.id === "size10")).toMatchObject({ rescued: 25, lost: 6, seeds: SIZE10_PLANNED, budget: 500, kind: "preregistered" });
+  });
+
+  it("the low-end pilot on 7-block towers, seeds 41493–42492: deferring at h_FF 1 to 6 against the refitted rule, as recorded", { timeout: 1500000 }, () => {
+    expect([...LOWTAIL_TEST, ...LOWTAIL_DEFER]).toEqual([SIZE10_PLANNED[1] + 1, SIZE10_PLANNED[1] + 1000, 1, 2, 3, 4, 5, 6]);
+    const r = selectionSizeLook(sizeCfg(blocks6, 7), p, SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, null);
+    expect(r.rule).toEqual(SIZE7_META.rule);
+    expect([r.instances, r.deferTowers, r.differ]).toEqual([LOWTAIL_META.instances, LOWTAIL_META.deferTowers, LOWTAIL_META.differ]);
+    expect(r.rows).toEqual(LOWTAIL_ROWS);
+  });
+
+  it("h_FF at the start, counted on each size's look seeds, matches the recorded counts and each look's h_FF = 7 towers", { timeout: 600000 }, () => {
+    const seedsOf: Record<number, [number, number]> = { 7: SIZE7_TEST, 8: IMPROVED_CURVE_TEST, 9: SIZE_LOOK_TEST, 10: SIZE10_TEST };
+    for (const { blocks, counts } of SIZE_FF_COUNTS) {
+      const got = startFFCounts(blocks === 8 ? regimeLarger(blocks6) : sizeCfg(blocks6, blocks), seedsOf[blocks]);
+      expect(got.map((c) => [c.ff, c.n])).toEqual(counts);
+    }
+    expect([7, 10].map((b) => SIZE_FF_COUNTS.find((x) => x.blocks === b)!.counts.find((c) => c[0] === 7)![1])).toEqual([SIZE7_META.deferTowers, SIZE10_META.deferTowers]);
+    expect(SIZE_FF_COUNTS.find((x) => x.blocks === 9)!.counts.find((c) => c[0] === 7)![1]).toBe(69);
+  });
+
+  it("the size looks' seeds follow one another without overlap", () => {
+    expect([SIZE10_TEST[0], SIZE7_TEST[0]]).toEqual([DEFER_LOOK_TEST[1] + 1, SIZE10_TEST[1] + 1]);
+    expect([SIZE10_TEST[1] - SIZE10_TEST[0], SIZE7_TEST[1] - SIZE7_TEST[0]]).toEqual([999, 999]);
+  });
+
+  it("the exploratory pilot on 9-block towers, seeds 36293–37292: deferring at h_FF 7 and 8 against 7 alone, as recorded", { timeout: 1500000 }, () => {
+    expect([...DEFER_LOOK_TEST, ...DEFER_LOOK_BUDGETS]).toEqual([SIZE_TEST[1] + 1, SIZE_TEST[1] + 1000, 400, 450, 500]);
+    const r = selectionDeferLook(sizeLookCfg(blocks6), p);
+    expect([r.instances, r.addedTowers, r.differ]).toEqual([1000, 103, 30]);
+    expect(r.rows).toEqual(DEFER_LOOK_ROWS);
+    expect(r.rule).toMatchObject({ feature: "ff", threshold: 6.5, below: "ff", above: "gc" });
+  });
+
+  it("the planned test on 9-block towers at 450, seeds 33893–36292: 33 against 6 of 107 differing towers, below 5%", { timeout: 1500000 }, () => {
+    expect([SIZE_TEST_BUDGET, ...SIZE_TEST]).toEqual([450, SIZE_LOOK_TEST[1] + 1, SIZE_LOOK_TEST[1] + 2400]);
+    const r = selectionSizeLook(sizeLookCfg(blocks6), p, [SIZE_TEST_BUDGET], SIZE_TEST);
+    expect([r.rows[0].threeOnly, r.rows[0].ruleOnly, r.differ, r.instances]).toEqual([33, 6, 107, 2400]);
+    expect(signTestP(33, 6)).toBeLessThan(0.05);
+    expect(IMPROVED_TESTS.find((x) => x.id === "size450")).toMatchObject({ rescued: 33, lost: 6, seeds: SIZE_TEST, budget: 450, kind: "preregistered" });
+  });
+
+  it("the budget-aware rule's estimate on seeds 21943–23942 reproduces AWARE_ROWS, and agrees with the improved rule up to 300", { timeout: 900000 }, () => {
+    expect(AWARE_TEST).toEqual([THREEWAY2_TEST[1] + 1, THREEWAY2_TEST[1] + 2000]);
+    const r = selectionBudgetAware(blocks6, p);
+    expect(r.instances).toBe(2000);
+    expect(r.rows).toEqual(AWARE_ROWS);
+    for (const row of r.rows.filter((x) => x.budget <= 300)) expect([row.differ, row.rescued, row.lost]).toEqual([0, row.improved.rescued, row.improved.lost]);
+  });
+
+  it("try 2 of the second budget at 350 on seeds 11193–11592: 18 against 2, below its 2.5% share", { timeout: 600000 }, () => {
+    expect([IMPROVED4_BUDGET, ...IMPROVED4_TEST]).toEqual([350, 11193, 11592]);
+    const r = selectionAtBudget(blocks6, p, IMPROVED4_BUDGET, IMPROVED4_TEST, undefined, undefined, TRY3_THRESHOLD);
+    expect([r.selOnly, r.priorOnly, r.instances]).toEqual([18, 2, 400]);
+    expect(signTestP(18, 2)).toBeLessThan(0.025);
+    expect(IMPROVED_TESTS.find((x) => x.id === "improved4")).toMatchObject({ rescued: 18, lost: 2, seeds: IMPROVED4_TEST, budget: 350, kind: "preregistered" });
+  });
+
+  it("the improved rule's estimation curve on seeds 9843–10842 matches the recorded rows; below its split it loses only once (at budget 250), and h_FF = 7 still turns", { timeout: 900000 }, () => {
+    expect(IMPROVED_CURVE_TEST).toEqual([9843, 10842]);
+    const r = selectionBudgetBoundary(blocks6, p, CURVE_BUDGETS, undefined, IMPROVED_CURVE_TEST, undefined, TRY3_THRESHOLD);
+    expect(r.rule.threshold).toBe(TRY3_THRESHOLD);
+    expect(r.instances).toBe(1000);
+    expect(r.rows.map((x) => ({ budget: x.budget, rescued: x.selOnly, lost: x.priorOnly }))).toEqual(IMPROVED_CURVE_ROWS);
+    for (const row of r.rows) expect([row.byFF!.reduce((a, c) => a + c.rescued, 0), row.byFF!.reduce((a, c) => a + c.lost, 0)]).toEqual([row.selOnly, row.priorOnly]);
+    // below the improved split (h_FF ≤ 6): one loss in all, at budget 250 (h_FF = 5); rescues there hold at 46 to 49
+    const below = r.rows.map((row) => row.byFF!.filter((c) => c.ff <= TRY3_THRESHOLD));
+    expect(below.map((cells) => cells.reduce((a, c) => a + c.lost, 0))).toEqual([1, 0, 0, 0, 0]);
+    expect(below.map((cells) => cells.reduce((a, c) => a + c.rescued, 0))).toEqual([49, 47, 49, 49, 46]);
+    const at7 = r.rows.map((row) => row.byFF!.find((c) => c.ff === 7)!);
+    expect([at7[0].rescued, at7[0].lost, at7[4].rescued, at7[4].lost]).toEqual([3, 3, 1, 10]);
+    // nine h_FF cells with disagreements at 250, the choice meta-reasoning-20 picks from
+    expect(r.rows[0].byFF!.map((c) => c.ff)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 12]);
+    // every row's share stays above the original rule's on the earlier curve
+    r.rows.forEach((x, i) => expect(x.selOnly / (x.selOnly + x.priorOnly)).toBeGreaterThan(CURVE_ROWS[i].rescued / (CURVE_ROWS[i].rescued + CURVE_ROWS[i].lost)));
   });
 });
 

@@ -881,6 +881,12 @@ test("tries named as one sequence: the calculator and the reports panel add up w
   await rep.getByLabel("Outcome losses").fill("21");
   await rep.getByLabel("Outcome n").fill("1120");
   await expect(page.locator('[data-reports-sequence="selection rule"] [data-reports-sequence-holm]')).toHaveAttribute("data-reports-sequence-holm", "1:0.0031");
+  // the sequence's own Markdown report
+  const [md] = await Promise.all([page.waitForEvent("download"), page.locator('[data-reports-sequence-md="selection rule"]').click()]);
+  expect(md.suggestedFilename()).toBe("sequence-selection-rule.md");
+  const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(mdText).toContain('# Sequence "selection rule"');
+  expect(mdText).toMatch(/\| 1 \| .* \| 2\.5% \| \d+ \| 0\.0016 \| 0\.0031 \| support \|/);
   const second = await register("1");
   const sq = second.locator("[data-prereg-sequence]");
   await expect(sq).toHaveAttribute("data-prereg-sequence", "1|5|repeat");
@@ -893,6 +899,21 @@ test("tries named as one sequence: the calculator and the reports panel add up w
   await expect(panel).toHaveAttribute("data-spent", "2.5");
   await expect(panel).toHaveAttribute("data-problems", "");
   await expect(panel).toContainText("3 tries, front-loaded");
+  // each locked try links to its entry (the second, still a draft, is not listed yet)
+  await expect(panel.locator("[data-reports-sequence-try]")).toHaveCount(1);
+  await page.evaluate(() => history.replaceState(null, "", "#"));
+  await panel.locator('[data-reports-sequence-try="1"]').click();
+  await expect(page).toHaveURL(/#[^#]+$/);
+  // in Chinese the report is written in Chinese and its file name says so
+  await page.getByRole("button", { name: "Switch to Chinese" }).click();
+  const btn = page.locator('[data-reports-sequence-md="selection rule"]');
+  await expect(btn).toHaveAttribute("data-lang", "zh");
+  const [zh] = await Promise.all([page.waitForEvent("download"), btn.click()]);
+  expect(zh.suggestedFilename()).toBe("sequence-selection-rule.zh.md");
+  const zhText = await (await zh.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(zhText).toContain("# 序列“selection rule”");
+  expect(zhText).toContain("| 尝试 | 条目 | α 份额 | 计划 n | p | 加权 Holm | 结论 |");
+  expect(zhText).toContain("| 支持 |");
 });
 
 test("the fifth try: planned at its 2.5% share of a fresh budget and run once on seeds 1533–2652", async ({ page }) => {
@@ -946,6 +967,320 @@ test("try 2: the rule at budget 300 run once on seeds 2653–5192 passes its 1.2
   await expect(v).toContainText("as you predicted");
 });
 
+test("try 3: the exploratory pilot of the variant reproduces the recorded 28 against 4", async ({ page }) => {
+  test.setTimeout(200_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const t3 = p.locator("[data-priorcv] [data-select-try3]");
+  await expect(t3.locator("[data-select-try3-plan]")).toHaveAttribute("data-select-try3-plan", /^1120\|0\.0125\|5193\|6312\|8\d\./);
+  await t3.getByRole("button", { name: "▶ Pilot the variant on seeds 1533–2652 (exploratory)" }).click();
+  await expect(t3.locator("[data-select-try3-pilot]")).toHaveAttribute("data-select-try3-pilot", "28/4", { timeout: 180000 });
+});
+
+test("try 3: the variant run once on seeds 5193–6312 passes the sequence's last 1.25%", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const t3 = p.locator("[data-priorcv] [data-select-try3]");
+  await t3.getByLabel("Try 3 prediction").selectOption("clear");
+  await t3.getByRole("button", { name: "▶ Run try 3 once on 1120 fresh seeds (5193–6312)" }).click();
+  const v = t3.locator("[data-select-try3-verdict]");
+  await expect(v).toHaveAttribute("data-select-try3-verdict", "clear", { timeout: 220000 });
+  await expect(v).toHaveAttribute("data-only", "30/7");
+  await expect(v).toHaveAttribute("data-differ", "100");
+  await expect(v).toHaveAttribute("data-holm", "0.0016|0|0.0006");
+  await expect(v).toContainText("all three stand");
+});
+
+test("the estimation curve of the rescue share from budget 250 to 375, and the study summary download", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-curve]");
+  await c.getByLabel("Curve prediction").selectOption("falls");
+  await c.getByRole("button", { name: "▶ Estimate the share at 5 budgets on 1000 fresh seeds" }).click();
+  const r = c.locator("[data-select-curve-result]");
+  await expect(r).toHaveAttribute("data-outcome", "falls", { timeout: 220000 });
+  await expect(r).toHaveAttribute("data-rows", "250:49/8|300:38/9|325:34/11|350:29/11|375:27/11");
+  await expect(r.locator("[data-curve-row]")).toHaveCount(5);
+  await expect(r.locator("[data-selcurve-point]")).toHaveCount(5);
+  await expect(r).toContainText("as you predicted");
+  await expect(r.locator("[data-select-curve-ff]")).toHaveAttribute("data-select-curve-ff", /^250:22\/0:27\/8\|/);
+  await expect(r.locator("[data-select-curve-ff]")).toHaveAttribute("data-swing", "7");
+  await expect(r.locator('[data-ff-row="7"]')).toHaveAttribute("data-cells", "9/3|4/4|2/5|1/5|1/5");
+  const [dl] = await Promise.all([page.waitForEvent("download"), p.locator("[data-select-study-md]").click()]);
+  expect(dl.suggestedFilename()).toBe("selection-study.md");
+  const text = await (await dl.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(text).toContain("## Exploratory looks, kept apart");
+  expect(text).toContain("| 30 | 7 | 0.81 |");
+});
+
+test("the improved rule's estimation curve from budget 250 to 375 on fresh seeds 9843–10842", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-impcurve]");
+  await c.getByLabel("Improved curve prediction").selectOption("falls");
+  await c.getByRole("button", { name: "▶ Estimate the improved rule's share at 5 budgets on 1000 fresh seeds" }).click();
+  const r = c.locator('[data-select-curve-result="improved"]');
+  await expect(r).toHaveAttribute("data-outcome", "falls", { timeout: 280000 });
+  await expect(r).toHaveAttribute("data-rows", "250:62/5|300:54/7|325:57/10|350:57/11|375:51/13");
+  await expect(r.locator("[data-curve-row]")).toHaveCount(5);
+  await expect(r.locator("[data-impcurve-point]")).toHaveCount(5);
+  await expect(r).toContainText("each budget's share is higher");
+  await expect(r.locator("[data-select-curve-ff]")).toHaveAttribute("data-swing", "7");
+  await expect(r.locator('[data-ff-row="7"]')).toHaveAttribute("data-cells", "3/3|1/6|1/8|2/9|1/10");
+});
+
+test("both curves side by side from the records, then the improved rule asked again at 300 with a new budget on seeds 10843–11192", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const both = p.locator("[data-priorcv] [data-select-bothcurves] [data-select-curves-compared]");
+  await expect(both).toHaveAttribute("data-select-curves-compared", "250:0.86:0.93:1|300:0.81:0.89:1|325:0.76:0.85:1|350:0.73:0.84:1|375:0.71:0.8:1");
+  await expect(both.locator("[data-bothcurves-point]")).toHaveCount(5);
+  await expect(both.locator('[data-compared-row="375"]')).toHaveAttribute("data-ff7", "1/5|1/10");
+  const b = p.locator("[data-priorcv] [data-select-improved3]");
+  await expect(b.locator("[data-select-improved3-plan]")).toHaveAttribute("data-select-improved3-plan", /^350\|0\.025\|10843\|11192\|8\d\./);
+  const go = b.getByRole("button", { name: "▶ Run the new try once on 350 fresh seeds (10843–11192)" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("New try at 300 prediction").selectOption("clear");
+  await go.click();
+  const v = b.locator("[data-select-improved3-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved3-verdict", "clear", { timeout: 200000 });
+  await expect(v).toHaveAttribute("data-only", "18/2");
+  await expect(v).toContainText("as you predicted");
+  await expect(v).toContainText("still failed by its own rule");
+});
+
+test("inside the h_FF = 7 cell of the original curve: the prior picks h_FF greedy on 24 of 130 towers, and the slow ones drive the turn", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-cell]");
+  await expect(c.getByLabel("Which curve's seeds")).toHaveValue("rule");
+  const go = c.getByRole("button", { name: "▶ Look inside the h_FF = 7 cell" });
+  await expect(go).toBeDisabled();
+  await c.getByLabel("Cell prediction").selectOption("some");
+  await go.click();
+  const r = c.locator('[data-select-cell-result="rule"]');
+  await expect(r).toHaveAttribute("data-outcome", "some", { timeout: 220000 });
+  await expect(r).toHaveAttribute("data-picks", "106/24/0");
+  await expect(r).toHaveAttribute("data-cell-counts", "9/3|4/4|2/5|1/5|1/5");
+  await expect(r).toHaveAttribute("data-prior-bands", "12|11|1");
+  await expect(r).toContainText("as you predicted");
+  await expect(r.locator("[data-cell-band]")).toHaveCount(3);
+});
+
+test("the three-way rule's block: its pilot from both curves' h_FF = 7 cells, a 6,050-seed plan, and a run that waits for a prediction", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const b = page.locator("[data-portfolio] [data-priorcv] [data-select-threeway]");
+  const plan = b.locator("[data-select-threeway-plan]");
+  await expect(plan).toHaveAttribute("data-select-threeway-plan", /^6050\|0\.025\|11593\|17642\|8\d(\.\d)?$/);
+  await expect(plan).toHaveAttribute("data-pilot", "14/3");
+  await expect(plan).toContainText("At 250 the same change would lose: 3 against 9");
+  const go = b.getByRole("button", { name: "▶ Run try 1 once on 6050 fresh seeds (11593–17642)" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("Three-way rule prediction").selectOption("clear");
+  await expect(go).toBeEnabled();
+});
+
+test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs that wait for a prediction", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const b = page.locator("[data-portfolio] [data-priorcv] [data-select-threeway2]");
+  const plan = b.locator("[data-select-threeway-plan]");
+  await expect(plan).toHaveAttribute("data-select-threeway-plan", /^4300\|0\.025\|17643\|21942\|80\.4$/);
+  await expect(plan).toHaveAttribute("data-pilot", "15/2");
+  await expect(plan).toContainText("Try 1 passed at 350 (30 against 6)");
+  await expect(plan).toContainText("This spends the sequence.");
+  const go = b.getByRole("button", { name: "▶ Run try 2 once on 4300 fresh seeds (17643–21942)" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("Three-way rule try 2 prediction").selectOption("clear");
+  await expect(go).toBeEnabled();
+  const a = page.locator("[data-portfolio] [data-priorcv] [data-select-aware]");
+  const est = a.getByRole("button", { name: "▶ Estimate on seeds 21943–23942" });
+  await expect(est).toBeDisabled();
+  await a.getByLabel("Budget-aware rule prediction").selectOption("more");
+  await expect(est).toBeEnabled();
+  const c = page.locator("[data-portfolio] [data-priorcv] [data-select-threeway325]");
+  await expect(c.locator("[data-select-threeway-plan]")).toHaveAttribute("data-select-threeway-plan", /^8950\|0\.05\|23943\|32892\|80$/);
+  await expect(c.locator("[data-select-threeway-plan]")).toHaveAttribute("data-pilot", "11/3");
+  const run325 = c.getByRole("button", { name: "▶ Run once on 8950 fresh seeds (23943–32892)" });
+  await expect(run325).toBeDisabled();
+  await c.getByLabel("Three-way rule at 325 prediction").selectOption("direction");
+  await expect(run325).toBeEnabled();
+  const z = page.locator("[data-portfolio] [data-priorcv] [data-select-size]");
+  const look = z.getByRole("button", { name: "▶ Look on seeds 32893–33892" });
+  await expect(look).toBeDisabled();
+  await z.getByLabel("Tower-size look prediction").selectOption("larger");
+  await expect(look).toBeEnabled();
+  const n9 = page.locator("[data-portfolio] [data-priorcv] [data-select-size450]");
+  await expect(n9.locator("[data-select-size-plan]")).toHaveAttribute("data-select-size-plan", /^2400\|0\.05\|33893\|36292\|80\.6$/);
+  await expect(n9.locator("[data-select-size-plan]")).toHaveAttribute("data-raw", "900");
+  const run9 = n9.getByRole("button", { name: "▶ Run once on 2400 fresh seeds (33893–36292)" });
+  await expect(run9).toBeDisabled();
+  await n9.getByLabel("Nine-block test prediction").selectOption("clear");
+  await expect(run9).toBeEnabled();
+  const os = page.locator("[data-portfolio] [data-priorcv] [data-select-size-other]");
+  await expect(os.getByRole("button", { name: "▶ Look on 10-block towers" })).toBeDisabled();
+  await os.getByLabel("Other tower size").selectOption("7");
+  await os.getByLabel("Other-size look prediction").selectOption("never");
+  await expect(os.getByRole("button", { name: "▶ Look on 7-block towers" })).toBeEnabled();
+  const t10 = page.locator("[data-portfolio] [data-priorcv] [data-select-size10]");
+  await expect(t10.locator("[data-select-size-plan]")).toHaveAttribute("data-select-size-plan", /^2200\|0\.05\|39293\|41492\|8\d(\.\d)?$/);
+  await expect(t10.locator("[data-select-size-plan]")).toHaveAttribute("data-pilot", "15/3");
+  const run10 = t10.getByRole("button", { name: "▶ Run once on 2200 fresh seeds (39293–41492)" });
+  await expect(run10).toBeDisabled();
+  await t10.getByLabel("Ten-block test prediction").selectOption("clear");
+  await expect(run10).toBeEnabled();
+  const lt = page.locator("[data-portfolio] [data-priorcv] [data-select-lowtail]");
+  const runLt = lt.getByRole("button", { name: "▶ Look on seeds 41493–42492" });
+  await expect(runLt).toBeDisabled();
+  await lt.getByLabel("Low-end pilot prediction").selectOption("every");
+  await expect(runLt).toBeEnabled();
+  const dl = page.locator("[data-portfolio] [data-priorcv] [data-select-defer]");
+  const runDl = dl.getByRole("button", { name: "▶ Look on seeds 36293–37292" });
+  await expect(runDl).toBeDisabled();
+  await dl.getByLabel("Wider deferral prediction").selectOption("wide");
+  await expect(runDl).toBeEnabled();
+});
+
+test("the study walkthrough: the story links to it, and it lays out nine decisions with every planned test and a Markdown download", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.locator("[data-select-story-study]").click();
+  await expect(page).toHaveURL(/\/meta-reasoning\/study$/);
+  const s = page.locator("[data-study-page]");
+  await expect(s).toHaveAttribute("data-study-page", "9|16|13");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("How the selection study was run");
+  await expect(s.locator("[data-study-decision]")).toHaveCount(9);
+  await expect(s.locator('[data-study-row="size10"]')).toHaveAttribute("data-counts", "25/6");
+  await expect(s.locator('[data-study-row="size450"]')).toHaveAttribute("data-counts", "33/6");
+  await expect(s.locator('[data-study-row="threeway325"]')).toHaveAttribute("data-counts", "31/12");
+  await expect(s.locator("[data-alpha-chart]")).toHaveAttribute("data-alpha-chart", "10|50");
+  await expect(s.locator("[data-alpha-group]")).toHaveCount(10);
+  await expect(s.locator('[data-alpha-seg="improved2:0.025:fail"]')).toContainText("✗ 2.5%");
+  await expect(s.locator("[data-size-byff]")).toHaveAttribute("data-size-byff", "12|16|24|28|38|44");
+  await expect(s.locator('[data-size-byff-row="8"] td').nth(5)).toHaveText("6/13");
+  await expect(s.locator("[data-select-defer-result]")).toHaveAttribute("data-defer-counts", "10/5|9/4|10/4");
+  await expect(s.locator("[data-select-defer-result]")).toHaveAttribute("data-defer-n", "11600|11150|7950");
+  await expect(s.locator("[data-sizes-compared]")).toHaveAttribute("data-sizes-compared", "7:never|9:larger|10:larger");
+  await expect(s.locator('[data-sizes-row="450"] td').nth(3)).toHaveText("16/5");
+  await expect(s.locator("[data-next-test]")).toHaveCount(7);
+  await expect(s.locator("[data-ff-position]")).toHaveAttribute("data-ff-position", "7:33.3|8:18.6|9:8.8|10:4.4");
+  await expect(s.locator("[data-select-lowtail-result]")).toHaveAttribute("data-lowtail-counts", "19/6|17/2|16/2|13/2|9/1|8/1");
+  await expect(s.locator("[data-next-test]").first()).toHaveAttribute("data-next-test", "size10-500");
+  const [md] = await Promise.all([page.waitForEvent("download"), s.locator("[data-study-md]").click()]);
+  expect(md.suggestedFilename()).toBe("selection-study.md");
+  const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(mdText).toContain("## 7. One rule for every budget, and its gap at 325");
+  await expect(s.locator('[data-study-row="improved2"]')).toHaveAttribute("data-verdict", "fails");
+  await expect(s.locator('[data-study-row="threeway2"]')).toHaveAttribute("data-counts", "19/3");
+  await expect(s.locator('[data-aware-row="350"]')).toHaveAttribute("data-counts", "107/7|109/19|12/2");
+  await s.getByRole("link", { name: "← Rerun any of these in the Meta-Reasoning Lab" }).click();
+  await expect(page).toHaveURL(/\/meta-reasoning#experiment$/);
+});
+
+test("try 2 of the second budget: the improved rule at budget 350 on seeds 11193–11592", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-improved4]");
+  await expect(b.locator("[data-select-improved4-plan]")).toHaveAttribute("data-select-improved4-plan", /^400\|0\.025\|11193\|11592\|8\d(\.\d)?$/);
+  await b.getByLabel("Try at 350 prediction").selectOption("clear");
+  await b.getByRole("button", { name: "▶ Run try 2 once on 400 fresh seeds (11193–11592)" }).click();
+  const v = b.locator("[data-select-improved4-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved4-verdict", "clear", { timeout: 200000 });
+  await expect(v).toHaveAttribute("data-only", "18/2");
+  await expect(v).toHaveAttribute("data-holm", "0.0008|0.0008");
+  await expect(v).toContainText("as you predicted");
+});
+
+test("the improved rule: its pilot against the prior on try 3's seeds, then try 1 of a new budget on seeds 7313–7572", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-improved]");
+  await expect(b.locator("[data-select-improved-plan]")).toHaveAttribute("data-select-improved-plan", /^260\|0\.025\|7313\|7572\|8\d\./);
+  await b.getByRole("button", { name: "▶ Pilot the improved rule against the prior on seeds 5193–6312 (exploratory)" }).click();
+  await expect(b.locator("[data-select-improved-pilot]")).toHaveAttribute("data-select-improved-pilot", "67/6", { timeout: 180000 });
+  await b.getByLabel("Improved rule prediction").selectOption("clear");
+  await b.getByRole("button", { name: "▶ Run try 1 once on 260 fresh seeds (7313–7572)" }).click();
+  const v = b.locator("[data-select-improved-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved-verdict", "clear", { timeout: 100000 });
+  await expect(v).toHaveAttribute("data-only", "18/0");
+  await expect(v).toContainText("as you predicted");
+});
+
+test("the improved rule's try 2 at budget 300: its pilot on the curve's seeds, then one run on seeds 7573–7842 that misses its share", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-improved2]");
+  await expect(b.locator("[data-select-improved2-plan]")).toHaveAttribute("data-select-improved2-plan", /^270\|0\.025\|7573\|7842\|8\d\./);
+  await b.getByRole("button", { name: "▶ Pilot the improved rule at 300 on seeds 6313–7312 (exploratory)" }).click();
+  await expect(b.locator("[data-select-improved2-pilot]")).toHaveAttribute("data-select-improved2-pilot", "56/4", { timeout: 180000 });
+  await b.getByLabel("Improved rule try 2 prediction").selectOption("direction");
+  await b.getByRole("button", { name: "▶ Run try 2 once on 270 fresh seeds (7573–7842)" }).click();
+  const v = b.locator("[data-select-improved2-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved2-verdict", "direction", { timeout: 100000 });
+  await expect(v).toHaveAttribute("data-only", "11/3");
+  await expect(v).toHaveAttribute("data-holm", "0|0.0574");
+  await expect(v).toContainText("as you predicted");
+});
+
+test("the improved rule's share at 250 estimated on 2,000 fresh seeds", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-estimate]");
+  await b.getByLabel("Estimate prediction").selectOption("high");
+  await b.getByRole("button", { name: "▶ Estimate the share on 2000 fresh seeds" }).click();
+  const r = b.locator("[data-select-estimate-result]");
+  await expect(r).toHaveAttribute("data-outcome", "high", { timeout: 280000 });
+  await expect(r).toHaveAttribute("data-only", "108/8");
+  await expect(r).toHaveAttribute("data-ci", "0.931|0.87|0.965");
+  await expect(r).toContainText("as you predicted");
+});
+
+test("the study summary in Chinese downloads with Chinese headings and saves into the notebook", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Switch to Chinese" }).click();
+  const btn = page.locator("[data-select-study-md]");
+  await expect(btn).toHaveAttribute("data-lang", "zh");
+  const [dl] = await Promise.all([page.waitForEvent("download"), btn.click()]);
+  expect(dl.suggestedFilename()).toBe("selection-study.zh.md");
+  const text = await (await dl.createReadStream()).toArray().then((x) => Buffer.concat(x).toString("utf8"));
+  expect(text).toContain("# 选择研究");
+  expect(text).toContain("## 探索性观察，单独列出");
+  await page.locator("[data-select-study-block]").getByRole("button", { name: "✎ 把摘要保存到笔记本" }).click();
+  await page.goto("/notebook");
+  await expect(page.getByText("选择研究摘要").first()).toBeVisible();
+});
+
 test("the early-stopping estimate checked at nine true shares", async ({ page }) => {
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
@@ -965,7 +1300,17 @@ test("the rule's whole story lists every test in order and links each to its blo
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const st = page.locator("[data-portfolio] [data-priorcv] [data-select-story]");
   const steps = st.locator("[data-select-story-step]");
-  await expect(steps).toHaveCount(12);
+  await expect(steps).toHaveCount(22);
+  await expect(steps.nth(20)).toHaveAttribute("data-numbers", "33 / 6 · p < 0.001");
+  await expect(steps.nth(21)).toHaveAttribute("data-numbers", "25 / 6 · p < 0.001");
+  await expect(steps.nth(19)).toHaveAttribute("data-numbers", "31 / 12 · p = 0.005");
+  await expect(steps.nth(18)).toHaveAttribute("data-numbers", "19 / 3 · p < 0.001");
+  await expect(steps.nth(17)).toHaveAttribute("data-numbers", "30 / 6 · p < 0.001");
+  await expect(steps.nth(16)).toHaveAttribute("data-numbers", "18 / 2 · p < 0.001");
+  await expect(steps.nth(15)).toHaveAttribute("data-numbers", "18 / 2 · p < 0.001");
+  await expect(steps.nth(14)).toHaveAttribute("data-numbers", "11 / 3 · p = 0.057");
+  await expect(steps.nth(13)).toHaveAttribute("data-numbers", "18 / 0 · p < 0.001");
+  await expect(steps.nth(12)).toHaveAttribute("data-numbers", "30 / 7 · p < 0.001");
   await expect(steps.nth(11)).toHaveAttribute("data-numbers", "85 / 32 · p < 0.001");
   await expect(steps.nth(10)).toHaveAttribute("data-numbers", "48 / 21 · p = 0.002");
   await expect(steps.nth(6)).toHaveAttribute("data-numbers", "16 / 6 · p = 0.052");
@@ -1616,10 +1961,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: seventeen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: twenty-six checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(17);
+  await expect(page.locator("fieldset")).toHaveCount(26);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2015,15 +2360,35 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "30|6|9|11|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(30);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "56|12|2.80|4");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "40|15|10|11|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(40);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "66|21|3.30|12");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(15);
+  await expect(f.locator("[data-finding]")).toHaveCount(25);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(15);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-regime]").first()).toBeInViewport();
+  // the pre-registered tests alone, with their plans and both corrections
+  await f.getByLabel("Findings filter").selectOption("prereg");
+  const pre = f.locator("[data-findings-prereg]");
+  await expect(pre).toHaveAttribute("data-findings-prereg", "16|13|12");
+  await expect(pre.locator("[data-prereg-row]")).toHaveCount(16);
+  await expect(f.locator("[data-finding]").first()).toBeHidden();
+  await expect(pre.locator('[data-prereg-row="improved2"]')).toHaveAttribute("data-own", "fail");
+  await expect(pre.locator('[data-prereg-row="powered"]')).toHaveAttribute("data-holm", "fail");
+  await expect(pre).toHaveAttribute("data-within", "13");
+  await expect(pre.locator('[data-prereg-row="improved2"]')).toHaveAttribute("data-within", "fail");
+  const [md] = await Promise.all([page.waitForEvent("download"), pre.locator("[data-prereg-md]").click()]);
+  expect(md.suggestedFilename()).toBe("preregistered-tests.md");
+  const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(mdText).toContain("13 pass their own rule; 13 pass within their sequence; 12 survive Holm over all tests.");
+  const [csv] = await Promise.all([page.waitForEvent("download"), pre.locator("[data-prereg-csv]").click()]);
+  expect(csv.suggestedFilename()).toBe("preregistered-tests.csv");
+  const csvText = await (await csv.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(csvText.trim().split("\n")).toHaveLength(17);
+  await pre.getByRole("button", { name: "go to block: improved rule at 350" }).click();
+  await expect(page.locator("[data-select-improved4]").first()).toBeInViewport();
 });
 
 test("the planning lab's findings record covers CDCL settings and shrink rules and jumps to a block", async ({ page }) => {

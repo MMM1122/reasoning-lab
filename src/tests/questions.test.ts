@@ -17,11 +17,11 @@ import { partialOrderPlan } from "@/lib/algorithms/pop";
 import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
-import { signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
-import { holmAdjust } from "@/data/findings";
+import { THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
+import { SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
-import { round } from "@/lib/statistics/stats";
+import { round, wilson } from "@/lib/statistics/stats";
 import { lockPrereg, planSensitivity, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
 import { marginTestSize, ratioPower } from "@/lib/statistics/power";
 import { pilotSizeCurves } from "@/lib/statistics/reestimateSim";
@@ -240,8 +240,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are seventeen, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17].map((n) => `meta-reasoning-${n}`));
+  it("are twenty-six, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -276,6 +276,59 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(sequentialSignTest(Array(7).fill(1), 40 / 54).decision).toBe("undecided");
     expect(Math.round(100 * 0.025 ** (1 / 8)) / 100).toBe(0.63);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-17")!.answer).toBe(0);
+    // question 18: 11 against 3 misses 2.5% (p ≈ 0.057); the pilot's 56/4 shrinks to 0.88 with a = 4; 11 of 14 has a Wilson interval of about 0.52–0.92
+    expect(Math.round(1000 * signTestP(11, 3)) / 1000).toBe(0.057);
+    expect(signTestP(11, 3)).toBeGreaterThan(0.025);
+    expect(Math.round(100 * (56 + 4) / (60 + 8)) / 100).toBe(0.88);
+    expect(Math.round(100 * 56 / 60) / 100).toBe(0.93);
+    const w = wilson(11, 14)!;
+    expect([Math.round(100 * w.lo) / 100, Math.round(100 * w.hi) / 100]).toEqual([0.52, 0.92]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-18")!.answer).toBe(0);
+    // question 19: the two curves' rows at 250 and their Wilson intervals, which overlap
+    const a = wilson(49, 57)!,
+      b = wilson(62, 67)!;
+    expect([round(49 / 57, 2), round(a.lo, 2), round(a.hi, 2)]).toEqual([0.86, 0.75, 0.93]);
+    expect([round(62 / 67, 2), round(b.lo, 2), round(b.hi, 2)]).toEqual([0.93, 0.84, 0.97]);
+    expect(a.hi).toBeGreaterThan(b.lo);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-19")!.answer).toBe(0);
+    // question 20: the h_FF = 7 cell's 1 against 10 at 375 and 3 against 3 at 250 on the improved curve (whose split has nine h_FF cells at 250, pinned in portfolio.test), and the cost at 250 on the original curve (9 against 3 flips to 3 against 9)
+    expect(round(signTestP(1, 10), 3)).toBe(0.012);
+    expect(CURVE_FF7.improved[0]).toEqual([3, 3]);
+    expect(CURVE_FF7.improved[4]).toEqual([1, 10]);
+    expect(CURVE_FF7.rule[0]).toEqual([9, 3]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-20")!.answer).toBe(0);
+    // question 21: the budget-aware rows above 300 against the improved rule, their sum, and the same 34 differing towers at each budget
+    const above = AWARE_ROWS.filter((r) => r.budget > 300);
+    expect(above.map((r) => [r.vsImproved.rescued, r.vsImproved.lost])).toEqual([[11, 3], [12, 2], [12, 2]]);
+    expect(above.reduce((a, r) => [a[0] + r.vsImproved.rescued, a[1] + r.vsImproved.lost], [0, 0])).toEqual([35, 7]);
+    expect(signTestP(35, 7)).toBeLessThan(0.0001);
+    expect(above.map((r) => r.differ)).toEqual([34, 34, 34]);
+    expect(AWARE_ROWS[0].differ + AWARE_ROWS[1].differ).toBe(0);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-21")!.answer).toBe(0);
+    // question 22: the estimate's 325 row sized the test, whose seeds follow the estimate's
+    expect(AWARE_ROWS.find((r) => r.budget === 325)!.vsImproved).toEqual({ rescued: 11, lost: 3 });
+    expect(AWARE_TEST).toEqual([21943, 23942]);
+    expect(THREEWAY325_TEST).toEqual([23943, 32892]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-22")!.answer).toBe(0);
+    // question 23: the 9-block look's 450 row, sized raw (900) and shrunk with a = 4 (2,400), and the raw size's power at the shrunk share
+    const r450 = SIZE_LOOK_ROWS.find((r) => r.budget === 450)!;
+    expect([r450.threeOnly, r450.ruleOnly]).toEqual([12, 1]);
+    const rate = 13 / 1000;
+    expect(seedsForPower(rate * 12 / 13, rate / 13, 0.8, 0.05, 30000, 50)).toBe(900);
+    expect(seedsForPower(rate * 16 / 21, rate * 5 / 21, 0.8, 0.05, 30000, 50)).toBe(2400);
+    expect(round(signTestPower(900, rate * 16 / 21, rate * 5 / 21, 0.05), 2)).toBe(0.33);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-23")!.answer).toBe(0);
+    // question 24: the passes it names are the ones in the record (8 blocks at 325, 350, 375; 9 blocks at 450)
+    expect([THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET]).toEqual([325, 350, 375, 450]);
+    expect(["threeway325", "threeway1", "threeway2", "size450"].map((id) => IMPROVED_TESTS.find((x) => x.id === id)!.budget)).toEqual([325, 350, 375, 450]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-24")!.answer).toBe(0);
+    // question 25: halving the net gain at 20 disagreements per 1,000 roughly quadruples the seeds
+    expect(seedsForPower(0.02 * 0.6, 0.02 * 0.4, 0.8, 0.05, 200000, 50)).toBe(10250);
+    expect(seedsForPower(0.02 * 0.55, 0.02 * 0.45, 0.8, 0.05, 200000, 50)).toBe(40200);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-25")!.answer).toBe(0);
+    // question 26: the 7-block look lost at every budget and gets no test (the cost-benefit view gives it none)
+    expect(SIZE7_ROWS.every((r) => r.threeOnly < r.ruleOnly)).toBe(true);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-26")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

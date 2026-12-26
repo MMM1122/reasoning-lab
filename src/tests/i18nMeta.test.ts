@@ -1,10 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import { round } from "@/lib/statistics/stats";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
-import { DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
+import { FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
-import { DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
+import { LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
+import { StudyPage, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -87,6 +91,16 @@ describe("the meta lab's replication in Chinese mode", () => {
       "sequence=10.9%",
       "fifth=48 / 21 · p = 0.002",
       "try2=85 / 32 · p &lt; 0.001",
+      "try3=30 / 7 · p &lt; 0.001",
+      "improved=18 / 0 · p &lt; 0.001",
+      "improved2=11 / 3 · p = 0.057",
+      "improved3=18 / 2 · p &lt; 0.001",
+      "improved4=18 / 2 · p &lt; 0.001",
+      "threeway=30 / 6 · p &lt; 0.001",
+      "threeway2=19 / 3 · p &lt; 0.001",
+      "threeway325=31 / 12 · p = 0.005",
+      "size450=33 / 6 · p &lt; 0.001",
+      "size10=25 / 6 · p &lt; 0.001",
     ]);
   });
 
@@ -131,6 +145,463 @@ describe("the meta lab's replication in Chinese mode", () => {
     const sum = disagreementSummary(ds, repl.rule);
     expect([sum.below, sum.above]).toEqual([{ rescued: 1, lost: 0 }, { rescued: 1, lost: 1 }]);
     expect(sum.pairs).toEqual([{ pair: "ff>gc", rescued: 1, lost: 0 }, { pair: "gc>ff", rescued: 1, lost: 1 }]);
+  });
+
+  it("try 3's plan is 1,120 seeds at α = 1.25% from the exploratory pilot, and it spends the rest of the sequence", () => {
+    const f = try3Plan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost, f.share]).toEqual([1120, 0.0125, TRY3_TEST[0], TRY3_TEST[1], 28, 4, 0.8]);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0, 12);
+    // weighted Holm over the sequence: try 2 (weight 1/4) first, then try 3 (1/4), then the fifth try (1/2)
+    const h = sequenceAdjusted(signTestP(30, 7));
+    expect(h.get(2)).toBeCloseTo(4 * signTestP(85, 32), 12);
+    expect(h.get(3)).toBeCloseTo(3 * signTestP(30, 7), 12);
+    expect(h.get(1)).toBeCloseTo(Math.max(h.get(3)!, signTestP(48, 21)), 12);
+    expect([1, 2, 3].every((i) => h.get(i)! < 0.05)).toBe(true);
+  });
+
+  it("try 3, the estimation curve and the summary button leave no English outside the kept terms", () => {
+    const rule = { feature: "ff" as const, threshold: 5.5, below: "ff" as const, above: "gc" as const };
+    const base = { cfg: { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 }, rule, variant: { ...rule, threshold: 6.5 }, testSeeds: TRY3_TEST, instances: 1120, differ: 100, outcomes: [] as (1 | -1 | 0)[], vsPrior: { rescued: 18, lost: 0 } };
+    const texts = [visible(createElement(Try3PlanView))];
+    for (const [variantOnly, originalOnly] of [[30, 7], [12, 7], [5, 7]]) for (const prediction of ["clear", "reversed"] as const) texts.push(visible(createElement(Try3Result, { report: { ...base, variantOnly, originalOnly }, prediction })));
+    const curve = { cfg: base.cfg, rule, instances: 1000, rows: CURVE_ROWS.map((x) => ({ budget: x.budget, selOnly: x.rescued, priorOnly: x.lost, rescuable: 0, failedRule: 0, failedPrior: 0 })) };
+    for (const prediction of ["falls", "flat", "rises"] as const) texts.push(visible(createElement(BudgetCurveView, { report: curve, prediction })));
+    expect(texts[1]).toContain("第 3 次尝试通过");
+    expect(texts[texts.length - 1]).toContain("估计");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(BudgetCurveView, { report: curve, prediction: "falls" }));
+    expect(html).toContain('data-outcome="falls"');
+    expect(html).toContain('data-rows="250:49/8|300:38/9|325:34/11|350:29/11|375:27/11"');
+    expect(html).toContain(`${CURVE_TEST[0]}–${CURVE_TEST[1]}`);
+  });
+
+  it("the improved rule's plan is 260 seeds at α = 2.5% from its counts on try 3's seeds, leaving 2.5% for try 2", () => {
+    const f = improvedPlan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([260, 0.025, IMPROVED_TEST[0], IMPROVED_TEST[1], 67, 6]);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.025, 12);
+  });
+
+  it("the improved rule's views, the curve split by h_FF and the Chinese study summary leave no English outside the kept terms", () => {
+    const rule = { feature: "ff" as const, threshold: 5.5, below: "ff" as const, above: "gc" as const };
+    const base = { cfg: { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 }, rule, variant: { ...rule, threshold: 6.5 }, testSeeds: IMPROVED_TEST, instances: 260, differ: 14, variantOnly: 14, originalOnly: 0, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(ImprovedPlanView))];
+    for (const [rescued, lost] of [[18, 0], [9, 5], [3, 5]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(ImprovedResult, { report: { ...base, vsPrior: { rescued, lost } }, prediction })));
+    const byFF = [
+      [{ ff: 5, rescued: 18, lost: 0 }, { ff: 7, rescued: 9, lost: 3 }],
+      [{ ff: 5, rescued: 15, lost: 0 }, { ff: 7, rescued: 1, lost: 5 }],
+    ];
+    const curve = { cfg: base.cfg, rule, instances: 1000, rows: [250, 375].map((budget, i) => ({ budget, selOnly: byFF[i].reduce((a, c) => a + c.rescued, 0), priorOnly: byFF[i].reduce((a, c) => a + c.lost, 0), rescuable: 0, failedRule: 0, failedPrior: 0, byFF: byFF[i] })) };
+    texts.push(visible(createElement(CurveByFF, { report: curve })));
+    texts.push(selectionStudyMarkdown((_en, zh) => zh));
+    expect(texts[1]).toContain("第 1 次尝试通过");
+    expect(texts[texts.length - 2]).toContain("探索性");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    expect(curveSides(curve).map((x) => `${x.budget}:${x.below.rescued}/${x.below.lost}:${x.above.rescued}/${x.above.lost}`)).toEqual(["250:18/0:9/3", "375:15/0:1/5"]);
+    const html = renderToStaticMarkup(createElement(CurveByFF, { report: curve }));
+    expect(html).toContain('data-select-curve-ff="250:18/0:9/3|375:15/0:1/5"');
+    expect(html).toContain('data-swing="7"');
+  });
+
+  it("the improved rule's estimation curve in Chinese: no English outside the kept terms, its rows, and the comparison with the original curve", () => {
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const curve = { cfg, rule, instances: 1000, rows: IMPROVED_CURVE_ROWS.map((x) => ({ budget: x.budget, selOnly: x.rescued, priorOnly: x.lost, rescuable: 0, failedRule: 0, failedPrior: 0 })) };
+    const texts = (["falls", "flat", "rises"] as const).map((prediction) => visible(createElement(BudgetCurveView, { report: curve, prediction, seeds: IMPROVED_CURVE_TEST, improved: true })));
+    expect(texts[0]).toContain("改进规则的比例");
+    expect(texts[0]).toContain("都更高");
+    expect(texts[0]).toContain(`${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}`);
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(BudgetCurveView, { report: curve, prediction: "falls", seeds: IMPROVED_CURVE_TEST, improved: true }));
+    expect(html).toContain('data-select-curve-result="improved"');
+    expect(html).toContain('data-rows="250:62/5|300:54/7|325:57/10|350:57/11|375:51/13"');
+    expect(html).toContain('data-outcome="falls"');
+  });
+
+  it("the improved rule's try 2 is 270 seeds at α = 2.5% from its pilot at 300, and spends the rest of its sequence", () => {
+    const f = improved2Plan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([270, 0.025, IMPROVED2_TEST[0], IMPROVED2_TEST[1], 56, 4]);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0, 12);
+    expect([estimateBand(0.95), estimateBand(0.9), estimateBand(0.8), estimateBand(0.79)]).toEqual(["high", "mid", "mid", "low"]);
+  });
+
+  it("the improved rule's try 2 and the estimate leave no English outside the kept terms", () => {
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 7, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, budget: 300, trainSeeds: [1, 180] as [number, number], testSeeds: IMPROVED2_TEST, instances: 270, rescuable: 40, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(Improved2PlanView))];
+    for (const [selOnly, priorOnly] of [[11, 3], [20, 2], [2, 3]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(Improved2Result, { report: { ...base, selOnly, priorOnly }, prediction })));
+    const est = { cfg, rule: { ...rule, threshold: 5.5 }, variant: rule, testSeeds: ESTIMATE_TEST, instances: 2000, differ: 70, variantOnly: 54, originalOnly: 7, outcomes: [] as (1 | -1 | 0)[], vsPrior: { rescued: 108, lost: 8 } };
+    for (const prediction of ["high", "mid", "low"] as const) texts.push(visible(createElement(ImprovedEstimateView, { report: est, prediction })));
+    expect(texts[1]).toContain("第 2 次尝试按其规则不通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(Improved2Result, { report: { ...base, selOnly: 11, priorOnly: 3 }, prediction: "direction" }));
+    expect(html).toContain('data-select-improved2-verdict="direction"');
+    expect(html).toContain('data-holm="0|0.0574"');
+    const eh = renderToStaticMarkup(createElement(ImprovedEstimateView, { report: est, prediction: "high" }));
+    expect(eh).toContain('data-ci="0.931|0.87|0.965"');
+  });
+
+  it("the new try at 300 is 350 seeds at α = 2.5%, sized from the improved curve's 300 row on fresh seeds, leaving 2.5%", () => {
+    const f = improved3Plan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([350, 0.025, IMPROVED3_TEST[0], IMPROVED3_TEST[1], 54, 7]);
+    // (54 + 4) / (61 + 8): shrunk towards a coin flip with a = 4
+    expect(f.share).toBeCloseTo(58 / 69, 12);
+    expect(f.rate).toBeCloseTo(0.061, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.025, 12);
+  });
+
+  it("the new try at 300 leaves no English outside the kept terms, in all three endings", () => {
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, budget: 300, trainSeeds: [1, 180] as [number, number], testSeeds: IMPROVED3_TEST, instances: 350, rescuable: 40, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(Improved3PlanView))];
+    for (const [selOnly, priorOnly] of [[18, 2], [9, 4], [2, 3]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(Improved3Result, { report: { ...base, selOnly, priorOnly }, prediction })));
+    expect(texts[0]).toContain("还剩 2.5%");
+    expect(texts[1]).toContain("第 1 次尝试通过");
+    expect(texts[3]).toContain("第 1 次尝试按其规则不通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(Improved3Result, { report: { ...base, selOnly: 18, priorOnly: 2 }, prediction: "clear" }));
+    expect(html).toContain('data-select-improved3-verdict="clear"');
+    expect(html).toContain('data-only="18/2"');
+    expect(html).toContain('data-p="0.0004"');
+  });
+
+  it("try 2 at 350 is 400 seeds at α = 2.5% from the improved curve's 350 row, spends the rest, and its views leave no English outside the kept terms", () => {
+    const f = improved4Plan();
+    expect([f.n, f.alpha, f.start, f.last, f.pilot.rescued, f.pilot.lost]).toEqual([400, 0.025, IMPROVED4_TEST[0], IMPROVED4_TEST[1], 57, 11]);
+    expect(f.share).toBeCloseTo(61 / 76, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0, 12);
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, budget: 350, trainSeeds: [1, 180] as [number, number], testSeeds: IMPROVED4_TEST, instances: 400, rescuable: 40, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(Improved4PlanView))];
+    for (const [selOnly, priorOnly] of [[18, 2], [9, 4], [2, 3]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(Improved4Result, { report: { ...base, selOnly, priorOnly }, prediction })));
+    expect(texts[1]).toContain("第 2 次尝试通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(Improved4Result, { report: { ...base, selOnly: 18, priorOnly: 2 }, prediction: "clear" }));
+    expect(html).toContain('data-select-improved4-verdict="clear"');
+    // even shares (2.5%, 2.5%): weighted Holm is plain Holm, and the tie gives both 2 × p
+    expect(html).toContain('data-holm="0.0008|0.0008"');
+  });
+
+  it("the look inside the h_FF = 7 cell: bands add up, the counts follow the curve's rule, and no English outside the kept terms", () => {
+    const rule = { feature: "ff" as const, threshold: 5.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    // three towers: the rule fast and the prior slow (a rescue until 300, a tie from 325), the rule failing and the prior slow (a loss from 325), and the prior failing
+    const rows = [
+      { seed: 1, rule: "gc" as const, prior: "ff" as const, workRule: 40, workPrior: 300 },
+      { seed: 2, rule: "gc" as const, prior: "ff" as const, workRule: null, workPrior: 320 },
+      { seed: 3, rule: "gc" as const, prior: "ff" as const, workRule: 100, workPrior: null },
+    ];
+    const report = { cfg, rule, ff: 7, budgets: [250, 300, 325, 350, 375], testSeeds: [6313, 7312] as [number, number], instances: 1000, inCell: 20, priorPicks: { gc: 17, ff: 3, lmcut: 0 }, rows };
+    const b = cellBands(rows);
+    expect(b.grid).toEqual([[0, 1, 1], [0, 0, 0], [0, 1, 0]]);
+    expect(b.prior).toEqual([0, 2, 1]);
+    expect([cellBand(0.6), cellBand(0.15), cellBand(0.05)]).toEqual(["most", "some", "rare"]);
+    const texts = (["most", "some", "rare"] as const).map((prediction) => visible(createElement(CellLookView, { report, prediction })));
+    expect(texts[1]).toContain("探索性观察");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(CellLookView, { report, prediction: "some" }));
+    expect(html).toContain('data-outcome="some"');
+    expect(html).toContain('data-cell-counts="2/0|2/0|1/1|1/1|1/1"');
+    expect(html).toContain('data-picks="17/3/0"');
+  });
+
+  it("the findings' table of pre-registered tests: sixteen rows, thirteen passing their own α, twelve surviving Holm, and in Chinese", () => {
+    const html = renderToStaticMarkup(createElement(PreregTable, { go: () => undefined }));
+    expect(html).toContain('data-findings-prereg="16|13|12"');
+    expect([...html.matchAll(/data-prereg-row="([^"]+)" data-own="([^"]+)" data-holm="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}:${m[3]}`)).toEqual([
+      "prereg:fail:fail",
+      "powered:pass:fail",
+      "replication:fail:fail",
+      "fifth:pass:pass",
+      "try2:pass:pass",
+      "try3:pass:pass",
+      "improved:pass:pass",
+      "improved2:fail:fail",
+      "improved3:pass:pass",
+      "improved4:pass:pass",
+      "threeway:pass:pass",
+      "threeway2:pass:pass",
+      "threeway325:pass:pass",
+      "size450:pass:pass",
+      "size10:pass:pass",
+      "domains:pass:pass",
+    ]);
+    expect(html).toContain('data-within="13"');
+    const text = visible(createElement(PreregTable, { go: () => undefined }));
+    expect(text).toContain("3 次中的第 2 次（selection rule）");
+    expect(leftovers(text, ALLOWED)).toEqual([]);
+    // the Markdown in both languages: one row per test, and in Chinese no English outside the kept terms
+    const en = preregMarkdown();
+    expect(en.startsWith("# Pre-registered tests")).toBe(true);
+    expect(en.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| Test"))).toHaveLength(16);
+    expect(en).toContain('| improved rule at 300 | "improved rule" 2 of 2 | 2.5% | 11 | 3 | 0.0574 | fails | 0.0574 |');
+    expect(en).toContain("13 pass their own rule; 13 pass within their sequence; 12 survive Holm over all tests.");
+    // the three-way rule's two tries: weighted Holm doubles the smaller p (weight 1/2); once it is rejected, try 2 keeps its own p
+    expect(en).toContain(`| three-way rule vs improved, at 350 | "three-way rule" 1 of 2 | 2.5% | 30 | 6 | < 0.0001 | passes | ${(2 * signTestP(30, 6)).toFixed(4)} |`);
+    expect(en).toContain(`| three-way rule vs improved, at 375 | "three-way rule" 2 of 2 | 2.5% | 19 | 3 | ${signTestP(19, 3).toFixed(4)} | passes | ${signTestP(19, 3).toFixed(4)} |`);
+    const zh = preregMarkdown((_en, z) => z);
+    expect(zh).toContain("| 检验 | 序列 · 尝试 | α | 挽救 | 损失 | p | 自身规则 | 序列内 | Holm，全部检验 |");
+    expect(leftovers(zh, ALLOWED)).toEqual([]);
+  });
+
+  it("the three-way rule's plan: a pilot of 14 against 3 from both curves' h_FF = 7 cells at 350, 6,050 seeds at 2.5%, and its views in Chinese", () => {
+    const f = threeWayPlan();
+    expect([f.pilot.rescued, f.pilot.lost, f.cost250.rescued, f.cost250.lost, f.seeds]).toEqual([14, 3, 3, 9, 2000]);
+    expect([f.n, f.alpha, f.start, f.last]).toEqual([6050, 0.025, THREEWAY_TEST[0], THREEWAY_TEST[1]]);
+    expect(f.share).toBeCloseTo(18 / 25, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    expect(f.left).toBeCloseTo(0.025, 12);
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, defer: [7], budget: 350, testSeeds: THREEWAY_TEST, instances: 6050, differ: 98, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(ThreeWayPlanView))];
+    for (const [threeOnly, improvedOnly] of [[30, 6], [9, 5], [2, 3]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(ThreeWayResult, { report: { ...base, threeOnly, improvedOnly }, prediction })));
+    expect(texts[1]).toContain("第 1 次尝试通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(ThreeWayResult, { report: { ...base, threeOnly: 30, improvedOnly: 6 }, prediction: "clear" }));
+    expect(html).toContain('data-select-threeway-verdict="clear"');
+    expect(html).toContain('data-only="30/6"');
+  });
+
+  it("try 2 of the three-way rule: a pilot of 15 against 2 from the cells at 375, 4,300 seeds for the sequence's last 2.5%, and its views in Chinese", () => {
+    const f = threeWayPlan(2);
+    expect([f.budget, f.pilot.rescued, f.pilot.lost, f.n, f.alpha, f.start, f.last, f.left]).toEqual([375, 15, 2, 4300, 0.025, THREEWAY2_TEST[0], THREEWAY2_TEST[1], 0]);
+    expect(f.share).toBeCloseTo(19 / 25, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, defer: [7], budget: 375, testSeeds: THREEWAY2_TEST, instances: 4300, differ: 68, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(ThreeWayPlanView, { which: 2 }))];
+    for (const [threeOnly, improvedOnly] of [[19, 3], [9, 5], [2, 3]]) for (const prediction of ["clear", "reversed"] as const) texts.push(visible(createElement(ThreeWayResult, { report: { ...base, threeOnly, improvedOnly }, prediction, which: 2 })));
+    expect(texts[0]).toContain("第 1 次尝试在 350 下通过（30 对 6）");
+    expect(texts[1]).toContain("第 2 次尝试通过");
+    expect(texts[1]).toContain("这个序列已用完");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(ThreeWayPlanView, { which: 2 }));
+    expect(html).toMatch(/data-select-threeway-plan="4300\|0\.025\|17643\|21942\|80\.4"/);
+    expect(html).toContain('data-pilot="15/2"');
+  });
+
+  it("the three-way rule at 325: a one-try plan sized from the budget-aware estimate (11 against 3), 8,950 seeds at 5%, and its views in Chinese", () => {
+    const f = threeWayPlan(3);
+    expect([f.budget, f.pilot.rescued, f.pilot.lost, f.seeds, f.n, f.alpha, f.start, f.last, f.left]).toEqual([325, 11, 3, 2000, 8950, 0.05, THREEWAY325_TEST[0], THREEWAY325_TEST[1], 0]);
+    expect(f.share).toBeCloseTo(15 / 22, 12);
+    expect(f.power).toBeGreaterThanOrEqual(0.8);
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const base = { cfg, rule, defer: [7], budget: 325, testSeeds: THREEWAY325_TEST, instances: 8950, differ: 141, outcomes: [] as (1 | -1 | 0)[] };
+    const texts = [visible(createElement(ThreeWay325PlanView))];
+    for (const [threeOnly, improvedOnly] of [[31, 12], [20, 14], [5, 9]]) for (const prediction of ["clear", "direction"] as const) texts.push(visible(createElement(ThreeWayResult, { report: { ...base, threeOnly, improvedOnly }, prediction, which: 3 })));
+    expect(texts[1]).toContain("325 下的检验通过");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(ThreeWay325PlanView));
+    expect(html).toMatch(/data-select-threeway-plan="8950\|0\.05\|23943\|32892\|80"/);
+    expect(html).toContain('data-pilot="11/3"');
+  });
+
+  it("the 9-block look: deferring at h_FF = 7 helps from 350 up, its verdicts, and its view in Chinese", () => {
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 9, balls: 7, locations: 8, trucks: 2, packages: 5 };
+    const report = { cfg, rule, defer: [7], testSeeds: SIZE_LOOK_TEST, instances: 1000, deferTowers: 69, differ: 46, ffCounts: [], rows: SIZE_LOOK_ROWS, byFF: [] };
+    expect(sizeOutcome(SIZE_LOOK_ROWS)).toBe("larger");
+    expect(sizeOutcome(SIZE_LOOK_ROWS.map((r) => ({ ...r, threeOnly: 0 })))).toBe("never");
+    expect(sizeOutcome(SIZE_LOOK_ROWS.map((r) => ({ ...r, threeOnly: r.ruleOnly + 1 })))).toBe("every");
+    expect(sizeOutcome(SIZE_LOOK_ROWS.map((r, i) => ({ ...r, threeOnly: i % 2 ? 0 : 30 })))).toBe("mixed");
+    const html = renderToStaticMarkup(createElement(SizeLookView, { report, prediction: "larger" }));
+    expect(html).toContain('data-select-size-verdict="larger"');
+    expect(html).toContain('data-rule="ff|6.5|ff|gc"');
+    expect(html).toContain('data-counts="12/1|127/38"');
+    const texts = (["larger", "never"] as const).map((prediction) => visible(createElement(SizeLookView, { report, prediction })));
+    expect(texts[0]).toContain("从 350 起会赢");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+  });
+
+  it("other sizes and the next test: 7 blocks never, 9 and 10 from some budget up; the cheapest test is 10 blocks at 500 (2,200 seeds); in Chinese", () => {
+    expect(sizesAcross().map((z) => `${z.blocks}:${sizeOutcome(z.rows)}`)).toEqual(["7:never", "9:larger", "10:larger"]);
+    const c = nextTestCandidates();
+    expect(c.map((x) => [x.id, x.n])).toEqual([["size10-500", 2200], ["lowtail-300", 1450], ["size10-450", 2750], ["lowtail-500", 5450], ["defer8-500", 7950], ["defer8-450", 11150], ["size7-250", null]]);
+    expect(c[0].tested).toEqual({ won: 25, lost: 6, pass: true });
+    expect(c[0].net).toBeCloseTo(1000 * 0.018 * (2 * (19 / 26) - 1), 10);
+    const texts = [visible(createElement(SizesComparedView)), visible(createElement(NextTestView))];
+    expect(texts[1]).toContain("已检验：25 / 6，通过");
+    expect(texts[1]).toContain("1,450");
+    expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF", "gap", "gc"]))).filter((l) => l.length)).toEqual([]);
+    expect(renderToStaticMarkup(createElement(NextTestView))).toContain('data-next-tests="size10-500:tested|lowtail-300:1450|size10-450:2750|lowtail-500:5450|defer8-500:7950|defer8-450:11150|size7-250:—"');
+    // the look's view names a gap rule, rounds its threshold, and uses the generic split caption
+    const report = { cfg: { domain: "blocks" as const, blocks: 10, balls: 7, locations: 8, trucks: 2, packages: 5 }, rule: SIZE10_META.rule, defer: [7], testSeeds: [37293, 38292] as [number, number], instances: 1000, deferTowers: 39, differ: 27, ffCounts: [], rows: SIZE10_ROWS, byFF: SIZE10_BYFF.map((b) => ({ budget: b.budget, cells: b.cells.map(([ff, rescued, lost]) => ({ ff, rescued, lost })) })) };
+    const v = visible(createElement(SizeLookView, { report, prediction: "larger" }));
+    expect(v).toContain("差距 (gap) ≤ 0.845 → gc");
+    expect(leftovers(v, new Set([...ALLOWED, "h_FF", "gap", "gc", "LM-cut"]))).toEqual([]);
+  });
+
+  it("where h_FF = 7 sits in each size, the 7-block low-end pilot, and the 10-block test's plan and result, in Chinese", () => {
+    expect(ffPosition().map((r) => [r.blocks, r.total, round(100 * r.below, 1), round(100 * r.at, 1)])).toEqual([[7, 1000, 33.3, 18.9], [8, 1000, 18.6, 13.3], [9, 1000, 8.8, 6.9], [10, 1000, 4.4, 3.9]]);
+    expect(sizeOutcome(LOWTAIL_ROWS)).toBe("every");
+    const f = sizeTestPlan(10);
+    expect([f.pilot.rescued, f.pilot.lost, f.n, f.alpha, f.start, f.last, f.seq.name]).toEqual([15, 3, 2200, 0.05, 39293, 41492, "three-way rule on 10 blocks"]);
+    const cfg = { domain: "blocks" as const, blocks: 10, balls: 7, locations: 8, trucks: 2, packages: 5 };
+    const mk = (threeOnly: number, ruleOnly: number) => ({ cfg, rule: SIZE10_META.rule, defer: [7], testSeeds: [39293, 41492] as [number, number], instances: 2200, deferTowers: 97, differ: 65, ffCounts: [], byFF: [], rows: [{ budget: 500, threeOnly, ruleOnly, vsPrior: { rescued: 277, lost: 119 } }] });
+    const texts = [visible(createElement(FFPositionView)), visible(createElement(SizeTestPlanView, { blocks: 10 })), visible(createElement(LowTailView, { ...LOWTAIL_META, rows: LOWTAIL_ROWS })), visible(createElement(LowTailView, { ...LOWTAIL_META, rows: LOWTAIL_ROWS, prediction: "never" }))];
+    for (const [a, b] of [[25, 6], [9, 6], [3, 8]]) texts.push(visible(createElement(SizeTestResult, { report: mk(a, b), prediction: "clear" })));
+    expect(texts[4]).toContain("通过：");
+    expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(SizeTestResult, { report: mk(25, 6), prediction: "clear" }));
+    expect(html).toContain('data-select-size-test-verdict="clear"');
+    expect(html).toContain('data-only="25/6"');
+    expect(renderToStaticMarkup(createElement(SizeTestPlanView, { blocks: 10 }))).toContain('data-pilot="15/3"');
+    expect(renderToStaticMarkup(createElement(LowTailView, { ...LOWTAIL_META, rows: LOWTAIL_ROWS }))).toContain('data-lowtail-counts="19/6|17/2|16/2|13/2|9/1|8/1"');
+  });
+
+  it("the wider-deferral pilot: h_FF 7 and 8 against 7 alone, 10/5, 9/4, 10/4, about 11,000 seeds for a test at 450, and in Chinese", () => {
+    expect(deferOutcome(DEFER_LOOK_ROWS)).toBe("wide");
+    expect(deferOutcome([{ wideOnly: 3, narrowOnly: 5 }, { wideOnly: 2, narrowOnly: 2 }])).toBe("narrow");
+    expect(deferOutcome([{ wideOnly: 3, narrowOnly: 5 }, { wideOnly: 4, narrowOnly: 2 }])).toBe("mixed");
+    expect(DEFER_LOOK_ROWS.map((r) => deferTestSize(r).n)).toEqual([11600, 11150, 7950]);
+    expect(deferTestSize(DEFER_LOOK_ROWS[1]).share).toBeCloseTo(13 / 21, 12);
+    expect(DEFER_LOOK_ROWS.every((r) => deferTestSize(r).p > 0.1)).toBe(true);
+    const props = { rows: DEFER_LOOK_ROWS, wide: [7, 8], narrow: [7], differ: 30, added: 103, instances: 1000 };
+    const texts = [visible(createElement(DeferLookView, props))];
+    for (const prediction of ["wide", "narrow", "mixed"] as const) texts.push(visible(createElement(DeferLookView, { ...props, prediction })));
+    texts.push(visible(createElement(DeferLookView, { ...props, rows: [{ budget: 400, wideOnly: 2, narrowOnly: 5 }, { budget: 450, wideOnly: 6, narrowOnly: 1 }] })));
+    expect(texts[1]).toContain("与你的预测一致");
+    expect(texts[1]).toContain("11,150");
+    expect(texts.map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(DeferLookView, { ...props, prediction: "wide" }));
+    expect(html).toContain('data-select-defer-verdict="wide"');
+    expect(html).toContain('data-defer-n="11600|11150|7950"');
+  });
+
+  it("the 9-block test: 2,400 seeds from the look's 12 against 1 (900 at face value), its result view, and in Chinese", () => {
+    const f = sizeTestPlan();
+    expect([f.pilot.rescued, f.pilot.lost, f.seeds, f.n, f.raw, f.alpha, f.start, f.last]).toEqual([12, 1, 1000, 2400, 900, 0.05, SIZE_TEST[0], SIZE_TEST[1]]);
+    expect(f.share).toBeCloseTo(16 / 21, 12);
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 9, balls: 7, locations: 8, trucks: 2, packages: 5 };
+    const mk = (threeOnly: number, ruleOnly: number) => ({ cfg, rule, defer: [7], testSeeds: SIZE_TEST, instances: 2400, deferTowers: 185, differ: 107, ffCounts: [], byFF: [], rows: [{ budget: 450, threeOnly, ruleOnly, vsPrior: { rescued: 274, lost: 96 } }] });
+    const texts = [visible(createElement(SizeTestPlanView))];
+    for (const [a, b] of [[33, 6], [12, 8], [3, 9]]) for (const prediction of ["clear", "reversed"] as const) texts.push(visible(createElement(SizeTestResult, { report: mk(a, b), prediction })));
+    expect(texts[1]).toContain("通过：");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(SizeTestResult, { report: mk(33, 6), prediction: "clear" }));
+    expect(html).toContain('data-select-size-test-verdict="clear"');
+    expect(html).toContain('data-only="33/6"');
+    expect(renderToStaticMarkup(createElement(SizeTestPlanView))).toContain('data-raw="900"');
+    const by = visible(createElement(SizeByFFView, { byFF: SIZE_LOOK_BYFF }));
+    expect(leftovers(by, new Set([...ALLOWED, "h_FF"]))).toEqual([]);
+  });
+
+  it("the budget-aware rule's estimate: its table, the verdict on the prediction, and its view in Chinese", () => {
+    const rule = { feature: "ff" as const, threshold: 6.5, below: "ff" as const, above: "gc" as const };
+    const cfg = { domain: "blocks" as const, blocks: 6, balls: 4, locations: 6, trucks: 2, packages: 3 };
+    const report = { cfg, rule, defer: [7], switchAbove: 300, testSeeds: AWARE_TEST, instances: 2000, rows: AWARE_ROWS };
+    expect(awareOutcome(AWARE_ROWS)).toBe("more");
+    expect(awareOutcome(AWARE_ROWS.map((r) => ({ ...r, vsImproved: { rescued: r.vsImproved.lost, lost: r.vsImproved.rescued } })))).toBe("fewer");
+    const html = renderToStaticMarkup(createElement(AwareResult, { report, prediction: "more" }));
+    expect(html).toContain('data-select-aware-verdict="more"');
+    expect(html).toContain('data-above="35/7|22/57"');
+    expect(html).toContain('data-counts="107/7|109/19|12/2"');
+    const texts = (["more", "fewer"] as const).map((prediction) => visible(createElement(AwareResult, { report, prediction })));
+    expect(texts[0]).toContain("与你的预测一致");
+    expect(texts.map((x) => leftovers(x, ALLOWED)).filter((l) => l.length)).toEqual([]);
+  });
+
+  it("the study walkthrough page: nine decisions, sixteen planned tests, thirteen passing, its Markdown, and in Chinese", () => {
+    const html = renderToStaticMarkup(createElement(StudyPage));
+    expect(html).toContain('data-study-page="9|16|13"');
+    expect(html).toContain('data-study-md="zh"');
+    expect(html).toContain('data-alpha-chart="10|50"');
+    expect(alphaGroups().map((g) => `${g.key}:${g.tries.map((x) => `${x.alpha}${x.pass ? "+" : "-"}`).join(",")}`)).toEqual([
+      "prereg:0.05-", "powered:0.05+", "replication:0.05-",
+      "selection rule:0.025+,0.0125+,0.0125+", "improved rule:0.025+,0.025-", "improved rule at 300:0.025+,0.025+",
+      "three-way rule:0.025+,0.025+", "three-way rule at 325:0.05+", "three-way rule on 9 blocks:0.05+", "three-way rule on 10 blocks:0.05+",
+    ]);
+    expect(html).toContain('data-size-byff="12|16|24|28|38|44"');
+    expect(html).toContain('data-defer-counts="10/5|9/4|10/4"');
+    expect(html).toContain('data-defer-towers="103|30|1000"');
+    expect(html).toContain('data-sizes-compared="7:never|9:larger|10:larger"');
+    expect(html).toContain('data-ff-position="7:33.3|8:18.6|9:8.8|10:4.4"');
+    expect(html).toContain('data-lowtail-counts="19/6|17/2|16/2|13/2|9/1|8/1"');
+    expect(html).toContain("data-study-next");
+    expect(html).toContain('data-study-verdict-phone');
+    expect([...html.matchAll(/data-study-decision="([^"]+)"/g)].map((m) => m[1])).toEqual(["fit", "single", "sequence1", "sequence2", "estimate", "threeway", "aware", "size", "size10"]);
+    expect([...html.matchAll(/data-study-row="([^"]+)" data-verdict="([^"]+)"/g)].map((m) => `${m[1]}:${m[2]}`)).toEqual([
+      "tuned:exploratory", "fresh:check", "prereg:fails", "powered:passes", "replication:fails", "sequential:stopped",
+      "fifth:passes", "b300pilot:exploratory", "try2:passes", "v6pilot:exploratory", "try3:passes",
+      "improvedpilot:exploratory", "improved1:passes", "improved300pilot:exploratory", "improved2:fails",
+      "improvedest:estimate", "improved3:passes", "improved4:passes", "threeway1:passes", "threeway2:passes", "threeway325:passes", "size450:passes", "size10:passes",
+    ]);
+    const en = studyMarkdown();
+    expect(en.startsWith("# How the selection study was run")).toBe(true);
+    expect(en.split("\n").filter((l) => /^## \d\. /.test(l))).toHaveLength(9);
+    expect(en).toContain(`| three-way rule against the improved rule at budget 325, seeds 23943–32892, a one-try sequence (α = 5%) | 31 | 12 | ${signTestP(31, 12).toFixed(4)} | 5% | passes |`);
+    expect(en).toContain("Of the 16 planned tests below, 13 passed their own rule.");
+    expect(en).toContain("Losses to the prior, summed over h_FF: 250: 12 · 300: 16 · 350: 24 · 400: 28 · 450: 38 · 500: 44");
+    expect(en).toContain("Deferring at h_FF 7 and 8 vs 7 alone (exploratory): 400: 10/5 · 450: 9/4 · 500: 10/4");
+    expect(en).toContain("## What to test next");
+    expect(en).toContain("- 10 blocks: three-way rule against the refitted rule, 500: 15/3 → tested: 25/6, passed");
+    expect(en).toContain("- 7 blocks: defer at h_FF 1 to 6 instead, 300: 17/2 → 1450 seeds, 10.6 per 1,000");
+    expect(en).toContain("## 9. Which question to test next, and its answer");
+    expect(en).toContain("- 7 blocks: three-way rule against the refitted rule, 250: 3/6 → no test");
+    expect(en).toContain('| "three-way rule at 325" | ✓ 5% |');
+    expect(en).toContain("## An open question: other tower sizes");
+    const zh = studyMarkdown((_en, z) => z);
+    expect(zh.startsWith("# 选择研究是怎样进行的")).toBe(true);
+    expect(leftovers(zh, new Set([...ALLOWED, "IV"]))).toEqual([]);
+    expect(html).toContain("两次都通过了，所以在 h_FF = 7 处让给先验在 350 和 375 下都有帮助。");
+    const text = visible(createElement(StudyPage));
+    expect(text).toContain("选择研究是怎样进行的");
+    // the kicker's section numeral, as on every module page
+    expect(leftovers(text, new Set([...ALLOWED, "IV"]))).toEqual([]);
+  });
+
+  it("both curves side by side: shares and intervals from the records, every interval pair overlapping, the h_FF = 7 cells, in Chinese", () => {
+    const rows = curvesCompared();
+    expect(rows.map((x) => x.budget)).toEqual([250, 300, 325, 350, 375]);
+    expect(rows.every((x) => x.improved.share > x.rule.share)).toBe(true);
+    expect(rows.every((x) => x.overlap)).toBe(true);
+    expect(rows[0].rule.share).toBeCloseTo(49 / 57, 12);
+    expect(rows[4].improved.share).toBeCloseTo(51 / 64, 12);
+    // the h_FF = 7 cells: losses grow with the budget in both
+    expect(rows.map((x) => x.ff7.rule[1])).toEqual([3, 4, 5, 5, 5]);
+    expect(rows.map((x) => x.ff7.improved[1])).toEqual([3, 6, 8, 9, 10]);
+    const text = visible(createElement(CurvesComparedView));
+    expect(text).toContain("不是配对比较");
+    expect(text).toContain("5 个预算中的 5 个");
+    expect(leftovers(text, ALLOWED)).toEqual([]);
+    const html = renderToStaticMarkup(createElement(CurvesComparedView));
+    expect(html).toContain('data-select-curves-compared="250:0.86:0.93:1|300:0.81:0.89:1|325:0.76:0.85:1|350:0.73:0.84:1|375:0.71:0.8:1"');
+    expect(html).toContain('data-ff7="9/3|3/3"');
+  });
+
+  it("the curve's trend: a change of more than 0.05 in the share from the first budget to the last", () => {
+    expect(curveTrend(CURVE_ROWS)).toBe("falls");
+    expect(curveTrend([{ rescued: 7, lost: 3 }, { rescued: 7, lost: 3 }])).toBe("flat");
+    expect(curveTrend([{ rescued: 6, lost: 4 }, { rescued: 7, lost: 3 }])).toBe("rises");
+  });
+
+  it("the study summary is one page of Markdown with every test, the sequence's Holm, the curve and the exploratory looks apart", () => {
+    const m = selectionStudyMarkdown();
+    expect(m.startsWith("# The selection study")).toBe(true);
+    for (const h of ["## Pre-registered tests before the planned sequence", "## The planned sequence", "## Estimation curve (not a test)", "## Exploratory looks, kept apart", "## What this supports"]) expect(m).toContain(h);
+    expect(m).toContain("| 14 | 3 | 0.82 |");
+    expect(m).toContain("| 85 | 32 | 0.73 |");
+    expect(m).toContain("| 30 | 7 | 0.81 |");
+    expect(m).toContain("| 250 | 49 | 8 | 0.86 |");
+    // the improved rule's curve follows the original's, before the exploratory looks
+    expect(m.indexOf("| 250 | 62 | 5 | 0.93 |")).toBeGreaterThan(m.indexOf("| 250 | 49 | 8 | 0.86 |"));
+    expect(m.indexOf("| 375 | 51 | 13 | 0.8 |")).toBeLessThan(m.indexOf("## Exploratory looks"));
+    // exploratory counts come after their heading, and none of them sits in a results table
+    const expl = m.indexOf("## Exploratory looks");
+    expect(m.indexOf("rescued, 0 lost")).toBeGreaterThan(expl);
+    expect(m.indexOf("28 rescued, 4 lost")).toBeGreaterThan(expl);
+    expect(m.split("\n").length).toBeLessThan(125);
   });
 
   it("the panel's controls and introductions leave no English outside the kept terms", () => {

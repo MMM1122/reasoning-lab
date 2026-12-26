@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { ALL_THREE, type CoverageOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, Try2PlanView, Try2Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -131,7 +131,54 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [try2, setTry2] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
   const [try2Prediction, setTry2Prediction] = useState<PreregOutcome | "">("");
   const [pilot300, setPilot300] = useState<{ report: BudgetTryReport; key: string } | null>(null);
-  const [budgetWhich, setBudgetWhich] = useState<"pilot" | "try2">("pilot");
+  const [budgetWhich, setBudgetWhich] = useState<"pilot" | "try2" | "ipilot300" | "improved2" | "improved3" | "improved4">("pilot");
+  const [cellLook, setCellLook] = useState<{ report: CellLook; key: string; prediction: CellOutcome } | null>(null);
+  const [cellPrediction, setCellPrediction] = useState<CellOutcome | "">("");
+  const [cellWhich, setCellWhich] = useState<"rule" | "improved">("rule");
+  const [threeWay, setThreeWay] = useState<{ report: ThreeWayReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [threeWayPrediction, setThreeWayPrediction] = useState<PreregOutcome | "">("");
+  const [twRun, setTwRun] = useState<1 | 2 | 3>(1);
+  const [threeWay325, setThreeWay325] = useState<{ report: ThreeWayReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [threeWay325Prediction, setThreeWay325Prediction] = useState<PreregOutcome | "">("");
+  const [threeWay2, setThreeWay2] = useState<{ report: ThreeWayReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [threeWay2Prediction, setThreeWay2Prediction] = useState<PreregOutcome | "">("");
+  const [aware, setAware] = useState<{ report: AwareReport; key: string; prediction: AwarePrediction } | null>(null);
+  const [awarePrediction, setAwarePrediction] = useState<AwarePrediction | "">("");
+  const [sizeLook, setSizeLook] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
+  const [sizePrediction, setSizePrediction] = useState<SizePrediction | "">("");
+  const [sizeTest, setSizeTest] = useState<{ report: SizeLookReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [sizeTestPrediction, setSizeTestPrediction] = useState<PreregOutcome | "">("");
+  const [sizeRun, setSizeRun] = useState<"look" | "test" | "other" | "test10" | "lowtail">("look");
+  const [lowTail, setLowTail] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
+  const [lowTailPrediction, setLowTailPrediction] = useState<SizePrediction | "">("");
+  const [size10Test, setSize10Test] = useState<{ report: SizeLookReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [size10Prediction, setSize10Prediction] = useState<PreregOutcome | "">("");
+  const [otherBlocks, setOtherBlocks] = useState<10 | 7>(10);
+  const [otherSize, setOtherSize] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
+  const [otherPrediction, setOtherPrediction] = useState<SizePrediction | "">("");
+  const [deferLook, setDeferLook] = useState<{ report: DeferLookReport; key: string; prediction: DeferPrediction } | null>(null);
+  const [deferPrediction, setDeferPrediction] = useState<DeferPrediction | "">("");
+  const [improved4, setImproved4] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [improved4Prediction, setImproved4Prediction] = useState<PreregOutcome | "">("");
+  const [improved3, setImproved3] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [improved3Prediction, setImproved3Prediction] = useState<PreregOutcome | "">("");
+  const [improved2, setImproved2] = useState<{ report: BudgetTryReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [improved2Prediction, setImproved2Prediction] = useState<PreregOutcome | "">("");
+  const [ipilot300, setIpilot300] = useState<{ report: BudgetTryReport; key: string } | null>(null);
+  const [estimate, setEstimate] = useState<{ report: VariantReport; key: string; prediction: EstimateOutcome } | null>(null);
+  const [estimatePrediction, setEstimatePrediction] = useState<EstimateOutcome | "">("");
+  const [impCurve, setImpCurve] = useState<{ report: BoundaryReport; key: string; prediction: CurveOutcome } | null>(null);
+  const [impCurvePrediction, setImpCurvePrediction] = useState<CurveOutcome | "">("");
+  const [curveWhich, setCurveWhich] = useState<"rule" | "improved">("rule");
+  const [try3, setTry3] = useState<{ report: VariantReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [try3Prediction, setTry3Prediction] = useState<PreregOutcome | "">("");
+  const [pilot3, setPilot3] = useState<{ report: VariantReport; key: string } | null>(null);
+  const [variantWhich, setVariantWhich] = useState<"pilot" | "try3" | "ipilot" | "improved" | "estimate">("pilot");
+  const [improved, setImproved] = useState<{ report: VariantReport; key: string; prediction: PreregOutcome } | null>(null);
+  const [improvedPrediction, setImprovedPrediction] = useState<PreregOutcome | "">("");
+  const [ipilot, setIpilot] = useState<{ report: VariantReport; key: string } | null>(null);
+  const [curve, setCurve] = useState<{ report: BoundaryReport; key: string; prediction: CurveOutcome } | null>(null);
+  const [curvePrediction, setCurvePrediction] = useState<CurveOutcome | "">("");
   const [fifth, setFifth] = useState<{ report: PreregisteredReport; key: string; prediction: PreregOutcome } | null>(null);
   const [fifthPrediction, setFifthPrediction] = useState<PreregOutcome | "">("");
   const [tries, setTries] = useState<"none" | "one" | "more" | null>(null);
@@ -159,7 +206,7 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [prediction, setPrediction] = useState<Clear | "">("");
   const [predicted, setPredicted] = useState<Clear | null>(null);
   const key = JSON.stringify({ cfg, params, pooled, nSeeds });
-  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectreplication" || jobs.running === "selectfifth" || jobs.running === "selectbudget" || jobs.running === "selectsequentialrep" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectroad" || jobs.running === "selectreconsider" || jobs.running === "selectsplit";
+  const running = jobs.running === "priorcv" || jobs.running === "priorrep" || jobs.running === "priorscreen" || jobs.running === "switchpoint" || jobs.running === "metasweep" || jobs.running === "margin" || jobs.running === "stagnation" || jobs.running === "combined" || jobs.running === "estimate" || jobs.running === "split" || jobs.running === "regime" || jobs.running === "select" || jobs.running === "selectrep" || jobs.running === "selectfallback" || jobs.running === "selectprereg" || jobs.running === "selectpowered" || jobs.running === "selectreplication" || jobs.running === "selectfifth" || jobs.running === "selectbudget" || jobs.running === "selectvariant" || jobs.running === "selectcurve" || jobs.running === "selectsequentialrep" || jobs.running === "selectboundary" || jobs.running === "selectdomains" || jobs.running === "selectroad" || jobs.running === "selectreconsider" || jobs.running === "selectsplit" || jobs.running === "selectcell" || jobs.running === "selectthreeway" || jobs.running === "selectaware" || jobs.running === "selectsize" || jobs.running === "selectdefer";
   const pools = poolConfigs(cfg);
   const sizeKey = cfg.domain === "blocks" ? "blocks" : cfg.domain === "gripper" ? "balls" : "packages";
   const run = () => {
@@ -394,9 +441,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
-  const runBudgetJob = (test: [number, number], done: (r: BudgetTryReport) => void) => {
+  const runBudgetJob = (test: [number, number], done: (r: BudgetTryReport) => void, budget = TRY2_BUDGET, threshold?: number) => {
     setError(null);
-    jobs.run({ kind: "selectbudget", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, budget: TRY2_BUDGET, test }).then(
+    jobs.run({ kind: "selectbudget", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, budget, test, threshold }).then(
       (r) => r.kind === "selectbudget" && done(r.report),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
@@ -412,6 +459,212 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
       pred = try2Prediction;
     setBudgetWhich("try2");
     runBudgetJob(TRY2_TEST, (report) => setTry2({ report, key: k, prediction: pred }));
+  };
+  const runVariantJob = (test: [number, number], done: (r: VariantReport) => void) => {
+    setError(null);
+    jobs.run({ kind: "selectvariant", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, test }).then(
+      (r) => r.kind === "selectvariant" && done(r.report),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runPilot3 = () => {
+    const k = msKey;
+    setVariantWhich("pilot");
+    runVariantJob(FIFTH_TEST, (report) => setPilot3({ report, key: k }));
+  };
+  const runTry3 = () => {
+    if (try3Prediction === "") return;
+    const k = msKey,
+      pred = try3Prediction;
+    setVariantWhich("try3");
+    runVariantJob(TRY3_TEST, (report) => setTry3({ report, key: k, prediction: pred }));
+  };
+  const runIpilot = () => {
+    const k = msKey;
+    setVariantWhich("ipilot");
+    runVariantJob(TRY3_TEST, (report) => setIpilot({ report, key: k }));
+  };
+  const runImproved = () => {
+    if (improvedPrediction === "") return;
+    const k = msKey,
+      pred = improvedPrediction;
+    setVariantWhich("improved");
+    runVariantJob(IMPROVED_TEST, (report) => setImproved({ report, key: k, prediction: pred }));
+  };
+  const runIpilot300 = () => {
+    const k = msKey;
+    setBudgetWhich("ipilot300");
+    runBudgetJob(CURVE_TEST, (report) => setIpilot300({ report, key: k }), IMPROVED2_BUDGET, 6.5);
+  };
+  const runImproved2 = () => {
+    if (improved2Prediction === "") return;
+    const k = msKey,
+      pred = improved2Prediction;
+    setBudgetWhich("improved2");
+    runBudgetJob(IMPROVED2_TEST, (report) => setImproved2({ report, key: k, prediction: pred }), IMPROVED2_BUDGET, 6.5);
+  };
+  const runImproved3 = () => {
+    if (improved3Prediction === "") return;
+    const k = msKey,
+      pred = improved3Prediction;
+    setBudgetWhich("improved3");
+    runBudgetJob(IMPROVED3_TEST, (report) => setImproved3({ report, key: k, prediction: pred }), IMPROVED2_BUDGET, 6.5);
+  };
+  const runCell = () => {
+    if (cellPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = cellPrediction,
+      test = cellWhich === "improved" ? IMPROVED_CURVE_TEST : CURVE_TEST;
+    jobs.run({ kind: "selectcell", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, test, threshold: cellWhich === "improved" ? 6.5 : undefined }).then(
+      (r) => r.kind === "selectcell" && setCellLook({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runThreeWay = () => {
+    if (threeWayPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = threeWayPrediction;
+    setTwRun(1);
+    jobs.run({ kind: "selectthreeway", cfg, seeds: Array.from({ length: THREEWAY_TEST[1] - THREEWAY_TEST[0] + 1 }, (_, i) => i + THREEWAY_TEST[0]), params, budget: THREEWAY_BUDGET, test: THREEWAY_TEST }).then(
+      (r) => r.kind === "selectthreeway" && setThreeWay({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runThreeWay2 = () => {
+    if (threeWay2Prediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = threeWay2Prediction;
+    setTwRun(2);
+    jobs.run({ kind: "selectthreeway", cfg, seeds: Array.from({ length: THREEWAY2_TEST[1] - THREEWAY2_TEST[0] + 1 }, (_, i) => i + THREEWAY2_TEST[0]), params, budget: THREEWAY2_BUDGET, test: THREEWAY2_TEST }).then(
+      (r) => r.kind === "selectthreeway" && setThreeWay2({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runThreeWay325 = () => {
+    if (threeWay325Prediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = threeWay325Prediction;
+    setTwRun(3);
+    jobs.run({ kind: "selectthreeway", cfg, seeds: Array.from({ length: THREEWAY325_TEST[1] - THREEWAY325_TEST[0] + 1 }, (_, i) => i + THREEWAY325_TEST[0]), params, budget: THREEWAY325_BUDGET, test: THREEWAY325_TEST }).then(
+      (r) => r.kind === "selectthreeway" && setThreeWay325({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runSize = () => {
+    if (sizePrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = sizePrediction;
+    setSizeRun("look");
+    jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: SIZE_LOOK_TEST[1] - SIZE_LOOK_TEST[0] + 1 }, (_, i) => i + SIZE_LOOK_TEST[0]), params, test: SIZE_LOOK_TEST }).then(
+      (r) => r.kind === "selectsize" && setSizeLook({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runSizeTest = () => {
+    if (sizeTestPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = sizeTestPrediction;
+    setSizeRun("test");
+    jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: SIZE_TEST[1] - SIZE_TEST[0] + 1 }, (_, i) => i + SIZE_TEST[0]), params, test: SIZE_TEST, budgets: [SIZE_TEST_BUDGET] }).then(
+      (r) => r.kind === "selectsize" && setSizeTest({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runOtherSize = () => {
+    if (otherPrediction === "") return;
+    setError(null);
+    const k = `${msKey}|${otherBlocks}`,
+      pred = otherPrediction,
+      test = otherBlocks === 10 ? SIZE10_TEST : SIZE7_TEST;
+    setSizeRun("other");
+    jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: test[1] - test[0] + 1 }, (_, i) => i + test[0]), params, test, blocks: otherBlocks }).then(
+      (r) => r.kind === "selectsize" && setOtherSize({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runSize10Test = () => {
+    if (size10Prediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = size10Prediction;
+    setSizeRun("test10");
+    jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: SIZE10_PLANNED[1] - SIZE10_PLANNED[0] + 1 }, (_, i) => i + SIZE10_PLANNED[0]), params, test: SIZE10_PLANNED, budgets: [SIZE10_TEST_BUDGET], blocks: 10 }).then(
+      (r) => r.kind === "selectsize" && setSize10Test({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runLowTail = () => {
+    if (lowTailPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = lowTailPrediction;
+    setSizeRun("lowtail");
+    jobs.run({ kind: "selectsize", cfg, seeds: Array.from({ length: LOWTAIL_TEST[1] - LOWTAIL_TEST[0] + 1 }, (_, i) => i + LOWTAIL_TEST[0]), params, test: LOWTAIL_TEST, blocks: 7, defer: LOWTAIL_DEFER }).then(
+      (r) => r.kind === "selectsize" && setLowTail({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runDefer = () => {
+    if (deferPrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = deferPrediction;
+    jobs.run({ kind: "selectdefer", cfg, seeds: Array.from({ length: DEFER_LOOK_TEST[1] - DEFER_LOOK_TEST[0] + 1 }, (_, i) => i + DEFER_LOOK_TEST[0]), params, test: DEFER_LOOK_TEST }).then(
+      (r) => r.kind === "selectdefer" && setDeferLook({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runAware = () => {
+    if (awarePrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = awarePrediction;
+    jobs.run({ kind: "selectaware", cfg, seeds: Array.from({ length: AWARE_TEST[1] - AWARE_TEST[0] + 1 }, (_, i) => i + AWARE_TEST[0]), params, test: AWARE_TEST }).then(
+      (r) => r.kind === "selectaware" && setAware({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runImproved4 = () => {
+    if (improved4Prediction === "") return;
+    const k = msKey,
+      pred = improved4Prediction;
+    setBudgetWhich("improved4");
+    runBudgetJob(IMPROVED4_TEST, (report) => setImproved4({ report, key: k, prediction: pred }), IMPROVED4_BUDGET, 6.5);
+  };
+  const runEstimate = () => {
+    if (estimatePrediction === "") return;
+    const k = msKey,
+      pred = estimatePrediction;
+    setVariantWhich("estimate");
+    runVariantJob(ESTIMATE_TEST, (report) => setEstimate({ report, key: k, prediction: pred }));
+  };
+  const runImpCurve = () => {
+    if (impCurvePrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = impCurvePrediction;
+    setCurveWhich("improved");
+    jobs.run({ kind: "selectcurve", cfg, seeds: Array.from({ length: IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1 }, (_, i) => i + IMPROVED_CURVE_TEST[0]), params, test: IMPROVED_CURVE_TEST, threshold: 6.5 }).then(
+      (r) => r.kind === "selectcurve" && setImpCurve({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runCurve = () => {
+    if (curvePrediction === "") return;
+    setError(null);
+    const k = msKey,
+      pred = curvePrediction;
+    setCurveWhich("rule");
+    jobs.run({ kind: "selectcurve", cfg, seeds: Array.from({ length: CURVE_TEST[1] - CURVE_TEST[0] + 1 }, (_, i) => i + CURVE_TEST[0]), params }).then(
+      (r) => r.kind === "selectcurve" && setCurve({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
   };
   const runFifth = () => {
     if (fifthPrediction === "") return;
@@ -2237,18 +2490,732 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               <button className={buttonClass} onClick={runTry2} disabled={running || try2Prediction === ""}>
                 {jobs.running === "selectbudget" && budgetWhich === "try2" ? t("Running…", "运行中…") : t(`▶ Run try 2 once on ${TRY2_TEST[1] - TRY2_TEST[0] + 1} fresh seeds (${TRY2_TEST[0]}–${TRY2_TEST[1]})`, `▶ 在 ${TRY2_TEST[1] - TRY2_TEST[0] + 1} 个新种子（${TRY2_TEST[0]}–${TRY2_TEST[1]}）上运行一次第 2 次尝试`)}
               </button>
-              {jobs.running === "selectbudget" && (
+              {jobs.running === "selectbudget" && (budgetWhich === "pilot" || budgetWhich === "try2") && (
                 <button className={buttonClass} onClick={jobs.cancel}>
                   {t("■ Stop", "■ 停止")}
                 </button>
               )}
-              {jobs.running === "selectbudget" && jobs.progress && (
+              {jobs.running === "selectbudget" && (budgetWhich === "pilot" || budgetWhich === "try2") && jobs.progress && (
                 <span className="font-mono text-[11px] text-muted" aria-live="polite">
                   {jobs.progress.done} / {jobs.progress.total}
                 </span>
               )}
             </div>
             {try2 && try2.key === msKey && <Try2Result report={try2.report} prediction={try2.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-try3>
+            <p className="text-xs text-muted">
+              {t(
+                "Try 3, the sequence's last share (1.25%): the fifth try's losses sat mostly at h_FF = 6, just above the split at 5.5. Does moving that one value to the other side (a threshold of 6.5) help? The variant and the rule are both fixed on seeds 1–180 at budget 250 and compared on the instances where only one of their choices solves. First a pilot on the fifth try's own seeds (exploratory: the pattern was found there), which sizes the test; then one run on fresh seeds. Each run takes about a minute and a half in the background worker.",
+                "第 3 次尝试，序列的最后一份（1.25%）：第五次尝试的损失大多位于 h_FF = 6，恰在切分点 5.5 之上。把这一个值移到另一侧（阈值 6.5）有帮助吗？变体和原规则都在种子 1–180、预算 250 上固定，并在只有其中一方的选择能解出的实例上比较。先在第五次尝试自己的种子上做预实验（探索性：模式正是在那里发现的），由它确定检验规模；然后在新种子上运行一次。每次运行在后台线程 (worker) 中约需一分半钟。",
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runPilot3} disabled={running}>
+                {jobs.running === "selectvariant" && variantWhich === "pilot" ? t("Running…", "运行中…") : t(`▶ Pilot the variant on seeds ${FIFTH_TEST[0]}–${FIFTH_TEST[1]} (exploratory)`, `▶ 在种子 ${FIFTH_TEST[0]}–${FIFTH_TEST[1]} 上对变体做预实验（探索性）`)}
+              </button>
+              {pilot3 && pilot3.key === msKey && (
+                <span className="font-mono text-[11px] text-muted" data-select-try3-pilot={`${pilot3.report.variantOnly}/${pilot3.report.originalOnly}`}>
+                  {t(`pilot: only the variant solves ${pilot3.report.variantOnly}, only the rule ${pilot3.report.originalOnly}, of ${pilot3.report.differ} that differ`, `预实验：在 ${pilot3.report.differ} 个选择不同的实例中，只有变体能解出 ${pilot3.report.variantOnly} 个，只有原规则 ${pilot3.report.originalOnly} 个`)}
+                </span>
+              )}
+            </div>
+            <Try3PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`On seeds ${TRY3_TEST[0]}–${TRY3_TEST[1]} the variant will…`, `在种子 ${TRY3_TEST[0]}–${TRY3_TEST[1]} 上，变体会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={try3Prediction} onChange={(e) => setTry3Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Try 3 prediction", "第 3 次尝试预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.0125)", "在其份额下通过（p < 0.0125）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the rule", "不比原规则解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runTry3} disabled={running || try3Prediction === ""}>
+                {jobs.running === "selectvariant" && variantWhich === "try3" ? t("Running…", "运行中…") : t(`▶ Run try 3 once on ${TRY3_TEST[1] - TRY3_TEST[0] + 1} fresh seeds (${TRY3_TEST[0]}–${TRY3_TEST[1]})`, `▶ 在 ${TRY3_TEST[1] - TRY3_TEST[0] + 1} 个新种子（${TRY3_TEST[0]}–${TRY3_TEST[1]}）上运行一次第 3 次尝试`)}
+              </button>
+              {jobs.running === "selectvariant" && (variantWhich === "pilot" || variantWhich === "try3") && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectvariant" && (variantWhich === "pilot" || variantWhich === "try3") && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {try3 && try3.key === msKey && <Try3Result report={try3.report} prediction={try3.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-improved>
+            <p className="text-xs text-muted">
+              {t(
+                "The first sequence is spent, so the improved rule (split at 6.5) gets a new planned budget: two tries sharing 5%, front-loaded, this one at 2.5%. It asks the original question again for the improved rule: does it solve more than the prior's first choice? The pilot reads the improved rule against the prior on try 3's seeds (already used, so exploratory here); the test runs once on fresh seeds after the curve's. Each run takes under a minute and a half in the background worker.",
+                "第一个序列已用完，所以改进规则（切分点 6.5）获得一份新的计划预算：两次尝试共享 5%，前重分配，本次为 2.5%。它为改进规则重新提出最初的问题：它比先验的第一选择解出更多吗？预实验在第 3 次尝试的种子上读取改进规则对先验的结果（已用过，所以在这里是探索性的）；检验在曲线之后的新种子上运行一次。每次运行在后台线程 (worker) 中不到一分半钟。",
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runIpilot} disabled={running}>
+                {jobs.running === "selectvariant" && variantWhich === "ipilot" ? t("Running…", "运行中…") : t(`▶ Pilot the improved rule against the prior on seeds ${TRY3_TEST[0]}–${TRY3_TEST[1]} (exploratory)`, `▶ 在种子 ${TRY3_TEST[0]}–${TRY3_TEST[1]} 上做改进规则对先验的预实验（探索性）`)}
+              </button>
+              {ipilot && ipilot.key === msKey && (
+                <span className="font-mono text-[11px] text-muted" data-select-improved-pilot={`${ipilot.report.vsPrior.rescued}/${ipilot.report.vsPrior.lost}`}>
+                  {t(`pilot: only the improved rule solves ${ipilot.report.vsPrior.rescued}, only the prior's choice ${ipilot.report.vsPrior.lost}`, `预实验：只有改进规则能解出 ${ipilot.report.vsPrior.rescued} 个，只有先验的选择 ${ipilot.report.vsPrior.lost} 个`)}
+                </span>
+              )}
+            </div>
+            <ImprovedPlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`On seeds ${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]} the improved rule will…`, `在种子 ${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]} 上，改进规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={improvedPrediction} onChange={(e) => setImprovedPrediction(e.target.value as PreregOutcome | "")} aria-label={t("Improved rule prediction", "改进规则预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImproved} disabled={running || improvedPrediction === ""}>
+                {jobs.running === "selectvariant" && variantWhich === "improved" ? t("Running…", "运行中…") : t(`▶ Run try 1 once on ${IMPROVED_TEST[1] - IMPROVED_TEST[0] + 1} fresh seeds (${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]})`, `▶ 在 ${IMPROVED_TEST[1] - IMPROVED_TEST[0] + 1} 个新种子（${IMPROVED_TEST[0]}–${IMPROVED_TEST[1]}）上运行一次第 1 次尝试`)}
+              </button>
+              {jobs.running === "selectvariant" && (variantWhich === "ipilot" || variantWhich === "improved") && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectvariant" && (variantWhich === "ipilot" || variantWhich === "improved") && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {improved && improved.key === msKey && <ImprovedResult report={improved.report} prediction={improved.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-improved2>
+            <p className="text-xs text-muted">
+              {t(
+                `Try 2 of the improved rule's sequence, its last 2.5%: does the improved rule's edge over the prior reach budget ${IMPROVED2_BUDGET}? The pilot reads it at ${IMPROVED2_BUDGET} on the curve's seeds (already used, so exploratory), which sizes the test; then one run on fresh seeds.`,
+                `改进规则序列的第 2 次尝试，即最后的 2.5%：改进规则对先验的优势能延伸到预算 ${IMPROVED2_BUDGET} 吗？预实验在曲线的种子上读取预算 ${IMPROVED2_BUDGET} 下的结果（已用过，所以是探索性的），由它确定检验规模；然后在新种子上运行一次。`,
+              )}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runIpilot300} disabled={running}>
+                {jobs.running === "selectbudget" && budgetWhich === "ipilot300" ? t("Running…", "运行中…") : t(`▶ Pilot the improved rule at ${IMPROVED2_BUDGET} on seeds ${CURVE_TEST[0]}–${CURVE_TEST[1]} (exploratory)`, `▶ 在预算 ${IMPROVED2_BUDGET}、种子 ${CURVE_TEST[0]}–${CURVE_TEST[1]} 上对改进规则做预实验（探索性）`)}
+              </button>
+              {ipilot300 && ipilot300.key === msKey && (
+                <span className="font-mono text-[11px] text-muted" data-select-improved2-pilot={`${ipilot300.report.selOnly}/${ipilot300.report.priorOnly}`}>
+                  {t(`pilot: ${ipilot300.report.selOnly} rescued, ${ipilot300.report.priorOnly} lost of ${ipilot300.report.instances}`, `预实验：${ipilot300.report.instances} 个中挽救 ${ipilot300.report.selOnly}、丢 ${ipilot300.report.priorOnly}`)}
+                </span>
+              )}
+            </div>
+            <Improved2PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${IMPROVED2_BUDGET} on seeds ${IMPROVED2_TEST[0]}–${IMPROVED2_TEST[1]} the improved rule will…`, `在预算 ${IMPROVED2_BUDGET}、种子 ${IMPROVED2_TEST[0]}–${IMPROVED2_TEST[1]} 上，改进规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={improved2Prediction} onChange={(e) => setImproved2Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Improved rule try 2 prediction", "改进规则第 2 次尝试预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImproved2} disabled={running || improved2Prediction === ""}>
+                {jobs.running === "selectbudget" && budgetWhich === "improved2" ? t("Running…", "运行中…") : t(`▶ Run try 2 once on ${IMPROVED2_TEST[1] - IMPROVED2_TEST[0] + 1} fresh seeds (${IMPROVED2_TEST[0]}–${IMPROVED2_TEST[1]})`, `▶ 在 ${IMPROVED2_TEST[1] - IMPROVED2_TEST[0] + 1} 个新种子（${IMPROVED2_TEST[0]}–${IMPROVED2_TEST[1]}）上运行一次第 2 次尝试`)}
+              </button>
+              {jobs.running === "selectbudget" && (budgetWhich === "ipilot300" || budgetWhich === "improved2") && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectbudget" && (budgetWhich === "ipilot300" || budgetWhich === "improved2") && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {improved2 && improved2.key === msKey && <Improved2Result report={improved2.report} prediction={improved2.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-improved3>
+            <p className="text-xs text-muted">
+              {t(
+                `Asking again, with a new planned budget: does the improved rule's edge over the prior reach budget ${IMPROVED2_BUDGET}? The failed try above stays failed. This new question gets its own 5% (two tries, front-loaded), and its size comes from the improved curve's ${IMPROVED2_BUDGET} row, an estimate on fresh seeds, rather than from a pilot on seeds already used. Then one run on fresh seeds.`,
+                `用一份新的计划预算再问一次：改进规则对先验的优势能延伸到预算 ${IMPROVED2_BUDGET} 吗？上面那次失败的尝试仍是失败。这个新问题有自己的 5%（两次尝试，前重分配），其规模来自改进规则曲线 ${IMPROVED2_BUDGET} 一行，即新种子上的估计，而不是已用种子上的预实验。然后在新种子上运行一次。`,
+              )}
+            </p>
+            <Improved3PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${IMPROVED2_BUDGET} on seeds ${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]} the improved rule will…`, `在预算 ${IMPROVED2_BUDGET}、种子 ${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]} 上，改进规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={improved3Prediction} onChange={(e) => setImproved3Prediction(e.target.value as PreregOutcome | "")} aria-label={t("New try at 300 prediction", "300 下新尝试的预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImproved3} disabled={running || improved3Prediction === ""}>
+                {jobs.running === "selectbudget" && budgetWhich === "improved3" ? t("Running…", "运行中…") : t(`▶ Run the new try once on ${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} fresh seeds (${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]})`, `▶ 在 ${IMPROVED3_TEST[1] - IMPROVED3_TEST[0] + 1} 个新种子（${IMPROVED3_TEST[0]}–${IMPROVED3_TEST[1]}）上运行一次新尝试`)}
+              </button>
+              {jobs.running === "selectbudget" && budgetWhich === "improved3" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectbudget" && budgetWhich === "improved3" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {improved3 && improved3.key === msKey && <Improved3Result report={improved3.report} prediction={improved3.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-improved4>
+            <p className="text-xs text-muted">
+              {t(
+                `Try 2 of the second budget, its last 2.5%: does the improved rule's edge over the prior reach budget ${IMPROVED4_BUDGET}? Sized the same way, from the improved curve's ${IMPROVED4_BUDGET} row on fresh seeds; then one run on fresh seeds.`,
+                `第二份预算的第 2 次尝试，即最后的 2.5%：改进规则对先验的优势能延伸到预算 ${IMPROVED4_BUDGET} 吗？规模按同样的方式由改进规则曲线在新种子上 ${IMPROVED4_BUDGET} 一行确定；然后在新种子上运行一次。`,
+              )}
+            </p>
+            <Improved4PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${IMPROVED4_BUDGET} on seeds ${IMPROVED4_TEST[0]}–${IMPROVED4_TEST[1]} the improved rule will…`, `在预算 ${IMPROVED4_BUDGET}、种子 ${IMPROVED4_TEST[0]}–${IMPROVED4_TEST[1]} 上，改进规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={improved4Prediction} onChange={(e) => setImproved4Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Try at 350 prediction", "350 下尝试的预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("solve more, but not below its share", "解出更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("solve no more than the prior's first choice", "不比先验的第一选择解出更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImproved4} disabled={running || improved4Prediction === ""}>
+                {jobs.running === "selectbudget" && budgetWhich === "improved4" ? t("Running…", "运行中…") : t(`▶ Run try 2 once on ${IMPROVED4_TEST[1] - IMPROVED4_TEST[0] + 1} fresh seeds (${IMPROVED4_TEST[0]}–${IMPROVED4_TEST[1]})`, `▶ 在 ${IMPROVED4_TEST[1] - IMPROVED4_TEST[0] + 1} 个新种子（${IMPROVED4_TEST[0]}–${IMPROVED4_TEST[1]}）上运行一次第 2 次尝试`)}
+              </button>
+              {jobs.running === "selectbudget" && budgetWhich === "improved4" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectbudget" && budgetWhich === "improved4" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {improved4 && improved4.key === msKey && <Improved4Result report={improved4.report} prediction={improved4.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-estimate>
+            <p className="text-xs text-muted">
+              {t(
+                `An estimate, not a test: try 1's perfect 18 against 0 overstates the improved rule's edge at 250. One large fresh sample (${ESTIMATE_TEST[1] - ESTIMATE_TEST[0] + 1} seeds, ${ESTIMATE_TEST[0]}–${ESTIMATE_TEST[1]}) gives its share against the prior with a narrow interval. It spends no budget. About two and a half minutes in the background worker.`,
+                `一个估计，不是检验：第 1 次尝试完美的 18 对 0 高估了改进规则在 250 下的优势。一个大的新样本（${ESTIMATE_TEST[1] - ESTIMATE_TEST[0] + 1} 个种子，${ESTIMATE_TEST[0]}–${ESTIMATE_TEST[1]}）给出它对先验的比例及较窄的区间。它不花预算。后台线程 (worker) 中约两分半钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("The improved rule's share against the prior will be…", "改进规则对先验的比例会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={estimatePrediction} onChange={(e) => setEstimatePrediction(e.target.value as EstimateOutcome | "")} aria-label={t("Estimate prediction", "估计预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="high">{t("above 0.9", "高于 0.9")}</option>
+                <option value="mid">{t("between 0.8 and 0.9", "介于 0.8 和 0.9 之间")}</option>
+                <option value="low">{t("below 0.8", "低于 0.8")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runEstimate} disabled={running || estimatePrediction === ""}>
+                {jobs.running === "selectvariant" && variantWhich === "estimate" ? t("Running…", "运行中…") : t(`▶ Estimate the share on ${ESTIMATE_TEST[1] - ESTIMATE_TEST[0] + 1} fresh seeds`, `▶ 在 ${ESTIMATE_TEST[1] - ESTIMATE_TEST[0] + 1} 个新种子上估计比例`)}
+              </button>
+              {jobs.running === "selectvariant" && variantWhich === "estimate" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectvariant" && variantWhich === "estimate" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {estimate && estimate.key === msKey && <ImprovedEstimateView report={estimate.report} prediction={estimate.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-impcurve>
+            <p className="text-xs text-muted">
+              {t(
+                `An estimation curve for the improved rule, not a test: its try at 300 fell short, so where does its edge over the prior end? One fresh set of seeds (${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}), each member run once at ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} and read at ${CURVE_BUDGETS.join(", ")}, as for the original rule's curve. It spends no budget. About a minute and a half in the background worker.`,
+                `改进规则的估计曲线，不是检验：它在 300 下的尝试没有达到，那么它对先验的优势在哪里结束？一批新种子（${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}），每个成员在 ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} 下运行一次，并在 ${CURVE_BUDGETS.join("、")} 下读取，与原规则的曲线相同。它不花预算。后台线程 (worker) 中约一分半钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`From ${CURVE_BUDGETS[0]} to ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} the improved rule's share will…`, `从 ${CURVE_BUDGETS[0]} 到 ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]}，改进规则的比例会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={impCurvePrediction} onChange={(e) => setImpCurvePrediction(e.target.value as CurveOutcome | "")} aria-label={t("Improved curve prediction", "改进规则曲线预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="falls">{t("fall by more than 0.05", "下降超过 0.05")}</option>
+                <option value="flat">{t("stay within 0.05", "变化在 0.05 以内")}</option>
+                <option value="rises">{t("rise by more than 0.05", "上升超过 0.05")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runImpCurve} disabled={running || impCurvePrediction === ""}>
+                {jobs.running === "selectcurve" && curveWhich === "improved" ? t("Running…", "运行中…") : t(`▶ Estimate the improved rule's share at ${CURVE_BUDGETS.length} budgets on ${IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1} fresh seeds`, `▶ 在 ${IMPROVED_CURVE_TEST[1] - IMPROVED_CURVE_TEST[0] + 1} 个新种子上估计改进规则在 ${CURVE_BUDGETS.length} 个预算下的比例`)}
+              </button>
+              {jobs.running === "selectcurve" && curveWhich === "improved" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectcurve" && curveWhich === "improved" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {impCurve && impCurve.key === msKey && <BudgetCurveView report={impCurve.report} prediction={impCurve.prediction} seeds={IMPROVED_CURVE_TEST} improved />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-curve>
+            <p className="text-xs text-muted">
+              {t(
+                `An estimation curve, not a test: how does the rule's rescue share change between 250, where the effect is clear, and 375, where the boundary test found none? One fresh set of seeds (${CURVE_TEST[0]}–${CURVE_TEST[1]}), each member run once at ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} and read at ${CURVE_BUDGETS.join(", ")}, with a 95% interval at each. It spends nothing from any budget and passes or fails nothing. About a minute and a half in the background worker.`,
+                `一条估计曲线，不是检验：规则的挽救比例在效应明确的 250 与边界检验未发现效应的 375 之间如何变化？一批新种子（${CURVE_TEST[0]}–${CURVE_TEST[1]}），每个成员在 ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} 下运行一次，并在 ${CURVE_BUDGETS.join("、")} 下读取，每处都给出 95% 区间。它不花任何预算，也不判定通过或失败。后台线程 (worker) 中约一分半钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`From ${CURVE_BUDGETS[0]} to ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]} the rescue share will…`, `从 ${CURVE_BUDGETS[0]} 到 ${CURVE_BUDGETS[CURVE_BUDGETS.length - 1]}，挽救比例会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={curvePrediction} onChange={(e) => setCurvePrediction(e.target.value as CurveOutcome | "")} aria-label={t("Curve prediction", "曲线预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="falls">{t("fall by more than 0.05", "下降超过 0.05")}</option>
+                <option value="flat">{t("stay within 0.05", "变化在 0.05 以内")}</option>
+                <option value="rises">{t("rise by more than 0.05", "上升超过 0.05")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runCurve} disabled={running || curvePrediction === ""}>
+                {jobs.running === "selectcurve" && curveWhich === "rule" ? t("Running…", "运行中…") : t(`▶ Estimate the share at ${CURVE_BUDGETS.length} budgets on ${CURVE_TEST[1] - CURVE_TEST[0] + 1} fresh seeds`, `▶ 在 ${CURVE_TEST[1] - CURVE_TEST[0] + 1} 个新种子上估计 ${CURVE_BUDGETS.length} 个预算下的比例`)}
+              </button>
+              {jobs.running === "selectcurve" && curveWhich === "rule" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectcurve" && curveWhich === "rule" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {curve && curve.key === msKey && <BudgetCurveView report={curve.report} prediction={curve.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-bothcurves>
+            <CurvesComparedView />
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-cell>
+            <p className="text-xs text-muted">
+              {t(
+                "Exploratory: inside the h_FF = 7 cell. Rerun one curve's seeds and look only at the towers that start at h_FF = 7: which member the prior picks there, and how much work each choice needs on the towers where they differ. About a minute and a half in the background worker.",
+                "探索性：深入 h_FF = 7 这一格。重新运行一条曲线的种子，只看从 h_FF = 7 开始的积木塔：先验在那里选择哪个成员，以及在两种选择不同的积木塔上各需要多少工作量。后台线程 (worker) 中约一分半钟。",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Seeds", "种子")}</span>
+              <select className={`${selectClass} max-w-full`} value={cellWhich} onChange={(e) => setCellWhich(e.target.value as "rule" | "improved")} aria-label={t("Which curve's seeds", "哪条曲线的种子")}>
+                <option value="rule">{t(`the original rule's curve, seeds ${CURVE_TEST[0]}–${CURVE_TEST[1]}`, `原规则的曲线，种子 ${CURVE_TEST[0]}–${CURVE_TEST[1]}`)}</option>
+                <option value="improved">{t(`the improved rule's curve, seeds ${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}`, `改进规则的曲线，种子 ${IMPROVED_CURVE_TEST[0]}–${IMPROVED_CURVE_TEST[1]}`)}</option>
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("At h_FF = 7 the prior picks a different member from the rule on…", "在 h_FF = 7 处，先验选择与规则不同成员的比例是……")}</span>
+              <select className={`${selectClass} max-w-full`} value={cellPrediction} onChange={(e) => setCellPrediction(e.target.value as CellOutcome | "")} aria-label={t("Cell prediction", "这一格的预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="most">{t("most of the towers (over half)", "大多数积木塔（超过一半）")}</option>
+                <option value="some">{t("some of them (10% to half)", "其中一部分（10% 到一半）")}</option>
+                <option value="rare">{t("almost none (under 10%)", "几乎没有（少于 10%）")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runCell} disabled={running || cellPrediction === ""}>
+                {jobs.running === "selectcell" ? t("Running…", "运行中…") : t("▶ Look inside the h_FF = 7 cell", "▶ 查看 h_FF = 7 这一格")}
+              </button>
+              {jobs.running === "selectcell" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectcell" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {cellLook && cellLook.key === msKey && <CellLookView report={cellLook.report} prediction={cellLook.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-threeway>
+            <p className="text-xs text-muted">
+              {t(
+                `A three-way rule, suggested by the look inside the h_FF = 7 cell: take the prior's first choice where h_FF(start) = 7 and the improved rule elsewhere. Does it beat the improved rule at budget ${THREEWAY_BUDGET}? The idea and its pilot come from seeds already seen, so the test gets a new planned budget and fresh seeds. It needs many seeds, because the two rules differ on so few towers: about eight minutes in the background worker.`,
+                `一条三向规则，由深入 h_FF = 7 一格的观察提出：在 h_FF(start) = 7 处采用先验的第一选择，其他地方用改进规则。它能在预算 ${THREEWAY_BUDGET} 下胜过改进规则吗？这个想法和它的预实验都来自已见过的种子，所以检验获得一份新的计划预算和新种子。由于两条规则只在很少的积木塔上不同，它需要很多种子：后台线程 (worker) 中约八分钟。`,
+              )}
+            </p>
+            <ThreeWayPlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${THREEWAY_BUDGET} on seeds ${THREEWAY_TEST[0]}–${THREEWAY_TEST[1]} the three-way rule will…`, `在预算 ${THREEWAY_BUDGET}、种子 ${THREEWAY_TEST[0]}–${THREEWAY_TEST[1]} 上，三向规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={threeWayPrediction} onChange={(e) => setThreeWayPrediction(e.target.value as PreregOutcome | "")} aria-label={t("Three-way rule prediction", "三向规则预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("win more, but not below its share", "赢得更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("win no more than the improved rule", "不比改进规则赢得更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runThreeWay} disabled={running || threeWayPrediction === ""}>
+                {jobs.running === "selectthreeway" && twRun === 1 ? t("Running…", "运行中…") : t(`▶ Run try 1 once on ${THREEWAY_TEST[1] - THREEWAY_TEST[0] + 1} fresh seeds (${THREEWAY_TEST[0]}–${THREEWAY_TEST[1]})`, `▶ 在 ${THREEWAY_TEST[1] - THREEWAY_TEST[0] + 1} 个新种子（${THREEWAY_TEST[0]}–${THREEWAY_TEST[1]}）上运行一次第 1 次尝试`)}
+              </button>
+              {jobs.running === "selectthreeway" && twRun === 1 && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectthreeway" && twRun === 1 && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {threeWay && threeWay.key === msKey && <ThreeWayResult report={threeWay.report} prediction={threeWay.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-threeway2>
+            <p className="text-xs text-muted">
+              {t(
+                `Try 2 of the three-way rule, the sequence's last 2.5%: does deferring to the prior at h_FF = 7 also beat the improved rule at budget ${THREEWAY2_BUDGET}? Sized the same way, from both curves' h_FF = 7 cells at ${THREEWAY2_BUDGET}. About six minutes in the background worker.`,
+                `三向规则的第 2 次尝试，序列最后的 2.5%：在 h_FF = 7 处让给先验，在预算 ${THREEWAY2_BUDGET} 下也胜过改进规则吗？以同样方式，由两条曲线 ${THREEWAY2_BUDGET} 下的 h_FF = 7 一格确定规模。后台线程 (worker) 中约六分钟。`,
+              )}
+            </p>
+            <ThreeWayPlanView which={2} />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${THREEWAY2_BUDGET} on seeds ${THREEWAY2_TEST[0]}–${THREEWAY2_TEST[1]} the three-way rule will…`, `在预算 ${THREEWAY2_BUDGET}、种子 ${THREEWAY2_TEST[0]}–${THREEWAY2_TEST[1]} 上，三向规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={threeWay2Prediction} onChange={(e) => setThreeWay2Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Three-way rule try 2 prediction", "三向规则第 2 次尝试预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass at its share (p < 0.025)", "在其份额下通过（p < 0.025）")}</option>
+                <option value="direction">{t("win more, but not below its share", "赢得更多，但没有低于其份额")}</option>
+                <option value="reversed">{t("win no more than the improved rule", "不比改进规则赢得更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runThreeWay2} disabled={running || threeWay2Prediction === ""}>
+                {jobs.running === "selectthreeway" && twRun === 2 ? t("Running…", "运行中…") : t(`▶ Run try 2 once on ${THREEWAY2_TEST[1] - THREEWAY2_TEST[0] + 1} fresh seeds (${THREEWAY2_TEST[0]}–${THREEWAY2_TEST[1]})`, `▶ 在 ${THREEWAY2_TEST[1] - THREEWAY2_TEST[0] + 1} 个新种子（${THREEWAY2_TEST[0]}–${THREEWAY2_TEST[1]}）上运行一次第 2 次尝试`)}
+              </button>
+              {jobs.running === "selectthreeway" && twRun === 2 && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectthreeway" && twRun === 2 && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {threeWay2 && threeWay2.key === msKey && <ThreeWayResult report={threeWay2.report} prediction={threeWay2.prediction} which={2} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-aware>
+            <p className="text-xs text-muted">
+              {t(
+                `A budget-aware rule, put together from the tests: the improved rule up to budget 300, and the three-way rule above it. How does it compare with the prior and with the improved rule at each budget? An estimate on one fresh set of ${AWARE_TEST[1] - AWARE_TEST[0] + 1} seeds, not a test. About three minutes in the background worker.`,
+                `一条由各次检验拼成的随预算规则：预算 300 及以下用改进规则，以上用三向规则。在每个预算下，它与先验、与改进规则相比如何？在一组 ${AWARE_TEST[1] - AWARE_TEST[0] + 1} 个新种子上的估计，不是检验。后台线程 (worker) 中约三分钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Above 300, against the improved rule, the budget-aware rule will solve…", "在 300 以上，对改进规则，随预算规则会解出……")}</span>
+              <select className={`${selectClass} max-w-full`} value={awarePrediction} onChange={(e) => setAwarePrediction(e.target.value as AwarePrediction | "")} aria-label={t("Budget-aware rule prediction", "随预算规则预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="more">{t("more towers", "更多积木塔")}</option>
+                <option value="same">{t("the same number", "相同数量")}</option>
+                <option value="fewer">{t("fewer towers", "更少积木塔")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runAware} disabled={running || awarePrediction === ""}>
+                {jobs.running === "selectaware" ? t("Running…", "运行中…") : t(`▶ Estimate on seeds ${AWARE_TEST[0]}–${AWARE_TEST[1]}`, `▶ 在种子 ${AWARE_TEST[0]}–${AWARE_TEST[1]} 上估计`)}
+              </button>
+              {jobs.running === "selectaware" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectaware" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {aware && aware.key === msKey && <AwareResult report={aware.report} prediction={aware.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-threeway325>
+            <p className="text-xs text-muted">
+              {t(
+                `The budget-aware rule switches to the three-way rule above 300, but no test has asked about budget ${THREEWAY325_BUDGET}. This asks it once, as a sequence of its own with the whole 5%, sized from the estimate's ${THREEWAY325_BUDGET} row. The rules differ on so few towers that it needs many seeds: about ten minutes in the background worker.`,
+                `随预算规则在 300 以上换成三向规则，但还没有检验问过预算 ${THREEWAY325_BUDGET}。这里问一次，作为一个独立序列，用全部 5%，规模由估计中 ${THREEWAY325_BUDGET} 一行确定。两条规则只在很少的积木塔上不同，所以需要很多种子：后台线程 (worker) 中约十分钟。`,
+              )}
+            </p>
+            <ThreeWay325PlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${THREEWAY325_BUDGET} on seeds ${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]} the three-way rule will…`, `在预算 ${THREEWAY325_BUDGET}、种子 ${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]} 上，三向规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={threeWay325Prediction} onChange={(e) => setThreeWay325Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Three-way rule at 325 prediction", "三向规则 325 下的预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass (p < 0.05)", "通过（p < 0.05）")}</option>
+                <option value="direction">{t("win more, but not below 0.05", "赢得更多，但没有低于 0.05")}</option>
+                <option value="reversed">{t("win no more than the improved rule", "不比改进规则赢得更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runThreeWay325} disabled={running || threeWay325Prediction === ""}>
+                {jobs.running === "selectthreeway" && twRun === 3 ? t("Running…", "运行中…") : t(`▶ Run once on ${THREEWAY325_TEST[1] - THREEWAY325_TEST[0] + 1} fresh seeds (${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]})`, `▶ 在 ${THREEWAY325_TEST[1] - THREEWAY325_TEST[0] + 1} 个新种子（${THREEWAY325_TEST[0]}–${THREEWAY325_TEST[1]}）上运行一次`)}
+              </button>
+              {jobs.running === "selectthreeway" && twRun === 3 && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectthreeway" && twRun === 3 && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {threeWay325 && threeWay325.key === msKey && <ThreeWayResult report={threeWay325.report} prediction={threeWay325.prediction} which={3} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-size>
+            <p className="text-xs text-muted">
+              {t(
+                `Exploratory: does deferring to the prior at h_FF = 7 carry over to a larger tower size? On ${SIZE_LOOK_BLOCKS}-block towers the rule is fitted again on that size's seeds 1–180, then compared with and without deferring, at budgets ${SIZE_LOOK_BUDGETS[0]} to ${SIZE_LOOK_BUDGETS[SIZE_LOOK_BUDGETS.length - 1]} on ${SIZE_LOOK_TEST[1] - SIZE_LOOK_TEST[0] + 1} fresh seeds. (7 and 10 blocks are in the block after the planned test.) A pilot, not a test: about three minutes in the background worker.`,
+                `探索性：在 h_FF = 7 处让给先验，能推广到更大的积木塔尺寸吗？在 ${SIZE_LOOK_BLOCKS} 块的积木塔上，规则在该尺寸的种子 1–180 上重新拟合，然后在 ${SIZE_LOOK_TEST[1] - SIZE_LOOK_TEST[0] + 1} 个新种子上、预算 ${SIZE_LOOK_BUDGETS[0]} 到 ${SIZE_LOOK_BUDGETS[SIZE_LOOK_BUDGETS.length - 1]} 下比较让与不让。（7 块和 10 块在计划检验之后的区块中。）这是预实验，不是检验：后台线程 (worker) 中约三分钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`On ${SIZE_LOOK_BLOCKS}-block towers, deferring at h_FF = 7 will…`, `在 ${SIZE_LOOK_BLOCKS} 块积木塔上，在 h_FF = 7 处让给先验会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={sizePrediction} onChange={(e) => setSizePrediction(e.target.value as SizePrediction | "")} aria-label={t("Tower-size look prediction", "积木塔尺寸观察预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="larger">{t("help only at the larger budgets, as on 8 blocks", "只在较大预算下有帮助，与 8 块时一样")}</option>
+                <option value="never">{t("never help", "从不有帮助")}</option>
+                <option value="every">{t("help at every budget", "在每个预算下都有帮助")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runSize} disabled={running || sizePrediction === ""}>
+                {jobs.running === "selectsize" && sizeRun === "look" ? t("Running…", "运行中…") : t(`▶ Look on seeds ${SIZE_LOOK_TEST[0]}–${SIZE_LOOK_TEST[1]}`, `▶ 在种子 ${SIZE_LOOK_TEST[0]}–${SIZE_LOOK_TEST[1]} 上观察`)}
+              </button>
+              {jobs.running === "selectsize" && sizeRun === "look" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsize" && sizeRun === "look" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {sizeLook && sizeLook.key === msKey && <SizeLookView report={sizeLook.report} prediction={sizeLook.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-size450>
+            <p className="text-xs text-muted">
+              {t(
+                `The planned test the look suggested: on 9-block towers at budget ${SIZE_TEST_BUDGET}, does deferring to the prior at h_FF = 7 beat the rule refitted for that size? A sequence of its own with one try at 5%, on fresh seeds. About six minutes in the background worker.`,
+                `观察所提出的计划检验：在预算 ${SIZE_TEST_BUDGET} 的 9 块积木塔上，在 h_FF = 7 处让给先验，能胜过为该尺寸重新拟合的规则吗？一个独立序列，只有一次尝试，α = 5%，在新种子上。后台线程 (worker) 中约六分钟。`,
+              )}
+            </p>
+            <SizeTestPlanView />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${SIZE_TEST_BUDGET} on seeds ${SIZE_TEST[0]}–${SIZE_TEST[1]} the three-way rule will…`, `在预算 ${SIZE_TEST_BUDGET}、种子 ${SIZE_TEST[0]}–${SIZE_TEST[1]} 上，三向规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={sizeTestPrediction} onChange={(e) => setSizeTestPrediction(e.target.value as PreregOutcome | "")} aria-label={t("Nine-block test prediction", "9 块积木塔检验预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass (p < 0.05)", "通过（p < 0.05）")}</option>
+                <option value="direction">{t("win more, but not below 0.05", "赢得更多，但没有低于 0.05")}</option>
+                <option value="reversed">{t("win no more than the refitted rule", "不比重新拟合的规则赢得更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runSizeTest} disabled={running || sizeTestPrediction === ""}>
+                {jobs.running === "selectsize" && sizeRun === "test" ? t("Running…", "运行中…") : t(`▶ Run once on ${SIZE_TEST[1] - SIZE_TEST[0] + 1} fresh seeds (${SIZE_TEST[0]}–${SIZE_TEST[1]})`, `▶ 在 ${SIZE_TEST[1] - SIZE_TEST[0] + 1} 个新种子（${SIZE_TEST[0]}–${SIZE_TEST[1]}）上运行一次`)}
+              </button>
+              {jobs.running === "selectsize" && sizeRun === "test" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsize" && sizeRun === "test" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {sizeTest && sizeTest.key === msKey && <SizeTestResult report={sizeTest.report} prediction={sizeTest.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-size-other>
+            <p className="text-xs text-muted">
+              {t(
+                "Exploratory: the same look at two more sizes. The rule is refitted on that size's seeds 1–180 and kept as fitted, whatever form it takes, then compared with deferring to the prior at h_FF = 7, on 1,000 fresh seeds. A pilot, not a test: a few minutes in the background worker.",
+                "探索性：在另外两个尺寸上做同样的观察。规则在该尺寸的种子 1–180 上重新拟合，不论形式如何都按拟合结果保留，然后在 1,000 个新种子上与在 h_FF = 7 处让给先验比较。这是预实验，不是检验：后台线程 (worker) 中几分钟。",
+              )}
+            </p>
+            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <label className="flex items-center gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Size", "尺寸")}</span>
+                <select className={selectClass} value={otherBlocks} onChange={(e) => setOtherBlocks(Number(e.target.value) as 10 | 7)} aria-label={t("Other tower size", "其他积木塔尺寸")}>
+                  <option value={10}>{t("10 blocks (seeds 37293–38292)", "10 块（种子 37293–38292）")}</option>
+                  <option value={7}>{t("7 blocks (seeds 38293–39292)", "7 块（种子 38293–39292）")}</option>
+                </select>
+              </label>
+            </div>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`On ${otherBlocks}-block towers, deferring at h_FF = 7 will win…`, `在 ${otherBlocks} 块积木塔上，在 h_FF = 7 处让给先验会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={otherPrediction} onChange={(e) => setOtherPrediction(e.target.value as SizePrediction | "")} aria-label={t("Other-size look prediction", "其他尺寸观察预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="larger">{t("only from some budget up", "只从某个预算起赢")}</option>
+                <option value="every">{t("at every budget", "在每个预算下都赢")}</option>
+                <option value="never">{t("at no budget", "在任何预算下都不赢")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runOtherSize} disabled={running || otherPrediction === ""}>
+                {jobs.running === "selectsize" && sizeRun === "other" ? t("Running…", "运行中…") : t(`▶ Look on ${otherBlocks}-block towers`, `▶ 在 ${otherBlocks} 块积木塔上观察`)}
+              </button>
+              {jobs.running === "selectsize" && sizeRun === "other" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsize" && sizeRun === "other" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {otherSize && otherSize.key === `${msKey}|${otherBlocks}` && <SizeLookView report={otherSize.report} prediction={otherSize.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-size10>
+            <p className="text-xs text-muted">
+              {t(
+                `The planned test the cost-benefit view picked: on 10-block towers at budget ${SIZE10_TEST_BUDGET}, does deferring to the prior at h_FF = 7 beat the rule refitted for that size (which splits on gap)? A sequence of its own with one try at 5%, on fresh seeds. About ten minutes in the background worker.`,
+                `成本收益视图选出的计划检验：在预算 ${SIZE10_TEST_BUDGET} 的 10 块积木塔上，在 h_FF = 7 处让给先验，能胜过为该尺寸重新拟合的规则（它按差距 (gap) 切分）吗？一个独立序列，只有一次尝试，α = 5%，在新种子上。后台线程 (worker) 中约十分钟。`,
+              )}
+            </p>
+            <SizeTestPlanView blocks={10} />
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t(`At budget ${SIZE10_TEST_BUDGET} on seeds ${SIZE10_PLANNED[0]}–${SIZE10_PLANNED[1]} the three-way rule will…`, `在预算 ${SIZE10_TEST_BUDGET}、种子 ${SIZE10_PLANNED[0]}–${SIZE10_PLANNED[1]} 上，三向规则会……`)}</span>
+              <select className={`${selectClass} max-w-full`} value={size10Prediction} onChange={(e) => setSize10Prediction(e.target.value as PreregOutcome | "")} aria-label={t("Ten-block test prediction", "10 块积木塔检验预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="clear">{t("pass (p < 0.05)", "通过（p < 0.05）")}</option>
+                <option value="direction">{t("win more, but not below 0.05", "赢得更多，但没有低于 0.05")}</option>
+                <option value="reversed">{t("win no more than the refitted rule", "不比重新拟合的规则赢得更多")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runSize10Test} disabled={running || size10Prediction === ""}>
+                {jobs.running === "selectsize" && sizeRun === "test10" ? t("Running…", "运行中…") : t(`▶ Run once on ${SIZE10_PLANNED[1] - SIZE10_PLANNED[0] + 1} fresh seeds (${SIZE10_PLANNED[0]}–${SIZE10_PLANNED[1]})`, `▶ 在 ${SIZE10_PLANNED[1] - SIZE10_PLANNED[0] + 1} 个新种子（${SIZE10_PLANNED[0]}–${SIZE10_PLANNED[1]}）上运行一次`)}
+              </button>
+              {jobs.running === "selectsize" && sizeRun === "test10" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsize" && sizeRun === "test10" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {size10Test && size10Test.key === msKey && <SizeTestResult report={size10Test.report} prediction={size10Test.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-lowtail>
+            <p className="text-xs text-muted">
+              {t(
+                `Exploratory: why deferring at h_FF = 7 fails on 7 blocks. There a third of towers start below h_FF = 7, while on larger towers 7 is in the low tail. If the mechanism follows the low end of each size's range, deferring at h_FF ${LOWTAIL_DEFER[0]} to ${LOWTAIL_DEFER[LOWTAIL_DEFER.length - 1]} should help on 7 blocks instead. On ${LOWTAIL_TEST[1] - LOWTAIL_TEST[0] + 1} fresh seeds, against the refitted rule. A pilot, not a test: a few minutes in the background worker.`,
+                `探索性：为什么在 h_FF = 7 处让步在 7 块上失败。那里有三分之一的塔起点低于 h_FF = 7，而在更大的积木塔上 7 处于低端尾部。如果机制跟随每个尺寸取值范围的低端，那么在 7 块上改为在 h_FF ${LOWTAIL_DEFER[0]} 到 ${LOWTAIL_DEFER[LOWTAIL_DEFER.length - 1]} 处让步应该会有帮助。在 ${LOWTAIL_TEST[1] - LOWTAIL_TEST[0] + 1} 个新种子上，对比重新拟合的规则。这是预实验，不是检验：后台线程 (worker) 中几分钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Deferring on the low end of 7-block towers will win…", "在 7 块积木塔的低端让步会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={lowTailPrediction} onChange={(e) => setLowTailPrediction(e.target.value as SizePrediction | "")} aria-label={t("Low-end pilot prediction", "低端预实验预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="every">{t("at every budget", "在每个预算下都赢")}</option>
+                <option value="larger">{t("only from some budget up", "只从某个预算起赢")}</option>
+                <option value="never">{t("at no budget", "在任何预算下都不赢")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runLowTail} disabled={running || lowTailPrediction === ""}>
+                {jobs.running === "selectsize" && sizeRun === "lowtail" ? t("Running…", "运行中…") : t(`▶ Look on seeds ${LOWTAIL_TEST[0]}–${LOWTAIL_TEST[1]}`, `▶ 在种子 ${LOWTAIL_TEST[0]}–${LOWTAIL_TEST[1]} 上观察`)}
+              </button>
+              {jobs.running === "selectsize" && sizeRun === "lowtail" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectsize" && sizeRun === "lowtail" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {lowTail && lowTail.key === msKey && <LowTailView rows={lowTail.report.rows} deferTowers={lowTail.report.deferTowers} differ={lowTail.report.differ} instances={lowTail.report.instances} prediction={lowTail.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-defer>
+            <p className="text-xs text-muted">
+              {t(
+                `An exploratory pilot the 9-block split suggested: at large budgets the refitted rule also loses to the prior at h_FF = 8. On ${DEFER_LOOK_TEST[1] - DEFER_LOOK_TEST[0] + 1} fresh 9-block towers, defer to the prior at h_FF 7 and 8, and compare tower by tower with deferring at 7 alone, at budgets ${DEFER_LOOK_BUDGETS.join(", ")}. Not a test: it tells whether a planned test is worth its seeds. About six minutes in the background worker.`,
+                `9 块拆分提出的一个探索性预实验：在较大预算下，重新拟合的规则在 h_FF = 8 处也会输给先验。在 ${DEFER_LOOK_TEST[1] - DEFER_LOOK_TEST[0] + 1} 座新的 9 块积木塔上，在 h_FF 7 和 8 处让给先验，并在预算 ${DEFER_LOOK_BUDGETS.join("、")} 下与只在 7 处让给先验逐塔比较。这不是检验：它说明一次计划检验是否值得它的种子。后台线程 (worker) 中约六分钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Deferring at h_FF = 8 as well will…", "在 h_FF = 8 也让给先验会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={deferPrediction} onChange={(e) => setDeferPrediction(e.target.value as DeferPrediction | "")} aria-label={t("Wider deferral prediction", "更宽让步预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="wide">{t("solve more towers at every budget", "在每个预算下都解出更多塔")}</option>
+                <option value="narrow">{t("solve no more towers at any budget", "在任何预算下都不多解出塔")}</option>
+                <option value="mixed">{t("help at some budgets and hurt at others", "在一些预算下有帮助、另一些预算下有害")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runDefer} disabled={running || deferPrediction === ""}>
+                {jobs.running === "selectdefer" ? t("Running…", "运行中…") : t(`▶ Look on seeds ${DEFER_LOOK_TEST[0]}–${DEFER_LOOK_TEST[1]}`, `▶ 在种子 ${DEFER_LOOK_TEST[0]}–${DEFER_LOOK_TEST[1]} 上观察`)}
+              </button>
+              {jobs.running === "selectdefer" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectdefer" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {deferLook && deferLook.key === msKey && <DeferLookView rows={deferLook.report.rows} wide={deferLook.report.wide} narrow={deferLook.report.narrow} differ={deferLook.report.differ} added={deferLook.report.addedTowers} instances={deferLook.report.instances} prediction={deferLook.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-study-block>
+            <p className="text-xs text-muted">
+              {t(
+                "The whole study on one page: the question, every pre-registered test with its share and p-value, the planned sequence with weighted Holm, the estimation curve, and the exploratory looks kept apart. Built from the recorded counts, so it does not need any run above.",
+                "整个研究的一页摘要：问题、每次预注册检验的比例和 p 值、带加权 Holm 校正的计划序列、估计曲线，以及单独列出的探索性观察。由记录的计数生成，所以不需要运行上面任何区块。",
+              )}
+            </p>
+            <StudySummaryButton />
           </div>
           <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
             <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>

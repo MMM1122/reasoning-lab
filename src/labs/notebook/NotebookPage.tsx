@@ -21,7 +21,7 @@ import { SharedPanel } from "./SharedPanel";
 import { PreregPanel } from "./PreregPanel";
 import { planAchieved } from "@/lib/statistics/achieved";
 import { ReportTour } from "./ReportTour";
-import { emptyPrereg, familyReport, sequenceHolm, sequenceReport, type AlphaBudget, type SequenceProblem, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
+import { emptyPrereg, familyReport, sequenceHolm, sequenceMarkdown, sequenceReport, type AlphaBudget, type SequenceProblem, planPower, planSensitivity, preregStatus, sensitivityShort, sizedFor, registeredReport, resultsOpen, validPrereg } from "@/lib/persistence/prereg";
 import { round } from "@/lib/statistics/stats";
 
 const SHARE_MODULES = [...MODULES.map((m) => m.id), "notebook"];
@@ -366,7 +366,7 @@ function SharePicker({ entries, questions, onClose }: { entries: NotebookEntry[]
 
 /** All pre-registered entries with status and verdict, Holm's correction across the locked ones, a list filter and an export. */
 function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: NotebookEntry[]; only: boolean; onToggle: () => void; onOpen: (id: string) => void; onExport: () => void }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const rows = familyReport(entries);
   const family = rows.filter((r) => r.holm !== null);
   const statusName: Record<string, string> = { draft: t("draft", "草稿"), locked: t("locked", "已锁定"), late: t("late", "事后"), altered: t("altered", "被改动") };
@@ -443,7 +443,17 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
         );
       })()}
       {(() => {
-        const items = entries.filter((e) => e.prereg?.plan && e.prereg.plan.kind !== "ratio" && preregStatus(e.prereg) === "locked").map((e) => ({ budget: (e.prereg!.plan as { budget?: AlphaBudget }).budget, alpha: e.prereg!.plan!.alpha, p: registeredReport(e.prereg!)?.p ?? null }));
+        const items = entries
+          .filter((e) => e.prereg?.plan && e.prereg.plan.kind !== "ratio" && preregStatus(e.prereg) === "locked")
+          .map((e) => {
+            const rep = registeredReport(e.prereg!);
+            return { id: e.id, budget: (e.prereg!.plan as { budget?: AlphaBudget }).budget, alpha: e.prereg!.plan!.alpha, p: rep?.p ?? null, title: e.name, hypothesis: e.prereg!.hypothesis, n: e.prereg!.plan!.n, verdict: rep?.verdict ?? null };
+          });
+        const exportSeq = (q: (typeof seqs)[number]) => {
+          const tries = items.filter((x) => x.budget?.name === q.name).map((x) => ({ index: x.budget!.index, title: x.title, hypothesis: x.hypothesis, alpha: x.alpha, n: x.n, p: x.p, verdict: x.verdict }));
+          // the report follows the page's language; the file name says which
+          download(`sequence-${q.name.replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "") || "unnamed"}${lang === "zh" ? ".zh" : ""}.md`, sequenceMarkdown(q, tries, undefined, t), "text/markdown");
+        };
         // weighted Holm within each sequence, over the tries that have a p-value (not when a try number is used twice)
         const holmOf = (q: { name: string; tries: number; rule: AlphaBudget["rule"]; problems: SequenceProblem[] }) => {
           if (q.problems.includes("repeat") || q.problems.includes("tries") || q.problems.includes("rule")) return null;
@@ -462,7 +472,24 @@ function ReportsPanel({ entries, only, onToggle, onOpen, onExport }: { entries: 
                   `Sequence "${q.name}" (${q.tries} tries, ${q.rule === "even" ? "even shares" : "front-loaded"}): locked tries ${q.indexes.join(", ")} spent ${round(100 * q.spent, 3)}% of 5%, ${round(100 * q.left, 3)}% left.`,
                   `序列“${q.name}”（${q.tries} 次尝试，${q.rule === "even" ? "平均分配" : "前重"}）：已锁定的尝试 ${q.indexes.join("、")} 花掉 5% 中的 ${round(100 * q.spent, 3)}%，剩 ${round(100 * q.left, 3)}%。`,
                 )}
-                {q.problems.length > 0 && t(` Check: ${q.problems.map((x) => pname[x]).join("; ")}.`, ` 请检查：${q.problems.map((x) => pname[x]).join("；")}。`)}
+                {q.problems.length > 0 && t(` Check: ${q.problems.map((x) => pname[x]).join("; ")}.`, ` 请检查：${q.problems.map((x) => pname[x]).join("；")}。`)}{" "}
+                <button className="font-mono text-[11px] text-accent underline-offset-2 hover:underline" data-reports-sequence-md={q.name} data-lang={lang} onClick={() => exportSeq(q)} aria-label={t(`Download sequence ${q.name} as Markdown`, `把序列 ${q.name} 下载为 Markdown`)}>
+                  ⤓ {t("sequence report (Markdown)", "序列报告 (Markdown)")}
+                </button>
+                <span className="block" data-reports-sequence-tries={q.name}>
+                  {t("Tries: ", "各次尝试：")}
+                  {items
+                    .filter((x) => x.budget?.name === q.name)
+                    .sort((a, b) => a.budget!.index - b.budget!.index || a.title.localeCompare(b.title))
+                    .map((x, k) => (
+                      <span key={x.id}>
+                        {k > 0 && t("; ", "；")}
+                        <button className="text-accent underline-offset-2 hover:underline" data-reports-sequence-try={x.budget!.index} onClick={() => onOpen(x.id)} aria-label={t(`Open try ${x.budget!.index}: ${x.title}`, `打开第 ${x.budget!.index} 次尝试：${x.title}`)}>
+                          {t(`try ${x.budget!.index}`, `第 ${x.budget!.index} 次`)} · {x.title}
+                        </button>
+                      </span>
+                    ))}
+                </span>
                 {(() => {
                   const h = holmOf(q);
                   if (!h) return null;
