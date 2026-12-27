@@ -19,6 +19,7 @@ import { LogisticExplorer, LogisticLab, LogisticTable } from "@/labs/bayesian/Lo
 import { PerceptronExplorer, PerceptronLab, PerceptronTable } from "@/labs/bayesian/PerceptronLab";
 import { KMeansExplorer, KMeansLab, KMeansTable } from "@/labs/bayesian/KMeansLab";
 import { EmExplorer, EmLab, EmTable } from "@/labs/bayesian/EmLab";
+import { KnnExplorer, KnnLab, KnnTable } from "@/labs/bayesian/KnnLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -203,5 +204,19 @@ describe("EM for a Gaussian mixture in Chinese mode", () => {
     const table = visible(createElement(EmTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("只有 57 个");
+  });
+});
+
+describe("k-nearest neighbours in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["k"]);
+    const intro = visible(createElement(KnnLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("k 近邻（k-nearest neighbours）");
+    for (const initialKey of ["overlap", "three", "uneven"] as const) for (const initialK of [1, 2, 25]) expect(leftovers(visible(createElement(KnnExplorer, { initialKey, initialK })), keep)).toEqual([]);
+    expect(visible(createElement(KnnExplorer, { initialK: 2, initialQuery: { x: 5, y: 5 } }))).toContain("查询点 (5.00, 5.00)");
+    const table = visible(createElement(KnnTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("会选 k = 3（84.0%）");
   });
 });

@@ -1989,6 +1989,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("A responsibility is the posterior probability of the component given the point: its weight times its density at the point, normalised over the components.", "责任度是给定该点时成分的后验概率：权重乘以该点处的密度，再在各成分间归一化。"),
     misconception: B("A point belongs entirely to the component whose mean is nearest. EM splits every point, and the split depends on the spreads and weights, not only on the distances.", "一个点完全属于均值最近的那个成分。实际上 EM 会把每个点分开，分法取决于分散程度和权重，而不只是距离。"),
   },
+  {
+    id: "bayesian-27",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A query sits at (0, 0). The training points are (1, 0) of class A, (0, 2) of class B, (−2, 0) of class B, (2, 2) of class A and (0, −3) of class A. With k = 3 nearest neighbours and a majority vote, what fraction of the three votes goes to the predicted class?",
+      "查询点位于 (0, 0)。训练点为类别 A 的 (1, 0)、类别 B 的 (0, 2)、类别 B 的 (−2, 0)、类别 A 的 (2, 2) 和类别 A 的 (0, −3)。用 k = 3 个最近邻进行多数投票，三票中有多大比例投给了预测的类别？",
+    ),
+    answer: 0.667,
+    why: B(
+      "The distances are 1 (A), 2 (B), 2 (B), √8 ≈ 2.83 (A) and 3 (A). The three nearest are A, B and B, so B wins with 2 of the 3 votes, 2/3 ≈ 0.667, even though A holds 3 of the 5 points; with k = 5 the prediction would switch to A.",
+      "距离分别为 1（A）、2（B）、2（B）、√8 ≈ 2.83（A）和 3（A）。最近的三个是 A、B、B，所以 B 以 3 票中的 2 票获胜，2/3 ≈ 0.667，尽管 5 个点中 A 占 3 个；k = 5 时预测会变成 A。",
+    ),
+    whyNot: B(
+      "1 counts only the single nearest neighbour (A), which is k = 1. 0.6 is A's share of all five points, which is k = 5. 0.333 is A's share of the three nearest, the losing class.",
+      "1 只看最近的一个邻居（A），那是 k = 1。0.6 是 A 在全部五个点中的比例，那是 k = 5。0.333 是 A 在最近三个点中的比例，是落败的类别。",
+    ),
+    assumption: B("k-nearest neighbours votes only among the k closest training points, each with one vote.", "k 近邻只在最近的 k 个训练点之间投票，每个点一票。"),
+    misconception: B("The class with the most training points near the query always wins. Which points count depends on k, and the winner can change as k grows.", "查询点附近训练点最多的类别总会获胜。实际上哪些点被计入取决于 k，获胜者会随 k 增大而改变。"),
+  },
 
 
 

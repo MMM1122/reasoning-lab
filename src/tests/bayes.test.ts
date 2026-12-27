@@ -3,6 +3,7 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { knn, knnData, knnRegions, knnTable, KNN_KEYS } from "@/lib/algorithms/knn";
 import { em, ellipse, emTable, hardAssign, logWeightedDensity, mStep, responsibilities } from "@/lib/algorithms/em";
 import { perceptronData, perceptronFeatures, perceptronTable, score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { aggregate, gradient, LOGISTIC_DEFAULTS, logisticProb, logisticTable, objective, sigmoid, trainLogistic } from "@/lib/algorithms/logistic";
@@ -466,5 +467,62 @@ describe("EM for a Gaussian mixture", () => {
 
   it("matches the recorded comparison with k-means from the same starts", () => {
     expect(emTable().map((r) => `${r.key}-${r.k}:${r.kmGood}/${r.emGood}/${r.kmBest.toFixed(4)}/${r.emBest.toFixed(4)}/${r.kmSteps.toFixed(2)}/${r.emSteps.toFixed(2)}`)).toEqual(["three-3:76/84/1.0000/1.0000/3.35/20.17", "four-4:53/22/0.9750/0.7125/4.29/67.60", "uneven-3:62/32/0.9714/1.0000/6.27/77.40"]);
+  });
+});
+
+describe("k-nearest neighbours", () => {
+  it("votes among the k closest points, breaks ties by the nearest neighbour, and memorises the training data at k = 1", () => {
+    for (const key of KNN_KEYS) {
+      const { points, labels } = knnData(key);
+      for (const k of [1, 4, 9]) {
+        const q = { x: 5, y: 5 };
+        const v = knn(points, labels, q, k);
+        expect(v.votes.reduce((a, b) => a + b, 0)).toBe(k);
+        const d = v.neighbours.map((i) => (points[i].x - q.x) ** 2 + (points[i].y - q.y) ** 2);
+        for (let j = 1; j < d.length; j++) expect(d[j]).toBeGreaterThanOrEqual(d[j - 1]);
+        const kth = d.at(-1)!;
+        expect(points.filter((p, i) => !v.neighbours.includes(i) && (p.x - q.x) ** 2 + (p.y - q.y) ** 2 < kth).length).toBe(0);
+        expect(v.votes[v.predicted]).toBe(Math.max(...v.votes));
+      }
+      points.forEach((p, i) => {
+        expect(knn(points, labels, p, 1).predicted).toBe(labels[i]);
+        expect(knn(points, labels, p, 1, i).neighbours).not.toContain(i);
+      });
+      expect(knnRegions(key, 3, 10).length).toBe(100);
+    }
+    // a 1–1 tie goes to the nearer neighbour's class
+    const pts = [
+      { x: 0, y: 0 },
+      { x: 3, y: 0 },
+    ];
+    expect(knn(pts, [0, 1], { x: 2, y: 0 }, 2).predicted).toBe(1);
+    expect(knn(pts, [0, 1], { x: 1, y: 0 }, 2).predicted).toBe(0);
+  });
+
+  it("matches the recorded table of training, leave-one-out and fresh-point accuracy", () => {
+    const p4 = (x: number) => x.toFixed(4);
+    expect(knnTable().map((r) => `${r.key}-${r.k}:${p4(r.train)}/${p4(r.loo)}/${p4(r.test)}`)).toEqual([
+      "three-1:1.0000/1.0000/1.0000",
+      "three-3:1.0000/1.0000/1.0000",
+      "three-5:1.0000/1.0000/1.0000",
+      "three-7:1.0000/1.0000/1.0000",
+      "three-9:1.0000/1.0000/1.0000",
+      "three-15:1.0000/1.0000/1.0000",
+      "three-25:1.0000/1.0000/1.0000",
+      "uneven-1:1.0000/0.9857/1.0000",
+      "uneven-3:0.9857/0.9857/1.0000",
+      "uneven-5:0.9857/0.9857/1.0000",
+      "uneven-7:0.9857/0.9857/1.0000",
+      "uneven-9:0.9857/0.9857/1.0000",
+      "uneven-15:0.9857/0.9714/0.9964",
+      "uneven-25:0.7143/0.7143/0.7143",
+      "overlap-1:1.0000/0.8100/0.7525",
+      "overlap-3:0.9000/0.8400/0.7600",
+      "overlap-5:0.8500/0.8100/0.7900",
+      "overlap-7:0.8500/0.7700/0.7875",
+      "overlap-9:0.8000/0.7600/0.8025",
+      "overlap-15:0.8300/0.8100/0.8025",
+      "overlap-25:0.8300/0.8300/0.7900",
+    ]);
   });
 });

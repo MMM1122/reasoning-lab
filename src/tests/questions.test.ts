@@ -65,6 +65,7 @@ import { score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { means, sse } from "@/lib/algorithms/kmeans";
 import { responsibilities } from "@/lib/algorithms/em";
 import { smastar8 } from "@/lib/algorithms/smastar";
+import { knn } from "@/lib/algorithms/knn";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -746,6 +747,20 @@ describe("question bank", () => {
       expect(run.cost).toBe(12);
       expect(run.steps.some((s) => s.deleted !== null)).toBe(true);
       for (const s of run.steps) for (const b of s.backups) expect(b.to).toBeGreaterThan(b.from);
+    });
+    it("bayesian-27: one k-nearest-neighbour vote", () => {
+      const pts = [
+        { x: 1, y: 0 },
+        { x: 0, y: 2 },
+        { x: -2, y: 0 },
+        { x: 2, y: 2 },
+        { x: 0, y: -3 },
+      ];
+      const labels = [0, 1, 1, 0, 0];
+      const v = knn(pts, labels, { x: 0, y: 0 }, 3);
+      expect(v.predicted).toBe(1);
+      expect(Math.abs(v.votes[v.predicted] / 3 - ans("bayesian-27"))).toBeLessThan(0.001);
+      expect(knn(pts, labels, { x: 0, y: 0 }, 5).predicted).toBe(0);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

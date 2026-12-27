@@ -4316,3 +4316,22 @@ test("the Search Laboratory steps through SMA* with a memory limit and shows it 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sma-table]")).toHaveAttribute("data-sma-table", "8:20.6/18.9/16.1/16/10/0;12:33.1/37.5/27.6/27.6/10/0;16:208.3/318.4/359.9/294.9/10/0;20:560.2/956.9/1209.2/1007.3/0/10;24:1272.5/3517.2/3556.8/3377.5/0/10");
 });
+
+test("the Bayesian Universe classifies a query by its k nearest neighbours and compares training with fresh accuracy", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-knn-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-knn]");
+  await expect(ex).toHaveAttribute("data-knn", /^overlap\|1\|5\.00,5\.00\|[01],[01]\|[01]\|1\.0000\/0\.8100\/0\.7525$/);
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "neighbours k", exact: true }).fill("9");
+    await expect(ex).toHaveAttribute("data-knn", /^overlap\|9\|5\.00,5\.00\|\d,\d\|[01]\|0\.8000\/0\.7600\/0\.8025$/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("k = 9: training accuracy 80.0%, leave-one-out 76.0%, fresh points 80.3%");
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("uneven");
+  await expect(ex).toHaveAttribute("data-knn", /^uneven\|9\|/);
+  await lab.getByRole("button", { name: "About 75%: training accuracy at k = 1 is guaranteed and says nothing" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-knn-table]")).toHaveAttribute("data-knn-table", /uneven-25:71\.4%\/71\.4%\/71\.4%;overlap-1:100\.0%\/81\.0%\/75\.3%;/);
+});

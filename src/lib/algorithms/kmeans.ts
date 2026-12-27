@@ -36,9 +36,9 @@ const BLOBS: Record<KmKey, { x: number; y: number; sd: number; n: number }[]> = 
   ],
 };
 
-/** The points of a data set, from a fixed seed, rounded to two decimals. */
-export function kmPoints(key: KmKey): Pt[] {
-  const rng = mulberry32(KM_KEYS.indexOf(key) + 11);
+/** The points of a data set, from a fixed seed, rounded to two decimals; another `draw` gives fresh points from the same blobs. */
+export function kmPoints(key: KmKey, draw = 0): Pt[] {
+  const rng = mulberry32(KM_KEYS.indexOf(key) + 11 + 1000 * draw);
   const r2 = (v: number) => Math.round(v * 100) / 100;
   return BLOBS[key].flatMap((b) => Array.from({ length: b.n }, () => ({ x: r2(gaussian(rng, b.x, b.sd)), y: r2(gaussian(rng, b.y, b.sd)) })));
 }
