@@ -10,6 +10,7 @@ import { MctsChart, MctsExplorer, MctsLab } from "@/labs/multi-agent/MctsLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 import { VoteExplorer, VoteTable, VotingLab } from "@/labs/multi-agent/VotingLab";
+import { MatchExplorer, MatchingLab, MatchTable } from "@/labs/multi-agent/MatchingLab";
 import { CeExplorer, CeTable, CorrelatedLab } from "@/labs/multi-agent/CorrelatedLab";
 import { CE_GAMES } from "@/lib/algorithms/correlated";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -119,5 +120,20 @@ describe("correlated equilibria in Chinese mode", () => {
     const table = visible(createElement(CeTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("合计 10.5");
+  });
+});
+
+describe("stable matching in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Gale", "Shapley"]);
+    const intro = visible(createElement(MatchingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("阻塞对（blocking pair）");
+    for (const initial of ["cycle", "lie", "random"] as const)
+      for (const initialSide of ["first", "second"] as const)
+        for (const initialStep of [0, 1, 3, 99]) expect(leftovers(visible(createElement(MatchExplorer, { initial, initialSide, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(MatchTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("名次 2 → 1");
   });
 });

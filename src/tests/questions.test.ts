@@ -50,6 +50,7 @@ import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { impossible, invariantsOf, regressStep } from "@/lib/algorithms/regressionPrune";
 import { HTN_DOMAINS, htnPlan } from "@/lib/algorithms/htn";
+import { deferredAcceptance, MATCH_PRESETS, parseMatching } from "@/lib/algorithms/matching";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -618,6 +619,16 @@ describe("question bank", () => {
     it("planning-25: the length of the HTN delivery plan", () => {
       const r = htnPlan(HTN_DOMAINS.find((d) => d.id === "delivery")!);
       expect(["6", "7", "8"][ans("planning-25")]).toBe(String(r.plan!.length));
+    });
+    it("multi-agent-16: one run of deferred acceptance", () => {
+      const m = parseMatching(MATCH_PRESETS[1].text);
+      const run = deferredAcceptance(m);
+      const x = m.receivers.indexOf("X");
+      const options = [["C", 4], ["B", 3], ["A", 6], ["C", 3]];
+      expect(options[ans("multi-agent-16")]).toEqual([m.proposers[run.match.indexOf(x)], run.proposals.length]);
+      // the lie described in the explanation takes 6 proposals and gives X its first choice
+      const lied = deferredAcceptance({ ...m, rPrefs: m.rPrefs.map((l, j) => (j === x ? [0, 1, 2] : l)) });
+      expect([m.proposers[lied.match.indexOf(x)], lied.proposals.length]).toEqual(["A", 6]);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

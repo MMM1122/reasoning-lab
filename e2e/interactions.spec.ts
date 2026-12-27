@@ -3992,3 +3992,30 @@ test("the Planning Lab decomposes tasks with HTN methods and fails when a method
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-htn-table]")).toHaveAttribute("data-htn-table", "delivery:plan/7/13/45/6/15;nostay:none/-/1/45/6/12;naive:bound/-/200/5/2/11;route:plan/2/5/5/2/5");
 });
+
+test("the Multi-Agent Lab runs deferred acceptance from either side and finds a receiver's profitable lie", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Stable matching", exact: true });
+  await tab.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-match-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-match-lab]");
+  const ex = lab.locator("[data-match]");
+  await expect(ex).toHaveAttribute("data-match", "cycle|first|012|3|3|3");
+  await ex.getByRole("combobox", { name: /^who proposes/ }).selectOption("second");
+  await expect(ex).toHaveAttribute("data-match", "cycle|second|201|3|3|3");
+  await ex.getByRole("combobox", { name: /^preferences/ }).selectOption("lie");
+  await expect(ex).toHaveAttribute("data-match", "lie|second|021|5|5|2");
+  await ex.getByRole("combobox", { name: /^who proposes/ }).selectOption("first");
+  await expect(ex).toHaveAttribute("data-match", "lie|first|120|4|4|2");
+  await ex.getByRole("slider", { name: "after proposal", exact: true }).fill("3");
+  await expect(ex).toHaveAttribute("data-match", "lie|first|120|4|3|2");
+  await expect(ex).toContainText("who prefers them to B");
+  await lab.getByRole("button", { name: "Each gets their last choice" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-match-table]")).toHaveAttribute("data-match-table", "cycle:3/3-9/9-3/0;lie:2/4-7/6-5/1;random:2/8-11/10-6/1");
+  await expect(lab.locator("[data-match-batch]")).toHaveAttribute("data-match-batch", "3:141/1.34/7/0;4:133/1.445/8/0;5:94/1.735/20/0");
+});

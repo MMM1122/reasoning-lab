@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
+import { bestMisreports, blockingPairs, deferredAcceptance, flip, formatMatching, MATCH_BATCH_RECORDED, MATCH_PRESETS, matchingBatch, parseMatching, proposerRank, randomInstance, receiverRank, stableMatchings, type MatchInstance } from "@/lib/algorithms/matching";
 import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
 import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winProbability } from "@/lib/algorithms/auctions";
 import { legalMoves, minimaxValue, MCTS_BUDGETS, MCTS_POSITIONS, optimalMoves, optimalRateTable, uct, ucb1 } from "@/lib/algorithms/mcts";
@@ -1599,4 +1600,59 @@ describe("one-way sensitivity analysis", () => {
     expect(sensTh(p, { kind: "prob", state: 2 })!.value).toBeCloseTo(0.269036, 5);
     expect(sensTh(p, { kind: "prob", state: 1 })).toBeNull();
   });
+});
+
+describe("stable matching", () => {
+  it("runs deferred acceptance to the proposer-optimal stable matching and reads preference lists", () => {
+    const cycle = parseMatching(MATCH_PRESETS[0].text);
+    expect(cycle.receivers).toEqual(["X", "Y", "Z"]);
+    const da = deferredAcceptance(cycle);
+    expect(da.match).toEqual([0, 1, 2]);
+    expect(da.proposals.map((p) => p.outcome)).toEqual(["accept", "accept", "accept"]);
+    expect(stableMatchings(cycle)).toEqual([
+      [0, 1, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+    ]);
+    // receivers proposing get the receiver-optimal one: X–B, Y–C, Z–A
+    expect(deferredAcceptance(flip(cycle)).match).toEqual([1, 2, 0]);
+    const lie = parseMatching(MATCH_PRESETS[1].text);
+    const run = deferredAcceptance(lie);
+    expect(run.match).toEqual([1, 2, 0]); // A–Y, B–Z, C–X
+    expect(run.proposals.map((p) => `${lie.proposers[p.proposer]}${lie.receivers[p.receiver]}:${p.outcome}`)).toEqual(["AY:accept", "BX:accept", "CX:replace", "BZ:accept"]);
+    expect(run.proposals[2].displaced).toBe(1);
+    expect(blockingPairs(lie, [0, 1, 2])).toEqual([
+      [0, 1],
+      [2, 1],
+    ]);
+    expect(formatMatching(parseMatching(formatMatching(lie)))).toBe(formatMatching(lie));
+    expect(() => parseMatching("A: X Y\nB: X Y\nX: A B")).toThrow(/needs a list/);
+    expect(() => parseMatching("A: X Y\nB: X X\nX: A B\nY: A B")).toThrow(/exactly once/);
+    expect(() => parseMatching("A: X Y\nX: A\nY: A")).toThrow(/same number/);
+  });
+
+  it("is stable on random instances, never rewards a proposer's lie, and matches the recorded batch", () => {
+    for (let s = 1; s <= 60; s++) {
+      const m = randomInstance(4, s);
+      const da = deferredAcceptance(m);
+      expect(blockingPairs(m, da.match)).toEqual([]);
+      const all = stableMatchings(m);
+      // every proposer does at least as well as in any stable matching, every receiver at least as badly
+      for (const other of all)
+        for (let i = 0; i < 4; i++) {
+          expect(proposerRank(m, da.match, i)).toBeLessThanOrEqual(proposerRank(m, other, i));
+          expect(receiverRank(m, da.match, i)).toBeGreaterThanOrEqual(receiverRank(m, other, i));
+        }
+      // the order in which free proposers move does not change the result: run with the proposers listed in reverse
+      const rev: MatchInstance = { proposers: [...m.proposers].reverse(), receivers: m.receivers, pPrefs: [...m.pPrefs].reverse(), rPrefs: m.rPrefs.map((l) => l.map((i) => 3 - i)) };
+      expect(deferredAcceptance(rev).match.reverse()).toEqual(da.match);
+    }
+    const lie = parseMatching(MATCH_PRESETS[1].text);
+    expect(bestMisreports(lie, "receiver").map((x) => [x.honestRank, x.bestRank])).toEqual([
+      [2, 1],
+      [2, 2],
+      [3, 3],
+    ]);
+    expect(MATCH_BATCH_RECORDED.map((r) => matchingBatch(r.n, r.instances))).toEqual(MATCH_BATCH_RECORDED);
+  }, 60000);
 });

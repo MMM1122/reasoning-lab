@@ -1333,6 +1333,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An HTN planner returns an optimal plan. It returns whatever its methods produce, which can be longer than the shortest plan.", "分层任务网络规划器返回最优规划。实际上它返回的是其方法产生的规划，可能比最短规划长。"),
   },
   {
+    id: "multi-agent-16",
+    module: "multi-agent",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Deferred acceptance with A, B, C proposing; the free proposer earliest in the alphabet moves next. Preferences, best first: A: Y X Z; B: X Z Y; C: X Y Z; X: A C B; Y: C A B; Z: A C B. Whom does X end up with, and how many proposals are made?",
+      "延迟接受，由 A、B、C 求配；字母顺序最靠前的未配对求配者先行动。偏好（从好到差）：A: Y X Z；B: X Z Y；C: X Y Z；X: A C B；Y: C A B；Z: A C B。X 最终和谁配对？共有多少次求配？",
+    ),
+    options: [B("C, after 4 proposals", "C，4 次求配"), B("B, after 3 proposals", "B，3 次求配"), B("A, after 6 proposals", "A，6 次求配"), B("C, after 3 proposals", "C，3 次求配")],
+    answer: 0,
+    why: B(
+      "A proposes to Y (held). B proposes to X (held). C proposes to X, who prefers C to B: C is held and B released. B proposes to Z (held). Everyone is matched after 4 proposals: A–Y, B–Z, C–X.",
+      "A 向 Y 求配（暂留）。B 向 X 求配（暂留）。C 向 X 求配，X 更喜欢 C 而不是 B：暂留 C，放开 B。B 向 Z 求配（暂留）。4 次求配后人人都配对了：A–Y、B–Z、C–X。",
+    ),
+    whyNot: B(
+      "B after 3 forgets that X can trade up when C proposes. C after 3 misses B's second proposal after being released. A after 6 is what X gets if it misreports A B C: rejecting C sends C to Y, which releases A, who then proposes to X and releases B, who goes on to Z.",
+      "B、3 次忘了 C 求配时 X 可以换更好的。C、3 次漏掉了 B 被放开后的第二次求配。A、6 次是 X 谎报 A B C 时的结果：拒绝 C 使 C 去找 Y，Y 放开 A，A 再向 X 求配并使 X 放开 B，B 接着去找 Z。",
+    ),
+    assumption: B("Receivers hold the best proposal so far and can drop it for a better one; preferences are strict and complete.", "接受方暂留目前最好的求配，遇到更好的可以放弃它；偏好是严格且完整的。"),
+    misconception: B("A receiver's first acceptance is final. In deferred acceptance it is only provisional until no one is free.", "接受方的第一次接受就是最终的。实际上在延迟接受中，直到没有人未配对之前它都只是暂时的。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",
