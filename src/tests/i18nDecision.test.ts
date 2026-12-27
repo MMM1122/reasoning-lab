@@ -7,6 +7,7 @@ import { DECISION_PRESETS, elicitedUtility, sampleInformation } from "@/lib/algo
 import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/DecisionNetwork";
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
+import { SensExplorer, SensitivityLab, SensTable } from "@/labs/decision/SensitivityLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -74,5 +75,20 @@ describe("multi-attribute utility in Chinese mode", () => {
     const table = visible(createElement(MautTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("它相对所有其他选项的最大优势为 0.00");
+  });
+});
+
+describe("sensitivity analysis in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(SensitivityLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("敏感性分析（sensitivity analysis）");
+    for (const initial of ["investment", "research", "medical"] as const) expect(leftovers(visible(createElement(SensExplorer, { initial })), keep)).toEqual([]);
+    const ex = visible(createElement(SensExplorer, {}));
+    expect(ex).toContain("达到 0.269");
+    const table = visible(createElement(SensTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("91.67");
   });
 });

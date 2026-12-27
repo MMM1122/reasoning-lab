@@ -28,6 +28,7 @@ import { atomsOf as nafAtoms, NAF_PRESETS, nafChangeTable, nafConsequences as na
 import { greedy as shapeGreedy, potential as shapePotential, runShaping, SHAPE_GAMMA, SHAPE_RECORDED, shapeGrid as shapeGridOf, shapingReward as shapeF, shapingTable, step as shapeStep, type Cell as ShapeCell } from "@/lib/algorithms/shaping";
 import { adjustmentTerms, causalNet, confoundTable, effects as causal, expectedCounts, mutilated, SIMPSON, withConfounding } from "@/lib/algorithms/intervention";
 import { enumerationAsk as enumAsk } from "@/lib/algorithms/bayes";
+import { best as bestOf, inputRange, sensitivityRows, sensProblem, sweep as sensSweep, threshold as sensTh, values as evs, withInput } from "@/lib/algorithms/oneWay";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1563,5 +1564,39 @@ describe("interventions", () => {
     expect(e.seeTreated - e.seeUntreated).toBeCloseTo(e.doTreated - e.doUntreated, 12);
     const rows = confoundTable();
     expect(rows.map((r) => [r.s, Number(r.see.toFixed(9)), Number(r.do.toFixed(9))])).toEqual([[0, 0.1, 0.1], [0.2, 0, 0.1], [0.4, -0.1, 0.1], [0.6, -0.2, 0.1], [0.8, -0.3, 0.1]]);
+  });
+});
+
+describe("one-way sensitivity analysis", () => {
+  it("moving a probability rescales the others, and each switch point is a tie between the two actions", () => {
+    const p = sensProblem("investment");
+    expect(withInput(p, { kind: "prob", state: 2 }, 0.3).probs.map((x) => Number(x.toFixed(12)))).toEqual([0.2625, 0.4375, 0.3]);
+    for (const p2 of ["investment", "research", "medical"] as const) {
+      const q = sensProblem(p2);
+      const b = bestOf(evs(q));
+      for (const r of sensitivityRows(q)) {
+        if (!r.threshold) continue;
+        const at = evs(withInput(q, r.ref, r.threshold.value));
+        expect(at[r.threshold.to]).toBeCloseTo(at[b], 9);
+        // no switch between the base and the switch point: check a fine grid
+        const steps = 50;
+        for (let k = 1; k < steps; k++) {
+          const v = r.base + ((r.threshold.value - r.base) * k) / steps;
+          expect(bestOf(evs(withInput(q, r.ref, v)))).toBe(b);
+        }
+      }
+    }
+  });
+  it("the best value over a range is extreme at its ends, and the investment ranking", () => {
+    const p = sensProblem("investment");
+    for (const r of sensitivityRows(p)) {
+      const bests = sensSweep(p, r.ref).map((s) => Math.max(...s.values));
+      expect(Math.max(...bests)).toBeCloseTo(Math.max(r.atLow, r.atHigh), 9);
+      expect(inputRange(p, r.ref)).toEqual(r.range);
+    }
+    const rows = sensitivityRows(p);
+    expect(rows.slice(0, 3).map((r) => [r.ref, Number(r.swing.toFixed(2))])).toEqual([[{ kind: "prob", state: 2 }, 24.94], [{ kind: "prob", state: 0 }, 22.57], [{ kind: "outcome", action: 0, state: 1 }, 18.5]]);
+    expect(sensTh(p, { kind: "prob", state: 2 })!.value).toBeCloseTo(0.269036, 5);
+    expect(sensTh(p, { kind: "prob", state: 1 })).toBeNull();
   });
 });

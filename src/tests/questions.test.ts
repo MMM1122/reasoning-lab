@@ -56,6 +56,7 @@ import { crossover as gaCrossover, fitness as gaFitness } from "@/lib/algorithms
 import { nafConsequences, parseNaf } from "@/lib/algorithms/naf";
 import { shapeGrid, shapingReward } from "@/lib/algorithms/shaping";
 import { effects as causalEffects } from "@/lib/algorithms/intervention";
+import { threshold as sensThreshold } from "@/lib/algorithms/oneWay";
 import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
@@ -336,6 +337,11 @@ describe("question bank", () => {
           expect(expectedProfit({ ...s, rule: "first" }, 70)).toBe(0);
         }
       expect(ans("multi-agent-12")).toBe(0);
+    });
+    it("decision-11: the switch point of one payoff", () => {
+      const th = sensThreshold(DECISION_PRESETS.investment, { kind: "outcome", action: 0, state: 0 })!;
+      expect(th.to).toBe(1);
+      expect(Math.abs(th.value - ans("decision-11"))).toBeLessThan(0.01);
     });
     it("decision-10: one additive utility", () => {
       expect(Math.abs(utility({ id: "q", scores: [8, 4, 6] }, [0.5, 0.3, 0.2]) - ans("decision-10"))).toBeLessThan(0.001);

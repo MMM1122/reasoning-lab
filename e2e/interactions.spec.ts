@@ -3929,3 +3929,24 @@ test("the Bayesian Universe separates seeing from doing in a confounded clinic",
   await expect(ex).toHaveAttribute("data-cause", "0.50|0.50|0.70|-0.004|0.100");
   await expect(lab.locator("[data-cause-table]")).toHaveAttribute("data-cause-table", "0:0.100/0.100;0.2:0.000/0.100;0.4:-0.100/0.100;0.6:-0.200/0.100;0.8:-0.300/0.100");
 });
+
+test("the Decision Lab finds which inputs a decision is sensitive to and where it switches", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-sens-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-sens]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "The probability of a recession" }).click();
+    await lab.getByRole("button", { name: "Commit & reveal" }).click();
+    await expect(lab.getByText(/^Correct\./)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-sens]");
+  await expect(ex).toHaveAttribute("data-sens", "investment|p2|0.269|Bonds|24.94");
+  await expect(ex).toContainText("Stocks stays best until P(Recession) reaches 0.269");
+  await ex.getByRole("combobox", { name: /^input/ }).selectOption("o00");
+  await expect(ex).toHaveAttribute("data-sens", "investment|o00|91.67|Bonds|12.00");
+  await expect(ex).toContainText("outside this input's range");
+  await ex.getByRole("combobox", { name: /^decision/ }).selectOption("medical");
+  await expect(ex).toHaveAttribute("data-sens", "medical|o01|-20.00|Don't treat|27.00");
+  await expect(lab.locator("[data-sens-table]")).toHaveAttribute("data-sens-table", /^p2:24\.94\/0\.269;p0:22\.57\/0\.217;o01:18\.50\/13\.00;o00:12\.00\/91\.67;/);
+});

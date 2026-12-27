@@ -917,6 +917,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The attributes are preferentially independent, so their contributions simply add.", "各属性偏好独立，所以它们的贡献可以直接相加。"),
     misconception: B("A weight says how important an attribute is on its own. It only has meaning together with the attribute's scale: stretching a score range changes how much the same weight matters.", "权重本身就说明一个属性有多重要。实际上它只有与该属性的尺度一起才有意义：拉伸打分范围会改变同一权重的作用。"),
   },
+  {
+    id: "decision-11",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.01,
+    prompt: B(
+      "Investment decision, risk-neutral. States Boom, Stable, Recession with probabilities 0.3, 0.5, 0.2. Stocks pay 120, 30, −80 (expected value 35); Bonds pay 40, 25, 10 (expected value 26.5); Savings pay 10 in every state. Holding everything else fixed, how low can Stocks' payoff in a boom fall before Bonds becomes as good as Stocks? (Two decimals.)",
+      "投资决策，风险中性。状态繁荣、平稳、衰退的概率为 0.3、0.5、0.2。股票收益 120、30、−80（期望值 35）；债券收益 40、25、10（期望值 26.5）；储蓄在每个状态都收益 10。其余都不变，股票在繁荣时的收益最低能降到多少，债券才和股票一样好？（保留两位小数。）",
+    ),
+    answer: 91.67,
+    why: B(
+      "Stocks' expected value falls by 0.3 for every unit its boom payoff falls, and Bonds' does not change. The gap of 35 − 26.5 = 8.5 closes after 8.5 / 0.3 = 28.33 units, at 120 − 28.33 = 91.67.",
+      "股票的繁荣收益每降 1，其期望值降 0.3，而债券的期望值不变。35 − 26.5 = 8.5 的差距在降了 8.5 / 0.3 = 28.33 之后消失，即 120 − 28.33 = 91.67。",
+    ),
+    whyNot: B(
+      "111.5 subtracts the gap of 8.5 directly, forgetting that the payoff only counts with weight 0.3. 40 is Bonds' own boom payoff, which is not the point where the expected values meet.",
+      "111.5 直接减去了 8.5 的差距，忘了这个收益只以 0.3 的权重计入。40 是债券自己的繁荣收益，并不是期望值相等的点。",
+    ),
+    assumption: B("Risk neutrality, so expected monetary value decides, and only this one payoff changes.", "风险中性，所以由期望金额决定，并且只有这一个收益改变。"),
+    misconception: B("The biggest number in the table is the one the decision depends on most. A payoff matters in proportion to its state's probability; here the recession probability moves the decision far sooner.", "表中最大的数就是决策最依赖的。一个收益的影响与其状态的概率成正比；这里衰退的概率改变决策要早得多。"),
+  },
 
   /* ---------------- Planning ---------------- */
   {
