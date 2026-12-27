@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy, valueIterationInPlace, modifiedPolicyIteration, sweepCosts, bellmanResidual } from "@/lib/algorithms/mdp";
+import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy, valueIterationInPlace, modifiedPolicyIteration, sweepCosts, bellmanResidual, prioritizedValueIteration } from "@/lib/algorithms/mdp";
 import { cheapestKind } from "@/labs/mdp/SweepCosts";
 import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart, exploreRow, exploreSummary, slipperyTruth, qGreedyPolicy } from "@/lib/algorithms/rl";
 
@@ -385,6 +385,26 @@ describe("Reinforcement learning", () => {
     // the in-place sweep reads values updated earlier in the same sweep
     const line = parseGrid(["...G"], { G: 1 }, { gamma: 0.9, pIntended: 1, stepReward: -0.04 });
     expect(valueIterationInPlace(line, 0, 1, "backward")[1].V[0][0]).toBeCloseTo(-0.04 + 0.9 * (-0.04 + 0.9 * 0.96), 12);
+  }, 60000);
+  it("prioritised value iteration: fewer updates than full sweeps, more backups once the residual checks are counted, except on the deterministic presets", () => {
+    const row = (name: keyof typeof MDP_PRESETS) => {
+      const r = sweepCosts(presetMDP(name));
+      return `${r.vi.sync.sweeps * r.states}|${r.vi.sync.sweeps * r.states * 4};${r.pvi.updates}|${r.pvi.backups}`;
+    };
+    expect(row("classic")).toBe("189|756;129|2104");
+    expect(row("stochastic")).toBe("858|3432;402|6484");
+    expect(row("shortVsLong")).toBe("275|1100;25|576");
+    for (const name of Object.keys(MDP_PRESETS) as (keyof typeof MDP_PRESETS)[]) {
+      const m = presetMDP(name);
+      const p = prioritizedValueIteration(m, 1e-6);
+      // stopped with every residual below theta: within theta / (1 − γ) of V*
+      expect(bellmanResidual(m, p.V)).toBeLessThan(1e-6);
+      expect(sweepCosts(m).pvi.error).toBeLessThanOrEqual(1e-6 / (1 - m.gamma));
+      // and value iteration within its own stopping bound
+      const rep = sweepCosts(m);
+      expect(rep.vi.sync.error).toBeLessThanOrEqual((m.gamma * 1e-6) / (1 - m.gamma));
+      expect(rep.vi.sync.deltas).toHaveLength(rep.vi.sync.sweeps);
+    }
   }, 60000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };

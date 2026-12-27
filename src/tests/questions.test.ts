@@ -247,6 +247,17 @@ describe("question bank", () => {
       expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
       expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
     });
+    it("mdp-12: the stopping rule's guarantee, and value iteration staying inside it on every preset", () => {
+      const bound = (g: number, th: number) => (g * th) / (1 - g);
+      expect(bound(0.9, 0.001)).toBeCloseTo(ans("mdp-12"), 12);
+      for (const name of Object.keys(MDP_PRESETS) as (keyof typeof MDP_PRESETS)[]) {
+        const m = presetMDP(name);
+        const ref = valueIteration(m, 1e-13, 100000).at(-1)!.V;
+        const run = valueIteration(m, 0.001, 100000).at(-1)!.V;
+        const err = Math.max(...run.flatMap((row, r) => row.map((v, c) => Math.abs(v - ref[r][c]))));
+        expect(err).toBeLessThanOrEqual(bound(m.gamma, 0.001) + 1e-12);
+      }
+    }, 60000);
     it("mdp-11: one in-place sweep from the goal back carries the reward along the corridor", () => {
       const m = parseGrid(["...G"], { G: 1 }, { gamma: 0.9, pIntended: 1, stepReward: -0.04 });
       const back = valueIterationInPlace(m, 0, 1, "backward")[1].V[0];

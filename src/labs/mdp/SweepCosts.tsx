@@ -1,5 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
 import { selectClass } from "@/components/simulation/Controls";
@@ -130,6 +132,8 @@ export function SweepCostView({ rep }: { rep: SweepCostReport }) {
           `${rep.states} 个状态，所以一次值迭代扫描是 ${perSweep} 次备份。最便宜的 k 用强调色标出。每次运行的结果与收敛到 10⁻¹² 的值相差都在 ${maxErr.toExponential(1)} 以内，所以更便宜的运行并不是用精度换速度。`,
         )}
       </p>
+      <ResidualChart rep={rep} />
+      <PrioritizedView rep={rep} />
       <p className="text-sm" data-mdp-inplace-note>
         {rep.vi.forward.sweeps < rep.vi.sync.sweeps || rep.vi.backward.sweeps < rep.vi.sync.sweeps
           ? t(
@@ -140,6 +144,88 @@ export function SweepCostView({ rep }: { rep: SweepCostReport }) {
               `Here neither in-place order needs fewer sweeps than synchronous value iteration (${rep.vi.sync.sweeps}): in-place updating is not guaranteed to help.`,
               `这里两种原地顺序都不比同步值迭代（${rep.vi.sync.sweeps} 次）需要更少的扫描：原地更新并不保证有帮助。`,
             )}
+      </p>
+    </div>
+  );
+}
+
+const RES_KEYS = ["sync", "forward", "backward"] as const;
+const RES_COLOURS = { sync: "var(--series-1)", forward: "var(--series-2)", backward: "var(--series-3)" };
+
+/** The largest change per sweep, on a log scale, for the three ways of running value iteration. */
+export function ResidualChart({ rep }: { rep: SweepCostReport }) {
+  const { t } = useT();
+  const names = { sync: t("synchronous", "同步"), forward: t("in place, from the top left", "原地，从左上角"), backward: t("in place, from the bottom right", "原地，从右下角") };
+  const n = Math.max(...RES_KEYS.map((k) => rep.vi[k].deltas.length));
+  // a change of exactly 0 cannot go on a log scale; the line simply ends there
+  const data = Array.from({ length: n }, (_, i) => ({ sweep: i + 1, ...Object.fromEntries(RES_KEYS.map((k) => [k, rep.vi[k].deltas[i] > 0 ? rep.vi[k].deltas[i] : null])) }));
+  const top = Math.max(...RES_KEYS.flatMap((k) => rep.vi[k].deltas));
+  const hi = Math.pow(10, Math.ceil(Math.log10(top)));
+  const lo = rep.theta / 10;
+  const ticks: number[] = [];
+  for (let v = lo; v <= hi * 1.0001; v *= 10) ticks.push(v);
+  return (
+    <div className="h-56 border border-line bg-surface/50 p-2" data-mdp-residual={RES_KEYS.map((k) => rep.vi[k].deltas.length).join("|")}>
+      <ResponsiveContainer>
+        <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 8 }} title={t("Largest change per sweep", "每次扫描的最大变化")} desc={t("The largest change in any state's value in each sweep of value iteration, on a log scale, for the synchronous version and in place in two orders; each run stops below 10⁻⁶." + CHART_KEYS.en, "值迭代每次扫描中任一状态值的最大变化，对数刻度，分别为同步版本和两种顺序的原地版本；每次运行在低于 10⁻⁶ 时停止。" + CHART_KEYS.zh)}>
+          <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
+          <XAxis dataKey="sweep" stroke="var(--muted)" fontSize={11} label={{ value: t("sweep", "扫描"), position: "insideBottom", offset: -2, fill: "var(--muted)", fontSize: 11 }} />
+          <YAxis scale="log" domain={[lo, hi]} ticks={ticks} allowDataOverflow stroke="var(--muted)" fontSize={11} tickFormatter={(v: number) => `1e${Math.round(Math.log10(v))}`} />
+          <Tooltip {...tooltipStyle} formatter={(v) => (typeof v === "number" ? v.toExponential(2) : String(v))} />
+          <Legend wrapperStyle={{ fontSize: 11 }} itemSorter={null} />
+          {RES_KEYS.map((k) => (
+            <Line key={k} type="linear" dataKey={k} name={names[k]} stroke={RES_COLOURS[k]} strokeWidth={2} dot={false} connectNulls={false} />
+          ))}
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/** Prioritised value iteration against full sweeps, and the stopping rule's guarantee. */
+export function PrioritizedView({ rep }: { rep: SweepCostReport }) {
+  const { t } = useT();
+  const perSweep = rep.states * ACTIONS.length;
+  const syncBackups = rep.vi.sync.sweeps * perSweep;
+  const updatesOnly = rep.pvi.updates * ACTIONS.length;
+  const bound = (rep.gamma * rep.theta) / (1 - rep.gamma);
+  const cheaper = rep.pvi.backups < syncBackups;
+  return (
+    <div className="space-y-2">
+      <div className="max-w-full overflow-x-auto">
+        <table className="w-full max-w-xl border border-line font-mono text-[11.5px]" data-mdp-pvi-table={`${rep.vi.sync.sweeps * rep.states}|${syncBackups};${rep.pvi.updates}|${rep.pvi.backups}`}>
+          <thead className="bg-surface text-muted">
+            <tr>
+              <th className="px-2 py-1 text-left font-normal">{t("method", "方法")}</th>
+              <th className="px-2 py-1 text-right font-normal">{t("state updates", "状态更新")}</th>
+              <th className="px-2 py-1 text-right font-normal">{t("backups, with checks", "备份（含检查）")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-t border-line">
+              <td className="px-2 py-0.5 font-sans">{t("value iteration, full sweeps", "值迭代，完整扫描")}</td>
+              <td className="px-2 py-0.5 text-right">{(rep.vi.sync.sweeps * rep.states).toLocaleString("en")}</td>
+              <td className="px-2 py-0.5 text-right">{syncBackups.toLocaleString("en")}</td>
+            </tr>
+            <tr className="border-t border-line">
+              <td className="px-2 py-0.5 font-sans">{t("prioritised: largest residual first", "优先：残差最大者先")}</td>
+              <td className="px-2 py-0.5 text-right">{rep.pvi.updates.toLocaleString("en")}</td>
+              <td className="px-2 py-0.5 text-right">{rep.pvi.backups.toLocaleString("en")}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="text-sm" data-mdp-pvi-note>
+        {t(
+          `Prioritised value iteration always backs up the state whose residual |max_a Q(s, a) − V(s)| is largest, then rechecks the residuals of the states that can move into it. It makes ${rep.pvi.updates} updates against ${rep.vi.sync.sweeps * rep.states}, and the updates alone cost ${updatesOnly.toLocaleString("en")} backups. ${cheaper ? `With the rechecks it needs ${rep.pvi.backups.toLocaleString("en")} backups in all, still fewer than full sweeps' ${syncBackups.toLocaleString("en")}.` : `But keeping the priorities current costs more than it saves here: with the rechecks it needs ${rep.pvi.backups.toLocaleString("en")} backups in all, against ${syncBackups.toLocaleString("en")} for full sweeps. Priorities tend to pay when most states need few updates, as in large worlds where the reward is far from most of them, or when checks are cheaper than updates.`}`,
+          `优先值迭代（prioritised value iteration）总是先备份残差 |max_a Q(s, a) − V(s)| 最大的状态，然后重新检查能移动到它的那些状态的残差。它做了 ${rep.pvi.updates} 次更新，完整扫描为 ${rep.vi.sync.sweeps * rep.states} 次，仅更新本身就要 ${updatesOnly.toLocaleString("en")} 次备份。${cheaper ? `算上重新检查，共需 ${rep.pvi.backups.toLocaleString("en")} 次备份，仍少于完整扫描的 ${syncBackups.toLocaleString("en")} 次。` : `但在这里维护优先级的代价超过了节省：算上重新检查，共需 ${rep.pvi.backups.toLocaleString("en")} 次备份，完整扫描为 ${syncBackups.toLocaleString("en")} 次。当大多数状态只需很少更新时（例如大世界里奖励离多数状态很远），或者检查比更新便宜时，优先级往往才划算。`}`,
+        )}
+      </p>
+      <p className="text-sm text-muted" data-mdp-bound>
+        {t(
+          `When does value iteration stop? Here, when the largest change in a sweep falls below θ = 10⁻⁶. Because each sweep shrinks the distance to V* by at least a factor γ = ${rep.gamma}, that guarantees the result is within γθ / (1 − γ) = ${bound.toExponential(1)} of V*. The actual largest error is ${rep.vi.sync.error.toExponential(1)}. The bound is a guarantee, not an estimate, and with γ near 1 a small last change can still leave a large error.`,
+          `值迭代何时停止？这里是在一次扫描中的最大变化低于 θ = 10⁻⁶ 时。因为每次扫描都把与 V* 的距离至少缩小到 γ = ${rep.gamma} 倍，这就保证结果与 V* 相差不超过 γθ / (1 − γ) = ${bound.toExponential(1)}。实际的最大误差为 ${rep.vi.sync.error.toExponential(1)}。这个界是保证而不是估计；γ 接近 1 时，即使最后一次变化很小，误差仍可能很大。`,
+        )}
       </p>
     </div>
   );

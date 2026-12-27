@@ -814,6 +814,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("In-place updating only changes the arithmetic order, not the result of a sweep. The order decides how far values travel in one sweep.", "原地更新只改变计算顺序，不改变一次扫描的结果。顺序决定了值在一次扫描中能传多远。"),
   },
   {
+    id: "mdp-12",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["calculation", "assumption"],
+    tolerance: 0.0001,
+    prompt: B(
+      "Value iteration with γ = 0.9 stops after the sweep in which no state's value changed by more than θ = 0.001. What is the largest error max_s |V(s) − V*(s)| that theory guarantees it cannot exceed?",
+      "γ = 0.9 的值迭代在某次扫描中没有任何状态的值变化超过 θ = 0.001 后停止。理论保证它的最大误差 max_s |V(s) − V*(s)| 不会超过多少？",
+    ),
+    answer: 0.009,
+    why: B(
+      "Each sweep is a contraction: it brings V at least a factor γ closer to V*. If the last sweep moved V_k to V_{k+1} by at most θ, then |V_{k+1} − V*| ≤ γ |V_k − V*| ≤ γ (θ + |V_{k+1} − V*|), so |V_{k+1} − V*| ≤ γθ / (1 − γ) = 0.9 · 0.001 / 0.1 = 0.009.",
+      "每次扫描都是压缩映射：它让 V 与 V* 的距离至少缩小到 γ 倍。如果最后一次扫描把 V_k 变到 V_{k+1} 的变化不超过 θ，那么 |V_{k+1} − V*| ≤ γ |V_k − V*| ≤ γ (θ + |V_{k+1} − V*|)，所以 |V_{k+1} − V*| ≤ γθ / (1 − γ) = 0.9 · 0.001 / 0.1 = 0.009。",
+    ),
+    whyNot: B(
+      "0.001 assumes a small last change means a small error, which ignores the changes still to come. 0.01 is θ / (1 − γ), the bound for the values before the last sweep. 0.0009 is γθ, one more step's worth only.",
+      "0.001 假设最后一次变化小就意味着误差小，忽略了之后还会发生的变化。0.01 是 θ / (1 − γ)，是最后一次扫描之前那组值的界。0.0009 是 γθ，只算了再走一步的量。",
+    ),
+    assumption: B("A discounted MDP with γ < 1, so each sweep is a γ-contraction in the largest-difference norm.", "折扣 MDP 且 γ < 1，因此每次扫描在最大差范数下都是 γ-压缩。"),
+    misconception: B("When the values stop changing much, they are almost exactly right. With γ = 0.99 the same θ would only guarantee 0.099.", "值不怎么变了，就说明几乎完全正确。若 γ = 0.99，同样的 θ 只能保证 0.099。"),
+  },
+  {
     id: "reinforcement-9",
     module: "reinforcement",
     kind: "numeric",

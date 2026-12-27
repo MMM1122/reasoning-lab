@@ -318,15 +318,27 @@ export const MPI_KS = [1, 2, 5, 10, 20, Infinity] as const;
 export interface SweepCostReport {
   states: number;
   /** sweeps until the largest change is below theta, and the largest error against a tightly converged reference */
-  vi: { sync: { sweeps: number; error: number }; forward: { sweeps: number; error: number }; backward: { sweeps: number; error: number } };
+  vi: { sync: ViCost; forward: ViCost; backward: ViCost };
   mpi: (MPIResult & { k: number; error: number })[];
+  /** prioritised value iteration, run to the same theta */
+  pvi: PrioritizedVIResult & { error: number };
+  gamma: number;
+  theta: number;
+}
+
+export interface ViCost {
+  sweeps: number;
+  error: number;
+  /** the largest change in each sweep, from the first */
+  deltas: number[];
 }
 
 /** Value iteration (synchronous and in place, both orders) and modified policy iteration for each k, on one MDP. */
 export function sweepCosts(m: GridMDP, theta = 1e-6): SweepCostReport {
   const ref = valueIteration(m, 1e-12, 100000).at(-1)!.V;
   const err = (V: Values) => Math.max(0, ...V.flatMap((row, r) => row.map((v, c) => Math.abs(v - ref[r][c]))));
-  const run = (its: VIIteration[]) => ({ sweeps: its.length - 1, error: err(its.at(-1)!.V) });
+  const run = (its: VIIteration[]): ViCost => ({ sweeps: its.length - 1, error: err(its.at(-1)!.V), deltas: its.slice(1).map((x) => x.delta) });
+  const pvi = prioritizedValueIteration(m, theta);
   return {
     states: m.cells.flat().filter((c) => !c.wall && !c.terminal).length,
     vi: { sync: run(valueIteration(m, theta, 100000)), forward: run(valueIterationInPlace(m, theta, 100000)), backward: run(valueIterationInPlace(m, theta, 100000, "backward")) },
@@ -334,5 +346,67 @@ export function sweepCosts(m: GridMDP, theta = 1e-6): SweepCostReport {
       const r = modifiedPolicyIteration(m, k, theta);
       return { ...r, k, error: err(r.V) };
     }),
+    pvi: { ...pvi, error: err(pvi.V) },
+    gamma: m.gamma,
+    theta,
   };
+}
+
+export interface PrioritizedVIResult {
+  V: Values;
+  /** state updates, each setting V(s) to max_a Q(s, a) */
+  updates: number;
+  /** single-action backups, counting both the updates and the residual checks that keep the priorities current */
+  backups: number;
+}
+
+/**
+ * Prioritised value iteration: always back up the state whose Bellman residual |max_a Q(s, a) − V(s)| is largest,
+ * then recompute the residuals of the states that can move into it. Stops when every residual is below theta.
+ * The residual checks are real work and are counted: each costs |A| backups, like an update.
+ */
+export function prioritizedValueIteration(m: GridMDP, theta = 1e-6, maxUpdates = 1_000_000): PrioritizedVIResult {
+  const V = zeros(m);
+  const states: [number, number][] = [];
+  for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) if (!m.cells[r][c].wall && !m.cells[r][c].terminal) states.push([r, c]);
+  const id = (r: number, c: number) => r * m.cols + c;
+  const preds = new Map<number, [number, number][]>();
+  for (const [r, c] of states)
+    for (const a of ACTIONS)
+      for (const o of transitions(m, r, c, a)) {
+        const k = id(o.r, o.c);
+        const list = preds.get(k) ?? [];
+        if (!list.some(([pr, pc]) => pr === r && pc === c)) list.push([r, c]);
+        preds.set(k, list);
+      }
+  const best = (r: number, c: number) => Math.max(...ACTIONS.map((a) => qValue(m, V, r, c, a)));
+  const res = new Map<number, number>();
+  let backups = 0;
+  for (const [r, c] of states) {
+    res.set(id(r, c), Math.abs(best(r, c) - V[r][c]));
+    backups += ACTIONS.length;
+  }
+  let updates = 0;
+  while (updates < maxUpdates) {
+    let top: [number, number] | null = null,
+      topRes = -1;
+    for (const [r, c] of states) {
+      const x = res.get(id(r, c))!;
+      if (x > topRes) {
+        topRes = x;
+        top = [r, c];
+      }
+    }
+    if (!top || topRes < theta) break;
+    const [r, c] = top;
+    V[r][c] = best(r, c);
+    updates++;
+    backups += ACTIONS.length;
+    res.set(id(r, c), 0);
+    for (const [pr, pc] of preds.get(id(r, c)) ?? []) {
+      res.set(id(pr, pc), Math.abs(best(pr, pc) - V[pr][pc]));
+      backups += ACTIONS.length;
+    }
+  }
+  return { V, updates, backups };
 }

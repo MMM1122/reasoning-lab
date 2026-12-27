@@ -2930,6 +2930,11 @@ test("the MDP Lab counts the work of value iteration, in place and not, and of m
   await expect(sw.locator("[data-mdp-vi-table]")).toHaveAttribute("data-mdp-vi-table", "21|15|15");
   await expect(sw.locator("[data-mdp-mpi-table]")).toHaveAttribute("data-mdp-mpi-table", "1:21|0|756;2:12|11|531;5:6|20|396;10:4|27|387;20:3|38|450;∞:3|96|972");
   await expect(sw.locator("[data-mdp-inplace-note]")).toContainText("The best order here needs 15 sweeps against 21");
+  await expect(sw.locator("[data-mdp-residual]")).toHaveAttribute("data-mdp-residual", "21|15|15");
+  await expect(sw.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Largest change per sweep");
+  await expect(sw.locator("[data-mdp-pvi-table]")).toHaveAttribute("data-mdp-pvi-table", "189|756;129|2104");
+  await expect(sw.locator("[data-mdp-pvi-note]")).toContainText("keeping the priorities current costs more than it saves here");
+  await expect(sw.locator("[data-mdp-bound]")).toContainText("within γθ / (1 − γ) = 9.0e-6 of V*");
 
   // another preset hides the results until a new prediction
   await sw.getByLabel("Preset").selectOption("shortVsLong");
@@ -2939,6 +2944,7 @@ test("the MDP Lab counts the work of value iteration, in place and not, and of m
   await sw.getByRole("button", { name: "Commit & reveal" }).click();
   await expect(sw.getByText(/^Correct\./)).toBeVisible();
   await expect(sw.locator("[data-mdp-vi-table]")).toHaveAttribute("data-mdp-vi-table", "11|9|3");
+  await expect(sw.locator("[data-mdp-pvi-note]")).toContainText("still fewer than full sweeps' 1,100");
 });
 
 test("Dyna-Q plans with a learned model, and misses a shortcut that opens later", async ({ page }) => {
