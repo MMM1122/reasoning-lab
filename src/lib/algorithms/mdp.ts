@@ -206,6 +206,83 @@ export function policyIteration(m: GridMDP, maxIter = 50): PIIteration[] {
   return out;
 }
 
+/** The Bellman residual max_s |max_a Q(s, a) − V(s)|: how far V is from satisfying the optimality equation. */
+export function bellmanResidual(m: GridMDP, V: Values): number {
+  let res = 0;
+  for (let r = 0; r < m.rows; r++)
+    for (let c = 0; c < m.cols; c++) {
+      const cell = m.cells[r][c];
+      if (cell.wall || cell.terminal) continue;
+      res = Math.max(res, Math.abs(Math.max(...ACTIONS.map((a) => qValue(m, V, r, c, a))) - V[r][c]));
+    }
+  return res;
+}
+
+/**
+ * In-place (Gauss–Seidel) value iteration: one sweep visits the states row by row, left to right ("forward"; or
+ * from the bottom-right corner back, "backward"), and each backup reads the newest values, including ones already
+ * updated earlier in the same sweep.
+ */
+export function valueIterationInPlace(m: GridMDP, theta = 1e-4, maxIter = 500, order: "forward" | "backward" = "forward"): VIIteration[] {
+  const cells: [number, number][] = [];
+  for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) if (!m.cells[r][c].wall && !m.cells[r][c].terminal) cells.push([r, c]);
+  if (order === "backward") cells.reverse();
+  let V = zeros(m);
+  const its: VIIteration[] = [{ k: 0, V, delta: Infinity, policy: greedyPolicy(m, V) }];
+  for (let k = 1; k <= maxIter; k++) {
+    V = V.map((row) => row.slice());
+    let delta = 0;
+    for (const [r, c] of cells) {
+      const v = Math.max(...ACTIONS.map((a) => qValue(m, V, r, c, a)));
+      delta = Math.max(delta, Math.abs(v - V[r][c]));
+      V[r][c] = v;
+    }
+    its.push({ k, V, delta, policy: greedyPolicy(m, V) });
+    if (delta < theta) break;
+  }
+  return its;
+}
+
+export interface MPIResult {
+  V: Values;
+  policy: Policy;
+  /** improvement steps, each a full max over actions at every state */
+  rounds: number;
+  /** evaluation sweeps after each improvement's own backup, summed over rounds */
+  evalSweeps: number;
+  /** single-action backups: |A| per state per improvement, 1 per state per evaluation sweep */
+  backups: number;
+}
+
+/**
+ * Modified policy iteration: make the policy greedy for V (that backup is one value-iteration sweep), then apply
+ * k − 1 more evaluation sweeps of that policy; stop when the Bellman residual is below theta. k = 1 is value
+ * iteration; k = Infinity evaluates each policy until its sweeps change V by less than theta / 10, as policy
+ * iteration does.
+ */
+export function modifiedPolicyIteration(m: GridMDP, k: number, theta = 1e-6, maxRounds = 5000): MPIResult {
+  let V = zeros(m);
+  const nStates = m.cells.flat().filter((c) => !c.wall && !c.terminal).length;
+  let rounds = 0,
+    evalSweeps = 0;
+  let policy = greedyPolicy(m, V);
+  for (; rounds < maxRounds; ) {
+    policy = greedyPolicy(m, V);
+    const TV = V.map((row, r) => row.map((v, c) => (policy[r][c] ? qValue(m, V, r, c, policy[r][c]!) : v)));
+    rounds++;
+    const res = Math.max(0, ...TV.flatMap((row, r) => row.map((v, c) => (policy[r][c] ? Math.abs(v - V[r][c]) : 0))));
+    V = TV;
+    if (res < theta) break;
+    for (let j = 1; j < k; j++) {
+      const ev = policyEvaluation(m, policy, 0, 1, V);
+      V = ev.V;
+      evalSweeps++;
+      if (!Number.isFinite(k) && ev.deltas[0] < theta / 10) break;
+    }
+  }
+  return { V, policy, rounds, evalSweeps, backups: rounds * nStates * ACTIONS.length + evalSweeps * nStates };
+}
+
 /* ---------------- Presets ---------------- */
 
 export function parseGrid(layout: string[], rewards: Record<string, number>, opts: Partial<Pick<GridMDP, "gamma" | "pIntended" | "stepReward">> = {}): GridMDP {
@@ -234,4 +311,28 @@ export const MDP_PRESETS: Record<string, { layout: string[]; rewards: Record<str
 export function presetMDP(name: keyof typeof MDP_PRESETS): GridMDP {
   const p = MDP_PRESETS[name];
   return parseGrid(p.layout, p.rewards, { gamma: p.gamma, pIntended: p.pIntended, stepReward: p.stepReward });
+}
+
+export const MPI_KS = [1, 2, 5, 10, 20, Infinity] as const;
+
+export interface SweepCostReport {
+  states: number;
+  /** sweeps until the largest change is below theta, and the largest error against a tightly converged reference */
+  vi: { sync: { sweeps: number; error: number }; forward: { sweeps: number; error: number }; backward: { sweeps: number; error: number } };
+  mpi: (MPIResult & { k: number; error: number })[];
+}
+
+/** Value iteration (synchronous and in place, both orders) and modified policy iteration for each k, on one MDP. */
+export function sweepCosts(m: GridMDP, theta = 1e-6): SweepCostReport {
+  const ref = valueIteration(m, 1e-12, 100000).at(-1)!.V;
+  const err = (V: Values) => Math.max(0, ...V.flatMap((row, r) => row.map((v, c) => Math.abs(v - ref[r][c]))));
+  const run = (its: VIIteration[]) => ({ sweeps: its.length - 1, error: err(its.at(-1)!.V) });
+  return {
+    states: m.cells.flat().filter((c) => !c.wall && !c.terminal).length,
+    vi: { sync: run(valueIteration(m, theta, 100000)), forward: run(valueIterationInPlace(m, theta, 100000)), backward: run(valueIterationInPlace(m, theta, 100000, "backward")) },
+    mpi: MPI_KS.map((k) => {
+      const r = modifiedPolicyIteration(m, k, theta);
+      return { ...r, k, error: err(r.V) };
+    }),
+  };
 }

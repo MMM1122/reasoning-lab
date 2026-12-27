@@ -5,7 +5,7 @@ import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
-import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration } from "@/lib/algorithms/mdp";
+import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
 import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -246,6 +246,15 @@ describe("question bank", () => {
       expect(ve.steps[0].result.values[1]).toBeCloseTo(ans("bayesian-13"), 9);
       expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
       expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
+    });
+    it("mdp-11: one in-place sweep from the goal back carries the reward along the corridor", () => {
+      const m = parseGrid(["...G"], { G: 1 }, { gamma: 0.9, pIntended: 1, stepReward: -0.04 });
+      const back = valueIterationInPlace(m, 0, 1, "backward")[1].V[0];
+      expect(back[0]).toBeCloseTo(ans("mdp-11"), 12);
+      expect(back.slice(1, 3).map((v) => +v.toFixed(4))).toEqual([0.824, 0.96]);
+      // the distractor: synchronous and left-to-right sweeps leave A at the step reward
+      expect(valueIteration(m, 0, 1)[1].V[0][0]).toBeCloseTo(-0.04, 12);
+      expect(valueIterationInPlace(m, 0, 1)[1].V[0][0]).toBeCloseTo(-0.04, 12);
     });
     it("mdp-9/10 and reinforcement-9: policy evaluation, policy iteration and a Q-learning trace", () => {
       const cor = parseGrid(["..G"], { G: 10 }, { gamma: 0.9, pIntended: 1, stepReward: 0 });

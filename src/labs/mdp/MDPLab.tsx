@@ -32,7 +32,7 @@ import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartToolti
 type Algo = "vi" | "pi" | "pe";
 type Tool = "inspect" | "wall" | "terminal" | "reward" | "empty" | "start" | "policy";
 
-const PRESET_NAMES: Record<string, { en: string; zh: string }> = {
+export const PRESET_NAMES: Record<string, { en: string; zh: string }> = {
   classic: { en: "Classic 4×3 world", zh: "经典 4×3 世界" },
   shortVsLong: { en: "Short-term vs long-term rewards", zh: "短期与长期奖励" },
   riskyShortcut: { en: "Risky shortcut (cliff)", zh: "危险捷径（悬崖）" },

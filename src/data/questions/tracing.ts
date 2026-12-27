@@ -792,6 +792,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Policy iteration fixes every state in one improvement step.", "策略迭代一次改进就能修正所有状态。"),
   },
   {
+    id: "mdp-11",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A deterministic 1 × 4 corridor: A, B, C and terminal G (+1 on entering). Step reward −0.04, γ = 0.9, and V starts at 0 everywhere. One sweep of in-place value iteration visits C, then B, then A, each backup using the newest values. What is V(A) after that sweep?",
+      "确定性的 1 × 4 走廊：A、B、C 和终止格 G（进入时 +1）。步奖励 −0.04，γ = 0.9，V 一开始处处为 0。原地值迭代的一次扫描依次访问 C、B、A，每次备份都用最新的值。这次扫描之后 V(A) 是多少？",
+    ),
+    answer: 0.7016,
+    why: B(
+      "C first: East enters G, worth −0.04 + 1 + 0.9 · 0 = 0.96. B next reads the new V(C): −0.04 + 0.9 · 0.96 = 0.824. A last reads the new V(B): −0.04 + 0.9 · 0.824 = 0.7016. Going right to left, the goal's reward crosses the whole corridor in one sweep.",
+      "先算 C：向东进入 G，值为 −0.04 + 1 + 0.9 · 0 = 0.96。接着 B 读到新的 V(C)：−0.04 + 0.9 · 0.96 = 0.824。最后 A 读到新的 V(B)：−0.04 + 0.9 · 0.824 = 0.7016。从右往左扫，目标的奖励一次扫描就穿过了整条走廊。",
+    ),
+    whyNot: B(
+      "−0.04 is what synchronous value iteration gives, or an in-place sweep from left to right: A reads V(B) = 0 because B has not been updated yet. 0.824 is V(B), and 0.96 is V(C).",
+      "−0.04 是同步值迭代的结果，或者从左往右原地扫描的结果：A 读到 V(B) = 0，因为 B 还没有更新。0.824 是 V(B)，0.96 是 V(C)。",
+    ),
+    assumption: B("Each backup in the sweep reads the values as they stand at that moment, including those updated earlier in the same sweep.", "扫描中的每次备份都读取当时的值，包括同一次扫描中已经更新过的值。"),
+    misconception: B("In-place updating only changes the arithmetic order, not the result of a sweep. The order decides how far values travel in one sweep.", "原地更新只改变计算顺序，不改变一次扫描的结果。顺序决定了值在一次扫描中能传多远。"),
+  },
+  {
     id: "reinforcement-9",
     module: "reinforcement",
     kind: "numeric",

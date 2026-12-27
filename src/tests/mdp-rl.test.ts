@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
+import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy, valueIterationInPlace, modifiedPolicyIteration, sweepCosts, bellmanResidual } from "@/lib/algorithms/mdp";
+import { cheapestKind } from "@/labs/mdp/SweepCosts";
 import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart, exploreRow, exploreSummary, slipperyTruth, qGreedyPolicy } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
@@ -354,6 +355,37 @@ describe("Reinforcement learning", () => {
     expect(qGreedyPolicy(m, emptyQ(m)).flat().filter(Boolean).every((a) => a === "N")).toBe(true);
     expect(vi.V[2][0]).toBeCloseTo(truth, 12);
   }, 120000);
+  it("modified policy iteration: k = 1 is value iteration, every k reaches the same values, and an intermediate k is cheapest on the stochastic presets", () => {
+    const m = presetMDP("classic");
+    // k = 1 makes exactly value iteration's sweeps
+    const vi = valueIteration(m, 1e-6, 5000);
+    const k1 = modifiedPolicyIteration(m, 1, 1e-6);
+    expect(k1.rounds).toBe(vi.length - 1);
+    expect(k1.evalSweeps).toBe(0);
+    for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) expect(k1.V[r][c]).toBeCloseTo(vi.at(-1)!.V[r][c], 12);
+    const tab = (name: keyof typeof MDP_PRESETS) => {
+      const rep = sweepCosts(presetMDP(name));
+      return [[rep.vi.sync.sweeps, rep.vi.forward.sweeps, rep.vi.backward.sweeps].join("|"), rep.mpi.map((x) => `${x.rounds}|${x.evalSweeps}|${x.backups}`).join(";"), cheapestKind(rep)];
+    };
+    expect(tab("classic")).toEqual(["21|15|15", "21|0|756;12|11|531;6|20|396;4|27|387;3|38|450;3|96|972", 1]);
+    expect(tab("stochastic")).toEqual(["78|55|55", "78|0|3432;40|39|2189;17|64|1452;10|81|1331;7|114|1562;4|259|3025", 1]);
+    // in place is not always faster: on the risky shortcut, the backward order needs more sweeps than synchronous
+    expect(tab("riskyShortcut")[0]).toBe("86|86|94");
+    // on the deterministic short-versus-long preset, value iteration is cheapest (tied with k = 2)
+    expect(tab("shortVsLong")[2]).toBe(0);
+    // every run of every preset ends close to the converged values and nearly satisfies the Bellman equation
+    for (const name of Object.keys(MDP_PRESETS) as (keyof typeof MDP_PRESETS)[]) {
+      const rep = sweepCosts(presetMDP(name));
+      for (const r of rep.mpi) {
+        expect(r.error).toBeLessThan(1e-4);
+        expect(bellmanResidual(presetMDP(name), r.V)).toBeLessThan(1e-5);
+      }
+      for (const v of Object.values(rep.vi)) expect(v.error).toBeLessThan(1e-4);
+    }
+    // the in-place sweep reads values updated earlier in the same sweep
+    const line = parseGrid(["...G"], { G: 1 }, { gamma: 0.9, pIntended: 1, stepReward: -0.04 });
+    expect(valueIterationInPlace(line, 0, 1, "backward")[1].V[0][0]).toBeCloseTo(-0.04 + 0.9 * (-0.04 + 0.9 * 0.96), 12);
+  }, 60000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };
     const greedy = runBandit({ ...cfg, strategy: "greedy" }).at(-1)!.cumulativeRegret;

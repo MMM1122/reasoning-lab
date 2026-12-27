@@ -2919,6 +2919,28 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the MDP Lab counts the work of value iteration, in place and not, and of modified policy iteration", async ({ page }) => {
+  await page.goto("/mdp");
+  const sw = page.locator("[data-mdp-sweeps]");
+  await expect(sw).toHaveAttribute("data-mdp-sweeps", "classic");
+  await expect(sw.locator("[data-mdp-mpi-table]")).toHaveCount(0);
+  await sw.getByRole("button", { name: "An intermediate k (2 to 20)" }).click();
+  await sw.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sw.getByText(/^Correct\./)).toBeVisible();
+  await expect(sw.locator("[data-mdp-vi-table]")).toHaveAttribute("data-mdp-vi-table", "21|15|15");
+  await expect(sw.locator("[data-mdp-mpi-table]")).toHaveAttribute("data-mdp-mpi-table", "1:21|0|756;2:12|11|531;5:6|20|396;10:4|27|387;20:3|38|450;∞:3|96|972");
+  await expect(sw.locator("[data-mdp-inplace-note]")).toContainText("The best order here needs 15 sweeps against 21");
+
+  // another preset hides the results until a new prediction
+  await sw.getByLabel("Preset").selectOption("shortVsLong");
+  await expect(sw).toHaveAttribute("data-mdp-sweeps", "shortVsLong");
+  await expect(sw.locator("[data-mdp-mpi-table]")).toHaveCount(0);
+  await sw.getByRole("button", { name: "k = 1 (value iteration)" }).click();
+  await sw.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sw.getByText(/^Correct\./)).toBeVisible();
+  await expect(sw.locator("[data-mdp-vi-table]")).toHaveAttribute("data-mdp-vi-table", "11|9|3");
+});
+
 test("Dyna-Q plans with a learned model, and misses a shortcut that opens later", async ({ page }) => {
   await page.goto("/reinforcement");
   // the reading guide lists the five tabs and opens one
