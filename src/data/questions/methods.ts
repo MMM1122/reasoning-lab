@@ -944,4 +944,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("A power or equivalence result holds for the alternative it assumed; another shape of difference can give a different answer.", "功效或等价结果只对它所假设的备择成立；另一种差异形状可能给出不同的答案。"),
     misconception: B("A bound computed under one pattern of differences applies to every pattern.", "在一种差异模式下算出的界限适用于每种模式。"),
   },
+  {
+    id: "meta-reasoning-38",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["calculation", "assumption"],
+    prompt: B(
+      "Two small windows went 3 wins to 1 loss and 1 win to 3 losses. Pearson's χ² for \"both share one win rate\" is 2 on 1 degree of freedom, and the χ² approximation gives p ≈ 0.16. The exact conditional test, listing every way 4 wins could fall into two groups of 4, gives p ≈ 0.49. For the six planned tests (18 to 43 decisive towers each) the two methods give 0.68 and 0.69. Which should be reported for the two windows, and why?",
+      "两个小窗口分别是 3 胜 1 负和 1 胜 3 负。“两者共享同一胜率”的 Pearson χ² 为 2，自由度 1，χ² 近似给出 p ≈ 0.16。精确条件检验列举 4 次胜利落入两个各 4 座的组的每一种方式，给出 p ≈ 0.49。对于六次计划检验（每次 18 到 43 座决定性的塔），两种方法给出 0.68 和 0.69。对这两个窗口应报告哪一个，为什么？",
+    ),
+    options: [
+      B("The exact p of 0.49: with an expected 2 wins and 2 losses per window the χ² approximation is unreliable, while the exact test needs no large counts; with larger counts, as in the planned tests, the two agree", "精确的 p = 0.49：每个窗口期望只有 2 胜 2 负，χ² 近似不可靠，而精确检验不需要大的计数；计数较大时（如计划检验），两者一致"),
+      B("The χ² p of 0.16, because a smaller p-value means a more powerful test", "χ² 的 p = 0.16，因为更小的 p 值意味着更有功效的检验"),
+      B("Their average, about 0.33, to balance the two methods", "两者的平均值约 0.33，以平衡两种方法"),
+      B("Neither: no test can be used with fewer than 30 cases", "都不报告：少于 30 个案例时不能使用任何检验"),
+    ],
+    answer: 0,
+    why: B(
+      "The χ² distribution is a large-count approximation to the statistic's real distribution. With expected counts of 2 per cell it misstates the tail badly, here by a factor of three. The exact test uses the real distribution of tables with the same margins, so it is right at any size. When counts are larger the approximation becomes good, which is why the planned tests' two values almost match.",
+      "χ² 分布是统计量真实分布的大计数近似。每格期望计数只有 2 时，它会严重错估尾部，这里相差三倍。精确检验使用具有相同边际的表格的真实分布，所以在任何规模下都正确。计数较大时近似会变好，这就是计划检验的两个值几乎相同的原因。",
+    ),
+    whyNot: B(
+      "A smaller p from a worse approximation is not extra power; it is a false-alarm rate above the stated one. Averaging a right and a wrong answer gives neither. And small samples can be tested: exact tests exist precisely for them, though they can only detect large effects.",
+      "来自更差近似的更小 p 值不是额外的功效；它意味着误报率高于所声明的水平。把对的和错的答案平均，得到的两者都不是。小样本也可以检验：精确检验正是为它们而存在的，只是它们只能发现大的效应。",
+    ),
+    assumption: B("The χ² approximation needs reasonably large expected counts in every cell; exact tests do not.", "χ² 近似要求每格的期望计数足够大；精确检验不需要。"),
+    misconception: B("The χ² p-value is accurate whatever the counts.", "无论计数多少，χ² 的 p 值都是准确的。"),
+  },
 ];

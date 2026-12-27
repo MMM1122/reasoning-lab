@@ -23,7 +23,31 @@ export const METHOD_SOURCES: Record<string, string> = {
   "meta-reasoning-35": "agree-power",
   "meta-reasoning-36": "gap-bound",
   "meta-reasoning-37": "patterns",
+  "meta-reasoning-38": "agree",
 };
 export const STUDY_PATH = "/meta-reasoning/study";
 /** The walkthrough-page link for a question, or null when its numbers do not come from the study. */
 export const methodSourceHref = (id: string) => (METHOD_SOURCES[id] ? `${STUDY_PATH}#${METHOD_SOURCES[id]}` : null);
+
+/** The walkthrough sections that questions quote, in page order, with their titles (decision titles match the page's). */
+export const SECTION_LABEL: Record<string, { en: string; zh: string }> = {
+  "decision-4": { en: "4. A new budget for the improved rule", zh: "4. 为改进规则开一份新预算" },
+  "decision-5": { en: "5. Estimate first, then ask again", zh: "5. 先估计，再问一次" },
+  "decision-6": { en: "6. A mechanism from one cell", zh: "6. 从一格里找到的机制" },
+  "decision-7": { en: "7. One rule for every budget, and its gap at 325", zh: "7. 一条适用于各预算的规则，以及它在 325 的缺口" },
+  "decision-8": { en: "8. Does it carry over to larger towers?", zh: "8. 它能推广到更大的积木塔吗？" },
+  "decision-10": { en: "10. Why not on 7 blocks, and a test of the answer", zh: "10. 为什么 7 块不行，以及对这个答案的检验" },
+  aware: { en: "The budget-aware estimate", zh: "随预算规则的估计" },
+  bottom: { en: "The bottom fifth of each size", zh: "每种尺寸的最低五分之一" },
+  fitted: { en: "Fitted deferral sets", zh: "拟合的让步集合" },
+  growth: { en: "More training seeds", zh: "更多训练种子" },
+  windows: { en: "Six windows of fresh towers", zh: "六个新塔窗口" },
+  hetero: { en: "Do the windows disagree?", zh: "各窗口是否不一致？" },
+  sizes: { en: "What the size results support", zh: "尺寸结果支持什么" },
+  runs: { en: "Wins and losses in seed order", zh: "按种子顺序的胜负" },
+  agree: { en: "Do the planned tests agree?", zh: "计划检验是否一致？" },
+  "agree-power": { en: "Could the agreement check see a gap?", zh: "一致性检验能看到差距吗？" },
+  "gap-bound": { en: "Which gaps the data rule out", zh: "数据排除了哪些差距" },
+  patterns: { en: "Other patterns of gaps", zh: "其他差距模式" },
+  next: { en: "What to test next", zh: "接下来检验什么" },
+};

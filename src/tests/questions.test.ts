@@ -242,8 +242,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are thirty-seven, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].map((n) => `meta-reasoning-${n}`));
+  it("are thirty-eight, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -397,6 +397,12 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     const off = pb[1].cases.map((c) => c.bound!);
     expect(RUNS_ROWS[off.indexOf(Math.max(...off))]).toMatchObject({ id: "lowtail7", blocks: 7, won: 15, lost: 3 });
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-37")!.answer).toBe(0);
+    // question 38: the two small windows, exact against the χ² approximation, and the planned tests where they agree
+    const two = heterogeneity([[3, 1], [1, 3]]);
+    expect([two.chi2, two.df, round(two.pApprox, 2), round(two.pExact, 2)]).toEqual([2, 1, 0.16, 0.49]);
+    const six = heterogeneity(RUNS_ROWS.map((r): [number, number] => [r.won, r.lost]));
+    expect([round(six.pApprox, 2), round(six.pExact, 2)]).toEqual([0.68, 0.69]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-38")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

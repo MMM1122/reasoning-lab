@@ -17,6 +17,7 @@ import { downloadJSON } from "@/lib/persistence/download";
 import { useMastery, MASTERY_LABEL } from "@/labs/knowledge-map/KnowledgeMap";
 import { useMyQuestions } from "@/store/myQuestions";
 import Link from "next/link";
+import { METHOD_SOURCES, SECTION_LABEL, STUDY_PATH } from "@/data/questions/sources";
 
 type Mode = "topic" | "mixed" | "timed" | "failure" | "review" | "incorrect" | "adaptive" | "mine";
 const REASON_LABEL: Record<AdaptiveReason, { en: string; zh: string }> = {
@@ -52,6 +53,7 @@ export function ExamLab() {
   const [mode, setMode] = useState<Mode>("topic");
   const [topic, setTopic] = useState("search");
   const [tag, setTag] = useState<QuestionTag | "all">("all");
+  const [section, setSection] = useState("all");
   const [seed, setSeed] = useState(1);
   const [session, setSession] = useState(0); // remount cards for a fresh attempt
   const [score, setScore] = useState({ answered: 0, correct: 0 });
@@ -66,6 +68,8 @@ export function ExamLab() {
       setMode("topic");
     }
     if (params.get("mode") === "mine") setMode("mine");
+    const sec = params.get("section");
+    if (sec && (sec === "none" || SECTION_LABEL[sec])) setSection(sec);
     setSeed(Math.floor(Math.random() * 1e6));
   }, []);
 
@@ -78,6 +82,7 @@ export function ExamLab() {
     switch (mode) {
       case "topic":
         qs = all.filter((q) => q.module === topic);
+        if (topic === "meta-reasoning" && section !== "all") qs = qs.filter((q) => (section === "none" ? !METHOD_SOURCES[q.id] : METHOD_SOURCES[q.id] === section));
         break;
       case "mixed":
         qs = shuffle(rng, course.slice()).slice(0, 12);
@@ -116,7 +121,7 @@ export function ExamLab() {
       }
     }
     return tag === "all" ? qs : qs.filter((q) => q.tags.includes(tag));
-  }, [mode, topic, seed, session, tag, all, mine]);
+  }, [mode, topic, seed, session, tag, all, mine, section]);
 
   const start = (m: Mode) => {
     setMode(m);
@@ -176,6 +181,26 @@ export function ExamLab() {
               {t("Research methods (sandbox, not course)", "研究方法（沙盒，非课程）")} ({all.filter((q) => q.module === "meta-reasoning").length})
             </option>
           </select>
+        )}
+        {mode === "topic" && topic === "meta-reasoning" && (
+          <select className={`${selectClass} min-w-0 max-w-full`} value={section} onChange={(e) => setSection(e.target.value)} aria-label={t("Walkthrough section", "演练页章节")}>
+            <option value="all">{t("every section", "所有章节")}</option>
+            {Object.keys(SECTION_LABEL)
+              .filter((k) => Object.values(METHOD_SOURCES).includes(k))
+              .map((k) => (
+              <option key={k} value={k}>
+                {tb(SECTION_LABEL[k])} ({Object.values(METHOD_SOURCES).filter((x) => x === k).length})
+              </option>
+            ))}
+            <option value="none">
+              {t("not from the study", "非来自这项研究")} ({all.filter((q) => q.module === "meta-reasoning" && !METHOD_SOURCES[q.id]).length})
+            </option>
+          </select>
+        )}
+        {mode === "topic" && topic === "meta-reasoning" && SECTION_LABEL[section] && (
+          <Link href={`${STUDY_PATH}#${section}`} className="text-accent underline" data-exam-section-link={section}>
+            {t("Read this section first →", "先读这一节 →")}
+          </Link>
         )}
         <select className={selectClass} value={tag} onChange={(e) => setTag(e.target.value as QuestionTag | "all")} aria-label={t("Question type", "题型")}>
           <option value="all">{t("all question types", "所有题型")}</option>

@@ -8,9 +8,9 @@ import { PatternBoundsView, plannedPatternBounds, patternBand, GapBoundView, pla
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { PATTERN_BOUNDS, AGREE_POWER_DETECTED, WINDOW_ROWS, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
-import { StudyPage, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
+import { GLOSSARY, StudyPage, studyDecisions, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 import { StudySummaryPage, studySummary, summaryMarkdown } from "@/labs/meta-reasoning/StudySummary";
-import { METHOD_SOURCES, methodSourceHref } from "@/data/questions/sources";
+import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref } from "@/data/questions/sources";
 import { QUESTIONS } from "@/data/questions/bank";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -580,6 +580,27 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(texts[1]).toContain("与你的预测一致");
     expect(texts[2]).toContain("目录");
     expect(texts.slice(0, 2).map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
+  });
+
+  it("the glossary and the walkthrough sections the Exam Lab filters by", () => {
+    const html = renderToStaticMarkup(createElement(StudyPage));
+    expect(html).toContain(`data-study-glossary="${GLOSSARY.length}"`);
+    expect(GLOSSARY).toHaveLength(9);
+    for (const g of GLOSSARY) for (const a of g.used) expect(html).toContain(`id="${a}"`);
+    // every section a question quotes has a label, and decision labels match the page's titles in both languages
+    const decisions = studyDecisions();
+    for (const a of new Set(Object.values(METHOD_SOURCES))) expect(SECTION_LABEL[a]).toBeDefined();
+    for (const [a, label] of Object.entries(SECTION_LABEL)) {
+      const m = /^decision-(\d+)$/.exec(a);
+      if (m) expect(label).toEqual({ en: `${m[1]}. ${decisions[Number(m[1]) - 1].title.en}`, zh: `${m[1]}. ${decisions[Number(m[1]) - 1].title.zh}` });
+      expect(html).toContain(`id="${a}"`);
+    }
+    const zh = visible(createElement(StudyPage));
+    expect(zh).toContain("这里用到的统计方法");
+    expect(zh).toContain("用于");
+    const en = studyMarkdown();
+    expect(en).toContain("- [Statistics used here](#glossary)");
+    expect(en).toContain("- **Exact sign test**: Counts only the towers where exactly one of two choices succeeded.");
   });
 
   it("bounds under three patterns of gaps, and the one-page summary in Markdown, in both languages", () => {

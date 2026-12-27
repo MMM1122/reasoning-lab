@@ -4,6 +4,7 @@ import { useT } from "@/hooks/useT";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
 import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
+import { SECTION_LABEL } from "@/data/questions/sources";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { PATTERN_LABEL, PatternBoundsView, GapBoundView, plannedGapBound, AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
@@ -233,6 +234,7 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", tb(BOUND_TEXT), "", t(`Gaps ruled out at 95% (three-and-three pattern, 1,000 sets per gap): from ${gb.bound ?? "—"}; smaller gaps cannot be ruled out.`, `在 95% 水平上排除的差距（三对三模式，每个差距 1,000 组）：从 ${gb.bound ?? "—"} 起；更小的差距无法排除。`));
   out.push("", tb(PATTERN_TEXT), "", `${t("Gaps ruled out at 95% by pattern (hardest placement)", "按模式在 95% 水平上排除的差距（最难排除的位置）")}: ${PATTERN_BOUNDS.map((b) => `${tb(PATTERN_LABEL[b.pattern])}: ${t("from", "从")} ${b.bound ?? "—"}`).join(" · ")}`);
   out.push("", `<a id="next"></a>`, t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
+  out.push("", `<a id="glossary"></a>`, t("## Statistics used here", "## 这里用到的统计方法"), "", ...GLOSSARY.map((g) => `- **${tb(g.term)}**: ${tb(g.def)}`));
   out.push("", `<a id="habits"></a>`, t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
 }
@@ -292,9 +294,68 @@ const STUDY_SECTIONS: { id: string; title: Text; md?: Text }[] = [
   { id: "sizes", title: { en: "What the size results support", zh: "尺寸结果支持什么" } },
   { id: "ledger", title: { en: "Seed ledger", zh: "种子台账" } },
   { id: "next", title: { en: "What to test next", zh: "接下来检验什么" } },
+  { id: "glossary", title: { en: "Statistics used here", zh: "这里用到的统计方法" } },
   { id: "habits", title: { en: "Habits worth keeping", zh: "值得保留的习惯" } },
 ];
 const sectionTitle = (id: string) => STUDY_SECTIONS.find((x) => x.id === id)!;
+
+/** The statistics the study uses: a one-line definition each, and the sections where it is used. */
+export const GLOSSARY: { id: string; term: Text; def: Text; used: string[] }[] = [
+  {
+    id: "sign",
+    term: { en: "Exact sign test", zh: "精确符号检验 (exact sign test)" },
+    def: { en: "Counts only the towers where exactly one of two choices succeeded. If neither choice is better, each such tower is a fair coin flip, so the p-value is an exact binomial tail.", zh: "只统计两种选择中恰好一种成功的积木塔。如果两种选择一样好，每座这样的塔都是一次公平的抛硬币，所以 p 值是精确的二项分布尾部概率。" },
+    used: ["decision-2"],
+  },
+  {
+    id: "alpha",
+    term: { en: "α, and an α budget shared by several tries", zh: "α 以及由几次尝试共享的 α 预算" },
+    def: { en: "α is the false-alarm rate a test allows: its chance of passing when there is no effect. A sequence of tries can split one α in advance, so the chance that any of them passes by luck stays at α.", zh: "α 是检验允许的误报率：在没有效应时通过的概率。一个尝试序列可以事先把一份 α 分给各次尝试，这样其中任何一次碰巧通过的概率仍保持在 α。" },
+    used: ["decision-3", "alpha"],
+  },
+  {
+    id: "holm",
+    term: { en: "Holm's correction", zh: "Holm 校正 (Holm's correction)" },
+    def: { en: "A step-down adjustment for m tests: compare the smallest p-value with α/m, the next with α/(m − 1), and so on, stopping at the first that fails. It keeps the chance of any false pass at α.", zh: "针对 m 个检验的逐步校正：把最小的 p 值与 α/m 比较，下一个与 α/(m − 1) 比较，依此类推，在第一个不通过处停止。它把出现任何误报的概率保持在 α。" },
+    used: ["alpha", "hetero"],
+  },
+  {
+    id: "shrink",
+    term: { en: "Shrinking a pilot toward one half", zh: "把预实验向一半收缩" },
+    def: { en: "Adding a pseudo-count a to both wins and losses (a = 4 here) pulls a pilot's share toward ½, allowing for the winner's curse before the pilot is used to size a test.", zh: "给胜和负各加上伪计数 a（这里 a = 4），把预实验的比例拉向 ½，以便在用它确定检验规模之前考虑“赢家诅咒”。" },
+    used: ["next"],
+  },
+  {
+    id: "power",
+    term: { en: "Power", zh: "功效 (power)" },
+    def: { en: "The chance that a test detects an effect of a given size. Where power is low, a non-significant result says little about effects of that size.", zh: "检验发现某个大小的效应的概率。功效低时，不显著的结果对那种大小的效应说明不了多少。" },
+    used: ["agree-power"],
+  },
+  {
+    id: "wilson",
+    term: { en: "Wilson interval", zh: "Wilson 区间 (Wilson interval)" },
+    def: { en: "A 95% confidence interval for a proportion that stays sensible with small counts and with shares near 0 or 1.", zh: "比例的 95% 置信区间，在计数小以及比例接近 0 或 1 时仍然合理。" },
+    used: ["windows", "agree"],
+  },
+  {
+    id: "runs",
+    term: { en: "Runs test", zh: "游程检验 (runs test)" },
+    def: { en: "Counts the streaks in a sequence of wins and losses. Too few streaks suggest that neighbouring cases are related. The exact version assumes every order is equally likely.", zh: "统计胜负序列中的串数。串太少说明相邻的情况相互关联。精确版本假设每种顺序的可能性相同。" },
+    used: ["runs"],
+  },
+  {
+    id: "homogeneity",
+    term: { en: "Test of homogeneity", zh: "同质性检验 (test of homogeneity)" },
+    def: { en: "Asks whether several groups share one success rate. Pearson's χ² measures how far the groups spread; the exact p-value lists every table with the same group sizes and total, so it needs no large counts.", zh: "询问几个组是否共享同一个成功率。皮尔逊 (Pearson) χ² 衡量各组分散的程度；精确 p 值列举具有相同组大小和总数的每张表，所以不需要大的计数。" },
+    used: ["hetero", "agree"],
+  },
+  {
+    id: "bound",
+    term: { en: "Gap bound", zh: "差距界限 (gap bound)" },
+    def: { en: "The gaps a non-significant result rules out: those under which results as close to agreement as the real ones would happen less than 5% of the time. It holds only for the pattern of gaps it assumes.", zh: "不显著的结果所排除的差距：在这些差距下，像真实结果这样接近一致的结果出现的概率低于 5%。它只对所假设的差距模式成立。" },
+    used: ["gap-bound", "patterns"],
+  },
+];
 
 const HETERO_TEXT: Text = {
   en: "The windows disagree in their counts. Do they disagree more than six random samples of the same towers would? A test of homogeneity, for each set and budget:",
@@ -434,6 +495,13 @@ export const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
 export function StudyPage() {
   const { t, tb, lang } = useT();
   const decisions = studyDecisions();
+  const anchorLabel = (a: string) => {
+    const m = /^decision-(\d+)$/.exec(a);
+    if (m) return `${m[1]}. ${tb(decisions[Number(m[1]) - 1].title)}`;
+    const sec = STUDY_SECTIONS.find((x) => x.id === a);
+    if (sec) return tb(sec.title);
+    return SECTION_LABEL[a] ? tb(SECTION_LABEL[a]) : a;
+  };
   const planned = decisions.flatMap((d) => d.rows).filter((r) => r.kind === "preregistered" || r.kind === "sequential");
   const passed = planned.filter((r) => rowVerdict(r) === "passes" || rowVerdict(r) === "stopped").length;
   return (
@@ -607,6 +675,30 @@ export function StudyPage() {
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(NEXT_TEXT)}</p>
         <NextTestView />
+      </section>
+      <section className="scroll-mt-20 space-y-2" id="glossary" data-study-glossary={GLOSSARY.length}>
+        <h2 className="font-serif text-xl text-fg">{tb(sectionTitle("glossary").title)}</h2>
+        <dl className="max-w-3xl space-y-2 text-[13.5px]">
+          {GLOSSARY.map((g) => (
+            <div key={g.id} id={`term-${g.id}`} className="scroll-mt-20" data-glossary-term={g.id}>
+              <dt className="font-medium text-fg">{tb(g.term)}</dt>
+              <dd>
+                {tb(g.def)}{" "}
+                <span className="text-muted">
+                  {t("Used in", "用于")}:{" "}
+                  {g.used.map((a, i) => (
+                    <span key={a}>
+                      {i > 0 && (lang === "zh" ? "、" : ", ")}
+                      <a href={`#${a}`} className="text-accent hover:underline">
+                        {anchorLabel(a)}
+                      </a>
+                    </span>
+                  ))}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </section>
       <section className="scroll-mt-20 space-y-2" id="habits">
         <h2 className="font-serif text-xl text-fg">{tb(sectionTitle("habits").title)}</h2>

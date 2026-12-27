@@ -1271,7 +1271,10 @@ test("the study walkthrough: the story links to it, and it lays out ten decision
   await expect(s.locator("[data-study-ledger] [data-ledger-verdict]")).toHaveAttribute("data-ledger-verdict", "fresh");
   await expect(s.locator("[data-lowend-split]")).toHaveAttribute("data-lowend-n", "14600|no");
   await expect(s.locator("[data-windows]")).toHaveAttribute("data-windows-pooled", "19/19,28/10,36/8|36/65,61/53,75/38");
-  await expect(s.locator("[data-study-toc]")).toHaveAttribute("data-study-toc", "17");
+  await expect(s.locator("[data-study-toc]")).toHaveAttribute("data-study-toc", "18");
+  await expect(s.locator("[data-study-glossary]")).toHaveAttribute("data-study-glossary", "9");
+  await s.locator('[data-glossary-term="runs"]').getByRole("link", { name: "Wins and losses in seed order" }).click();
+  await expect(page.locator("#runs")).toBeInViewport();
   await expect(s.locator("[data-window-hetero]")).toHaveAttribute("data-window-hetero-held", "0");
   await expect(s.locator("[data-planned-agree]")).toHaveAttribute("data-planned-agree", "3.15|0.69");
   await expect(s.locator("[data-agree-power]")).toHaveAttribute("data-agree-power", "0:45/1000|0.1:193/1000|0.2:736/1000|0.3:996/1000");
@@ -2065,10 +2068,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirty-seven checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirty-eight checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(37);
+  await expect(page.locator("fieldset")).toHaveCount(38);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2079,6 +2082,14 @@ test("the Exam Lab's research-methods topic: thirty-seven checked questions on p
   await expect(holm).toContainText("Incorrect.");
   await expect(holm).toContainText("0.05 / 3");
   await expect(page.locator("[data-question-source]")).toHaveCount(0);
+  await page.getByLabel("Walkthrough section").selectOption("windows");
+  await expect(page.locator("fieldset")).toHaveCount(2);
+  await expect(page.locator('[data-exam-section-link="windows"]')).toHaveAttribute("href", "/meta-reasoning/study#windows");
+  await page.getByLabel("Walkthrough section").selectOption("none");
+  await expect(page.locator("fieldset")).toHaveCount(17);
+  await expect(page.locator("[data-exam-section-link]")).toHaveCount(0);
+  await page.getByLabel("Walkthrough section").selectOption("all");
+  await expect(page.locator("fieldset")).toHaveCount(38);
   const large = page.locator("fieldset", { hasText: "What does p = 0.69 support?" });
   await large.getByRole("button", { name: /probably do not differ by as much as 0\.3/ }).click();
   await large.getByRole("button", { name: "Check answer" }).click();
