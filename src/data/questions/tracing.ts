@@ -810,4 +810,23 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Updates happen in the order the transitions occur, and the target at a terminal transition is just r.", "更新按转移发生的顺序进行；终止转移的目标值就是 r。"),
     misconception: B("Reward propagates to every earlier state within one episode. One-step Q-learning moves it back one step per visit.", "奖励在一个回合内就会传播到所有更早的状态。一步 Q 学习每次访问只把它向后传播一步。"),
   },
+  {
+    id: "reinforcement-10",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["tracing", "comparison"],
+    tolerance: 0.001,
+    prompt: B(
+      "SARSA with α = 0.5 and γ = 1. The agent is in s with Q(s, East) = −5, moves East, gets reward −1 and lands in s′, where Q(s′, ·) is North −4, East −2, South −10, West −6. Exploring, it picks North as its next action. What does SARSA set Q(s, East) to?",
+      "SARSA，α = 0.5，γ = 1。智能体位于 s，Q(s, 东) = −5，向东移动，获得奖励 −1，到达 s′，其中 Q(s′, ·) 为 北 −4、东 −2、南 −10、西 −6。由于探索，它选择北作为下一个动作。SARSA 把 Q(s, 东) 设为多少？",
+    ),
+    answer: -5,
+    why: B(
+      "SARSA's target uses the action it will really take: −1 + 1 · Q(s′, North) = −1 − 4 = −5. The update is −5 + 0.5 · (−5 − (−5)) = −5, so the value does not move. Q-learning would use the best action instead, −1 + (−2) = −3, and set Q(s, East) to −5 + 0.5 · 2 = −4.",
+      "SARSA 的目标使用它真正要采取的动作：−1 + 1 · Q(s′, 北) = −1 − 4 = −5。更新为 −5 + 0.5 · (−5 − (−5)) = −5，所以值不变。Q-learning 则会用最佳动作，−1 + (−2) = −3，把 Q(s, 东) 设为 −5 + 0.5 · 2 = −4。",
+    ),
+    whyNot: B("−4 is Q-learning's answer (it bootstraps from the greedy East). −3 is Q-learning's target, not the updated value. −8 bootstraps from South, the worst action, which was not chosen.", "−4 是 Q-learning 的答案（它从贪婪的东自举）。−3 是 Q-learning 的目标，不是更新后的值。−8 是从最差的动作南自举，而南并没有被选中。"),
+    assumption: B("SARSA chooses the next action before updating, and its target uses that action's Q-value.", "SARSA 在更新之前选好下一个动作，其目标使用该动作的 Q 值。"),
+    misconception: B("SARSA and Q-learning make the same update. They differ exactly when the next action is exploratory.", "SARSA 与 Q-learning 的更新相同。它们恰恰在下一个动作是探索性动作时不同。"),
+  },
 ];

@@ -2,7 +2,7 @@
  * Reinforcement learning: multi-armed bandits (greedy, ε-greedy, UCB1) and tabular Q-learning.
  */
 import { gaussian, mulberry32, type RNG } from "@/lib/random/rng";
-import { ACTIONS, transitions, type Action, type GridMDP } from "./mdp";
+import { ACTIONS, parseGrid, transitions, type Action, type GridMDP } from "./mdp";
 
 /* ---------------- Bandits ---------------- */
 
@@ -150,7 +150,78 @@ export interface QLearningResult {
   lastTransitions: QTransition[];
 }
 
+/**
+ * One SARSA update, for the action a' the agent will actually take next (on-policy).
+ *   non-terminal s':  Q(s,a) ← Q(s,a) + α [ r + γ Q(s',a') − Q(s,a) ]
+ *   terminal s':      Q(s,a) ← Q(s,a) + α [ r − Q(s,a) ]
+ */
+export function sarsaUpdate(Q: QTable, s: [number, number], a: Action, r: number, s2: [number, number], a2: Action, terminal: boolean, alpha: number, gamma: number): QTransition {
+  const oldQ = Q[key(...s)][a];
+  const target = terminal ? r : r + gamma * Q[key(...s2)][a2];
+  const newQ = oldQ + alpha * (target - oldQ);
+  Q[key(...s)][a] = newQ;
+  return { s, a, r, s2, terminal, target, oldQ, newQ };
+}
+
+/** A small cliff walk: the bottom row between start and goal is a cliff (−100, episode ends); every step costs 1; moves are deterministic. */
+export const CLIFF = { layout: ["........", "........", "........", ".PPPPPPG"], rewards: { P: -100, G: 0 }, gamma: 1, pIntended: 1, stepReward: -1, start: [3, 0] as [number, number] };
+
+/** The path the greedy policy of Q follows from start (most likely outcome of each move), stopping at a terminal cell, a repeat or maxSteps. */
+export function greedyPath(m: GridMDP, Q: QTable, start: [number, number], maxSteps = 60): [number, number][] {
+  const path: [number, number][] = [start];
+  const seen = new Set([key(...start)]);
+  let [r, c] = start;
+  for (let k = 0; k < maxSteps && !m.cells[r][c].terminal; k++) {
+    const o = transitions(m, r, c, argmaxQ(Q[key(r, c)])).reduce((a, b) => (b.p > a.p ? b : a));
+    [r, c] = [o.r, o.c];
+    path.push([r, c]);
+    if (seen.has(key(r, c))) break;
+    seen.add(key(r, c));
+  }
+  return path;
+}
+
+export interface CliffRun {
+  /** mean reward per episode over the last 100 episodes, while still exploring */
+  avgLast: number;
+  /** episodes that ended in the cliff */
+  falls: number;
+  /** the greedy policy's path after training */
+  path: [number, number][];
+  /** reward per episode, moving average over 20 episodes */
+  curve: number[];
+}
+
+/** Q-learning and SARSA on the same cliff with the same settings and seed. */
+export function cliffComparison(seed = 1, episodes = 500, epsilon = 0.1, alpha = 0.5): { m: GridMDP; q: CliffRun; sarsa: CliffRun } {
+  const m = parseGrid(CLIFF.layout, CLIFF.rewards, { gamma: CLIFF.gamma, pIntended: CLIFF.pIntended, stepReward: CLIFF.stepReward });
+  const cfg = { alpha, gamma: CLIFF.gamma, epsilon, episodes, maxStepsPerEpisode: 200, start: CLIFF.start, seed };
+  const summarise = (res: QLearningResult): CliffRun => {
+    const rewards = res.episodes.map((e) => e.totalReward);
+    const tail = rewards.slice(-100);
+    return {
+      avgLast: tail.reduce((a, b) => a + b, 0) / tail.length,
+      falls: res.episodes.filter((e) => e.reachedTerminal && m.cells[e.trajectory.at(-1)![0]][e.trajectory.at(-1)![1]].reward < 0).length,
+      path: greedyPath(m, res.Q, CLIFF.start),
+      curve: rewards.map((_, i) => {
+        const w = rewards.slice(Math.max(0, i - 19), i + 1);
+        return w.reduce((a, b) => a + b, 0) / w.length;
+      }),
+    };
+  };
+  return { m, q: summarise(qLearning(m, cfg)), sarsa: summarise(sarsa(m, cfg)) };
+}
+
 export function qLearning(m: GridMDP, cfg: QLearningConfig): QLearningResult {
+  return tdControl(m, cfg, "q");
+}
+
+/** SARSA: like Q-learning, but its target uses the next action it really takes (ε-greedy), not the greedy one. */
+export function sarsa(m: GridMDP, cfg: QLearningConfig): QLearningResult {
+  return tdControl(m, cfg, "sarsa");
+}
+
+function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa"): QLearningResult {
   const rng = mulberry32(cfg.seed);
   const Q = emptyQ(m);
   const episodes: Episode[] = [];
@@ -164,11 +235,20 @@ export function qLearning(m: GridMDP, cfg: QLearningConfig): QLearningResult {
       done = false;
     const traj: [number, number][] = [[r, c]];
     const trans: QTransition[] = [];
+    const choose = (r: number, c: number): Action => (rng() < cfg.epsilon ? ACTIONS[Math.floor(rng() * 4)] : argmaxQ(Q[key(r, c)], rng));
+    // Q-learning chooses each action when it is taken; SARSA has already chosen it, for its previous update
+    let next: Action | null = null;
     while (!done && steps < cfg.maxStepsPerEpisode) {
-      const a = rng() < cfg.epsilon ? ACTIONS[Math.floor(rng() * 4)] : argmaxQ(Q[key(r, c)], rng);
+      const a: Action = next ?? choose(r, c);
+      next = null;
       const nx = sampleTransition(m, r, c, a, rng);
       done = m.cells[nx.r][nx.c].terminal;
-      trans.push(qUpdate(Q, [r, c], a, nx.reward, [nx.r, nx.c], done, cfg.alpha, cfg.gamma));
+      if (rule === "q") trans.push(qUpdate(Q, [r, c], a, nx.reward, [nx.r, nx.c], done, cfg.alpha, cfg.gamma));
+      else {
+        const a2: Action = done ? a : choose(nx.r, nx.c);
+        trans.push(sarsaUpdate(Q, [r, c], a, nx.reward, [nx.r, nx.c], a2, done, cfg.alpha, cfg.gamma));
+        next = a2;
+      }
       total += nx.reward * Math.pow(cfg.gamma, steps);
       r = nx.r;
       c = nx.c;

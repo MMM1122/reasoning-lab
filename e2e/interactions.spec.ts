@@ -2839,3 +2839,21 @@ test("the selection study on one page: the planned tests, the checks, and a link
   await page.getByRole("link", { name: "The full walkthrough →" }).click();
   await expect(page.locator("[data-study-page]")).toBeVisible();
 });
+
+test("the cliff walk compares SARSA with Q-learning after a prediction", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Cliff: SARSA vs Q-learning" }).click();
+  const cliff = page.locator("[data-cliff]");
+  await expect(cliff).toHaveAttribute("data-cliff", "q:-27.3|90|9;sarsa:-17.3|31|13");
+  await expect(cliff.locator("[data-cliff-results]")).toHaveCount(0);
+  await cliff.getByRole("button", { name: "SARSA", exact: true }).click();
+  await cliff.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(cliff.getByText(/^Correct\./)).toBeVisible();
+  const res = cliff.locator("[data-cliff-results]");
+  await expect(res.getByRole("img", { name: "Q-learning's greedy path: 9 steps, along the edge" })).toBeVisible();
+  await expect(res.getByRole("img", { name: "SARSA's greedy path: 13 steps, away from the edge" })).toBeVisible();
+  await expect(res.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Reward per episode while exploring");
+  const rows = res.locator("[data-cliff-table] tbody tr");
+  await expect(rows.nth(0)).toHaveText(/Q-learning\s*-27\.3\s*90\s*9 steps/);
+  await expect(rows.nth(1)).toHaveText(/SARSA\s*-17\.3\s*31\s*13 steps/);
+});

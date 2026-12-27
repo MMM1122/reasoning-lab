@@ -7,7 +7,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
 import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate } from "@/lib/algorithms/rl";
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
@@ -244,6 +244,17 @@ describe("question bank", () => {
       }
       expect(Q["0,0"].E).toBeCloseTo(ans("reinforcement-9"), 12);
       expect(Q["0,1"].E).toBeCloseTo(7.5, 12);
+    });
+    it("reinforcement-10: one SARSA update against the Q-learning update for the same step", () => {
+      const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
+      const mk = () => {
+        const Q = emptyQ(m);
+        Q["0,0"].E = -5;
+        Q["0,1"] = { N: -4, E: -2, S: -10, W: -6 };
+        return Q;
+      };
+      expect(sarsaUpdate(mk(), [0, 0], "E", -1, [0, 1], "N", false, 0.5, 1).newQ).toBeCloseTo(ans("reinforcement-10"), 12);
+      expect(qUpdate(mk(), [0, 0], "E", -1, [0, 1], false, 0.5, 1).newQ).toBeCloseTo(-4, 12);
     });
   });
 });

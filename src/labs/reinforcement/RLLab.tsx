@@ -13,6 +13,7 @@ import { toCSV } from "@/lib/statistics/stats";
 import { mulberry32 } from "@/lib/random/rng";
 import { download } from "@/lib/persistence/download";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CliffLab } from "./CliffLab";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
   { id: "greedy", en: "Greedy", zh: "贪婪", color: "var(--error)" },
@@ -345,7 +346,7 @@ export function QLearningLab({ init }: { init?: QCfg } = {}) {
 
 export function RLTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"bandit" | "q">("bandit");
+  const [tab, setTab] = useState<"bandit" | "q" | "cliff">("bandit");
   const [init, setInit] = useState<{ k: number; b?: BanditCfg; q?: QCfg }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<BanditCfg & QCfg>("reinforcement");
@@ -359,15 +360,18 @@ export function RLTabs() {
   }, []);
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button className={tab === "bandit" ? btnActive : buttonClass} onClick={() => setTab("bandit")}>
           {t("Multi-armed bandit", "多臂老虎机")}
         </button>
         <button className={tab === "q" ? btnActive : buttonClass} onClick={() => setTab("q")}>
           {t("Gridworld Q-learning", "网格世界 Q-learning")}
         </button>
+        <button className={tab === "cliff" ? btnActive : buttonClass} onClick={() => setTab("cliff")}>
+          {t("Cliff: SARSA vs Q-learning", "悬崖：SARSA 对 Q-learning")}
+        </button>
       </div>
-      <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : <QLearningLab key={init.k} init={init.q} />}</Fade>
+      <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : <CliffLab />}</Fade>
     </div>
   );
 }
