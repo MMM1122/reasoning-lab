@@ -18,7 +18,7 @@ describe("Chinese explanations", () => {
   it("translate every search frame for every algorithm and preset", () => {
     const texts: string[] = [];
     for (const p of GRAPH_PRESETS)
-      for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar", "iddfs", "idastar"] as SearchAlgorithm[])
+      for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar", "iddfs", "idastar", "bibfs"] as SearchAlgorithm[])
         for (const mode of ["graph", "tree"] as const)
           texts.push(...runSearch({ graph: p.graph, start: p.start, goal: p.goal, algorithm, heuristic: p.heuristic ?? euclidHeuristic(p.graph, p.goal, 10), mode, maxExpansions: 60 }).map((f) => f.explanation));
     check(texts);

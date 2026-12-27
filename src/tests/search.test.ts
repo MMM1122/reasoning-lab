@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId, bfsGenerated, iddfsGenerated, frontierGrowth, uniformTree } from "@/lib/algorithms/search";
+import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId, bfsGenerated, iddfsGenerated, frontierGrowth, uniformTree, pathCost } from "@/lib/algorithms/search";
 import { GRAPH_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
 
@@ -65,7 +65,7 @@ describe("search", () => {
   });
   it("reports failure for an unreachable goal", () => {
     const g: SearchGraph = { nodes: [N("S"), N("A"), N("G")], edges: [{ from: "S", to: "A", cost: 1 }] };
-    for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar", "iddfs", "idastar"] as const) {
+    for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar", "iddfs", "idastar", "bibfs"] as const) {
       expect(last(runSearch({ graph: g, start: "S", goal: "G", heuristic: {}, mode: "graph", algorithm })).state.status).toBe("failed");
     }
   });
@@ -195,6 +195,49 @@ describe("search", () => {
     expect(rows.map((r) => r.iddfsGenerated)).toEqual(rows.map((r) => Array.from({ length: r.depth + 1 }, (_, L) => 2 ** (L + 1) - 1).reduce((a, b) => a + b, 0)));
     expect(rows.map((r) => r.iddfsGenerated)).toEqual(rows.map((r) => iddfsGenerated(2, r.depth)));
     expect(uniformTree(3, 2).nodes).toHaveLength(13);
+  });
+  it("bidirectional BFS finds a fewest-edge path, like BFS, on the presets and on random directed and undirected graphs", () => {
+    const edges = (x: string[] | null) => (x ? x.length - 1 : null);
+    const cases: { graph: SearchGraph; start: string; goal: string }[] = GRAPH_PRESETS.map((p) => ({ graph: p.graph, start: p.start, goal: p.goal }));
+    const rng = mulberry32(92);
+    for (let k = 0; k < 60; k++) {
+      const n = 6 + Math.floor(rng() * 8);
+      const nodes = Array.from({ length: n }, (_, i) => N(`n${i}`));
+      const es: SearchGraph["edges"] = [];
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && (k % 2 === 0 || i < j) && rng() < 0.22) es.push({ from: `n${i}`, to: `n${j}`, cost: 1 + Math.floor(rng() * 5) });
+      cases.push({ graph: { nodes, edges: es, directed: k % 2 === 0 }, start: "n0", goal: `n${n - 1}` });
+    }
+    let found = 0;
+    for (const c of cases) {
+      const bfs = last(runSearch({ ...c, heuristic: {}, mode: "graph", algorithm: "bfs", maxExpansions: 5000 })).state;
+      const bi = last(runSearch({ ...c, heuristic: {}, mode: "graph", algorithm: "bibfs", maxExpansions: 5000 })).state;
+      expect(bi.status).toBe(bfs.status);
+      expect(edges(bi.solution)).toBe(edges(bfs.solution));
+      if (bi.status === "found") {
+        found++;
+        // a real path: every step follows an edge, from the start to the goal, with its cost added up
+        expect([bi.solution![0], bi.solution!.at(-1)]).toEqual([c.start, c.goal]);
+        expect(Number.isFinite(pathCost(c.graph, bi.solution!))).toBe(true);
+        expect(bi.solutionCost).toBe(pathCost(c.graph, bi.solution!));
+        expect(bi.expanded).toBeLessThanOrEqual(bfs.expanded + 1);
+      }
+    }
+    expect(found).toBeGreaterThan(30);
+    const same = last(runSearch({ ...base, goal: "S", algorithm: "bibfs" })).state;
+    expect([same.status, same.solution, same.solutionCost]).toEqual(["found", ["S"], 0]);
+  });
+  it("bidirectional BFS on a binary tree climbs from the goal and expands a handful of nodes where BFS expands hundreds", () => {
+    const tree = uniformTree(2, 8);
+    const cfg = { graph: tree, start: "t0", goal: tree.nodes.at(-1)!.id, heuristic: {}, mode: "graph" as const, maxExpansions: 5000 };
+    const bfs = last(runSearch({ ...cfg, algorithm: "bfs" })).state;
+    const frames = runSearch({ ...cfg, algorithm: "bibfs" });
+    const bi = last(frames).state;
+    expect(bi.solution).toEqual(bfs.solution);
+    expect(bfs.expanded).toBe(510);
+    // the root once forward, then the goal and its six ancestors below depth 1 backward
+    expect(bi.expanded).toBe(8);
+    expect(bi.meet).toBe("t2");
+    expect(frames.some((f) => f.state.frontier.some((e) => e.back))).toBe(true);
   });
   it("playback frames are immutable snapshots", () => {
     const frames = runSearch({ ...base, algorithm: "ucs" });

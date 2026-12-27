@@ -35,6 +35,15 @@ test("search lab: playback runs to the end, steps back and resets", async ({ pag
   await expect(page.getByText("IDA* (bound on f, goal test on pop)")).toBeVisible();
   await page.getByRole("button", { name: "Run to end" }).first().click();
   await expect(page.getByText("f bound", { exact: true })).toBeVisible();
+
+  // bidirectional BFS marks its backward paths and names the join
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("bibfs");
+  await expect(page.getByText("Bidirectional BFS (layer by layer)")).toBeVisible();
+  await page.getByRole("button", { name: "Step forward" }).first().click();
+  await expect(page.getByRole("cell", { name: /^← / }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Run to end" }).first().click();
+  await expect(page.getByText("join", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Join at \S+: return path/)).toBeVisible();
 });
 
 test("saved experiment can be reopened from the notebook with the same configuration", async ({ page }) => {

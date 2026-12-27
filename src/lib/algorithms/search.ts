@@ -4,7 +4,7 @@
  */
 import type { SimulationFrame } from "@/lib/simulation/types";
 
-export type SearchAlgorithm = "bfs" | "dfs" | "ucs" | "greedy" | "astar" | "iddfs" | "idastar";
+export type SearchAlgorithm = "bfs" | "dfs" | "ucs" | "greedy" | "astar" | "iddfs" | "idastar" | "bibfs";
 export type SearchMode = "graph" | "tree";
 
 export interface GraphNode {
@@ -43,6 +43,8 @@ export interface FrontierEntry {
   h: number;
   f: number;
   order: number;
+  /** bidirectional search: an entry of the backward search, whose path runs from the goal back to this node */
+  back?: boolean;
 }
 
 export type SearchStatus = "running" | "found" | "failed" | "limit";
@@ -65,6 +67,8 @@ export interface SearchState {
   depthLimit?: number;
   /** IDA* only: the current bound on f = g + h */
   fBound?: number;
+  /** bidirectional search only: the node where the two searches joined */
+  meet?: string;
 }
 
 export const SEARCH_PSEUDOCODE = [
@@ -92,6 +96,19 @@ export const IDDFS_PSEUDOCODE = [
   "        for each neighbor m of n (graph search: not already on path):",
   "            frontier.push(⟨path, m⟩)",
   "    if not cut: return failure        // nothing lies deeper",
+];
+
+/** Bidirectional breadth-first search: one layer at a time from whichever side has the smaller frontier. */
+export const BIBFS_PSEUDOCODE = [
+  "frontierF ← { start };  frontierB ← { goal };  each side remembers what it reached",
+  "while both frontiers are non-empty:",
+  "    side ← the side with the smaller frontier",
+  "    for each node n in that side's current layer:",
+  "        for each neighbour m of n (predecessors on the backward side):",
+  "            if m is new to this side: remember it and push it",
+  "            if the other side reached m: keep the shortest join",
+  "    if a join was found: return the shortest joined path",
+  "return failure",
 ];
 
 /** IDA*: depth-first search bounded by f = g + h, restarted with the smallest f that went over the bound. */
@@ -132,7 +149,7 @@ function priority(alg: SearchAlgorithm, e: FrontierEntry): number {
 
 /** Remove the entry that the algorithm's policy selects. Ties broken by insertion order (FIFO). */
 function popIndex(alg: SearchAlgorithm, frontier: FrontierEntry[]): number {
-  if (alg === "bfs") {
+  if (alg === "bfs" || alg === "bibfs") {
     let best = 0;
     for (let i = 1; i < frontier.length; i++) if (frontier[i].order < frontier[best].order) best = i;
     return best;
@@ -154,7 +171,7 @@ function popIndex(alg: SearchAlgorithm, frontier: FrontierEntry[]): number {
 /** Sort frontier for display: first element is the one that will be popped next. */
 export function displayFrontier(alg: SearchAlgorithm, frontier: FrontierEntry[]): FrontierEntry[] {
   const f = frontier.slice();
-  if (alg === "bfs") return f.sort((a, b) => a.order - b.order);
+  if (alg === "bfs" || alg === "bibfs") return f.sort((a, b) => a.order - b.order);
   if (alg === "dfs" || alg === "iddfs" || alg === "idastar") return f.sort((a, b) => b.order - a.order);
   return f.sort((a, b) => priority(alg, a) - priority(alg, b) || a.order - b.order);
 }
@@ -162,6 +179,7 @@ export function displayFrontier(alg: SearchAlgorithm, frontier: FrontierEntry[])
 export function runSearch(cfg: SearchConfig): SimulationFrame<SearchState>[] {
   if (cfg.algorithm === "iddfs") return runIterativeDeepening(cfg);
   if (cfg.algorithm === "idastar") return runIdaStar(cfg);
+  if (cfg.algorithm === "bibfs") return runBidirectional(cfg);
   const { graph, start, goal, algorithm, heuristic, mode } = cfg;
   const maxExp = cfg.maxExpansions ?? 400;
   const reopen = cfg.allowReopen ?? (algorithm === "astar" || algorithm === "ucs");
@@ -483,6 +501,137 @@ function runIdaStar(cfg: SearchConfig): SimulationFrame<SearchState>[] {
       justAdded: added.map((a) => a.node),
     };
     push(8, added.length ? `Expand ${cur.node}: add ${added.map((a) => `${a.node}(g=${fmt(a.g)}, h=${fmt(a.h)})`).join(", ")}.` : `Expand ${cur.node}: no new paths to add.`);
+  }
+  return frames;
+}
+
+/** Nodes with an edge into id (the backward search's neighbours); on an undirected graph these are its neighbours. */
+export function predecessors(graph: SearchGraph, id: string): { to: string; cost: number }[] {
+  const out: { to: string; cost: number }[] = [];
+  for (const e of graph.edges) {
+    if (e.to === id) out.push({ to: e.from, cost: e.cost });
+    else if (!graph.directed && e.from === id) out.push({ to: e.to, cost: e.cost });
+  }
+  return out;
+}
+
+/** The cost of walking a path, taking the cheapest edge between each pair of consecutive nodes. */
+export function pathCost(graph: SearchGraph, path: string[]): number {
+  let c = 0;
+  for (let i = 1; i < path.length; i++) c += Math.min(...neighbors(graph, path[i - 1]).filter((x) => x.to === path[i]).map((x) => x.cost));
+  return c;
+}
+
+/**
+ * Bidirectional breadth-first search. A forward search from the start and a backward search from the goal (along
+ * edges in reverse) each grow one whole layer at a time, the side with the smaller frontier first. A layer that reaches
+ * a node the other side has reached ends the search, and the shortest of the joins found in that layer is returned, so
+ * the path has the fewest edges. Both sides remember what they reached, in tree mode too.
+ */
+function runBidirectional(cfg: SearchConfig): SimulationFrame<SearchState>[] {
+  const { graph, start, goal } = cfg;
+  const maxExp = cfg.maxExpansions ?? 400;
+  const frames: SimulationFrame<SearchState>[] = [];
+  let order = 0;
+  const side = { F: { dist: { [start]: 0 } as Record<string, number>, parent: { [start]: null } as Record<string, string | null> }, B: { dist: { [goal]: 0 } as Record<string, number>, parent: { [goal]: null } as Record<string, string | null> } };
+  const entry = (node: string, path: string[], back: boolean): FrontierEntry => ({ node, path, g: path.length - 1, h: 0, f: path.length - 1, order: order++, ...(back ? { back: true } : {}) });
+  let state: SearchState = {
+    frontier: start === goal ? [entry(start, [start], false)] : [entry(start, [start], false), entry(goal, [goal], true)],
+    explored: {},
+    current: null,
+    parents: { [start]: null },
+    expanded: 0,
+    maxFrontier: start === goal ? 1 : 2,
+    reopened: 0,
+    generated: start === goal ? 1 : 2,
+    status: "running",
+    solution: null,
+    solutionCost: null,
+    justAdded: start === goal ? [start] : [start, goal],
+  };
+  const push = (activeLine: number, explanation: string) => {
+    frames.push({ step: frames.length, state, activeLine, explanation, metrics: { expanded: state.expanded, frontier: state.frontier.length, maxFrontier: state.maxFrontier, generated: state.generated, reopened: 0 } });
+  };
+  if (start === goal) {
+    state = { ...state, status: "found", solution: [start], solutionCost: 0, meet: start };
+    push(7, `${start} is the goal. Return path ${start} with cost 0.`);
+    return frames;
+  }
+  push(0, `Initialize the forward frontier with ${start} and the backward frontier with ${goal}.`);
+  const name = (back: boolean) => (back ? "backward" : "forward");
+  const pathTo = (s: "F" | "B", n: string) => {
+    const out: string[] = [];
+    for (let x: string | null = n; x !== null; x = side[s].parent[x]) out.push(x);
+    return out; // from n back to the side's root
+  };
+
+  while (true) {
+    const fF = state.frontier.filter((e) => !e.back);
+    const fB = state.frontier.filter((e) => e.back);
+    if (fF.length === 0 || fB.length === 0) {
+      state = { ...state, current: null, status: "failed", justAdded: [] };
+      push(8, `The ${name(fF.length > 0)} frontier is empty: the two searches cannot meet. No solution exists.`);
+      break;
+    }
+    const back = fB.length < fF.length;
+    const s: "F" | "B" = back ? "B" : "F";
+    const other: "F" | "B" = back ? "F" : "B";
+    const layer = (back ? fB : fF).slice().sort((a, b) => a.order - b.order);
+    const depth = layer[0].path.length - 1;
+    push(2, `Expand the ${name(back)} layer at depth ${depth} (${layer.length} node${layer.length === 1 ? "" : "s"}): it is the smaller frontier.`);
+    let best: { len: number; n: string; m: string } | null = null;
+    let stopped = false;
+    for (const cur of layer) {
+      if (state.expanded >= maxExp) {
+        state = { ...state, status: "limit", justAdded: [] };
+        push(1, `Expansion budget of ${maxExp} reached. The search was stopped (it may never terminate).`);
+        stopped = true;
+        break;
+      }
+      const added: FrontierEntry[] = [];
+      const joins: string[] = [];
+      for (const { to } of back ? predecessors(graph, cur.node) : neighbors(graph, cur.node)) {
+        if (!(to in side[s].dist)) {
+          side[s].dist[to] = depth + 1;
+          side[s].parent[to] = cur.node;
+          added.push(entry(to, [...cur.path, to], back));
+        }
+        if (to in side[other].dist) {
+          const len = depth + 1 + side[other].dist[to];
+          joins.push(to);
+          if (!best || len < best.len) best = { len, n: cur.node, m: to };
+        }
+      }
+      const frontier = [...state.frontier.filter((e) => e.order !== cur.order), ...added];
+      const parents = { ...state.parents };
+      if (!back) for (const a of added) parents[a.node] = cur.node;
+      state = {
+        ...state,
+        frontier,
+        current: cur,
+        parents,
+        explored: { ...state.explored, [cur.node]: depth },
+        expanded: state.expanded + 1,
+        generated: state.generated + added.length,
+        maxFrontier: Math.max(state.maxFrontier, frontier.length),
+        justAdded: added.map((a) => a.node),
+      };
+      const joinText = joins.length ? ` ${[...new Set(joins)].join(", ")} was reached from the other side: a join.` : "";
+      push(joins.length ? 6 : 5, (added.length ? `Expand ${cur.node} (${name(back)}): add ${added.map((a) => a.node).join(", ")}.` : `Expand ${cur.node} (${name(back)}): no new nodes to add.`) + joinText);
+    }
+    if (stopped) break;
+    if (best) {
+      // forward part ends at the meeting node on the forward side; the backward part runs from there to the goal
+      const fwdEnd = back ? best.m : best.n;
+      const bwdStart = back ? best.n : best.m;
+      const forward = pathTo("F", fwdEnd).reverse();
+      const backward = pathTo("B", bwdStart);
+      const path = fwdEnd === bwdStart ? [...forward, ...backward.slice(1)] : [...forward, ...backward];
+      const meet = best.m;
+      state = { ...state, current: null, status: "found", solution: path, solutionCost: pathCost(graph, path), meet, justAdded: [] };
+      push(7, `The ${name(back)} layer at depth ${depth} is complete. Join at ${meet}: return path ${path.join(" → ")} with ${path.length - 1} edges and cost ${fmt(pathCost(graph, path))}.`);
+      break;
+    }
   }
   return frames;
 }

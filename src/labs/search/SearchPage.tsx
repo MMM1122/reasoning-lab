@@ -125,7 +125,8 @@ export function SearchPage() {
             "一致性进一步保证：沿路径 f 不减（f(m) = g(n) + c + h(m) ≥ g(n) + h(n) = f(n)），因此 A* 首次扩展某节点时已找到到它的最便宜路径。这正是图搜索中剪掉已扩展节点安全的原因。",
           )}
         </Callout>
-        <table className="my-3 w-full border border-line text-sm">
+        <div className="my-3 overflow-x-auto">
+        <table className="w-full border border-line text-sm">
           <thead className="bg-surface font-mono text-[11px] text-muted">
             <tr>
               <th className="px-2 py-1 text-left">{t("algorithm", "算法")}</th>
@@ -141,6 +142,7 @@ export function SearchPage() {
               ["DFS", t("no (cycles, infinite depth)", "否（环、无限深度）"), t("no", "否"), "O(b^m)", "O(bm)"],
               ["UCS", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("yes", "是"), "O(b^{1+⌊C*/ε⌋})", "O(b^{1+⌊C*/ε⌋})"],
               ["IDDFS", t("yes (finite b)", "是（有限 b）"), t("for unit costs", "单位代价时"), "O(b^d)", "O(bd)"],
+              [t("Bidirectional BFS", "双向 BFS"), t("yes (finite b)", "是（有限 b）"), t("for unit costs", "单位代价时"), "O(b^{d/2})", "O(b^{d/2})"],
               ["IDA*", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("h admissible", "h 可采纳"), t("depends on h", "取决于 h"), "O(bd)"],
               ["Greedy", t("graph search on finite graphs", "有限图上的图搜索"), t("no", "否"), "O(b^m)", "O(b^m)"],
               ["A*", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("h admissible (tree) / consistent (graph)", "h 可采纳（树）/一致（图）"), t("depends on h", "取决于 h"), t("depends on h", "取决于 h")],
@@ -155,6 +157,7 @@ export function SearchPage() {
             ))}
           </tbody>
         </table>
+        </div>
         <p className="text-xs text-muted">{t("b: branching factor, d: depth of the shallowest goal, m: maximum depth, C*: optimal cost, ε: smallest edge cost.", "b：分支因子，d：最浅目标深度，m：最大深度，C*：最优代价，ε：最小边代价。")}</p>
         <p className="mt-2 text-sm" data-iddfs-overhead={`${iddfsGenerated(10, 5)}|${bfsGenerated(10, 5)}`}>
           {t(
@@ -163,6 +166,12 @@ export function SearchPage() {
           )}
         </p>
         <FrontierGrowth />
+        <p className="mt-2 text-sm">
+          {t(
+            "Bidirectional BFS runs a second search backwards from the goal, along edges in reverse, and grows whichever frontier is smaller by one whole layer. When a layer reaches a node the other side has reached, the shortest join in that layer is a path with the fewest edges. Each side only goes about half the depth, so with branching factor b both time and memory fall from about b^d to about 2·b^{d/2}; it needs a single known goal and a way to list predecessors.",
+            "双向 BFS 从目标沿反向的边再运行一个搜索，每次把较小的前沿扩展一整层。当某一层到达了另一侧已到达的节点时，该层中最短的汇合路径就是边数最少的路径。每一侧只需走大约一半的深度，因此当分支因子为 b 时，时间和内存都从约 b^d 降到约 2·b^{d/2}；它需要一个确定的目标，以及列出前驱的方法。",
+          )}
+        </p>
         <p className="mt-2 text-sm">
           {t(
             "IDA* applies the same idea to A*: instead of a depth limit it bounds f = g + h, starting at h(start). A pass does not expand any path whose f is over the bound, and the next pass uses the smallest f that went over. With an admissible h the first goal it pops within the bound is a cheapest one, and it keeps only a DFS-sized frontier; the price is repeated passes, many of them when the costs take many different values.",

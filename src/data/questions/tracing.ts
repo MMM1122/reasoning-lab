@@ -112,6 +112,60 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Each new bound is the smallest f that went over the old one, so with an admissible h no cheaper goal is skipped.", "每个新界限都是超过旧界限的最小 f，因此在 h 可采纳时不会跳过更便宜的目标。"),
     misconception: B("IDA* does exactly the work of A*. It repeats the shallow part of each pass, in exchange for a frontier no bigger than DFS's.", "IDA* 的工作量和 A* 完全一样。它会重复每一轮的浅层部分，换来不超过 DFS 的前沿。"),
   },
+  {
+    id: "search-15",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing", "comparison"],
+    prompt: B(
+      `${G1.en} Bidirectional BFS searches forward from S and backward from G, each time growing the smaller frontier by one whole layer (the forward side first on a tie), and stops after a layer that reaches a node the other side has reached. Where do the two searches join, and how many expansions does it make?`,
+      `${G1.zh} 双向 BFS 从 S 正向搜索、从 G 反向搜索，每次把较小的前沿扩展一整层（相等时先正向），并在某一层到达了另一侧已到达的节点后停止。两个搜索在哪里汇合，一共扩展多少次？`,
+    ),
+    options: [
+      B("At A, after expanding S then G: S–A–G with 2 expansions", "在 A，扩展 S 然后 G 之后：S–A–G，2 次扩展"),
+      B("At C, after 3 expansions: S–B–C–G", "在 C，3 次扩展之后：S–B–C–G"),
+      B("At B, after 2 expansions: S–B–C–G", "在 B，2 次扩展之后：S–B–C–G"),
+      B("At A, after 4 expansions, the same as BFS", "在 A，4 次扩展之后，与 BFS 相同"),
+    ],
+    answer: 0,
+    why: B(
+      "Both frontiers start with one node, so the forward side goes first: expanding S reaches A and B. Now the backward frontier (just G) is smaller: expanding G reaches C and A, and A was already reached from S. That layer is complete, so the search returns S–A–G, 2 edges (cost 9), after 2 expansions; BFS from S needs 4 (S, A, B, C) before it pops G.",
+      "两个前沿起初各有一个节点，所以先正向：扩展 S 到达 A 和 B。这时反向前沿（只有 G）更小：扩展 G 到达 C 和 A，而 A 已从 S 到达。该层已完成，于是搜索在 2 次扩展后返回 S–A–G，2 条边（代价 9）；从 S 出发的 BFS 在弹出 G 之前需要扩展 4 次（S、A、B、C）。",
+    ),
+    whyNot: B(
+      "S–B–C–G is the cheapest path, but bidirectional BFS counts edges, and S–A–G has fewer. C is reached by the backward search, but A is the node both sides reached. 4 expansions is plain BFS, which has to work through A, B and C from one side.",
+      "S–B–C–G 是代价最小的路径，但双向 BFS 计的是边数，而 S–A–G 的边更少。C 被反向搜索到达，但两侧都到达的节点是 A。4 次扩展是普通 BFS，它必须从一侧走过 A、B 和 C。",
+    ),
+    assumption: B("The backward search follows edges in reverse (here the graph is undirected), and each side finishes its layer before the joins are compared.", "反向搜索沿反向的边进行（这里图是无向的），每一侧都在比较汇合点之前完成其所在层。"),
+    misconception: B("Bidirectional BFS returns the cheapest path. Like BFS, it returns a path with the fewest edges.", "双向 BFS 返回代价最小的路径。和 BFS 一样，它返回的是边数最少的路径。"),
+  },
+  {
+    id: "search-16",
+    module: "search",
+    kind: "mcq",
+    tags: ["failure", "assumption"],
+    prompt: B(
+      "A puzzle's goal is any state in which some row of tiles is sorted, a test that thousands of states pass, and its moves can be applied forwards but there is no easy way to list the states that lead into a given state. Why is bidirectional BFS a poor fit here?",
+      "某个谜题的目标是“某一行瓷砖已排好序”的任何状态，成千上万个状态都满足这个测试；它的移动可以正向执行，但没有简单的方法列出能到达某个给定状态的那些状态。为什么双向 BFS 在这里不合适？",
+    ),
+    options: [
+      B("The backward search needs one explicit goal state to start from and a way to list predecessors; a goal test passed by thousands of states, with no predecessor function, gives it neither", "反向搜索需要一个明确的目标状态作为起点，以及列出前驱的方法；一个成千上万个状态都能通过的目标测试，加上没有前驱函数，这两样它都得不到"),
+      B("Bidirectional BFS is not complete on finite graphs", "双向 BFS 在有限图上不完备"),
+      B("It returns paths with more edges than BFS", "它返回的路径比 BFS 的边更多"),
+      B("Its frontier is always larger than BFS's", "它的前沿总是比 BFS 的大"),
+    ],
+    answer: 0,
+    why: B(
+      "The backward half starts from the goal and steps along edges in reverse. With a goal test instead of a goal state there is no single place to start (starting from every passing state would make the backward frontier huge), and without predecessors it cannot take even one step. Forward BFS needs neither, so it is the safer choice here, or a heuristic search such as A*.",
+      "反向的一半从目标出发，沿反向的边前进。只有目标测试而没有目标状态，就没有唯一的起点（从每个通过测试的状态出发会让反向前沿极其庞大）；没有前驱，它连一步都走不了。正向 BFS 两者都不需要，所以这里它更稳妥，或者用 A* 之类的启发式搜索。",
+    ),
+    whyNot: B(
+      "On finite graphs bidirectional BFS is complete and returns a fewest-edge path, just as BFS does. Its frontiers are usually much smaller than BFS's, about b^{d/2} each instead of b^d; the problem here is its requirements, not its guarantees.",
+      "在有限图上双向 BFS 是完备的，并且和 BFS 一样返回边数最少的路径。它的前沿通常比 BFS 小得多，每侧约 b^{d/2}，而不是 b^d；这里的问题在于它的前提条件，而不在于它的保证。",
+    ),
+    assumption: B("Bidirectional search assumes a known goal state and reversible (or listable) predecessors.", "双向搜索假设目标状态已知，并且前驱可逆（或可列出）。"),
+    misconception: B("Bidirectional search applies wherever BFS does. It also needs to search backwards from a known goal.", "凡是能用 BFS 的地方都能用双向搜索。它还需要从已知目标反向搜索。"),
+  },
 
   /* ---------------- CSP ---------------- */
   {

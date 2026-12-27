@@ -17,6 +17,7 @@ import {
   SEARCH_PSEUDOCODE,
   IDDFS_PSEUDOCODE,
   IDASTAR_PSEUDOCODE,
+  BIBFS_PSEUDOCODE,
   trueCostToGoal,
   type Cell,
   type GridHeuristic,
@@ -37,7 +38,7 @@ import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { clamp, freeSpot, keyAction, moveCursor } from "@/components/visualization/keyboard";
 
-const SHORT_NAMES: Record<SearchAlgorithm, string> = { bfs: "BFS", dfs: "DFS", ucs: "UCS", greedy: "Greedy", astar: "A*", iddfs: "IDDFS", idastar: "IDA*" };
+const SHORT_NAMES: Record<SearchAlgorithm, string> = { bfs: "BFS", dfs: "DFS", ucs: "UCS", greedy: "Greedy", astar: "A*", iddfs: "IDDFS", idastar: "IDA*", bibfs: "BiBFS" };
 export const ALGO_NAMES: Record<SearchAlgorithm, { en: string; zh: string }> = {
   bfs: { en: "Breadth-First (BFS)", zh: "广度优先 (BFS)" },
   dfs: { en: "Depth-First (DFS)", zh: "深度优先 (DFS)" },
@@ -46,6 +47,7 @@ export const ALGO_NAMES: Record<SearchAlgorithm, { en: string; zh: string }> = {
   astar: { en: "A*", zh: "A* 搜索" },
   iddfs: { en: "Iterative Deepening (IDDFS)", zh: "迭代加深 (IDDFS)" },
   idastar: { en: "Iterative Deepening A* (IDA*)", zh: "迭代加深 A* (IDA*)" },
+  bibfs: { en: "Bidirectional BFS", zh: "双向广度优先 (bidirectional BFS)" },
 };
 const ALGOS = Object.keys(ALGO_NAMES) as SearchAlgorithm[];
 
@@ -770,7 +772,7 @@ export function SearchLab() {
         <Metric label={t("frontier", "前沿")} value={s.frontier.length} />
         <Metric label={t("max frontier", "最大前沿")} value={s.maxFrontier} />
         <Metric label={t("generated", "已生成")} value={s.generated} />
-        {cfg.algorithm === "iddfs" ? <Metric label={t("depth limit", "深度限制")} value={s.depthLimit ?? 0} /> : cfg.algorithm === "idastar" ? <Metric label={t("f bound", "f 界限")} value={fmt(s.fBound ?? 0)} /> : <Metric label={t("reopened", "重新打开")} value={s.reopened} tone={s.reopened ? "warn" : undefined} />}
+        {cfg.algorithm === "iddfs" ? <Metric label={t("depth limit", "深度限制")} value={s.depthLimit ?? 0} /> : cfg.algorithm === "idastar" ? <Metric label={t("f bound", "f 界限")} value={fmt(s.fBound ?? 0)} /> : cfg.algorithm === "bibfs" ? <Metric label={t("join", "汇合点")} value={s.meet ?? "—"} /> : <Metric label={t("reopened", "重新打开")} value={s.reopened} tone={s.reopened ? "warn" : undefined} />}
         <Metric label={t("path cost", "路径代价")} value={s.solutionCost ?? (s.current ? `g=${fmt(s.current.g)}` : "—")} tone="accent" />
         <Metric label={t("optimal cost", "最优代价")} value={optimal === Infinity ? "∞" : fmt(optimal)} />
       </div>
@@ -780,10 +782,12 @@ export function SearchLab() {
           <Pseudocode lines={IDDFS_PSEUDOCODE} active={f.activeLine} title={t("Iterative deepening (goal test on pop)", "迭代加深（弹出时目标测试）")} />
         ) : cfg.algorithm === "idastar" ? (
           <Pseudocode lines={IDASTAR_PSEUDOCODE} active={f.activeLine} title={t("IDA* (bound on f, goal test on pop)", "IDA*（f 的界限，弹出时目标测试）")} />
+        ) : cfg.algorithm === "bibfs" ? (
+          <Pseudocode lines={BIBFS_PSEUDOCODE} active={f.activeLine} title={t("Bidirectional BFS (layer by layer)", "双向广度优先（逐层）")} />
         ) : (
           <Pseudocode lines={SEARCH_PSEUDOCODE} active={f.activeLine} title={t("Generic search (goal test on pop)", "通用搜索（弹出时目标测试）")} />
         )}
-        <Panel title={t(`Frontier — next pop first (${cfg.algorithm === "bfs" ? "FIFO queue" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" || cfg.algorithm === "idastar" ? "LIFO stack" : "priority queue"})`, `前沿 — 最先弹出者在前（${cfg.algorithm === "bfs" ? "FIFO 队列" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" || cfg.algorithm === "idastar" ? "LIFO 栈" : "优先队列"}）`)}>
+        <Panel title={t(`Frontier — next pop first (${cfg.algorithm === "bibfs" ? "two FIFO queues, backward paths marked ←" : cfg.algorithm === "bfs" ? "FIFO queue" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" || cfg.algorithm === "idastar" ? "LIFO stack" : "priority queue"})`, `前沿 — 最先弹出者在前（${cfg.algorithm === "bibfs" ? "两个 FIFO 队列，反向路径标为 ←" : cfg.algorithm === "bfs" ? "FIFO 队列" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" || cfg.algorithm === "idastar" ? "LIFO 栈" : "优先队列"}）`)}>
           <div className="max-h-60 overflow-y-auto">
             <table className="w-full font-mono text-[11.5px]">
               <thead className="text-muted">
@@ -797,7 +801,7 @@ export function SearchLab() {
               <tbody>
                 {frontierList.slice(0, 40).map((e, i) => (
                   <tr key={e.order} className={i === 0 ? "text-current" : s.justAdded.includes(e.node) ? "text-frontier" : ""}>
-                    <td className="truncate pr-2">{cfg.env === "grid" ? `(${e.node}) · ${e.path.length - 1} ${t("steps", "步")}` : e.path.join("→")}</td>
+                    <td className="truncate pr-2">{cfg.env === "grid" ? `${e.back ? "← " : ""}(${e.node}) · ${e.path.length - 1} ${t("steps", "步")}` : e.back ? `← ${[...e.path].reverse().join("→")}` : e.path.join("→")}</td>
                     <td className="text-right">{fmt(e.g)}</td>
                     <td className="text-right">{fmt(e.h)}</td>
                     <td className="text-right">{fmt(e.f)}</td>
