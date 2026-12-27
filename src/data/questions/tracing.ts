@@ -2077,6 +2077,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Squared error, with fresh noise that has mean 0 and is independent of the training set.", "平方误差，新噪声均值为 0 且与训练集独立。"),
     misconception: B("A learner whose average prediction is close to the truth has low error. Its error also includes how much its prediction varies between training sets, and the noise in the target.", "平均预测接近真相的学习器误差就小。实际上它的误差还包括预测在不同训练集之间的变动，以及目标本身的噪声。"),
   },
+  {
+    id: "bayesian-31",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A Metropolis–Hastings chain samples a coin's bias θ from a density proportional to θ^7 (1 − θ)^3, with a symmetric proposal. It is at θ = 0.6 and proposes θ′ = 0.5. With what probability is the move accepted?",
+      "一条 Metropolis–Hastings 链用对称提议从正比于 θ^7 (1 − θ)^3 的密度中对硬币偏向 θ 采样。它当前在 θ = 0.6，提议 θ′ = 0.5。这次移动被接受的概率是多少？",
+    ),
+    answer: 0.545,
+    why: B(
+      "min(1, π(0.5)/π(0.6)). π(0.5) ∝ 0.5^7 × 0.5^3 = 0.5^10 ≈ 0.000977 and π(0.6) ∝ 0.6^7 × 0.4^3 ≈ 0.02799 × 0.064 ≈ 0.001792, so the ratio is ≈ 0.545, below 1. The normalising constant of the density cancels, which is why it is never needed. The reverse move, from 0.5 to 0.6, would always be accepted.",
+      "min(1, π(0.5)/π(0.6))。π(0.5) ∝ 0.5^7 × 0.5^3 = 0.5^10 ≈ 0.000977，π(0.6) ∝ 0.6^7 × 0.4^3 ≈ 0.02799 × 0.064 ≈ 0.001792，所以比值约为 0.545，小于 1。密度的归一化常数在比值中约掉，所以从来不需要它。反方向从 0.5 到 0.6 的移动则总会被接受。",
+    ),
+    whyNot: B(
+      "1 would be right for the move from 0.5 to 0.6, uphill. 1.835 is the ratio the other way up, π(0.6)/π(0.5), which is not a probability. 0.5 is the proposed value, not an acceptance probability.",
+      "1 对从 0.5 到 0.6 的上坡移动才是对的。1.835 是倒过来的比值 π(0.6)/π(0.5)，它不是概率。0.5 是提议的值，不是接受概率。",
+    ),
+    assumption: B("The proposal is symmetric, q(θ′ | θ) = q(θ | θ′), so the Hastings correction is 1 and only the density ratio matters.", "提议是对称的，q(θ′ | θ) = q(θ | θ′)，所以 Hastings 修正为 1，只有密度比起作用。"),
+    misconception: B("Metropolis–Hastings only ever moves uphill, like hill climbing. Downhill moves are accepted with probability equal to the density ratio, which is what makes the samples spread out in proportion to π.", "Metropolis–Hastings 像爬山法一样只往上坡走。实际上下坡移动以等于密度比的概率被接受，正是这一点让样本按 π 的比例散开。"),
+  },
 
 
 

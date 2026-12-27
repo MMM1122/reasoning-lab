@@ -3,6 +3,7 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { autocorr, effectiveSize, metropolis, mhDensity, mhLogDensity, mhTable, MH_STEPS } from "@/lib/algorithms/metropolis";
 import { biasVariance, bvBest, bvFit, bvGrid, bvSet, bvTable, bvTrue, growRegTree, knnRegress, regTreePredict, BV_SIGMA } from "@/lib/algorithms/biasVariance";
 import { bagCurves, bagPredict, bagRow, bagTrees, growCart, singleTreeFresh, treeLeaves, treePredict, BAG_DEPTHS } from "@/lib/algorithms/bagging";
 import { adaboost, boostCurves, boostData, boostTable, ensemblePredict, stumpPredict, BOOST_KEYS } from "@/lib/algorithms/adaboost";
@@ -722,5 +723,56 @@ describe("the bias-variance decomposition", () => {
       for (let i = 1; i < tr.length; i++) expect(tr[i]).toBeLessThan(tr[i - 1]);
       for (const r of rows) expect(r.total).toBeGreaterThan(BV_SIGMA ** 2);
     }
+  }, 60000);
+});
+
+describe("Metropolis-Hastings", () => {
+  it("the chain follows its accept/reject record, the densities normalise, and the effective sample size behaves", () => {
+    for (const target of ["coin", "modes"] as const) {
+      // densities integrate to 1 and agree with the log densities up to a constant
+      const [lo, hi] = target === "coin" ? [0, 1] : [-12, 12];
+      let area = 0;
+      for (let i = 0; i < 24000; i++) area += mhDensity(target, lo + ((i + 0.5) * (hi - lo)) / 24000) * ((hi - lo) / 24000);
+      expect(area).toBeCloseTo(1, 6);
+      expect(Math.log(mhDensity(target, 0.3)) - mhLogDensity(target, 0.3)).toBeCloseTo(Math.log(mhDensity(target, 0.7)) - mhLogDensity(target, 0.7), 9);
+      const c = metropolis(target, target === "coin" ? 0.2 : 2.5, 4, 2000);
+      expect(c.xs).toHaveLength(2000);
+      c.steps.forEach((s, i) => {
+        expect(s.accepted).toBe(s.u < Math.min(1, s.ratio));
+        expect(c.xs[i]).toBe(s.accepted ? s.proposal : s.x);
+        if (i > 0) expect(s.x).toBe(c.xs[i - 1]);
+        if (s.ratio > 0) expect(s.ratio).toBeCloseTo(Math.exp(mhLogDensity(target, s.proposal) - mhLogDensity(target, s.x)), 9);
+      });
+      expect(c.acceptance).toBe(c.steps.filter((s) => s.accepted).length / 2000);
+    }
+    // proposals outside (0, 1) are always rejected
+    expect(metropolis("coin", 1, 1, 500).steps.filter((s) => s.proposal <= 0 || s.proposal >= 1).every((s) => !s.accepted && s.ratio === 0)).toBe(true);
+    // independent draws have an effective size near N; repeating every draw twice gives ρ_1 = 1/2 and halves it
+    const iid = Array.from({ length: 4000 }, (_, i) => Math.sin(i * 12.9898) * 43758.5453 - Math.floor(Math.sin(i * 12.9898) * 43758.5453));
+    expect(effectiveSize(iid)).toBeGreaterThan(3000);
+    expect(autocorr(iid, 0)).toBeCloseTo(1, 12);
+    const pairs = iid.flatMap((x) => [x, x]);
+    expect(effectiveSize(pairs) / pairs.length).toBeGreaterThan(0.4);
+    expect(effectiveSize(pairs) / pairs.length).toBeLessThan(0.6);
+  });
+  it("the recorded table: intermediate widths give the most effective samples, and a narrow chain misses a mode", () => {
+    const rows = mhTable().map((r) => `${r.target}-${r.width}:${r.acceptance.toFixed(4)}/${r.ess.toFixed(1)}/${r.meanError.toFixed(4)}/${r.rightShare.toFixed(4)}`);
+    expect(rows).toEqual([
+      "coin-0.01:0.9755/12.3/0.0425/1.0000",
+      "coin-0.05:0.8837/150.4/0.0100/1.0000",
+      "coin-0.2:0.5965/966.5/0.0047/1.0000",
+      "coin-1:0.1650/519.1/0.0046/1.0000",
+      "modes-0.1:0.9680/13.3/3.5444/0.1067",
+      "modes-0.5:0.8461/8.3/0.7781/0.6693",
+      "modes-2.5:0.4773/226.7/0.1142/0.7049",
+      "modes-10:0.2085/507.4/0.1028/0.6957",
+    ]);
+    const stuck = Array.from({ length: 10 }, (_, i) => metropolis("modes", 0.1, i + 1)).filter((c) => c.xs.every((x) => x < 0));
+    expect(stuck).toHaveLength(8);
+    for (const w of [2.5, 10]) {
+      const c = metropolis("modes", w, 1);
+      expect(c.xs.filter((x, j) => j > 0 && x > 0 !== c.xs[j - 1] > 0).length).toBeGreaterThan(100);
+    }
+    expect(MH_STEPS).toBe(5000);
   }, 60000);
 });

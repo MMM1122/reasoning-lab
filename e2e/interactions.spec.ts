@@ -4411,3 +4411,22 @@ test("the Bayesian Universe splits test error into bias and variance", async ({ 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-bv-table]")).toHaveAttribute("data-bv-table", /^tree-0:0\.5677\/0\.5000\/0\.0193\/0\.6093;.*tree-3:0\.0532\/0\.0036\/0\.0695\/0\.1631;.*knn-1:0\.0000\/0\.0016\/0\.1029\/0\.1945$/);
 });
+
+test("the Bayesian Universe steps through a Metropolis-Hastings chain and compares proposal widths", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mh-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mh]");
+  await expect(ex).toHaveAttribute("data-mh", "coin|0.05|1|1|0.500|0.512|1.000|1|0.8804|135.6");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("200");
+    await expect(ex).toHaveAttribute("data-mh", "coin|0.05|1|200|0.551|0.516|0.786|1|0.8804|135.6", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^target/ }).selectOption("modes");
+  await expect(ex).toHaveAttribute("data-mh", "modes|0.5|1|200|-4.038|-4.398|0.645|1|0.8472|11.8");
+  await expect(ex).toContainText("of the samples are in the right-hand mode");
+  await lab.getByRole("button", { name: "w = 0.2", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mh-table]")).toHaveAttribute("data-mh-table", /^coin-0\.01:0\.9755\/12\.3\/.*coin-0\.2:0\.5965\/966\.5\/.*modes-0\.1:0\.9680\/13\.3\/3\.5444\/0\.1067;.*modes-10:0\.2085\/507\.4\/0\.1028\/0\.6957$/);
+});

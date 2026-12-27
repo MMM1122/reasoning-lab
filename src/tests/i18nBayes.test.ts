@@ -23,6 +23,7 @@ import { KnnExplorer, KnnLab, KnnTable } from "@/labs/bayesian/KnnLab";
 import { BoostExplorer, BoostLab, BoostTable } from "@/labs/bayesian/BoostLab";
 import { BagExplorer, BagLab, BagTable } from "@/labs/bayesian/BagLab";
 import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarianceLab";
+import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -264,5 +265,20 @@ describe("bias and variance in Chinese mode", () => {
     const table = visible(createElement(BvTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("k 近邻最好的设置是 k = 4（0.1368）");
+  }, 60000);
+});
+
+describe("Metropolis-Hastings in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Metropolis", "Hastings", "Gibbs", "x", "w", "z", "u", "N", "U", "min", "k", "q"]);
+    const intro = visible(createElement(MetropolisLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("有效样本量 N / (1 + 2 Σ ρ_k)");
+    for (const initialTarget of ["coin", "modes"] as const)
+      for (const initialWidth of initialTarget === "coin" ? [0.01, 1] : [0.1, 10]) for (const initialStep of [1, 200]) expect(leftovers(visible(createElement(MhExplorer, { initialTarget, initialWidth, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(MhExplorer, { initialTarget: "modes", initialWidth: 0.1 }))).toContain("0.0% 的样本在右边的峰里");
+    const table = visible(createElement(MhTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("10 个种子中有 8 个的链从没离开出发时所在的峰");
   }, 60000);
 });

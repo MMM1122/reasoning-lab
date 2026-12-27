@@ -22,6 +22,7 @@ import { KnnLab } from "./KnnLab";
 import { BoostLab } from "./BoostLab";
 import { BagLab } from "./BagLab";
 import { BiasVarianceLab } from "./BiasVarianceLab";
+import { MetropolisLab } from "./MetropolisLab";
 import { NoisyOrLab } from "./NoisyOrLab";
 import { InterventionLab } from "./InterventionLab";
 import { BN_PRESETS } from "@/data/presets/bayes";
@@ -135,6 +136,7 @@ export function BayesPage() {
         <BiasVarianceLab />
         <NoisyOrLab />
         <BeliefPropLab />
+        <MetropolisLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Seeing versus doing: interventions and Simpson's paradox", "观察与干预：干预与辛普森悖论")}</h3>
         <InterventionLab />
       </Section>

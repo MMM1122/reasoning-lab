@@ -10,6 +10,7 @@ import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/li
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon, zeros } from "@/lib/algorithms/mdp";
 import { rtdpBackup } from "@/lib/algorithms/rtdp";
 import { bagTrees } from "@/lib/algorithms/bagging";
+import { mhLogDensity } from "@/lib/algorithms/metropolis";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -772,6 +773,12 @@ describe("question bank", () => {
       expect(r.error).toBeCloseTo(0.2, 12);
       expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
       expect(r.alpha).toBeCloseTo(Math.log(2), 12);
+    });
+    it("bayesian-31: one Metropolis-Hastings acceptance probability", () => {
+      const ratio = Math.exp(mhLogDensity("coin", 0.5) - mhLogDensity("coin", 0.6));
+      expect(ratio).toBeCloseTo(0.5 ** 10 / (0.6 ** 7 * 0.4 ** 3), 12);
+      expect(Math.abs(Math.min(1, ratio) - ans("bayesian-31"))).toBeLessThan(0.001);
+      expect(1 / ratio).toBeCloseTo(1.835, 3);
     });
     it("bayesian-30: the bias-variance decomposition at one input", () => {
       // build predictions with mean 1.7 and variance 0.05 exactly, and noise ±√0.1 with equal probability
