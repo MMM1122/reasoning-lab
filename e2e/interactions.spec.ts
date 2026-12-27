@@ -4784,3 +4784,19 @@ test("the CSP Lab breaks symmetries in n-queens and map colouring", async ({ pag
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sym-table]")).toHaveAttribute("data-sym-table", /^queens44:2\/16\/1\/8\/1 .* queens88:92\/2056\/46\/1028\/12 .* wheel3:0\/27\/0\/5\/0 wheel4:120\/304\/5\/14\/5$/);
 });
+
+test("the Bayesian Lab shows how a posterior depends on one CPT entry", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cptsens-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cptsens]");
+  await expect(ex).toHaveAttribute("data-cptsens", "burglary|P(Alarm | Burglary, ¬Earthquake)|0.940|0.2842|0.216");
+  await ex.getByRole("combobox", { name: /^CPT entry/ }).selectOption({ label: "P(Alarm | ¬Burglary, ¬Earthquake)" });
+  await expect(ex).toHaveAttribute("data-cptsens", "burglary|P(Alarm | ¬Burglary, ¬Earthquake)|0.001|0.2842|-85.576");
+  await ex.getByRole("combobox", { name: /^network/ }).selectOption("medical");
+  await expect(ex).toHaveAttribute("data-cptsens", "medical|P(Disease)|0.010|0.1538|13.149");
+  await lab.getByRole("button", { name: "The false-alarm rate", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cptsens-table]")).toHaveAttribute("data-cptsens-table", /^burglary:P\(Burglary\):203\.622;.*medical:P\(Test2 \| Disease\):0\.000;.*credit:P\(RiskAlert \| Default\):0\.323$/);
+});

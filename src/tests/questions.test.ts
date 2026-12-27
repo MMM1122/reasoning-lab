@@ -23,6 +23,7 @@ import { cdf as lotCdf, compare as compareLotteries, mean as lotMean, parseLotte
 import { isRatio } from "@/lib/algorithms/offPolicy";
 import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
 import { countColourings } from "@/lib/algorithms/symmetry";
+import { posteriorAt, sensitivity } from "@/lib/algorithms/cptSensitivity";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
@@ -921,6 +922,14 @@ describe("question bank", () => {
       expect(ve.steps[0].multiplied).toEqual(["f(B)", "f(B,A)", "f(B,C,D)", "f(B,E)"]);
       expect([...ve.steps[0].result.vars].sort()).toEqual(["A", "C", "D", "E"]);
       expect(ve.steps[0].result.values.length).toBe(ans("bayesian-34"));
+    });
+    it("bayesian-35: a posterior with a different false-positive rate", () => {
+      const bn: BayesNet = { nodes: [makeNode("D", [], [0.01], 0, 0), makeNode("T", ["D"], [0.05, 0.9], 0, 0)] };
+      expect(enumerationAsk(bn, "D", { T: true }).posterior.toFixed(3)).toBe("0.154");
+      const s = sensitivity(bn, "D", { T: true }, { node: "T", config: 0 });
+      const changed: BayesNet = { nodes: [bn.nodes[0], { ...bn.nodes[1], cpt: [0.02, 0.9] }] };
+      expect(enumerationAsk(changed, "D", { T: true }).posterior).toBeCloseTo(ans("bayesian-35"), 12);
+      expect(posteriorAt(s, 0.02)).toBeCloseTo(ans("bayesian-35"), 12);
     });
     it("bayesian-33: one BIC score", () => {
       const scored = scoreAll(slCounts(slTruth("chain"), 100, 1));

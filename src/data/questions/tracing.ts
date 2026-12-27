@@ -2412,6 +2412,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("All variables are binary and no variable is observed, so a factor over k variables has 2^k entries.", "所有变量都是二值的，没有变量被观测，所以 k 个变量的因子有 2^k 个条目。"),
     misconception: B("Eliminating a variable makes the factors smaller. It joins all of its neighbours into one factor, which can be much larger than any factor before it.", "消去一个变量会让因子变小。实际上它把所有邻居合进一个因子，这个因子可能比之前任何因子都大得多。"),
   },
+  {
+    id: "bayesian-35",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A disease has prior P(D) = 0.01 and a test has sensitivity P(+ | D) = 0.9. Treat the false-positive rate θ = P(+ | ¬D) as the one uncertain entry, so P(D | +) = 0.009 / (0.009 + 0.99θ). The network uses θ = 0.05, which gives 0.154. What is P(D | +) if θ is really 0.02? Give three decimals.",
+      "某疾病的先验 P(D) = 0.01，检测的灵敏度 P(+ | D) = 0.9。把假阳性率 θ = P(+ | ¬D) 当作唯一不确定的表项，于是 P(D | +) = 0.009 / (0.009 + 0.99θ)。网络中用的是 θ = 0.05，得到 0.154。如果 θ 实际是 0.02，P(D | +) 是多少？保留三位小数。",
+    ),
+    answer: 0.3125,
+    why: B(
+      "P(D, +) = 0.01 × 0.9 = 0.009 does not involve θ. P(¬D, +) = 0.99 × 0.02 = 0.0198. So P(D | +) = 0.009 / (0.009 + 0.0198) = 0.009 / 0.0288 = 0.3125. Cutting the false-positive rate by 0.03 doubles the posterior, because almost all positives come from the 99% without the disease.",
+      "P(D, +) = 0.01 × 0.9 = 0.009 与 θ 无关。P(¬D, +) = 0.99 × 0.02 = 0.0198。所以 P(D | +) = 0.009 / (0.009 + 0.0198) = 0.009 / 0.0288 = 0.3125。把假阳性率降低 0.03 就让后验翻倍，因为几乎所有阳性都来自没有疾病的 99% 的人。",
+    ),
+    whyNot: B(
+      "0.154 is the value at θ = 0.05. 0.18 is the straight-line estimate from the slope at 0.05 (about −2.6 per unit θ, so +0.078); the curve is not straight and bends upward as θ falls. 0.9 confuses the posterior with the sensitivity.",
+      "0.154 是 θ = 0.05 时的值。0.18 是用 0.05 处的斜率（每单位 θ 约 −2.6，所以 +0.078）做的直线估计；曲线不是直的，θ 变小时会向上弯。0.9 把后验和灵敏度混淆了。",
+    ),
+    assumption: B("Only θ changes: the prior and the sensitivity stay at 0.01 and 0.9, and one positive test is the only evidence.", "只有 θ 改变：先验和灵敏度仍为 0.01 和 0.9，唯一的证据是一次阳性检测。"),
+    misconception: B("A posterior responds to a CPT entry in proportion to how far the entry moves. It is a ratio of two linear functions of the entry, so the same change of 0.03 matters far more for a small false-positive rate than for a large sensitivity.", "后验对条件概率表项的反应与该表项变动的幅度成正比。实际上后验是该表项的两个线性函数之比，所以同样 0.03 的变化，对小的假阳性率比对大的灵敏度重要得多。"),
+  },
 
 
 

@@ -26,6 +26,7 @@ import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarian
 import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
 import { KalmanLab, KfExplorer, KfTable } from "@/labs/bayesian/KalmanLab";
 import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian/StructureLab";
+import { CptSensExplorer, CptSensTable, CptSensitivityLab, SENS_PRESETS } from "@/labs/bayesian/CptSensitivityLab";
 import { ElimExplorer, ElimOrderLab, ElimTable } from "@/labs/bayesian/ElimOrderLab";
 import { ELIM_CASES } from "@/lib/algorithms/elimOrder";
 
@@ -326,5 +327,17 @@ describe("elimination orders in Chinese mode", () => {
     const table = visible(createElement(ElimTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("树宽（treewidth）");
+  }, 60000);
+});
+
+describe("CPT sensitivity in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from variable names", () => {
+    const names = SENS_PRESETS.flatMap((k) => BN_PRESETS.find((p) => p.id === k)!.net.nodes.map((n) => n.id));
+    const keep = new Set([...names, "Test", "P", "θ", "d"]);
+    const intro = visible(createElement(CptSensitivityLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("敏感性（sensitivity analysis）");
+    for (const initialPreset of SENS_PRESETS) for (const initialEntry of [0, 1, 2, 3, 4]) expect(leftovers(visible(createElement(CptSensExplorer, { initialPreset, initialEntry })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(CptSensTable)), keep)).toEqual([]);
   }, 60000);
 });
