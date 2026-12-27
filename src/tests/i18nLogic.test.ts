@@ -15,6 +15,7 @@ import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
 import { NafExplorer, NafLab, NafTable } from "@/labs/logic/NafLab";
 import { AbductionExplorer, AbductionLab, AbductionTable } from "@/labs/logic/AbductionLab";
 import { TwoSatExplorer, TwoSatLab, TwoSatTable, TWOSAT_PRESETS } from "@/labs/logic/TwoSatLab";
+import { DavisPutnamExplorer, DavisPutnamLab, DpTable, DP_PRESETS } from "@/labs/logic/DavisPutnamLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -163,5 +164,20 @@ describe("2-SAT through the implication graph in Chinese mode", () => {
     const table = visible(createElement(TwoSatTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("答案一致");
+  });
+});
+
+describe("Davis–Putnam in Chinese mode", () => {
+  it("the lab, every example at several steps and the table leave no English outside variable and procedure names", () => {
+    // the presets' variable names (p1h1 … are pigeon-hole pairs), and the names Davis–Putnam, DPLL, SAT and CNF
+    const keep = new Set(["a", "b", "c", "d", "e", "f", "p1h1", "p1h2", "p2h1", "p2h2", "p3h1", "p3h2", "Davis", "Putnam", "DPLL", "SAT", "CNF", "P", "N"]);
+    const intro = visible(createElement(DavisPutnamLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("消解");
+    for (const p of DP_PRESETS) for (const step of [0, 1, 3, 99]) expect(leftovers(visible(createElement(DavisPutnamExplorer, { initialText: p.text, initialStep: step })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(DavisPutnamExplorer, { initialText: "a ∨ 1b" })), keep)).toEqual([]);
+    const table = visible(createElement(DpTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("有界变量消元（bounded variable elimination）");
   });
 });

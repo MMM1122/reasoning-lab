@@ -11,6 +11,7 @@ import { ResolutionLab } from "./ResolutionLab";
 import { PhaseTransition } from "./PhaseTransition";
 import { WalkSat } from "./WalkSat";
 import { TwoSatLab } from "./TwoSatLab";
+import { DavisPutnamLab } from "./DavisPutnamLab";
 import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
@@ -339,6 +340,7 @@ export function LogicTabs() {
             <PhaseTransition />
             <WalkSat />
             <TwoSatLab />
+            <DavisPutnamLab />
           </div>
         ) : tab === "res" ? <ResolutionLab /> : tab === "fol" ? <FolLab /> : tab === "diag" ? (
           <div className="space-y-6">

@@ -4154,6 +4154,7 @@ test("the Bayesian Universe passes belief propagation messages and compares loop
   const ex = lab.locator("[data-bp]");
   await expect(ex).toHaveAttribute("data-bp", "burglary|1/18|-,-,-,-,-");
   await expect(async () => {
+    await ex.getByRole("slider", { name: "after message", exact: true }).fill("17");
     await ex.getByRole("slider", { name: "after message", exact: true }).fill("18");
     await expect(ex).toHaveAttribute("data-bp", "burglary|18/18|0.284,0.176,0.761,1.000,1.000", { timeout: 1000 });
   }).toPass();
@@ -4401,6 +4402,7 @@ test("the Bayesian Universe splits test error into bias and variance", async ({ 
   const ex = lab.locator("[data-bv]");
   await expect(ex).toHaveAttribute("data-bv", "tree|1|0.0686|0.0533|0.2120|0.1597");
   await expect(async () => {
+    await ex.getByRole("slider", { name: "complexity", exact: true }).fill("2");
     await ex.getByRole("slider", { name: "complexity", exact: true }).fill("3");
     await expect(ex).toHaveAttribute("data-bv", "tree|3|0.0036|0.0695|0.1631|0.0532", { timeout: 1000 });
   }).toPass();
@@ -4419,6 +4421,7 @@ test("the Bayesian Universe steps through a Metropolis-Hastings chain and compar
   const ex = lab.locator("[data-mh]");
   await expect(ex).toHaveAttribute("data-mh", "coin|0.05|1|1|0.500|0.512|1.000|1|0.8804|135.6");
   await expect(async () => {
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("199");
     await ex.getByRole("slider", { name: "step", exact: true }).fill("200");
     await expect(ex).toHaveAttribute("data-mh", "coin|0.05|1|200|0.551|0.516|0.786|1|0.8804|135.6", { timeout: 1000 });
   }).toPass();
@@ -4946,4 +4949,29 @@ test("the CSP Lab runs generalised arc consistency and solves two sudokus withou
   await expect(sudoku).toHaveAttribute("data-sudoku", "sudokuB|248|81");
   await expect(sudoku.getByRole("img", { name: "GAC on the 27 all-different constraints: 81 candidates" })).toBeVisible();
   await expect(lab.locator("[data-gac-table]")).toHaveAttribute("data-gac-table", "hall3:7/5 hall5:17/11 kakuro:24/18 magic:81/81 sudokuA:217/81 sudokuB:248/81");
+});
+
+test("the Logic Lab eliminates variables with Davis–Putnam and compares it with DPLL", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const lab = page.locator("[data-dp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dp]");
+  await expect(ex).toHaveAttribute("data-dp", "given|1/4|4|5|sat");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("unsat");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after elimination", exact: true }).fill("0");
+    await ex.getByRole("slider", { name: "after elimination", exact: true }).fill("3");
+    await expect(ex).toHaveAttribute("data-dp", "given|3/3|1|7|unsat", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText(/^Unsatisfiable: the empty clause/)).toBeVisible();
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("fewest");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("pigeon");
+  await expect(ex).toHaveAttribute("data-dp", "fewest|1/6|8|11|unsat");
+  await ex.getByRole("textbox", { name: "CNF formula, one clause per line" }).fill("a ∨ b\n¬a ∨ b\n¬b ∨ c");
+  await expect(ex).toHaveAttribute("data-dp", "fewest|1/3|2|2|sat");
+  await lab.getByRole("button", { name: "So large that an elimination would hold more than 20,000 clauses", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dp-table]")).toHaveAttribute("data-dp-table", "random-2:311.3/30.1/7.3 random-4.26:9287.6/1782.4/10.8 random-6:21991.7/8165.3/10.2 php-4-3:177/55/10 php-5-4:7338/510/70 php-6-5:71765/6885/518 chain-30:29/29/0");
 });

@@ -3157,5 +3157,27 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("A value is kept when some assignment of the other variables, each from its current domain, satisfies the whole constraint.", "当其他变量各从当前定义域中取值、存在一组能满足整个约束的取值时，这个值就保留。"),
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
+  {
+    id: "logic-19",
+    module: "logic",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "Davis–Putnam eliminates x from the clauses (x ∨ a), (x ∨ b ∨ c), (x ∨ ¬a ∨ d), (¬x ∨ ¬a) and (¬x ∨ e), resolving every clause with x against every clause with ¬x. How many resolvents are left after dropping tautologies (before any check for subsumed clauses)?",
+      "Davis–Putnam 从子句 (x ∨ a)、(x ∨ b ∨ c)、(x ∨ ¬a ∨ d)、(¬x ∨ ¬a) 和 (¬x ∨ e) 中消去 x，把每个含 x 的子句与每个含 ¬x 的子句消解。去掉重言式后（尚未检查被包含的子句）还剩多少个消解式？",
+    ),
+    answer: 5,
+    why: B(
+      "Three clauses contain x and two contain ¬x, so there are 3 × 2 = 6 pairs. (x ∨ a) with (¬x ∨ ¬a) gives a ∨ ¬a, a tautology, which is dropped. The other five are (a ∨ e), (b ∨ c ∨ ¬a), (b ∨ c ∨ e), (¬a ∨ d) and (¬a ∨ d ∨ e). (A subsumption check would then remove (¬a ∨ d ∨ e), which contains (¬a ∨ d).)",
+      "含 x 的子句有三个，含 ¬x 的有两个，所以共 3 × 2 = 6 对。(x ∨ a) 与 (¬x ∨ ¬a) 得到 a ∨ ¬a，是重言式，丢弃。其余五个是 (a ∨ e)、(b ∨ c ∨ ¬a)、(b ∨ c ∨ e)、(¬a ∨ d) 和 (¬a ∨ d ∨ e)。（之后的包含检查会去掉 (¬a ∨ d ∨ e)，因为它包含 (¬a ∨ d)。）",
+    ),
+    whyNot: B(
+      "6 keeps the tautology. 4 also applies the subsumption check, which the question leaves out. 3 adds the clause counts instead of multiplying them. 2 resolves only the first clause on each side.",
+      "6 保留了重言式。4 还做了题目排除的包含检查。3 是把子句数相加而不是相乘。2 只消解了每边的第一个子句。",
+    ),
+    assumption: B("Every clause with x is resolved with every clause with ¬x; a resolvent that contains a literal and its negation is always true and is dropped.", "每个含 x 的子句都与每个含 ¬x 的子句消解；同时含某个文字及其否定的消解式恒为真，被丢弃。"),
+    misconception: B("Eliminating a variable makes the formula smaller. It removes one variable but can multiply the clauses: |P| clauses with x and |N| with ¬x become up to |P| · |N|.", "消去一个变量会使公式变小。实际上它去掉一个变量，却可能使子句成倍增加：含 x 的 |P| 个子句和含 ¬x 的 |N| 个子句会变成最多 |P| · |N| 个。"),
+  },
 
 ];

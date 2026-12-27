@@ -56,6 +56,7 @@ import { implicationPath, litNode, parseTwoCnf, solveTwoSat } from "@/lib/algori
 import { satisfies } from "@/lib/algorithms/sat";
 import { ac4 } from "@/lib/algorithms/ac4";
 import { decompose, gac, gacProblem } from "@/lib/algorithms/gac";
+import { davisPutnam, parseCnf } from "@/lib/algorithms/dp";
 import { solveTree } from "@/lib/algorithms/cspTree";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
@@ -977,6 +978,16 @@ describe("question bank", () => {
       expect(before - Object.values(r.domains).flat().length).toBe(ans("constraints-20"));
       expect(Object.values(gac(decompose(csp)).domains).flat().length).toBe(before);
       expect([before, r.domains.D, r.domains.E]).toEqual([17, [4], [5]]);
+    });
+    it("logic-19: resolvents from eliminating one variable", () => {
+      const p = parseCnf("x ∨ a\nx ∨ b ∨ c\nx ∨ ¬a ∨ d\n¬x ∨ ¬a\n¬x ∨ e");
+      if ("error" in p) throw new Error(p.error);
+      const step = davisPutnam(p.names.length, p.clauses).steps[0];
+      expect(p.names[step.v - 1]).toBe("x");
+      expect(step.pairs).toHaveLength(6);
+      expect(step.pairs.filter((x) => x.r).length).toBe(ans("logic-19"));
+      // the subsumption check leaves 4
+      expect(step.after).toHaveLength(4);
     });
     it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
       const r = solveMdpLp(presetMDP("discount"));
