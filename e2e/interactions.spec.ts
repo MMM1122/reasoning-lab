@@ -2929,7 +2929,16 @@ test("Dyna-Q plans with a learned model, and misses a shortcut that opens later"
   await expect(dy.getByText(/^Correct\./)).toBeVisible();
   await expect(dy.locator("[data-dyna-table]")).toHaveAttribute("data-dyna-table", "0:-58.5|-27.3|9;5:-39.2|-21.2|9;20:-40.8|-24.4|9;50:-43.2|-28.1|9");
   const sc = dy.locator("[data-dyna-shortcut]");
-  await expect(sc).toHaveAttribute("data-dyna-shortcut", /^0:\d+\|[\d.]+;10:16\|[\d.]+;50:16\|[\d.]+$/);
+  await expect(sc).toHaveAttribute("data-dyna-shortcut", /^0:\d+\|[\d.]+;10:16\|[\d.]+;50:16\|[\d.]+;10\+:10\|12\.5;50\+:10\|12\.5$/);
   await expect(sc.getByRole("img", { name: /^Dyna-Q with 50 planning steps, after 300 more episodes: its greedy path is 16 steps$/ })).toBeVisible();
+  await expect(sc.getByRole("img", { name: "Dyna-Q+ with 50 planning steps: its greedy path is 10 steps" })).toBeVisible();
+  await expect(sc.locator("[data-dyna-plus]")).toContainText("it takes 12.5 and 12.5 steps per episode");
+
+  // prioritised sweeping, behind its own prediction
+  const sw = dy.locator("[data-dyna-sweep]");
+  await sw.getByRole("button", { name: "Prioritised sweeping", exact: true }).click();
+  await sw.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sw.getByText(/^Correct\./)).toBeVisible();
+  await expect(sw.locator("[data-dyna-sweep-table]")).toHaveAttribute("data-dyna-sweep-table", "5:7|5042.5|7|2382.5;20:7|21750|7|7690");
 });
 

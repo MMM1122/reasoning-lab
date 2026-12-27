@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -223,6 +223,35 @@ describe("Reinforcement learning", () => {
     // with 50 actions Q-learning still goes left most of the time at the end
     const many = maxBiasExperiment({ ...MAX_BIAS, bActions: 50 });
     expect(many.leftQ.slice(-50).reduce((a, b) => a + b, 0) / 50).toBeGreaterThan(0.8);
+  }, 60000);
+  it("Dyna-Q+ finds the shortcut that Dyna-Q misses, on three seeds, and with κ = 0 it is Dyna-Q", () => {
+    const g = cliffGrid();
+    const c = { alpha: 0.5, gamma: 1, epsilon: 0.1, episodes: 100, maxStepsPerEpisode: 200, start: CLIFF.start, seed: 5 };
+    expect(dynaQ(g, c, 10, undefined, 0).Q).toEqual(dynaQ(g, c, 10).Q);
+    const one = shortcutExperiment(1, [10, 50], DYNA_PLUS_KAPPA).rows;
+    expect(one.map((r) => [r.n, r.plus, r.path.length - 1, Math.round(r.stepsLast * 10) / 10])).toEqual([
+      [10, true, 10, 12.5],
+      [50, true, 10, 12.5],
+    ]);
+    for (const seed of [1, 2, 3]) {
+      const plain = shortcutExperiment(seed, [10, 50]).rows;
+      const plus = shortcutExperiment(seed, [10, 50], DYNA_PLUS_KAPPA).rows;
+      // over the last 50 episodes Dyna-Q+ takes about 12 to 14 steps per episode, Dyna-Q about 18
+      for (const r of plus) expect(r.stepsLast).toBeLessThan(14);
+      for (const r of plain) expect(r.stepsLast).toBeGreaterThan(17);
+    }
+  }, 60000);
+  it("prioritised sweeping spends far fewer planning updates than Dyna-Q for the same result", () => {
+    // the queue empties: with nothing left to change, a planning step is skipped
+    const m = parseGrid(SHORTCUT_MAZE.before, { G: 1 }, { gamma: 0.95, pIntended: 1, stepReward: 0 });
+    const cfg = { alpha: 0.5, gamma: 0.95, epsilon: 0.1, episodes: 1, maxStepsPerEpisode: 5000, start: SHORTCUT_MAZE.start, seed: 1 };
+    const first = prioritizedSweeping(m, cfg, 5);
+    // in the first episode nothing changes until the goal is reached, so only the last step's queue has work
+    expect(first.backups).toBeLessThan(10);
+    expect(sweepingComparison()).toEqual([
+      { n: 5, dynaShortest: 7, sweepShortest: 7, dynaUpdates: 5042.5, sweepUpdates: 2382.5 },
+      { n: 20, dynaShortest: 7, sweepShortest: 7, dynaUpdates: 21750, sweepUpdates: 7690 },
+    ]);
   }, 60000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };

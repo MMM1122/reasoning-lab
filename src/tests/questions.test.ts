@@ -305,6 +305,20 @@ describe("question bank", () => {
         expect(rows[0].path.length - 1).toBeGreaterThanOrEqual(16);
       }
     }, 60000);
+    it("reinforcement-15: one Dyna-Q+ planning update with its bonus", () => {
+      const m = parseGrid(["...."], {}, { gamma: 0.95, pIntended: 1, stepReward: 0 });
+      const mk = () => {
+        const Q = emptyQ(m);
+        Q["0,0"].E = 0.2;
+        Q["0,1"] = { N: 0.6, E: 0.1, S: 0, W: 0 };
+        return Q;
+      };
+      const bonus = 0.01 * Math.sqrt(400);
+      expect(qUpdate(mk(), [0, 0], "E", 0 + bonus, [0, 1], false, 0.5, 0.95).newQ).toBeCloseTo(ans("reinforcement-15"), 12);
+      // the distractors: no bonus, and κτ in place of κ√τ
+      expect(qUpdate(mk(), [0, 0], "E", 0, [0, 1], false, 0.5, 0.95).newQ).toBeCloseTo(0.385, 12);
+      expect(qUpdate(mk(), [0, 0], "E", 0.01 * 400, [0, 1], false, 0.5, 0.95).newQ).toBeCloseTo(2.385, 12);
+    });
     it("reinforcement-11: one Expected SARSA update with ε = 0.2", () => {
       const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
       const Q = emptyQ(m);

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
-import { cliffDyna, shortcutExperiment, type ShortcutResult } from "@/lib/algorithms/rl";
+import { DYNA_PLUS_KAPPA, cliffDyna, shortcutExperiment, sweepingComparison, type ShortcutResult, type SweepRow } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
 const fmt1 = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
@@ -56,6 +56,7 @@ export function DynaLab() {
             </tbody>
           </table>
           <ShortcutBlock />
+          <SweepingBlock />
         </>
       )}
     </div>
@@ -90,15 +91,24 @@ function MazeGrid({ m, path, label, gap }: { m: GridMDP; path: [number, number][
 
 /** When the world changes: a shortcut opens after 100 episodes, and neither learner takes it. */
 export function ShortcutBlock() {
-  const { after, rows } = useMemo(() => shortcutExperiment(1), []);
+  const { after, rows } = useMemo(() => {
+    const plain = shortcutExperiment(1);
+    return { after: plain.after, rows: [...plain.rows, ...shortcutExperiment(1, [10, 50], DYNA_PLUS_KAPPA).rows] };
+  }, []);
   return <ShortcutView after={after} rows={rows} />;
 }
 
 export function ShortcutView({ after, rows }: { after: GridMDP; rows: ShortcutResult[] }) {
   const { t } = useT();
-  const dyna = rows.at(-1)!;
+  const dyna = rows.filter((r) => !r.plus).at(-1)!;
+  const plus = rows.filter((r) => r.plus);
+  const reaches = (r: ShortcutResult) => {
+    const [y, x] = r.path.at(-1)!;
+    return after.cells[y][x].terminal;
+  };
+  const name = (r: ShortcutResult) => (r.n === 0 ? t("Q-learning", "Q-learning") : r.plus ? t(`Dyna-Q+, ${r.n} planning steps`, `Dyna-Q+，${r.n} 个规划步`) : t(`Dyna-Q, ${r.n} planning steps`, `Dyna-Q，${r.n} 个规划步`));
   return (
-    <div className="space-y-2 border-t border-line pt-3" data-dyna-shortcut={rows.map((r) => `${r.n}:${r.path.length - 1}|${fmt1(r.stepsLast)}`).join(";")}>
+    <div className="space-y-2 border-t border-line pt-3" data-dyna-shortcut={rows.map((r) => `${r.n}${r.plus ? "+" : ""}:${r.path.length - 1}|${fmt1(r.stepsLast)}`).join(";")}>
       <h3 className="font-medium">{t("When the world changes", "当世界改变时")}</h3>
       <p className="text-sm">
         {t(
@@ -106,22 +116,25 @@ export function ShortcutView({ after, rows }: { after: GridMDP; rows: ShortcutRe
           "一个迷宫，目标在右上角，奖励为 1，γ = 0.95，α = ε = 0.1。前 100 个回合墙上只有左边一个缺口，最短路径为 16 步。然后右边又开了一个缺口（琥珀色），最短路径变为 10 步。两种学习者保留各自的表，Dyna-Q 还保留它的模型；再训练 300 个回合。",
         )}
       </p>
-      <MazeGrid m={after} path={dyna.path} gap={[3, 8]} label={t(`Dyna-Q with ${dyna.n} planning steps, after 300 more episodes: its greedy path is ${dyna.path.length - 1} steps`, `Dyna-Q（${dyna.n} 个规划步）再训练 300 个回合后：贪婪路径为 ${dyna.path.length - 1} 步`)} />
+      <div className="flex flex-wrap gap-6">
+        <MazeGrid m={after} path={dyna.path} gap={[3, 8]} label={t(`Dyna-Q with ${dyna.n} planning steps, after 300 more episodes: its greedy path is ${dyna.path.length - 1} steps`, `Dyna-Q（${dyna.n} 个规划步）再训练 300 个回合后：贪婪路径为 ${dyna.path.length - 1} 步`)} />
+        {plus.length > 0 && reaches(plus.at(-1)!) && (
+          <MazeGrid m={after} path={plus.at(-1)!.path} gap={[3, 8]} label={t(`Dyna-Q+ with ${plus.at(-1)!.n} planning steps: its greedy path is ${plus.at(-1)!.path.length - 1} steps`, `Dyna-Q+（${plus.at(-1)!.n} 个规划步）：贪婪路径为 ${plus.at(-1)!.path.length - 1} 步`)} />
+        )}
+      </div>
       <table className="w-full max-w-lg border border-line font-mono text-[11.5px]">
         <thead className="bg-surface text-muted">
           <tr>
-            <th className="px-2 py-1 text-left font-normal">{t("planning steps", "规划步数")}</th>
+            <th className="px-2 py-1 text-left font-normal">{t("learner", "学习者")}</th>
             <th className="px-2 py-1 text-right font-normal">{t("greedy path at the end", "最终贪婪路径")}</th>
             <th className="px-2 py-1 text-right font-normal">{t("steps per episode, last 50", "最后 50 回合每回合步数")}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.n} className="border-t border-line">
-              <td className="px-2 py-0.5">{r.n === 0 ? t("0 (Q-learning)", "0（Q-learning）") : r.n}</td>
-              <td className="px-2 py-0.5 text-right">
-                {r.path.length - 1} {t("steps", "步")}
-              </td>
+            <tr key={`${r.n}${r.plus}`} className="border-t border-line">
+              <td className="px-2 py-0.5">{name(r)}</td>
+              <td className="px-2 py-0.5 text-right">{reaches(r) ? `${r.path.length - 1} ${t("steps", "步")}` : t("loops, chasing a bonus", "循环，在追逐奖励")}</td>
               <td className="px-2 py-0.5 text-right">{fmt1(r.stepsLast)}</td>
             </tr>
           ))}
@@ -129,10 +142,81 @@ export function ShortcutView({ after, rows }: { after: GridMDP; rows: ShortcutRe
       </table>
       <p className="text-sm text-muted">
         {t(
-          "None of them takes the shortcut. The old route's values are positive and well rehearsed; the move north through the new gap is tried rarely if at all, so its value stays near 0, which looks worse, and ε = 0.1 rarely strings together the random moves needed to reach the gap and find out. Planning does not help: the model only holds moves that were tried, so replaying it rehearses the old route. Dyna-Q+, which adds a bonus for moves not tried in a long time, was proposed for this situation.",
-          "它们都没有走捷径。旧路线的值为正且反复演练过；穿过新缺口向北的那一步很少甚至从未被尝试，值仍接近 0，看起来更差，而 ε = 0.1 很少能把到达缺口所需的随机动作连起来去发现它。规划也帮不上忙：模型里只有尝试过的动作，重放它只是在演练旧路线。Dyna-Q+ 为很久没尝试的动作加上奖励，正是为这种情况提出的。",
+          "Neither Q-learning nor Dyna-Q takes the shortcut. The old route's values are positive and well rehearsed; the move north through the new gap is tried rarely if at all, so its value stays near 0, which looks worse, and ε = 0.1 rarely strings together the random moves needed to reach the gap and find out. Planning does not help: the model only holds moves that were tried, so replaying it rehearses the old route.",
+          "Q-learning 和 Dyna-Q 都没有走捷径。旧路线的值为正且反复演练过；穿过新缺口向北的那一步很少甚至从未被尝试，值仍接近 0，看起来更差，而 ε = 0.1 很少能把到达缺口所需的随机动作连起来去发现它。规划也帮不上忙：模型里只有尝试过的动作，重放它只是在演练旧路线。",
         )}
       </p>
+      {plus.length > 0 && (
+        <p className="text-sm" data-dyna-plus>
+          {t(
+            `Dyna-Q+ adds a bonus κ√τ to the reward of each replayed move, where τ is the number of real steps since that move was last made (κ = ${DYNA_PLUS_KAPPA} here), and lets planning try moves never made from a visited cell. Moves left alone for long start to look attractive, so the agent goes back and tries them, and finds the gap: over the last 50 episodes it takes ${plus.map((r) => fmt1(r.stepsLast)).join(" and ")} steps per episode against ${fmt1(dyna.stepsLast)} for Dyna-Q. The price is that it keeps spending moves on checking, even when nothing has changed.`,
+            `Dyna-Q+ 给每个被重放的动作的奖励加上 κ√τ，其中 τ 是自该动作上次真正执行以来的真实步数（这里 κ = ${DYNA_PLUS_KAPPA}），并允许规划尝试在访问过的格子里从未做过的动作。久未尝试的动作开始显得有吸引力，于是智能体回去尝试它们，从而发现了缺口：在最后 50 个回合中，它每回合走 ${plus.map((r) => fmt1(r.stepsLast)).join(" 和 ")} 步，而 Dyna-Q 为 ${fmt1(dyna.stepsLast)} 步。代价是即使什么都没变，它也会持续花动作去检查。`,
+          )}
+        </p>
+      )}
     </div>
+  );
+}
+
+/** Prioritised sweeping against Dyna-Q: the same real experience, planning updates spent where values would change most. */
+export function SweepingBlock() {
+  const { t } = useT();
+  const rows = useMemo(() => sweepingComparison(), []);
+  const [revealed, setRevealed] = useState(false);
+  const fewer = rows.every((r) => r.sweepUpdates < r.dynaUpdates);
+  return (
+    <div className="space-y-2 border-t border-line pt-3" data-dyna-sweep>
+      <h3 className="font-medium">{t("Planning where it matters: prioritised sweeping", "在要紧处规划：优先扫描（prioritised sweeping）")}</h3>
+      <p className="text-sm">
+        {t(
+          "Dyna-Q replays remembered moves at random, so most replays change nothing early on, when almost every value is still 0. Prioritised sweeping keeps a queue ordered by how much each move's value would change, |δ|, replays the top one, and then queues the moves that lead into the state it just changed, so a change spreads backwards along the route. It stops when no change is left above a small threshold. In the maze before the shortcut opens, 20 episodes, α = 0.5, ε = 0.1, seeds 1–10:",
+          "Dyna-Q 随机重放记住的动作，所以在早期几乎所有值都还是 0 时，大多数重放什么也不改变。优先扫描维护一个按各动作的值会改变多少 |δ| 排序的队列，重放最前面的那个，然后把通向刚改变的状态的动作加入队列，使变化沿路线向后传播。当没有超过一个小阈值的变化时，它就停下。在捷径打开之前的迷宫中，20 个回合，α = 0.5，ε = 0.1，种子 1–10：",
+        )}
+      </p>
+      <Predict
+        question={{ en: "With the same planning budget per real step, which uses fewer planning updates over the 20 episodes?", zh: "在每个真实步骤的规划预算相同时，20 个回合中哪一个用的规划更新更少？" }}
+        options={[
+          { en: "Dyna-Q", zh: "Dyna-Q" },
+          { en: "Prioritised sweeping", zh: "优先扫描" },
+          { en: "About the same", zh: "差不多" },
+        ]}
+        answer={fewer ? 1 : 2}
+        explanation={{
+          en: `Prioritised sweeping: a median of ${rows.map((r) => `${r.sweepUpdates} against ${r.dynaUpdates} with ${r.n} planning steps`).join(", and ")}. It finds the shortest route on as many seeds (${rows.map((r) => `${r.sweepShortest} against ${r.dynaShortest} of 10 with ${r.n}`).join("; ")}), because it skips replays that would change nothing; Dyna-Q always spends its full budget.`,
+          zh: `优先扫描：中位数为 ${rows.map((r) => `${r.sweepUpdates}，Dyna-Q 为 ${r.dynaUpdates}（${r.n} 个规划步）`).join("；")}。它找到最短路线的种子数一样多（${rows.map((r) => `${r.n} 个规划步时 10 个中 ${r.sweepShortest} 个对 ${r.dynaShortest} 个`).join("；")}），因为它跳过了不会改变任何值的重放；Dyna-Q 总是用完全部预算。`,
+        }}
+        onReveal={() => setRevealed(true)}
+      />
+      {revealed && <SweepTable rows={rows} />}
+    </div>
+  );
+}
+
+export function SweepTable({ rows }: { rows: SweepRow[] }) {
+  const { t } = useT();
+  return (
+    <table className="w-full max-w-xl border border-line font-mono text-[11.5px]" data-dyna-sweep-table={rows.map((r) => `${r.n}:${r.dynaShortest}|${r.dynaUpdates}|${r.sweepShortest}|${r.sweepUpdates}`).join(";")}>
+      <thead className="bg-surface text-muted">
+        <tr>
+          <th className="px-2 py-1 text-left font-normal">{t("planning steps", "规划步数")}</th>
+          <th className="px-2 py-1 text-right font-normal">{t("Dyna-Q: shortest / updates", "Dyna-Q：最短 / 更新数")}</th>
+          <th className="px-2 py-1 text-right font-normal">{t("sweeping: shortest / updates", "优先扫描：最短 / 更新数")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.n} className="border-t border-line">
+            <td className="px-2 py-0.5">{r.n}</td>
+            <td className="px-2 py-0.5 text-right">
+              {r.dynaShortest}/10 · {r.dynaUpdates}
+            </td>
+            <td className="px-2 py-0.5 text-right">
+              {r.sweepShortest}/10 · {r.sweepUpdates}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+      <caption className="caption-bottom pt-1 text-left font-sans text-[12px] text-muted">{t("Shortest: seeds whose greedy path is the 16-step route after 20 episodes. Updates: the median number of planning updates over those episodes.", "最短：20 个回合后贪婪路径是 16 步路线的种子数。更新数：这些回合中规划更新次数的中位数。")}</caption>
+    </table>
   );
 }

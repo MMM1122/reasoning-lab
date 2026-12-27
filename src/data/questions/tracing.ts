@@ -921,4 +921,23 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The model records only transitions the agent has experienced, and exploration is plain ε-greedy with no bonus for untried moves.", "模型只记录智能体经历过的转移，探索是普通的 ε-贪婪，没有为未尝试的动作加奖励。"),
     misconception: B("Planning with a model can find anything the agent could find by acting. A learned model only knows what the agent has seen, so a change in an unvisited part of the world stays invisible to planning.", "用模型规划能找到智能体通过行动能找到的一切。学到的模型只知道智能体见过的东西，所以世界中未访问部分的变化对规划是不可见的。"),
   },
+  {
+    id: "reinforcement-15",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Dyna-Q+ with κ = 0.01, α = 0.5 and γ = 0.95 replays a remembered move (s, a) that was last made 400 real steps ago. Its model says it gave reward 0 and led to s′, where max Q(s′, ·) = 0.6. Q(s, a) = 0.2. What does this planning update set Q(s, a) to?",
+      "Dyna-Q+，κ = 0.01，α = 0.5，γ = 0.95，重放一个记住的动作 (s, a)，它上次真正执行是在 400 个真实步骤之前。模型记录它的奖励为 0，到达 s′，其中 max Q(s′, ·) = 0.6。Q(s, a) = 0.2。这次规划更新把 Q(s, a) 设为多少？",
+    ),
+    answer: 0.485,
+    why: B(
+      "The bonus is κ√τ = 0.01 · √400 = 0.01 · 20 = 0.2, added to the modelled reward: r + bonus = 0.2. The target is 0.2 + 0.95 · 0.6 = 0.2 + 0.57 = 0.77, and the update is 0.2 + 0.5 · (0.77 − 0.2) = 0.2 + 0.285 = 0.485.",
+      "奖励加成为 κ√τ = 0.01 · √400 = 0.01 · 20 = 0.2，加到模型记录的奖励上：r + 加成 = 0.2。目标为 0.2 + 0.95 · 0.6 = 0.2 + 0.57 = 0.77，更新为 0.2 + 0.5 · (0.77 − 0.2) = 0.2 + 0.285 = 0.485。",
+    ),
+    whyNot: B("0.385 leaves out the bonus (target 0.57). 2.385 uses κτ = 4 instead of κ√τ. 0.77 is the target, not the updated value.", "0.385 漏掉了加成（目标为 0.57）。2.385 用了 κτ = 4 而不是 κ√τ。0.77 是目标，不是更新后的值。"),
+    assumption: B("The bonus is added only in planning updates, to the reward the model remembers; τ counts real steps since the move was last made.", "加成只在规划更新中加到模型记住的奖励上；τ 计的是自该动作上次真正执行以来的真实步数。"),
+    misconception: B("The bonus changes the real reward. It only enters the values through planning, so it nudges the agent to go back and check, without altering what the environment pays.", "加成改变了真实奖励。它只通过规划进入价值，促使智能体回去检查，而不改变环境实际给出的奖励。"),
+  },
 ];
