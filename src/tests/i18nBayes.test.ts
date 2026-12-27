@@ -34,6 +34,7 @@ import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian
 import { CptSensExplorer, CptSensTable, CptSensitivityLab, SENS_PRESETS } from "@/labs/bayesian/CptSensitivityLab";
 import { ElimExplorer, ElimOrderLab, ElimTable } from "@/labs/bayesian/ElimOrderLab";
 import { ELIM_CASES } from "@/lib/algorithms/elimOrder";
+import { TemperingExplorer, TemperingLab, TemperingTable } from "@/labs/bayesian/TemperingLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -409,5 +410,20 @@ describe("coupling from the past in Chinese mode", () => {
     const table = visible(createElement(CftpTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("从过去耦合是精确的");
+  }, 120000);
+});
+
+describe("parallel tempering in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // TeX command words and symbols in the swap formula
+    const keep = new Set(["Metropolis", "T", "K", "N", "d", "x", "k", "log", "pi", "min", "exp", "text", "swap", "leftrightarrow", "Big", "big", "lo"]);
+    const intro = visible(createElement(TemperingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("并行回火（parallel tempering");
+    for (const initialGap of [3, 5]) for (const initialK of [1, 2, 8]) expect(leftovers(visible(createElement(TemperingExplorer, { initialGap, initialK, initialSample: 0 })), keep)).toEqual([]);
+    expect(visible(createElement(TemperingExplorer, { initialGap: 5, initialK: 1, initialSample: 0 }))).toContain("它从未离开起始的模式");
+    const table = visible(createElement(TemperingTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("彻底失败");
   }, 120000);
 });

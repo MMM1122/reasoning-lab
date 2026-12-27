@@ -8,6 +8,7 @@ import { magicEval } from "@/lib/algorithms/magic";
 import { parseLinks, prStep, type LinkGraph } from "@/lib/algorithms/pagerank";
 import { eigenvalues } from "@/lib/algorithms/mixing";
 import { acceptProb as annealAccept } from "@/lib/algorithms/annealChain";
+import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
 import { update as cftpUpdate } from "@/lib/algorithms/cftp";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
@@ -1014,6 +1015,9 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-41: a parallel-tempering swap probability", () => {
+      expect(+ptSwap(-2, -6, 1, 4).toFixed(2)).toBe(ans("bayesian-41"));
     });
     it("bayesian-40: when two coupled copies first meet", () => {
       const u = { D: 0.1, S: 0.5, U: 0.9 } as const;

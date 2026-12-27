@@ -5353,3 +5353,20 @@ test("the constraint lab treats simulated annealing as a Markov chain", async ({
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-anneal-table]")).toHaveAttribute("data-anneal-table", "fixed05:0.0557 fixed025:0.4747 fixed01:0.8658 fast:0.8625 slow:0.7171 log:0.8559");
 });
+
+test("the Bayesian Universe compares parallel tempering with one Metropolis chain", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-pt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pt]");
+  await expect(ex).toHaveAttribute("data-pt", "5|2|1|0.2718|1895|0.429");
+  await ex.getByRole("combobox", { name: /^chains K/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-pt", "5|1|1|1.0000|0|");
+  await expect(ex.getByText("It never leaves the mode it started in", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^chains K/ }).selectOption("4");
+  await expect(ex).toHaveAttribute("data-pt", "5|4|1|0.2684|476|0.761/0.789/0.809");
+  await lab.getByRole("button", { name: "2 chains", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pt-table]")).toHaveAttribute("data-pt-table", "3-1:0.0452 3-2:0.0128 3-4:0.0227 3-8:0.0449 5-1:0.6498 5-2:0.0225 5-4:0.0385 5-8:0.0688");
+});

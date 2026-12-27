@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-41",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "Parallel tempering: the chain at T = 1 is at a state x with log π(x) = −2, and the chain at T = 4 is at a state y with log π(y) = −6. With what probability is a proposed swap of their states accepted? (2 decimal places)",
+      "并行回火（parallel tempering）：T = 1 的链处于状态 x，log π(x) = −2；T = 4 的链处于状态 y，log π(y) = −6。提议交换它们的状态，被接受的概率是多少？（保留 2 位小数）",
+    ),
+    answer: 0.05,
+    why: B(
+      "The swap is accepted with probability min(1, exp[(1/T₁ − 1/T₂)(log π(y) − log π(x))]) = min(1, exp[(1 − 1/4)(−6 − (−2))]) = exp(0.75 × −4) = e^(−3) ≈ 0.0498, which rounds to 0.05. The swap would hand the worse state to the cold chain, so it is accepted only rarely; the opposite swap would always be accepted.",
+      "交换以概率 min(1, exp[(1/T₁ − 1/T₂)(log π(y) − log π(x))]) = min(1, exp[(1 − 1/4)(−6 − (−2))]) = exp(0.75 × −4) = e^(−3) ≈ 0.0498 被接受，四舍五入为 0.05。这次交换会把较差的状态交给冷链，所以很少被接受；反方向的交换总会被接受。",
+    ),
+    whyNot: B(
+      "0.02 is e^(−4): it forgets the factor 1/T₁ − 1/T₂. 1 treats the swap as moving the better state to the cold chain, which is the opposite case. 0.37 is e^(−1): it uses 1/T₂ alone. 0.14 is e^(−2): it uses 1/T₁ − 1/T₂ = 1/2, as if T₂ were 2.",
+      "0.02 是 e^(−4)：忘了因子 1/T₁ − 1/T₂。1 把这次交换当成把较好的状态移给冷链，那是相反的情形。0.37 是 e^(−1)：只用了 1/T₂。0.14 是 e^(−2)：用了 1/T₁ − 1/T₂ = 1/2，好像 T₂ 是 2。",
+    ),
+    assumption: B("Chain k targets π(x)^(1/T_k), and a swap is a Metropolis move on the joint state of all chains, so it is accepted with the ratio of the joint density after and before.", "第 k 条链的目标是 π(x)^(1/T_k)，交换是对所有链的联合状态做的一次 Metropolis 移动，所以按交换前后联合密度之比接受。"),
+    misconception: B("A swap between chains only depends on the two states' densities. It also depends on the gap between the temperatures: the closer they are, the closer the acceptance is to 1.", "链之间的交换只取决于两个状态的密度。其实它还取决于温度之差：温度越接近，接受率越接近 1。"),
+  },
+  {
     id: "constraints-21",
     module: "constraints",
     kind: "numeric",
