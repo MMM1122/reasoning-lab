@@ -2033,6 +2033,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("AdaBoost's vote for a weak classifier depends only on its weighted error, and is positive whenever that error is below one half.", "AdaBoost 给弱分类器的投票权重只取决于其加权错误率，只要错误率低于一半就为正。"),
     misconception: B("Every stump gets an equal vote, as in plain majority voting. Stumps that did better on the weighted data get larger votes.", "每个桩的投票权重相同，就像普通的多数投票。实际上在加权数据上表现更好的桩得到更大的投票权重。"),
   },
+  {
+    id: "bayesian-29",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A bootstrap sample draws 10 times, with replacement, from 10 training points, each draw equally likely to pick any point. What is the probability that one particular point is never drawn, so that it is out of bag for the tree grown on this sample?",
+      "一个自助样本从 10 个训练点中有放回地抽 10 次，每次抽到每个点的可能性相同。某个特定的点一次都没被抽到、因而对在这个样本上长成的树来说是袋外点的概率是多少？",
+    ),
+    answer: 0.349,
+    why: B(
+      "Each draw misses the point with probability 1 − 1/10 = 0.9, and the draws are independent, so all 10 miss it with probability 0.9^10 ≈ 0.349. On average about 3.5 of the 10 points are out of bag. As the sample size n grows, (1 − 1/n)^n approaches 1/e ≈ 0.368, which is why a bootstrap sample holds about 63% of the distinct points.",
+      "每次抽取以概率 1 − 1/10 = 0.9 错过这个点，各次抽取相互独立，所以 10 次都错过的概率是 0.9^10 ≈ 0.349。平均约有 10 个点中的 3.5 个是袋外点。随着样本量 n 增大，(1 − 1/n)^n 趋近 1/e ≈ 0.368，所以一个自助样本大约包含 63% 的不同点。",
+    ),
+    whyNot: B(
+      "0.368 is the limit 1/e for very large samples, not the value for 10 draws. 0.1 is the chance that a single draw picks the point. 0.651 is the chance that the point is drawn at least once.",
+      "0.368 是样本很大时的极限 1/e，不是抽 10 次时的值。0.1 是单次抽到这个点的概率。0.651 是这个点至少被抽到一次的概率。",
+    ),
+    assumption: B("Bootstrap draws are independent and uniform over the training points, with replacement.", "自助抽样的各次抽取相互独立，在训练点上均匀，并且有放回。"),
+    misconception: B("A bootstrap sample of n points from n points is just the training set reshuffled. Drawing with replacement repeats some points and leaves about a third out.", "从 n 个点中抽 n 个点的自助样本只是把训练集重新排列。实际上有放回抽样会重复一些点，并漏掉大约三分之一。"),
+  },
 
 
 

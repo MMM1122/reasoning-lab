@@ -4373,3 +4373,23 @@ test("the MDP lab runs RTDP trials and compares their backups with value iterati
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-rtdp-table]")).toHaveAttribute("data-rtdp-table", /^classic:distance:90\|72\|65\.5\|20\|0-0;.*room:distance:1012\|644\|64\|20\|74-81;room:loose:1012\|5060\|5455\|20\|0-0$/);
 });
+
+test("the Bayesian Universe bags decision trees and compares fresh with out-of-bag accuracy", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bag-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bag]");
+  await expect(ex).toHaveAttribute("data-bag", "box|full|1|1|67|9|0.9225|1.0000");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "trees", exact: true }).fill("100");
+    await expect(ex).toHaveAttribute("data-bag", "box|full|1|100|60|5|0.9375|0.9600", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("diagonal");
+  await expect(ex).toHaveAttribute("data-bag", "diagonal|full|1|100|60|6|0.9150|0.9000");
+  await ex.getByRole("combobox", { name: /^tree depth/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-bag", /^diagonal\|1\|1\|100\|60\|2\|/);
+  await lab.getByRole("button", { name: "The full-depth trees: their mistakes differ from sample to sample" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bag-table]")).toHaveAttribute("data-bag-table", /^box-1:84\.00%\/84\.00%\/84\.00%\/84\.00%\/87\.00%;.*diagonal-full:87\.50%\/89\.45%\/93\.75%\/92\.10%\/89\.80%;.*overlap-full:82\.75%\/79\.55%\/84\.95%\/84\.65%\/83\.00%$/);
+});

@@ -3,6 +3,7 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { bagCurves, bagPredict, bagRow, bagTrees, growCart, singleTreeFresh, treeLeaves, treePredict, BAG_DEPTHS } from "@/lib/algorithms/bagging";
 import { adaboost, boostCurves, boostData, boostTable, ensemblePredict, stumpPredict, BOOST_KEYS } from "@/lib/algorithms/adaboost";
 import { knn, knnData, knnRegions, knnTable, KNN_KEYS } from "@/lib/algorithms/knn";
 import { em, ellipse, emTable, hardAssign, logWeightedDensity, mStep, responsibilities } from "@/lib/algorithms/em";
@@ -579,4 +580,64 @@ describe("AdaBoost with decision stumps", () => {
       "overlap-200:1.0000/0.8250/0.0106",
     ]);
   });
+});
+
+describe("bagging decision trees", () => {
+  it("trees fit their samples, bootstrap counts add up, out-of-bag votes use only the trees that missed a point", () => {
+    const d = boostData("diagonal");
+    const all = d.points.map((_, i) => i);
+    // a tree with no depth limit separates the training points, since no two share both coordinates with different labels
+    const full = growCart(d, all, Infinity);
+    d.points.forEach((p, i) => expect(treePredict(full, p)).toBe(d.y[i]));
+    expect(treeLeaves(growCart(d, all, 1))).toBe(2);
+    expect(treeLeaves(growCart(d, all, 2))).toBeLessThanOrEqual(4);
+    const trees = bagTrees(d, Infinity, 2, 30);
+    for (const bt of trees) {
+      expect(bt.counts.reduce((a, b) => a + b, 0)).toBe(100);
+      // each tree fits every point its sample drew
+      d.points.forEach((p, i) => {
+        if (bt.counts[i] > 0) expect(treePredict(bt.tree, p)).toBe(d.y[i]);
+      });
+    }
+    const c = bagCurves("diagonal", trees);
+    // recompute out-of-bag accuracy after 30 trees by hand
+    let ok = 0,
+      cov = 0;
+    d.points.forEach((p, i) => {
+      const voters = trees.filter((bt) => bt.counts[i] === 0);
+      if (!voters.length) return;
+      cov++;
+      if ((voters.reduce((s, bt) => s + treePredict(bt.tree, p), 0) >= 0 ? 1 : -1) === d.y[i]) ok++;
+    });
+    expect(c.oobCovered[29]).toBe(cov);
+    expect(c.oob[29]).toBeCloseTo(ok / cov, 12);
+    // and fresh accuracy after 30 trees agrees with bagPredict
+    const fresh = [1, 2, 3, 4].map((k) => boostData("diagonal", k));
+    const acc = fresh.reduce((s, f) => s + f.points.filter((p, i) => bagPredict(trees, 30, p) === f.y[i]).length, 0) / 400;
+    expect(c.fresh[29]).toBeCloseTo(acc, 12);
+  });
+  it("the recorded table: bagging helps full-depth trees more than stumps on the diagonal, but not on the square", () => {
+    const pct = (x: number) => (100 * x).toFixed(2);
+    const rows = BOOST_KEYS.flatMap((k) => BAG_DEPTHS.map((dp) => bagRow(k, dp))).map((r) => `${r.key}-${r.depth}:${r.leaves}|${pct(r.single)}|${r.bagged.map(pct).join("/")}|${pct(r.oob)}`);
+    expect(rows).toEqual([
+      "box-1:2|84.00|84.00/84.00/84.00|87.00",
+      "box-2:3|84.00|82.90/86.05/84.00|86.20",
+      "box-4:7|94.25|90.60/94.80/93.90|96.00",
+      "box-Infinity:7|94.25|90.75/95.65/94.00|96.00",
+      "diagonal-1:2|74.25|73.30/77.25/75.45|80.00",
+      "diagonal-2:4|85.00|82.60/87.85/87.10|86.60",
+      "diagonal-4:9|88.00|89.85/93.65/92.25|89.80",
+      "diagonal-Infinity:11|87.50|89.45/93.75/92.10|89.80",
+      "overlap-1:2|85.25|86.05/85.60/85.25|85.80",
+      "overlap-2:4|85.25|86.05/85.65/85.25|85.80",
+      "overlap-4:11|83.75|81.65/85.55/85.65|85.60",
+      "overlap-Infinity:20|82.75|79.55/84.95/84.65|83.00",
+    ]);
+    // the text's claims
+    const rs = BOOST_KEYS.flatMap((k) => BAG_DEPTHS.map((dp) => bagRow(k, dp)));
+    for (const r of rs) expect(Math.abs(r.oob - r.bagged[2])).toBeLessThan(0.05);
+    expect(singleTreeFresh("box", 1).acc).toBe(0.84);
+    expect(boostCurves("box", adaboost(boostData("box"))).test[99]).toBe(0.9875);
+    expect((1 - (1 - 1 / 100) ** 100).toFixed(3)).toBe("0.634");
+  }, 60000);
 });

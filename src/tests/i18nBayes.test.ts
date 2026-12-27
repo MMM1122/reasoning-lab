@@ -21,6 +21,7 @@ import { KMeansExplorer, KMeansLab, KMeansTable } from "@/labs/bayesian/KMeansLa
 import { EmExplorer, EmLab, EmTable } from "@/labs/bayesian/EmLab";
 import { KnnExplorer, KnnLab, KnnTable } from "@/labs/bayesian/KnnLab";
 import { BoostExplorer, BoostLab, BoostTable } from "@/labs/bayesian/BoostLab";
+import { BagExplorer, BagLab, BagTable } from "@/labs/bayesian/BagLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -234,4 +235,19 @@ describe("AdaBoost in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("重叠的点第 171 轮");
   });
+});
+
+describe("bagging in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["n"]);
+    const intro = visible(createElement(BagLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("装袋（bagging，bootstrap aggregating）");
+    for (const initialKey of ["box", "diagonal", "overlap"] as const)
+      for (const initialDepth of [1, Infinity]) for (const initialTree of [1, 100]) expect(leftovers(visible(createElement(BagExplorer, { initialKey, initialDepth, initialTree })), keep)).toEqual([]);
+    expect(visible(createElement(BagExplorer))).toContain("得到 67 个不同的点");
+    const table = visible(createElement(BagTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("94.00%");
+  }, 60000);
 });

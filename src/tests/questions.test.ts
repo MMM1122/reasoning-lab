@@ -9,6 +9,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon, zeros } from "@/lib/algorithms/mdp";
 import { rtdpBackup } from "@/lib/algorithms/rtdp";
+import { bagTrees } from "@/lib/algorithms/bagging";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -771,6 +772,15 @@ describe("question bank", () => {
       expect(r.error).toBeCloseTo(0.2, 12);
       expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
       expect(r.alpha).toBeCloseTo(Math.log(2), 12);
+    });
+    it("bayesian-29: the chance a point is out of bag", () => {
+      expect(Math.abs(0.9 ** 10 - ans("bayesian-29"))).toBeLessThan(0.001);
+      // the same probability by counting: out of 10^10 equally likely samples, 9^10 miss a given point
+      expect(9 ** 10 / 10 ** 10).toBeCloseTo(0.9 ** 10, 12);
+      // and empirically, with the bagging code's own draws, over 400 samples of 10 from 10
+      const d = { points: Array.from({ length: 10 }, (_, i) => ({ x: i, y: 0 })), y: Array(10).fill(1) };
+      const out = bagTrees(d, 1, 1, 400).reduce((s, b) => s + b.counts.filter((c) => c === 0).length, 0) / 4000;
+      expect(Math.abs(out - ans("bayesian-29"))).toBeLessThan(0.03);
     });
     it("mdp-15: one RTDP backup", () => {
       const m = parseGrid(["...", "...", "#.."], {}, { gamma: 0.9, pIntended: 0.8, stepReward: -0.04 });
