@@ -3529,3 +3529,23 @@ test("the Constraint Satisfaction Lab compares backjumping with backtracking: on
   await expect(lab.locator("[data-backjump-table]")).toHaveAttribute("data-backjump-table", "4:26/26;6:171/161;8:876/765;10:975/881;12:3066/2586;14:26495/22860|1100621/7894");
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Assignments tried per seed");
 });
+
+test("the Multi-Agent Lab runs Monte Carlo tree search on tic-tac-toe and checks its moves against minimax", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-mcts-lab]");
+  const ex = lab.locator("[data-mcts]");
+  await expect(ex).toHaveAttribute("data-mcts", "hiddenWin|100|1|4|not|101");
+  await expect(lab.locator("[data-mcts-chart]")).toHaveCount(0);
+  await lab.getByRole("combobox", { name: /^playouts/ }).selectOption("3000");
+  await expect(ex).toHaveAttribute("data-mcts", /^hiddenWin\|3000\|1\|6\|optimal\|/);
+  await expect(ex).toContainText("UCT plays cell 6, the most visited, which is a minimax-optimal move");
+  await lab.getByRole("combobox", { name: /^position/ }).selectOption("centreDraw");
+  await lab.getByRole("combobox", { name: /^playouts/ }).selectOption("100");
+  await expect(ex).toHaveAttribute("data-mcts", /^centreDraw\|100\|1\|8\|not\|/);
+  await lab.getByRole("button", { name: "Rarely (under 25%)" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mcts-chart]")).toHaveAttribute("data-mcts-chart", "0,3,7,6,25,30|8,5,13,27,30,30|11,18,16,27,30,30");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Optimal moves against playouts");
+});

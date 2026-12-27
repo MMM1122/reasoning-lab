@@ -561,6 +561,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Private values: what the item is worth to you does not depend on what others think it is worth, and there is one item.", "私人估值：物品对你的价值不取决于别人认为它值多少，且只有一件物品。"),
     misconception: B("Bidding below your value is always smart because it keeps a margin. In a second-price auction the margin comes from the rule (you pay the next bid), so shading only loses profitable auctions.", "低于估值出价总是明智的，因为能留出利润空间。在第二价格拍卖中，利润空间来自规则（你支付下一个出价），所以压价只会输掉有利可图的拍卖。"),
   },
+  {
+    id: "multi-agent-13",
+    module: "multi-agent",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Monte Carlo tree search with UCB1 = w/n + c·√(ln N / n), c = √2. The root has been visited N = 30 times. Its three children: a has n = 10 visits and mean reward 0.6, b has n = 15 and mean 0.7, c has n = 5 and mean 0.4. Which child does the selection rule visit next?",
+      "使用 UCB1 = w/n + c·√(ln N / n)、c = √2 的蒙特卡洛树搜索（MCTS）。根节点已被访问 N = 30 次。它的三个子节点：a 访问 n = 10 次、平均回报 0.6，b 访问 n = 15 次、平均 0.7，c 访问 n = 5 次、平均 0.4。选择规则下一次访问哪个子节点？",
+    ),
+    options: [B("a", "a"), B("b", "b"), B("c", "c"), B("All three tie, so the first child, a", "三者打平，所以选第一个子节点 a")],
+    answer: 2,
+    why: B(
+      "ln 30 ≈ 3.401. For a: 0.6 + 1.414 × √(3.401 / 10) = 0.6 + 1.414 × 0.583 ≈ 1.425. For b: 0.7 + 1.414 × √(3.401 / 15) = 0.7 + 1.414 × 0.476 ≈ 1.373. For c: 0.4 + 1.414 × √(3.401 / 5) = 0.4 + 1.414 × 0.825 ≈ 1.566. c has the lowest mean but the fewest visits, so its exploration bonus is largest and it scores highest.",
+      "ln 30 ≈ 3.401。a：0.6 + 1.414 × √(3.401 / 10) = 0.6 + 1.414 × 0.583 ≈ 1.425。b：0.7 + 1.414 × √(3.401 / 15) = 0.7 + 1.414 × 0.476 ≈ 1.373。c：0.4 + 1.414 × √(3.401 / 5) = 0.4 + 1.414 × 0.825 ≈ 1.566。c 的平均最低，但访问最少，所以探索加成最大，得分最高。",
+    ),
+    whyNot: B(
+      "b has the best mean, which is what the final move choice rewards (by visits), not the selection rule during search. a sits in the middle on both terms and scores 1.425. The scores differ by more than 0.05, so there is no tie to break.",
+      "b 的平均最好，但看重这一点的是最终选着（按访问次数），而不是搜索中的选择规则。a 在两项上都居中，得分 1.425。三个得分相差都超过 0.05，没有需要打破的平局。",
+    ),
+    assumption: B("Rewards lie in [0, 1] and each child's mean is scored for the player choosing at the root.", "回报在 [0, 1] 之间，每个子节点的平均按在根节点做选择的一方计分。"),
+    misconception: B("The selection rule always follows the best average. It adds a bonus that grows as a child falls behind in visits, so a weak-looking child is revisited until its estimate is trustworthy.", "选择规则总是跟随平均最好的子节点。实际上它加上一个随子节点访问落后而增大的加成，所以看起来弱的子节点也会被重新访问，直到它的估计可信。"),
+  },
 
 
 

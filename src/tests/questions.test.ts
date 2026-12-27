@@ -42,6 +42,7 @@ import { senseUpdate } from "@/lib/algorithms/localize";
 import { policyEU, TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { bestBid, expectedProfit, RIVAL_COUNTS, RIVAL_SHARES } from "@/lib/algorithms/auctions";
 import { solveOrdered } from "@/lib/algorithms/backjump";
+import { ucb1 } from "@/lib/algorithms/mcts";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -270,6 +271,11 @@ describe("question bank", () => {
       expect(solveOrdered(csp, "cbj").events[0]).toEqual({ from: "E", to: "C", conflictSet: ["A", "C"] });
       expect(solveOrdered(csp, "bt").events[0]).toEqual({ from: "E", to: "D", conflictSet: [] });
       expect(ans("constraints-11")).toBe(1);
+    });
+    it("multi-agent-13: UCB1 picks the least visited child here", () => {
+      const scores = [[0.6, 10], [0.7, 15], [0.4, 5]].map(([m, n]) => ucb1(m, n, 30));
+      expect(scores.map((x) => x.toFixed(3))).toEqual(["1.425", "1.373", "1.566"]);
+      expect(scores.indexOf(Math.max(...scores))).toBe(ans("multi-agent-13"));
     });
     it("multi-agent-12: bidding 70 is best in every second-price setting the lab offers", () => {
       for (const rivals of RIVAL_COUNTS)

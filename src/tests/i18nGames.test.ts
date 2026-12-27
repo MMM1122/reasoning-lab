@@ -6,6 +6,7 @@ import { buildTree, EXPECTIMAX_TREES, expectimaxReport, GAMES_3X3, iteratedElimi
 import { PayoffMatrixView, ReplicatorLab, ReplicatorView, startMix } from "@/labs/multi-agent/ReplicatorLab";
 import { Expectimax, ExpectimaxView } from "@/labs/multi-agent/Expectimax";
 import { AuctionExplorer, Auctions, BestBidTable, ProfitChart } from "@/labs/multi-agent/Auctions";
+import { MctsChart, MctsExplorer, MctsLab } from "@/labs/multi-agent/MctsLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -73,5 +74,16 @@ describe("auctions in Chinese mode", () => {
     expect(table).toContain("6.00 对 6.00");
     const chart = visible(createElement(ProfitChart, { rivals: 3, share: 1, bid: 70 }));
     expect(leftovers(chart, new Set())).toEqual([]);
+  });
+});
+
+describe("Monte Carlo tree search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["UCB", "UCT", "MCTS"]);
+    const intro = visible(createElement(MctsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("蒙特卡洛树搜索（Monte Carlo tree search）");
+    for (const initial of ["hiddenWin", "onlyDraw", "centreDraw"] as const) expect(leftovers(visible(createElement(MctsExplorer, { initial })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(MctsChart)), keep)).toEqual([]);
   });
 });

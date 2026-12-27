@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
 import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
 import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winProbability } from "@/lib/algorithms/auctions";
+import { legalMoves, minimaxValue, MCTS_BUDGETS, MCTS_POSITIONS, optimalMoves, optimalRateTable, uct, ucb1 } from "@/lib/algorithms/mcts";
+import { MCTS_RECORDED } from "@/labs/multi-agent/MctsLab";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -953,5 +955,37 @@ describe("conflict-directed backjumping", () => {
   });
   it("the recorded table is what the solvers produce", () => {
     expect(jumpTable()).toEqual(JUMP_RECORDED);
+  }, 120000);
+});
+
+describe("Monte Carlo tree search", () => {
+  it("minimax values: the empty board is a draw from every cell, and each lab position has one optimal move", () => {
+    expect(minimaxValue(".........")).toBe(0);
+    expect(optimalMoves(".........")).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(optimalMoves(MCTS_POSITIONS.hiddenWin)).toEqual([6]);
+    expect(minimaxValue(MCTS_POSITIONS.hiddenWin)).toBe(1);
+    expect(optimalMoves(MCTS_POSITIONS.onlyDraw)).toEqual([2]);
+    expect(optimalMoves(MCTS_POSITIONS.centreDraw)).toEqual([4]);
+    expect(minimaxValue(MCTS_POSITIONS.onlyDraw)).toBe(0);
+    expect(minimaxValue(MCTS_POSITIONS.centreDraw)).toBe(0);
+  });
+  it("UCT's bookkeeping: every playout visits the root once, children cover the legal moves, runs repeat by seed", () => {
+    for (const b of Object.values(MCTS_POSITIONS))
+      for (const n of [10, 100, 1000]) {
+        const r = uct(b, n, 7, { traceLimit: 5 });
+        expect(r.children.reduce((a, c) => a + c.visits, 0)).toBe(n);
+        expect(r.treeSize).toBeLessThanOrEqual(n + 1);
+        if (n >= legalMoves(b).length) expect(r.children.map((c) => c.move)).toEqual(legalMoves(b));
+        for (const c of r.children) expect(c.mean >= 0 && c.mean <= 1).toBe(true);
+        expect(r.chosen).toBe(r.children.reduce((a, c) => (c.visits > a.visits ? c : a)).move);
+        expect(r.iterations.length).toBe(5);
+        expect(uct(b, n, 7, { traceLimit: 5 })).toEqual(r);
+      }
+    expect(ucb1(0.5, 0, 10)).toBe(Infinity);
+    expect(ucb1(0.6, 10, 30)).toBeCloseTo(0.6 + Math.SQRT2 * Math.sqrt(Math.log(30) / 10), 12);
+  });
+  it("the recorded optimal-move table is what UCT produces, reaching every seed at 3,000 playouts", () => {
+    expect(optimalRateTable()).toEqual(MCTS_RECORDED);
+    for (const k of Object.keys(MCTS_RECORDED) as (keyof typeof MCTS_RECORDED)[]) expect(MCTS_RECORDED[k][MCTS_BUDGETS.length - 1]).toBe(30);
   }, 120000);
 });
