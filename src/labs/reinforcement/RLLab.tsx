@@ -348,7 +348,7 @@ export function QLearningLab({ init }: { init?: QCfg } = {}) {
 
 export function RLTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"bandit" | "q" | "cliff" | "bias" | "dyna">("bandit");
+  const [tab, setTab] = useState<RLTab>("bandit");
   const [init, setInit] = useState<{ k: number; b?: BanditCfg; q?: QCfg }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<BanditCfg & QCfg>("reinforcement");
@@ -362,6 +362,7 @@ export function RLTabs() {
   }, []);
   return (
     <div className="space-y-3">
+      <RLGuide onPick={setTab} />
       <div className="flex flex-wrap gap-2">
         <button className={tab === "bandit" ? btnActive : buttonClass} onClick={() => setTab("bandit")}>
           {t("Multi-armed bandit", "多臂老虎机")}
@@ -381,5 +382,35 @@ export function RLTabs() {
       </div>
       <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : <DynaLab />}</Fade>
     </div>
+  );
+}
+
+export type RLTab = "bandit" | "q" | "cliff" | "bias" | "dyna";
+
+/** A reading order for the five tabs, with what each adds to the one before. */
+export function RLGuide({ onPick }: { onPick: (tab: RLTab) => void }) {
+  const { t } = useT();
+  const steps: { tab: RLTab; name: [string, string]; adds: [string, string] }[] = [
+    { tab: "bandit", name: ["Multi-armed bandit", "多臂老虎机"], adds: ["One state, many actions: the trade-off between exploring and exploiting, with nothing to plan.", "一个状态、多个动作：探索与利用之间的权衡，没有需要规划的东西。"] },
+    { tab: "q", name: ["Gridworld Q-learning", "网格世界 Q-learning"], adds: ["States and delayed reward: learning action values from experience, without a model, and comparing them with value iteration's.", "状态与延迟奖励：不用模型、从经验中学习动作值，并与值迭代的结果比较。"] },
+    { tab: "cliff", name: ["Cliff", "悬崖"], adds: ["What the update's target should be: Q-learning, SARSA, Expected SARSA and n-step SARSA, and why learning the best policy is not the same as behaving well while learning.", "更新的目标应该是什么：Q-learning、SARSA、期望 SARSA 与 n 步 SARSA，以及为什么学到最佳策略不等于学习时表现好。"] },
+    { tab: "bias", name: ["Maximisation bias", "最大化偏差"], adds: ["A flaw in every max over noisy estimates, and how Double Q-learning removes it.", "所有对带噪声估计取最大值都有的缺陷，以及双 Q 学习如何消除它。"] },
+    { tab: "dyna", name: ["Planning with a model", "用模型规划"], adds: ["Using experience twice: Dyna-Q, Dyna-Q+ and prioritised sweeping, and what happens when the world or the model is wrong.", "把经验用两次：Dyna-Q、Dyna-Q+ 与优先扫描，以及当世界或模型出错时会怎样。"] },
+  ];
+  return (
+    <details className="border border-line bg-surface/50 p-3 text-sm" data-rl-guide={steps.length}>
+      <summary className="cursor-pointer font-medium">{t("Reading guide: the five tabs in order", "阅读指南：按顺序看五个标签页")}</summary>
+      <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+        {steps.map((st) => (
+          <li key={st.tab}>
+            <button className="text-accent underline-offset-2 hover:underline" onClick={() => onPick(st.tab)}>
+              {t(st.name[0], st.name[1])}
+            </button>
+            <span className="text-muted"> — {t(st.adds[0], st.adds[1])}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-[12px] text-muted">{t("The first two are this lab's core experiments; the last three go further and are supplementary material, not confirmed course content.", "前两个是本实验室的核心实验；后三个更进一步，属于补充材料，并非已确认的课程内容。")}</p>
+    </details>
   );
 }

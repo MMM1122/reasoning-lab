@@ -2921,7 +2921,12 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
 
 test("Dyna-Q plans with a learned model, and misses a shortcut that opens later", async ({ page }) => {
   await page.goto("/reinforcement");
-  await page.getByRole("button", { name: "Planning with a model: Dyna-Q" }).click();
+  // the reading guide lists the five tabs and opens one
+  const guide = page.locator("[data-rl-guide]");
+  await expect(guide).toHaveAttribute("data-rl-guide", "5");
+  await guide.getByText("Reading guide: the five tabs in order").click();
+  await expect(guide.getByRole("listitem")).toHaveCount(5);
+  await guide.getByRole("button", { name: "Planning with a model", exact: true }).click();
   const dy = page.locator("[data-dyna]");
   await expect(dy.locator("[data-dyna-table]")).toHaveCount(0);
   await dy.getByRole("button", { name: "5", exact: true }).click();
@@ -2946,5 +2951,15 @@ test("Dyna-Q plans with a learned model, and misses a shortcut that opens later"
   await sw.getByRole("button", { name: "Commit & reveal" }).click();
   await expect(sw.getByText(/^Correct\./)).toBeVisible();
   await expect(sw.locator("[data-dyna-sweep-table]")).toHaveAttribute("data-dyna-sweep-table", "5:7|5042.5|7|2382.5;20:7|21750|7|7690");
+
+  // a counted model in the slippery world, behind its own prediction
+  const sl = dy.locator("[data-dyna-slippery]");
+  await expect(sl.locator("[data-dyna-slippery-table]")).toHaveCount(0);
+  await sl.getByRole("button", { name: "Dyna-Q, counted model", exact: true }).click();
+  await sl.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sl.getByText(/^Correct\./)).toBeVisible();
+  await expect(sl.locator("[data-dyna-slippery-table]")).toHaveAttribute("data-dyna-slippery-table", "1:0.371|0.593|0.412;2:0.345|0.589|0.412;3:0.367|0.597|0.204;4:0.442|0.630|0.410;5:0.420|0.550|0.410");
+  await expect(sl.locator("[data-dyna-slippery-off]")).toHaveCount(1);
+  await expect(sl.locator("[data-dyna-slippery-off='3']")).toContainText("east from row 1, column 3");
 });
 

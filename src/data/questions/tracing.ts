@@ -967,4 +967,23 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The model stores one outcome per move, the last one seen; a model of outcome frequencies would not have this bias.", "模型为每个动作只存一个结果，即最后看到的那个；记录结果频率的模型就不会有这种偏差。"),
     misconception: B("More planning always means more accurate values. Planning is only as good as the model, and a deterministic model of a stochastic world amplifies the noise of single samples.", "规划越多，值就越准确。规划的好坏取决于模型，而随机世界的确定性模型会放大单个样本的噪声。"),
   },
+  {
+    id: "reinforcement-17",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A counted model has seen move East from s four times: three times it led to s₁ and once to s₂, each with reward 0. max Q(s₁, ·) = 0.8 and max Q(s₂, ·) = 0.2. With α = 0.5, γ = 0.9 and Q(s, East) = 0.4, what does one expected planning update set Q(s, East) to?",
+      "一个计数模型见过从 s 向东移动四次：三次到达 s₁，一次到达 s₂，奖励都是 0。max Q(s₁, ·) = 0.8，max Q(s₂, ·) = 0.2。α = 0.5，γ = 0.9，Q(s, 东) = 0.4，一次期望规划更新把 Q(s, 东) 设为多少？",
+    ),
+    answer: 0.4925,
+    why: B(
+      "The outcomes are weighted by their counts, 3/4 and 1/4: target = 0.75 · (0 + 0.9 · 0.8) + 0.25 · (0 + 0.9 · 0.2) = 0.54 + 0.045 = 0.585. The update is 0.4 + 0.5 · (0.585 − 0.4) = 0.4 + 0.0925 = 0.4925.",
+      "各结果按次数加权，分别为 3/4 和 1/4：目标 = 0.75 · (0 + 0.9 · 0.8) + 0.25 · (0 + 0.9 · 0.2) = 0.54 + 0.045 = 0.585。更新为 0.4 + 0.5 · (0.585 − 0.4) = 0.4 + 0.0925 = 0.4925。",
+    ),
+    whyNot: B("0.425 weights the two outcomes equally (target 0.45). 0.56 and 0.29 replay one outcome as if it were certain, s₁ or s₂, which is what a last-outcome model does. 0.585 is the target, not the updated value.", "0.425 对两个结果等权（目标 0.45）。0.56 和 0.29 把一个结果（s₁ 或 s₂）当作确定的来重放，这正是最后一次结果模型的做法。0.585 是目标，不是更新后的值。"),
+    assumption: B("The counts estimate the transition probabilities: 3 of 4 means P̂(s₁ | s, East) = 0.75.", "次数用来估计转移概率：4 次中 3 次意味着 P̂(s₁ | s, 东) = 0.75。"),
+    misconception: B("Planning from a model must sample one outcome at a time. With counts the update can average over all outcomes at once, which removes the sampling noise.", "用模型规划必须一次抽样一个结果。有了次数，更新可以一次对所有结果取平均，从而去掉抽样噪声。"),
+  },
 ];

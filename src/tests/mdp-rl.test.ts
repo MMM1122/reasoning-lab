@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -280,6 +280,24 @@ describe("Reinforcement learning", () => {
       [10, 16, 2047.5, 18.2],
       [50, 16, 623.5, 17.4],
     ]);
+  }, 60000);
+  it("a counted model with expected updates lands near the true value where the last-outcome model is too high, except where a move was never tried", () => {
+    const { truth, rows } = slipperyModels();
+    expect(truth).toBeCloseTo(0.42, 3);
+    expect(rows.map((r) => [r.seed, r.q.toFixed(3), r.last.toFixed(3), r.counted.toFixed(3)])).toEqual([
+      [1, "0.371", "0.593", "0.412"],
+      [2, "0.345", "0.589", "0.412"],
+      [3, "0.367", "0.597", "0.204"],
+      [4, "0.442", "0.630", "0.410"],
+      [5, "0.420", "0.550", "0.410"],
+    ]);
+    for (const r of rows) expect(r.last).toBeGreaterThan(truth + 0.13);
+    // seed 3: east from row 1, column 3 was never tried, so the top route's values stay low
+    expect(rows[2].untried).toContain("0,2:E");
+    // with counts and planning switched off, Dyna-Q is still Q-learning
+    const g = cliffGrid();
+    const c = { alpha: 0.5, gamma: 1, epsilon: 0.1, episodes: 100, maxStepsPerEpisode: 200, start: CLIFF.start, seed: 5 };
+    expect(dynaQ(g, c, 0, undefined, 0, true).Q).toEqual(qLearning(g, c).Q);
   }, 60000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };

@@ -7,7 +7,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
 /** fewest moves from start to a terminal cell, by breadth-first search over open cells */
@@ -334,6 +334,27 @@ describe("question bank", () => {
         expect(Math.abs(start(qLearning(m, cfg).Q) - V)).toBeLessThan(0.08);
       }
     }, 60000);
+    it("reinforcement-17: one expected update from a counted model", () => {
+      const m = parseGrid(["...."], {}, { gamma: 0.9, pIntended: 1, stepReward: 0 });
+      const mk = () => {
+        const Q = emptyQ(m);
+        Q["0,0"].E = 0.4;
+        Q["0,1"] = { N: 0.8, E: 0, S: 0, W: 0 };
+        Q["0,2"] = { N: 0.2, E: 0, S: 0, W: 0 };
+        return Q;
+      };
+      const seen = [
+        { n: 3, r: 0, s2: [0, 1] as [number, number], done: false },
+        { n: 1, r: 0, s2: [0, 2] as [number, number], done: false },
+      ];
+      const u = expectedModelUpdate(mk(), [0, 0], "E", seen, 0.5, 0.9);
+      expect(u.target).toBeCloseTo(0.585, 12);
+      expect(u.newQ).toBeCloseTo(ans("reinforcement-17"), 12);
+      // the distractors: equal weights, and one outcome replayed as certain
+      expect(expectedModelUpdate(mk(), [0, 0], "E", seen.map((o) => ({ ...o, n: 1 })), 0.5, 0.9).newQ).toBeCloseTo(0.425, 12);
+      expect(qUpdate(mk(), [0, 0], "E", 0, [0, 1], false, 0.5, 0.9).newQ).toBeCloseTo(0.56, 12);
+      expect(qUpdate(mk(), [0, 0], "E", 0, [0, 2], false, 0.5, 0.9).newQ).toBeCloseTo(0.29, 12);
+    });
     it("reinforcement-11: one Expected SARSA update with ε = 0.2", () => {
       const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
       const Q = emptyQ(m);

@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
-import { DYNA_PLUS_KAPPA, blockingExperiment, cliffDyna, kappaSweep, shortcutExperiment, sweepingComparison, type BlockingResult, type ShortcutResult, type SweepRow } from "@/lib/algorithms/rl";
+import { DYNA_PLUS_KAPPA, blockingExperiment, cliffDyna, kappaSweep, shortcutExperiment, slipperyModels, sweepingComparison, type BlockingResult, type ShortcutResult, type SlipperyRow, type SweepRow } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
 const fmt1 = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
@@ -57,6 +57,7 @@ export function DynaLab() {
           </table>
           <ShortcutBlock />
           <SweepingBlock />
+          <SlipperyBlock />
         </>
       )}
     </div>
@@ -302,6 +303,84 @@ export function BlockingView({ after, rows }: { after: GridMDP; rows: BlockingRe
           `这次 Dyna-Q 适应了。改变就在它走的路线上，所以它立刻撞上新墙，模型记录下这一步现在原地不动，规划把更低的值沿旧路线向后推。改变刚发生后，Q-learning 每回合走 ${fmt1(q.stepsAfter)} 步${q.stepsAfter >= 5000 ? "（上限）" : ""}，而 ${best.n} 个规划步的 Dyna-Q 为 ${fmt1(best.stepsAfter)} 步。让已知路线变差的改变会在行动中被发现；让别处变好的改变则不会。`,
         )}
       </p>
+    </div>
+  );
+}
+
+const f3 = (x: number) => x.toFixed(3);
+const CELL_MOVE: Record<string, [string, string]> = { N: ["north", "北"], E: ["east", "东"], S: ["south", "南"], W: ["west", "西"] };
+
+/** What the model remembers in a slippery world: the last outcome of each move, or how often each outcome happened. */
+export function SlipperyBlock() {
+  const { t } = useT();
+  const { truth, rows } = useMemo(() => slipperyModels(), []);
+  const [revealed, setRevealed] = useState(false);
+  const err = (k: "q" | "last" | "counted") => rows.filter((r) => Math.abs(r[k] - truth) < 0.02).length;
+  const scores = [err("q"), err("last"), err("counted")];
+  return (
+    <div className="space-y-2 border-t border-line pt-3" data-dyna-slippery>
+      <h3 className="font-medium">{t("What the model should remember in a slippery world", "在打滑的世界里，模型应该记住什么")}</h3>
+      <p className="text-sm">
+        {t(
+          `The Markov Decision Process Lab's stochastic preset: each move goes the intended way 60% of the time and slips sideways otherwise. Value iteration gives the start state's true value, ${f3(truth)}. Dyna-Q's model so far remembered only the last outcome of each move. A counted model instead records how often each outcome happened, and planning uses the expected update over them: the target averages r + γ max Q(s′, ·) over the outcomes, weighted by their counts. 300 episodes, α = ε = 0.1, 20 planning steps, seeds 1–5.`,
+          `马尔可夫决策过程实验室的随机预设：每次移动 60% 的概率按预期方向走，否则向侧面打滑。值迭代给出起点的真实值 ${f3(truth)}。到目前为止，Dyna-Q 的模型只记住每个动作最后一次的结果。计数模型（counted model）则记录每种结果出现的次数，规划使用对它们的期望更新（expected update）：目标是按次数加权、对各结果的 r + γ max Q(s′, ·) 取平均。300 个回合，α = ε = 0.1，20 个规划步，种子 1–5。`,
+        )}
+      </p>
+      <Predict
+        question={{ en: "Which estimate lands within 0.02 of the true value on the most seeds?", zh: "哪种估计在最多的种子上与真实值相差不到 0.02？" }}
+        options={[
+          { en: "Q-learning, no model", zh: "Q-learning，没有模型" },
+          { en: "Dyna-Q, last outcome", zh: "Dyna-Q，最后一次结果" },
+          { en: "Dyna-Q, counted model", zh: "Dyna-Q，计数模型" },
+        ]}
+        answer={scores.indexOf(Math.max(...scores))}
+        explanation={{
+          en: `The counted model: ${scores[2]} of 5 seeds, against ${scores[0]} for Q-learning and ${scores[1]} for the last-outcome model, which is too high on every seed. Planning with expected updates averages away the slips instead of replaying whichever happened last, and it does so many times per real step, so the values settle where Q-learning's single noisy samples keep wandering.`,
+          zh: `计数模型：5 个种子中有 ${scores[2]} 个，Q-learning 为 ${scores[0]} 个，最后一次结果模型为 ${scores[1]} 个，后者在每个种子上都偏高。用期望更新规划会把打滑平均掉，而不是重放最后发生的那一次；每个真实步骤它都这样做很多次，所以值能稳定下来，而 Q-learning 单个带噪声的样本会让值一直游移。`,
+        }}
+        onReveal={() => setRevealed(true)}
+      />
+      {revealed && <SlipperyTable truth={truth} rows={rows} />}
+    </div>
+  );
+}
+
+export function SlipperyTable({ truth, rows }: { truth: number; rows: SlipperyRow[] }) {
+  const { t } = useT();
+  const off = rows.filter((r) => Math.abs(r.counted - truth) >= 0.05);
+  return (
+    <div className="space-y-2">
+      <table className="w-full max-w-xl border border-line font-mono text-[11.5px]" data-dyna-slippery-table={rows.map((r) => `${r.seed}:${f3(r.q)}|${f3(r.last)}|${f3(r.counted)}`).join(";")}>
+        <thead className="bg-surface text-muted">
+          <tr>
+            <th className="px-2 py-1 text-left font-normal">{t("seed", "种子")}</th>
+            <th className="px-2 py-1 text-right font-normal">{t("Q-learning", "Q-learning")}</th>
+            <th className="px-2 py-1 text-right font-normal">{t("last outcome", "最后一次结果")}</th>
+            <th className="px-2 py-1 text-right font-normal">{t("counted", "计数模型")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.seed} className="border-t border-line">
+              <td className="px-2 py-0.5">{r.seed}</td>
+              {[r.q, r.last, r.counted].map((v, k) => (
+                <td key={k} className={`px-2 py-0.5 text-right ${Math.abs(v - truth) < 0.02 ? "text-accent" : ""}`}>
+                  {f3(v)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+        <caption className="caption-bottom pt-1 text-left font-sans text-[12px] text-muted">{t(`The start state's estimated value; the true value is ${f3(truth)}. Values within 0.02 of it are in the accent colour.`, `起点的估计值；真实值为 ${f3(truth)}。与之相差不到 0.02 的值用强调色标出。`)}</caption>
+      </table>
+      {off.map((r) => (
+        <p key={r.seed} className="text-sm text-muted" data-dyna-slippery-off={r.seed}>
+          {t(
+            `On seed ${r.seed} the counted model is ${f3(r.counted)}, well below the truth. Its model is accurate for the moves it tried, but some moves were never tried (${r.untried.map((u) => { const [rc, a] = u.split(":"); const [y, x] = rc.split(",").map(Number); return `${CELL_MOVE[a][0]} from row ${y + 1}, column ${x + 1}`; }).join("; ")}), so their values are still 0 and the route through them looks worthless. Counting removes the noise in the model; it cannot fill in moves the agent never made.`,
+            `在种子 ${r.seed} 上，计数模型为 ${f3(r.counted)}，远低于真实值。它对尝试过的动作的模型是准确的，但有些动作从未被尝试（${r.untried.map((u) => { const [rc, a] = u.split(":"); const [y, x] = rc.split(",").map(Number); return `第 ${y + 1} 行第 ${x + 1} 列向${CELL_MOVE[a][1]}`; }).join("；")}），它们的值仍为 0，经过它们的路线看起来毫无价值。计数消除了模型中的噪声，却无法补上智能体从未做过的动作。`,
+          )}
+        </p>
+      ))}
     </div>
   );
 }

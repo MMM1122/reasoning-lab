@@ -2,7 +2,7 @@
  * Reinforcement learning: multi-armed bandits (greedy, ε-greedy, UCB1) and tabular Q-learning.
  */
 import { gaussian, mulberry32, type RNG } from "@/lib/random/rng";
-import { ACTIONS, parseGrid, transitions, type Action, type GridMDP } from "./mdp";
+import { ACTIONS, MDP_PRESETS, parseGrid, transitions, valueIteration, type Action, type GridMDP } from "./mdp";
 
 /* ---------------- Bandits ---------------- */
 
@@ -468,7 +468,7 @@ export const MAX_BIAS: MaxBiasConfig = { bActions: 10, alpha: 0.1, epsilon: 0.1,
  * With planning = 0 it makes exactly the same choices and updates as qLearning(). If `changed` is given, the
  * environment becomes `changed` from episode `changeAt` on, while Q and the model carry over.
  */
-export function dynaQ(m: GridMDP, cfg: QLearningConfig, planning: number, change?: { changeAt: number; changed: GridMDP }, kappa = 0): QLearningResult {
+export function dynaQ(m: GridMDP, cfg: QLearningConfig, planning: number, change?: { changeAt: number; changed: GridMDP }, kappa = 0, counted = false): QLearningResult {
   const rng = mulberry32(cfg.seed);
   const Q = emptyQ(m);
   // cells that open up when the environment changes need entries too
@@ -480,6 +480,8 @@ export function dynaQ(m: GridMDP, cfg: QLearningConfig, planning: number, change
   // Dyna-Q+ (kappa > 0): when each real move of (s, a) was last made, counted in real steps
   const lastTried = new Map<string, number>();
   let clock = 0;
+  // counted model: how often each move led to each outcome; planning then uses the expected update over them
+  const counts = new Map<string, Map<string, { n: number; r: number; s2: [number, number]; done: boolean }>>();
   for (let ep = 0; ep < cfg.episodes; ep++) {
     const env = change && ep >= change.changeAt ? change.changed : m;
     const eps = epsilonAt(cfg, ep);
@@ -509,12 +511,21 @@ export function dynaQ(m: GridMDP, cfg: QLearningConfig, planning: number, change
       if (!model.has(k)) seen.push(k);
       model.set(k, { s: [r, c], a, r: nx.reward, s2: [nx.r, nx.c], done });
       lastTried.set(k, clock);
+      if (counted) {
+        if (!counts.has(k)) counts.set(k, new Map());
+        const ok = `${nx.r},${nx.c}`;
+        const entry = counts.get(k)!.get(ok);
+        if (entry) entry.n++;
+        else counts.get(k)!.set(ok, { n: 1, r: nx.reward, s2: [nx.r, nx.c], done });
+      }
       for (let p = 0; p < planning; p++) {
         const pk = seen[Math.floor(rng() * seen.length)];
         const t = model.get(pk)!;
         // the bonus κ√τ grows with the real steps τ since the move was last made
         const bonus = kappa > 0 ? kappa * Math.sqrt(clock - lastTried.get(pk)!) : 0;
-        qUpdate(Q, t.s, t.a, t.r + bonus, t.s2, t.done, cfg.alpha, cfg.gamma);
+        const outcomes = counted ? counts.get(pk) : undefined;
+        if (outcomes) expectedModelUpdate(Q, t.s, t.a, [...outcomes.values()], cfg.alpha, cfg.gamma, bonus);
+        else qUpdate(Q, t.s, t.a, t.r + bonus, t.s2, t.done, cfg.alpha, cfg.gamma);
       }
       total += nx.reward * Math.pow(cfg.gamma, steps);
       r = nx.r;
@@ -635,6 +646,20 @@ export function prioritizedSweeping(m: GridMDP, cfg: QLearningConfig, planning: 
   return { Q, episodes, snapshots: [{ episode: cfg.episodes - 1, Q: JSON.parse(JSON.stringify(Q)) }], lastTransitions, backups };
 }
 
+/**
+ * The expected update from a counted model: the target averages r + γ max Q(s′, ·) over the outcomes seen for (s, a),
+ * each weighted by how often it happened (no bootstrap past a terminal outcome), plus an optional bonus.
+ */
+export function expectedModelUpdate(Q: QTable, s: [number, number], a: Action, outcomes: { n: number; r: number; s2: [number, number]; done: boolean }[], alpha: number, gamma: number, bonus = 0): QTransition {
+  const total = outcomes.reduce((t, o) => t + o.n, 0);
+  const target = bonus + outcomes.reduce((t, o) => t + (o.n / total) * (o.done ? o.r : o.r + gamma * maxQ(Q[key(...o.s2)])), 0);
+  const oldQ = Q[key(...s)][a];
+  const newQ = oldQ + alpha * (target - oldQ);
+  Q[key(...s)][a] = newQ;
+  const first = outcomes[0];
+  return { s, a, r: first.r, s2: first.s2, terminal: false, target, oldQ, newQ };
+}
+
 /** Dyna-Q+'s bonus weight in the shortcut maze. */
 export const DYNA_PLUS_KAPPA = 0.001;
 
@@ -714,4 +739,33 @@ export const DYNA_PLUS_KAPPAS = [0.0003, 0.001, 0.003] as const;
 /** Dyna-Q+ with 10 planning steps in the shortcut maze at each κ. */
 export function kappaSweep(seed = 1, kappas: readonly number[] = DYNA_PLUS_KAPPAS): { kappa: number; row: ShortcutResult }[] {
   return kappas.map((kappa) => ({ kappa, row: shortcutExperiment(seed, [10], kappa).rows[0] }));
+}
+
+export interface SlipperyRow {
+  seed: number;
+  q: number;
+  last: number;
+  counted: number;
+  /** moves at visited cells that the counted run never tried */
+  untried: string[];
+}
+
+/** Start-state values in the stochastic preset after 300 episodes: Q-learning, and Dyna-Q (20 planning steps) with a last-outcome or a counted model. */
+export function slipperyModels(seeds: readonly number[] = [1, 2, 3, 4, 5]): { truth: number; rows: SlipperyRow[] } {
+  const p = MDP_PRESETS.stochastic;
+  const m = parseGrid(p.layout, p.rewards, { gamma: p.gamma, pIntended: p.pIntended, stepReward: p.stepReward });
+  const truth = valueIteration(m, 1e-10, 5000).at(-1)!.V[p.start[0]][p.start[1]];
+  const at = (Q: QTable) => maxQ(Q[key(...p.start)]);
+  const rows = seeds.map((seed) => {
+    const cfg = { alpha: 0.1, gamma: p.gamma, epsilon: 0.1, episodes: 300, maxStepsPerEpisode: 200, start: p.start, seed };
+    const counted = dynaQ(m, cfg, 20, undefined, 0, true);
+    const untried = Object.entries(counted.Q).flatMap(([k, q]) => {
+      const [r, c] = k.split(",").map(Number);
+      if (m.cells[r][c].terminal) return [];
+      const all = ACTIONS.filter((a) => q[a] === 0);
+      return all.length === ACTIONS.length ? [] : all.map((a) => `${k}:${a}`);
+    });
+    return { seed, q: at(qLearning(m, cfg).Q), last: at(dynaQ(m, cfg, 20).Q), counted: at(counted.Q), untried };
+  });
+  return { truth, rows };
 }
