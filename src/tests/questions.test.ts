@@ -59,6 +59,7 @@ import { makeGame, shapley } from "@/lib/algorithms/shapley";
 import { ruleChoice, ruleScores } from "@/lib/algorithms/ignorance";
 import { BP_CASES, factorGraph, treeBp } from "@/lib/algorithms/bp";
 import { nbPosterior } from "@/lib/algorithms/naiveBayes";
+import { informationGain } from "@/lib/algorithms/decisionTree";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -685,6 +686,13 @@ describe("question bank", () => {
       expect(b.ratios[1]).toBeCloseTo(0.5, 12);
       expect(b.posterior).toBeCloseTo(3 / 7, 12);
       expect(Math.abs(b.posterior - ans("bayesian-21"))).toBeLessThan(0.01);
+    });
+    it("bayesian-22: one information gain", () => {
+      const rows = [
+        ...[true, true, true, false].map((spam) => ({ spam, f: [true] })),
+        ...[true, false, false, false].map((spam) => ({ spam, f: [false] })),
+      ];
+      expect(Math.abs(informationGain(rows, 0) - ans("bayesian-22"))).toBeLessThan(0.01);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

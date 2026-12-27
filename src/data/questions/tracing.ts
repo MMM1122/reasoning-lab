@@ -1857,6 +1857,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The words are independent given the class, so their likelihood ratios multiply.", "给定类别时各词相互独立，所以它们的似然比相乘。"),
     misconception: B("Only words that appear matter. An absent word is evidence too: its ratio (1 − P(word | spam)) / (1 − P(word | not spam)) multiplies in like any other.", "只有出现的词才重要。实际上缺失的词也是证据：它的比值 (1 − P(词 | 垃圾)) / (1 − P(词 | 正常)) 和其他比值一样乘进来。"),
   },
+  {
+    id: "bayesian-22",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.01,
+    prompt: B(
+      "Eight emails, 4 spam and 4 not. The word “offer” appears in 4 of them: 3 spam and 1 not; of the 4 without it, 1 is spam and 3 are not. What is the information gain of splitting on “offer”, in bits? (Two decimals.)",
+      "八封邮件，4 封垃圾，4 封正常。词“优惠”出现在其中 4 封：3 封垃圾，1 封正常；不含它的 4 封中，1 封垃圾，3 封正常。按“优惠”划分的信息增益是多少比特？（保留两位小数。）",
+    ),
+    answer: 0.19,
+    why: B(
+      "Before the split the class is 4 to 4: entropy 1 bit. Each branch is 3 to 1: entropy −0.75 log₂ 0.75 − 0.25 log₂ 0.25 ≈ 0.811. Both branches hold half the emails, so the weighted average is 0.811, and the gain is 1 − 0.811 ≈ 0.19.",
+      "划分前类别为 4 比 4：熵为 1 比特。每个分支都是 3 比 1：熵为 −0.75 log₂ 0.75 − 0.25 log₂ 0.25 ≈ 0.811。两个分支各占一半邮件，所以加权平均为 0.811，增益为 1 − 0.811 ≈ 0.19。",
+    ),
+    whyNot: B(
+      "0.81 is the entropy after the split, not the gain. 0.5 is the change in the share of spam (from 1/2 to 3/4 and 1/4) measured in probability, not entropy. 0.38 adds the two branches' reductions without weighting them by their sizes.",
+      "0.81 是划分后的熵，不是增益。0.5 是用概率而不是熵衡量的垃圾邮件比例变化（从 1/2 到 3/4 和 1/4）。0.38 把两个分支的熵减少相加，而没有按大小加权。",
+    ),
+    assumption: B("Entropy is measured in bits (log base 2) and each branch is weighted by its share of the examples.", "熵以比特为单位（以 2 为底的对数），每个分支按其样本所占比例加权。"),
+    misconception: B("A word that appears mostly in spam removes all uncertainty. Each branch here is still mixed, so most of the entropy remains.", "一个主要出现在垃圾邮件中的词能消除全部不确定性。实际上这里每个分支仍是混合的，所以大部分熵仍然存在。"),
+  },
 
 
 

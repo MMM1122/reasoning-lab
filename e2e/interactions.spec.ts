@@ -4188,3 +4188,23 @@ test("the Bayesian Universe learns a naive Bayes classifier and shows a copied w
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-nb-table]")).toHaveAttribute("data-nb-table", /independent-5000:0\.868\/0\.006;.*copied-5000:0\.830\/0\.098$/);
 });
+
+test("the Bayesian Universe grows a decision tree by information gain and compares it with naive Bayes", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-dtree-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dtree]");
+  await expect(ex).toHaveAttribute("data-dtree", /^independent\|200\|2\|free\|4\|0\.\d{3}$/);
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "depth limit", exact: true }).fill("4");
+    await expect(ex).toHaveAttribute("data-dtree", /^independent\|200\|4\|free\|11\|/, { timeout: 1000 });
+  }).toPass();
+  const acc = (await ex.getAttribute("data-dtree"))!.split("|")[5];
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("copied");
+  await expect(ex).toHaveAttribute("data-dtree", `copied|200|4|free|11|${acc}`);
+  await expect(ex).toContainText("on a tie the word listed first is taken");
+  await lab.getByRole("button", { name: "Nothing changes" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dtree-table]")).toHaveAttribute("data-dtree-table", /independent-5000:0\.805\/0\.819\/0\.86\d\/0\.866\/0\.868;.*copied-5000:0\.805\/0\.819\/0\.86\d\/0\.866\/0\.830$/);
+});

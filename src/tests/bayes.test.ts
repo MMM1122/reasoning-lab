@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
+import { entropy, growTree, informationGain, treeProb, treeStats, treeTable } from "@/lib/algorithms/decisionTree";
 import { NB_SCENARIOS, nbPosterior, nbTable, sampleExamples, trainNb, truePosterior } from "@/lib/algorithms/naiveBayes";
 import { BP_CASES, BP_KEYS, bpTable, factorGraph, fvKey, hasLoop, loopyBp, treeBp } from "@/lib/algorithms/bp";
 import { posteriorMarginals } from "@/lib/algorithms/bayes";
@@ -235,5 +236,57 @@ describe("naive Bayes", () => {
       "copied-5000:0.8299/0.0979",
     ]);
     expect(new Set(table.map((r) => r.bayesAccuracy.toFixed(4)))).toEqual(new Set(["0.8681"]));
+  });
+});
+
+describe("decision-tree learning", () => {
+  it("computes entropy and information gain, and splits on the word with the largest gain", () => {
+    expect(entropy(4, 8)).toBe(1);
+    expect(entropy(0, 5)).toBe(0);
+    expect(entropy(3, 4)).toBeCloseTo(0.811278, 6);
+    const toy = [
+      ...[true, true, true, false].map((spam) => ({ spam, f: [true] })),
+      ...[true, false, false, false].map((spam) => ({ spam, f: [false] })),
+    ];
+    expect(informationGain(toy, 0)).toBeCloseTo(1 - entropy(3, 4), 12);
+    const s = NB_SCENARIOS.independent;
+    const rows = sampleExamples(s, 200, 1);
+    const gains = [0, 1, 2, 3].map((i) => informationGain(rows, i));
+    expect(gains.map((g) => g.toFixed(4))).toEqual(["0.1607", "0.2685", "0.0989", "0.0328"]);
+    const t2 = growTree(rows, 4, 2);
+    expect(t2.kind === "split" && t2.feature).toBe(1);
+    // every split node's gain is the best available at that node, and leaves hold Laplace-smoothed shares
+    const check = (node: ReturnType<typeof growTree>, rs: typeof rows, used: number[]) => {
+      if (node.kind === "leaf") return expect(node.p).toBeCloseTo((rs.filter((r) => r.spam).length + 1) / (rs.length + 2), 12);
+      for (let i = 0; i < 4; i++) if (!used.includes(i)) expect(informationGain(rs, i)).toBeLessThanOrEqual(node.gain + 1e-12);
+      check(node.yes, rs.filter((r) => r.f[node.feature]), [...used, node.feature]);
+      check(node.no, rs.filter((r) => !r.f[node.feature]), [...used, node.feature]);
+    };
+    check(growTree(rows, 4, 4), rows, []);
+    expect([1, 2, 3, 4].map((d) => treeStats(growTree(rows, 4, d)).leaves)).toEqual([2, 4, 7, 11]);
+    // at depth 2, "free" without "offer" still lands on a not-spam leaf; with "offer" too it is spam
+    expect(treeProb(t2, [false, true, false, false])).toBeLessThan(0.5);
+    expect(treeProb(t2, [true, true, false, false])).toBeGreaterThan(0.5);
+  });
+
+  it("is unchanged by a copied word, unlike naive Bayes, and matches the recorded table", () => {
+    const ind = sampleExamples(NB_SCENARIOS.independent, 500, 2);
+    const cop = sampleExamples(NB_SCENARIOS.copied, 500, 2);
+    expect(cop.map((r) => r.f.slice(0, 4))).toEqual(ind.map((r) => r.f));
+    for (const d of [1, 2, 3, 4]) expect(JSON.stringify(growTree(cop, 5, d))).toBe(JSON.stringify(growTree(ind, 4, d)));
+    expect(treeStats(growTree(cop, 5, 4)).features).not.toContain(4);
+    const f3 = (x: number) => x.toFixed(4);
+    expect(treeTable().map((r) => `${r.scenario}-${r.size}:${r.tree.map(f3).join("/")}/${f3(r.nb)}`)).toEqual([
+      "independent-10:0.7500/0.8067/0.7903/0.7903/0.7825",
+      "independent-50:0.7901/0.8212/0.8213/0.8290/0.8492",
+      "independent-200:0.8085/0.8164/0.8513/0.8561/0.8636",
+      "independent-1000:0.8064/0.8147/0.8608/0.8645/0.8682",
+      "independent-5000:0.8049/0.8186/0.8608/0.8664/0.8683",
+      "copied-10:0.7500/0.8067/0.7903/0.7903/0.7893",
+      "copied-50:0.7901/0.8212/0.8213/0.8290/0.8290",
+      "copied-200:0.8085/0.8164/0.8513/0.8561/0.8407",
+      "copied-1000:0.8064/0.8147/0.8608/0.8645/0.8303",
+      "copied-5000:0.8049/0.8186/0.8608/0.8664/0.8299",
+    ]);
   });
 });

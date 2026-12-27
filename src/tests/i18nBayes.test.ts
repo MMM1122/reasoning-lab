@@ -14,6 +14,7 @@ import { learningCurve } from "@/lib/algorithms/bnLearn";
 import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/BeliefPropLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
+import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -128,5 +129,19 @@ describe("naive Bayes in Chinese mode", () => {
     const table = visible(createElement(NbTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("差距停在 0.098 左右");
+  });
+});
+
+describe("decision trees in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(DecisionTreeLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("信息增益（information gain）");
+    for (const initialScenario of ["independent", "copied"] as const) for (const initialDepth of [1, 2, 4]) for (const initialSize of [10, 5000]) expect(leftovers(visible(createElement(TreeExplorer, { initialScenario, initialDepth, initialSize })), keep)).toEqual([]);
+    expect(visible(createElement(TreeExplorer, { initialScenario: "copied" }))).toContain("平局时取列在前面的词");
+    const table = visible(createElement(TreeTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("0.866 对 0.868");
   });
 });
