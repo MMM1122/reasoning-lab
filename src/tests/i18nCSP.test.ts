@@ -16,6 +16,8 @@ import { GaExplorer, GaLab, GaTable } from "@/labs/constraints/GaLab";
 import { PathConsistencyLab, PcCompareTable, PcExplorer } from "@/labs/constraints/PathConsistencyLab";
 import { DomainSplitLab, SplitExplorer, SplitTable } from "@/labs/constraints/DomainSplitLab";
 import { Ac4Explorer, Ac4Lab, Ac4Table } from "@/labs/constraints/Ac4Lab";
+import { GacExplorer, GacLab, GacTable, SudokuCompare } from "@/labs/constraints/GacLab";
+import { gac, gacProblem, GAC_EXPLORE } from "@/lib/algorithms/gac";
 import { ac4, ac4Problem, AC4_EXPLORE } from "@/lib/algorithms/ac4";
 import { SPLIT_PROBLEMS } from "@/lib/algorithms/domainSplit";
 import { PC_PROBLEM_KEYS } from "@/lib/algorithms/pathConsistency";
@@ -191,5 +193,23 @@ describe("AC-4 in Chinese mode", () => {
     const table = visible(createElement(Ac4Table));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("支持表条目");
+  });
+});
+
+describe("generalised arc consistency in Chinese mode", () => {
+  it("the lab, every explorer step, both sudokus and the table leave no English outside variable names", () => {
+    // variable names of the problems (the magic square's cells are m1–m9), and GAC
+    const keep = new Set(["X", "Y", "Z", "A", "B", "C", "D", "E", "a", "b", "c", "d", "e", "f", "m", "GAC", "AC", "kakuro"]);
+    const intro = visible(createElement(GacLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("广义弧一致性（generalised arc consistency，GAC）");
+    for (const k of GAC_EXPLORE) {
+      const n = gac(gacProblem(k)).revisions.length;
+      for (const step of [0, 1, Math.floor(n / 2), n]) expect(leftovers(visible(createElement(GacExplorer, { initialProblem: k, initialStep: step })), keep)).toEqual([]);
+    }
+    expect(leftovers(visible(createElement(SudokuCompare)), keep)).toEqual([]);
+    const table = visible(createElement(GacTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("二分图匹配");
   });
 });

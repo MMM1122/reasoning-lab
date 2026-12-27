@@ -3135,5 +3135,27 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("AC-4 counts every supporting value, without stopping at the first one as AC-3's revise does.", "AC-4 统计每个支持值，不像 AC-3 的修订那样找到第一个就停。"),
     misconception: B("A counter records whether a value is supported. It records how many supports remain, so a value is deleted only when the last one goes.", "计数器只记录一个值是否有支持。实际上它记录还剩多少个支持，所以只有最后一个支持消失时这个值才被删去。"),
   },
+  {
+    id: "constraints-20",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "One all-different constraint on A, B, C, D, E with D(A) = D(B) = D(C) = {1, 2, 3}, D(D) = {1, 2, 3, 4} and D(E) = {2, 3, 4, 5}. How many values does generalised arc consistency remove in total? (Arc consistency on the pairwise ≠ constraints removes none.)",
+      "A、B、C、D、E 上有一个“两两不同”约束，D(A) = D(B) = D(C) = {1, 2, 3}，D(D) = {1, 2, 3, 4}，D(E) = {2, 3, 4, 5}。广义弧一致性一共删去多少个值？（对成对 ≠ 约束做弧一致性一个也删不掉。）",
+    ),
+    answer: 6,
+    why: B(
+      "A, B and C have only the three values 1, 2 and 3 between them, so every solution gives those three values to A, B and C. D therefore loses 1, 2 and 3 (D = 4), and E loses 2 and 3; with D = 4, E also loses 4 (E = 5). That is 3 + 3 = 6 of the 17 values. A, B and C keep all their values, because each value of each can be completed: for A = 1, take B = 2, C = 3, D = 4, E = 5.",
+      "A、B、C 之间只有 1、2、3 三个值，所以每个解都把这三个值分给 A、B、C。于是 D 失去 1、2、3（D = 4），E 失去 2 和 3；又因 D = 4，E 也失去 4（E = 5）。17 个值中删去 3 + 3 = 6 个。A、B、C 保留全部值，因为每个值都能补全：对 A = 1，取 B = 2、C = 3、D = 4、E = 5。",
+    ),
+    whyNot: B(
+      "0 is what pairwise ≠ achieves: no variable is fixed, so no single ≠ can remove anything. 5 forgets that E = 4 goes once D is fixed to 4. 3 stops at D. 9 also takes values from A, B and C, which all keep a support.",
+      "0 是成对 ≠ 的结果：没有变量被固定，单个 ≠ 删不掉任何值。5 忘了 D 固定为 4 后 E = 4 也要删去。3 停在了 D。9 还删去了 A、B、C 的值，而它们都有支持。",
+    ),
+    assumption: B("A value is kept when some assignment of the other variables, each from its current domain, satisfies the whole constraint.", "当其他变量各从当前定义域中取值、存在一组能满足整个约束的取值时，这个值就保留。"),
+    misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
+  },
 
 ];

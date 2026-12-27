@@ -1,4 +1,5 @@
 "use client";
+import { GacLab } from "./GacLab";
 import { Ac4Lab } from "./Ac4Lab";
 import { useMemo } from "react";
 import { useT } from "@/hooks/useT";
@@ -115,6 +116,8 @@ export function CSPPage() {
         <CSPLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("AC-4: arc consistency with support counters", "AC-4：带支持计数器的弧一致性")}</h3>
         <Ac4Lab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Generalised arc consistency: constraints on more than two variables", "广义弧一致性：多于两个变量的约束")}</h3>
+        <GacLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tree-structured problems and cutset conditioning", "树结构问题与割集条件化")}</h3>
         <TreeCspLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Path consistency: checking pairs of values against a third variable", "路径一致性：用第三个变量检查值对")}</h3>

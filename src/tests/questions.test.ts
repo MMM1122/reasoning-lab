@@ -55,6 +55,7 @@ import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { implicationPath, litNode, parseTwoCnf, solveTwoSat } from "@/lib/algorithms/twoSat";
 import { satisfies } from "@/lib/algorithms/sat";
 import { ac4 } from "@/lib/algorithms/ac4";
+import { decompose, gac, gacProblem } from "@/lib/algorithms/gac";
 import { solveTree } from "@/lib/algorithms/cspTree";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
@@ -968,6 +969,14 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("constraints-20: values GAC removes from one all-different constraint", () => {
+      const csp = gacProblem("hall5");
+      const before = Object.values(csp.domains).flat().length;
+      const r = gac(csp);
+      expect(before - Object.values(r.domains).flat().length).toBe(ans("constraints-20"));
+      expect(Object.values(gac(decompose(csp)).domains).flat().length).toBe(before);
+      expect([before, r.domains.D, r.domains.E]).toEqual([17, [4], [5]]);
     });
     it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
       const r = solveMdpLp(presetMDP("discount"));

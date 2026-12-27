@@ -4923,3 +4923,27 @@ test("the CSP Lab runs AC-4 with support counters and compares it with AC-3", as
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-ac4-table]")).toHaveAttribute("data-ac4-table", /^chain:23\/24\+2 australiaWaNt:37\/42\+4 .* lt40fwd:145470\/63960\+10621 lt40rev:44200\/54080\+10621 .* d12-t0\.6:3690\.7\/16260\.8\+53\.4$/);
 });
+
+test("the CSP Lab runs generalised arc consistency and solves two sudokus without search", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-gac-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-gac]");
+  await expect(ex).toHaveAttribute("data-gac", "hall5|1/5|39|3,3,3,4,4");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after revision", exact: true }).fill("5");
+    await expect(ex).toHaveAttribute("data-gac", "hall5|5/5|253|3,3,3,1,1", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("kakuro");
+  await expect(ex).toHaveAttribute("data-gac", "kakuro|1/12|39|3,9,9,9,9,9");
+  await expect(ex.getByText("a + b + c = 6, all different").first()).toBeVisible();
+  await lab.getByRole("button", { name: "Exactly 81: one value per cell, the solution", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const sudoku = lab.locator("[data-sudoku]");
+  await expect(sudoku).toHaveAttribute("data-sudoku", "sudokuA|217|81");
+  await sudoku.getByRole("combobox", { name: /^puzzle/ }).selectOption("sudokuB");
+  await expect(sudoku).toHaveAttribute("data-sudoku", "sudokuB|248|81");
+  await expect(sudoku.getByRole("img", { name: "GAC on the 27 all-different constraints: 81 candidates" })).toBeVisible();
+  await expect(lab.locator("[data-gac-table]")).toHaveAttribute("data-gac-table", "hall3:7/5 hall5:17/11 kakuro:24/18 magic:81/81 sudokuA:217/81 sudokuB:248/81");
+});
