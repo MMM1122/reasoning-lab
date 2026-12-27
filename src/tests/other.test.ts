@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi } from "@/lib/algorithms/decision";
+import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -23,6 +23,31 @@ describe("decision theory", () => {
     expect(r.withoutInfo).toBeCloseTo(10);
     expect(r.withInfo).toBeCloseTo(30);
     expect(r.evpi).toBeCloseTo(20);
+  });
+  it("EVSI: the survey's hand values, zero until the test can change the action, never above EVPI, EVPI for a perfect test", () => {
+    const p = DECISION_PRESETS.information;
+    const s = sampleInformation(p, 0.8, 0.8);
+    expect(s.branches.map((b) => [b.p, b.posterior, b.best, b.value].map((x) => +x.toFixed(6)))).toEqual([
+      [0.5, 0.8, 0, 40],
+      [0.5, 0.2, 1, 0],
+    ]);
+    expect(s.evsi).toBeCloseTo(10, 12);
+    // symmetric accuracy a: EVSI = 50a − 30 above a = 0.6, and 0 below
+    expect(evsiThreshold(p)).toBeCloseTo(0.6, 9);
+    for (const r of evsiCurve(p)) {
+      expect(r.evsi).toBeCloseTo(Math.max(0, 50 * r.accuracy - 30), 9);
+      expect(r.evsi).toBeLessThanOrEqual(r.evpi + 1e-12);
+      expect(r.evsi).toBeGreaterThanOrEqual(0);
+    }
+    expect(sampleInformation(p, 1, 1).evsi).toBeCloseTo(evpi(p).evpi, 12);
+    expect(sampleInformation(p, 0.5, 0.5).evsi).toBe(0);
+    // the medical preset: a 90%-sensitive, 80%-specific test
+    const med = sampleInformation(DECISION_PRESETS.medical, 0.9, 0.8);
+    expect([med.withTest, med.withoutInfo, med.evsi, med.evpi].map((x) => +x.toFixed(4))).toEqual([4.4, -1, 5.4, 9]);
+    expect(evsiThreshold(DECISION_PRESETS.medical)!.toFixed(3)).toBe("0.667");
+    // a test that cannot change the decision is worth nothing
+    expect(evsiThreshold({ actions: ["A", "B"], states: ["s", "t"], probs: [0.5, 0.5], outcomes: [[10, 10], [0, 0]] })).toBeNull();
+    expect(() => sampleInformation(DECISION_PRESETS.investment, 0.9, 0.9)).toThrow();
   });
 });
 

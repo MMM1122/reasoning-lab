@@ -121,3 +121,71 @@ export const DECISION_PRESETS: Record<string, DecisionProblem> = {
     ],
   },
 };
+
+export interface SignalBranch {
+  /** "positive" points to state 0, "negative" to state 1 */
+  signal: "positive" | "negative";
+  /** P(signal) */
+  p: number;
+  /** P(state 0 | signal) */
+  posterior: number;
+  /** the best action after seeing the signal, and its expected value then */
+  best: number;
+  value: number;
+}
+
+export interface SampleInfo {
+  branches: SignalBranch[];
+  /** expected value when the test is taken and the best action chosen after its result */
+  withTest: number;
+  withoutInfo: number;
+  evsi: number;
+  evpi: number;
+}
+
+/**
+ * Expected value of sample information for a two-state problem, in money (risk-neutral): a test reports
+ * "positive" with probability `sensitivity` when the state is state 0, and "negative" with probability
+ * `specificity` when it is state 1. EVSI = Σ_signal P(signal) max_a E[outcome(a) | signal] − max_a E[outcome(a)].
+ */
+export function sampleInformation(p: DecisionProblem, sensitivity: number, specificity: number): SampleInfo {
+  if (p.states.length !== 2) throw new Error("sample information needs exactly two states");
+  const [p0] = normalise(p.probs);
+  const likelihood = { positive: [sensitivity, 1 - specificity], negative: [1 - sensitivity, specificity] } as const;
+  const branches: SignalBranch[] = (["positive", "negative"] as const).map((signal) => {
+    const [l0, l1] = likelihood[signal];
+    const ps = l0 * p0 + l1 * (1 - p0);
+    const posterior = ps > 0 ? (l0 * p0) / ps : p0;
+    const all = p.actions.map((_, a) => expectedValue({ ...p, probs: [posterior, 1 - posterior] }, a));
+    let best = 0;
+    for (let a = 1; a < all.length; a++) if (all[a] > all[best] + 1e-12) best = a;
+    return { signal, p: ps, posterior, best, value: all[best] };
+  });
+  const withTest = branches.reduce((s, b) => s + b.p * b.value, 0);
+  const withoutInfo = bestAction(p, "neutral").value;
+  const d = withTest - withoutInfo;
+  // EVSI is never negative; rounding can leave −1e-16 where the test changes nothing
+  return { branches, withTest, withoutInfo, evsi: Math.abs(d) < 1e-9 ? 0 : d, evpi: evpi(p).evpi };
+}
+
+/** The accuracy (equal both ways) above which the test is worth something, by bisection; null if it never is. */
+export function evsiThreshold(p: DecisionProblem): number | null {
+  if (sampleInformation(p, 1, 1).evsi <= 0) return null;
+  let lo = 0.5,
+    hi = 1;
+  for (let i = 0; i < 60; i++) {
+    const mid = (lo + hi) / 2;
+    if (sampleInformation(p, mid, mid).evsi > 0) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+/** EVSI for a test equally accurate both ways, as its accuracy runs from 0.5 (a coin flip) to 1 (perfect). */
+export function evsiCurve(p: DecisionProblem, points = 51): { accuracy: number; evsi: number; evpi: number }[] {
+  return Array.from({ length: points }, (_, i) => {
+    const a = 0.5 + (0.5 * i) / (points - 1);
+    const s = sampleInformation(p, a, a);
+    return { accuracy: Math.round(a * 1000) / 1000, evsi: s.evsi, evpi: s.evpi };
+  });
+}

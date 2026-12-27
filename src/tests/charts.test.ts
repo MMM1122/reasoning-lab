@@ -29,7 +29,7 @@ describe("Recharts charts across the labs", () => {
         expect(m[0], f).toMatch(/ title=\{/);
         expect(m[0], f).toMatch(/ desc=\{t\(.*CHART_KEYS\.en, .*CHART_KEYS\.zh\)\}/);
       }
-    expect(count).toBe(24);
+    expect(count).toBe(25);
     for (const { f, s } of sources) expect(s, f).not.toMatch(/role="img"[^\n]*\n\s*<ResponsiveContainer/);
   });
 });

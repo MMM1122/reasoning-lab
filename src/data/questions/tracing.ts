@@ -359,6 +359,25 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("EVPI compares the best decision made after learning the state with the best decision made now.", "EVPI 比较“得知状态后的最优决策”和“现在的最优决策”。"),
     misconception: B("Information is worth the full upside of the risky option.", "信息的价值等于风险选项的全部上行收益。"),
   },
+  {
+    id: "decision-7",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.05,
+    prompt: B(
+      "Invest pays 100 if the market goes Up (P = 0.4) and −50 if it goes Down; Safe pays 20 either way. A forecast says \"up\" with probability 0.9 when the market will go Up, and \"down\" with probability 0.9 when it will go Down. You see the forecast, then choose. What is the expected value of this sample information (EVSI)?",
+      "投资在市场上涨（P = 0.4）时得 100，下跌时得 −50；稳妥无论如何得 20。一份预测在市场将上涨时有 0.9 的概率说“涨”，在将下跌时有 0.9 的概率说“跌”。你先看预测再选择。这份样本信息的期望值（EVSI）是多少？",
+    ),
+    answer: 24.6,
+    why: B(
+      "Without the forecast: Invest is worth 0.4 · 100 + 0.6 · (−50) = 10, Safe 20, so 20. P(\"up\") = 0.9 · 0.4 + 0.1 · 0.6 = 0.42, and then P(Up | \"up\") = 0.36 / 0.42 ≈ 0.857, so Invest is worth 0.857 · 100 − 0.143 · 50 ≈ 78.57. P(\"down\") = 0.58, P(Up | \"down\") = 0.04 / 0.58 ≈ 0.069, so Invest is worth about −39.7 and Safe's 20 is better. With the forecast: 0.42 · 78.57 + 0.58 · 20 = 33 + 11.6 = 44.6. EVSI = 44.6 − 20 = 24.6.",
+      "没有预测时：投资值 0.4 · 100 + 0.6 · (−50) = 10，稳妥值 20，所以是 20。P(“涨”) = 0.9 · 0.4 + 0.1 · 0.6 = 0.42，此时 P(上涨 | “涨”) = 0.36 / 0.42 ≈ 0.857，投资值 0.857 · 100 − 0.143 · 50 ≈ 78.57。P(“跌”) = 0.58，P(上涨 | “跌”) = 0.04 / 0.58 ≈ 0.069，投资约值 −39.7，稳妥的 20 更好。有预测时：0.42 · 78.57 + 0.58 · 20 = 33 + 11.6 = 44.6。EVSI = 44.6 − 20 = 24.6。",
+    ),
+    whyNot: B("32 is EVPI, the value of a perfect forecast (0.4 · 100 + 0.6 · 20 − 20). 28.8 scales EVPI by the accuracy, which is not how the value of a test works. 44.6 is the expected value with the forecast, before subtracting what you could get without it.", "32 是 EVPI，即完美预测的价值（0.4 · 100 + 0.6 · 20 − 20）。28.8 是把 EVPI 按准确度打折，检测的价值并不是这样算的。44.6 是有预测时的期望值，还没减去没有预测时能得到的值。"),
+    assumption: B("Risk-neutral: values are expected money. The forecast is free; if it cost more than 24.6 it would not be worth buying.", "风险中性：价值是期望金额。预测是免费的；如果它的价格超过 24.6，就不值得买。"),
+    misconception: B("A test that is right 90% of the time is worth 90% of perfect information. Its value depends on how often its result changes the decision and by how much.", "90% 的时候说对的检测值完美信息的 90%。它的价值取决于它的结果多常改变决策、改变多少。"),
+  },
 
   /* ---------------- Planning ---------------- */
   {

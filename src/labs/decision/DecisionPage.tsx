@@ -5,6 +5,7 @@ import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { DecisionLab } from "./DecisionLab";
+import { InfoValue } from "./InfoValue";
 import { DECISION_PRESETS, bestAction } from "@/lib/algorithms/decision";
 
 export function DecisionPage() {
@@ -61,6 +62,7 @@ export function DecisionPage() {
       </Section>
       <Section id="experiment" title={t("D–E · Decision Table, Tree and Sensitivity", "D–E · 决策表、决策树与敏感性")}>
         <DecisionLab />
+        <InfoValue />
       </Section>
       <Section id="predict">
         <Predict

@@ -4,7 +4,7 @@ import { enumerationAsk, makeNode, type BayesNet } from "@/lib/algorithms/bayes"
 import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
-import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
+import { evpi, DECISION_PRESETS, sampleInformation } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
 import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
@@ -196,6 +196,14 @@ describe("question bank", () => {
       const kb = parseHornKB("A\nB\nA & B -> C\nC -> D\nE -> F\nD & F -> G");
       expect(kb.errors).toEqual([]);
       expect(forwardChain(kb.facts, kb.rules).inferred.size).toBe(ans("logic-9"));
+    });
+    it("decision-7: the value of an imperfect forecast", () => {
+      const p = { actions: ["Invest", "Safe"], states: ["Up", "Down"], probs: [0.4, 0.6], outcomes: [[100, -50], [20, 20]] };
+      const s = sampleInformation(p, 0.9, 0.9);
+      expect(s.evsi).toBeCloseTo(ans("decision-7"), 9);
+      expect(s.withTest).toBeCloseTo(44.6, 9);
+      expect(s.evpi).toBeCloseTo(32, 9);
+      expect(s.branches.map((b) => b.best)).toEqual([0, 1]);
     });
     it("decision-6: EVPI", () => {
       expect(evpi({ actions: ["Invest", "Safe"], states: ["Up", "Down"], probs: [0.4, 0.6], outcomes: [[100, -50], [20, 20]] }).evpi).toBeCloseTo(ans("decision-6"));

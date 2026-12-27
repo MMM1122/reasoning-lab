@@ -2919,6 +2919,28 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the Decision Theory Lab prices an imperfect test next to perfect information", async ({ page }) => {
+  await page.goto("/decision");
+  const ev = page.locator("[data-decision-evsi]");
+  await expect(ev.locator("[data-decision-evsi-table]")).toHaveCount(0);
+  await ev.getByRole("button", { name: "Between 30% and 70%" }).click();
+  await ev.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ev.getByText(/^Correct\./)).toBeVisible();
+  await expect(ev.locator("[data-decision-evsi-table]")).toHaveAttribute("data-decision-evsi-table", "positive:0.50|0.80|0|40.00;negative:0.50|0.20|1|0.00");
+  await expect(ev.locator("[data-decision-evsi-sum]")).toHaveAttribute("data-decision-evsi-sum", "20.00|10.00|10.00|20.00");
+  await expect(ev.locator("[data-decision-evsi-curve]")).toHaveAttribute("data-decision-evsi-curve", "0.600");
+  await expect(ev.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Value of the test against its accuracy");
+
+  // a weaker test changes nothing; the medical problem has its own threshold
+  await ev.getByLabel("sensitivity").fill("0.55");
+  await ev.getByLabel("specificity").fill("0.55");
+  await expect(ev.locator("[data-decision-evsi-sum]")).toHaveAttribute("data-decision-evsi-sum", "10.00|10.00|0.00|20.00");
+  await expect(ev.locator("[data-decision-evsi-sum]")).toContainText("Both results lead to the same action");
+  await ev.getByLabel("Problem").selectOption("medical");
+  await expect(ev).toHaveAttribute("data-decision-evsi", "medical");
+  await expect(ev.locator("[data-decision-evsi-curve]")).toHaveAttribute("data-decision-evsi-curve", "0.667");
+});
+
 test("the MDP Lab counts the work of value iteration, in place and not, and of modified policy iteration", async ({ page }) => {
   await page.goto("/mdp");
   const sw = page.locator("[data-mdp-sweeps]");
