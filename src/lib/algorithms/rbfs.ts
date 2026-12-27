@@ -57,6 +57,8 @@ export type RbfsEvent =
   | { kind: "goal"; depth: number; board: Board };
 
 export interface RbfsRun extends BoundedRun {
+  /** child nodes created, regenerations included */
+  generated: number;
   trace: RbfsEvent[];
   /** the trace stopped growing at its cap (the search itself still ran to the end) */
   traceCut: boolean;
@@ -64,6 +66,7 @@ export interface RbfsRun extends BoundedRun {
 
 export function rbfs8(start: Board, traceCap = 0): RbfsRun {
   let expanded = 0,
+    generated = 0,
     held = 1,
     peak = 1,
     cost = Infinity;
@@ -85,6 +88,7 @@ export function rbfs8(start: Board, traceCap = 0): RbfsRun {
       .filter((n) => n !== prev)
       .map((n) => ({ board: n, f: Math.max(g + 1 + manhattan(n), f) }));
     held += kids.length;
+    generated += kids.length;
     peak = Math.max(peak, held);
     log({ kind: "expand", depth: g, board: s, limit, children: kids.map((k) => ({ ...k })) });
     try {
@@ -106,7 +110,7 @@ export function rbfs8(start: Board, traceCap = 0): RbfsRun {
     }
   };
   rec(start, 0, manhattan(start), Infinity, null);
-  return { cost, expanded, peakMemory: peak, trace, traceCut };
+  return { cost, expanded, generated, peakMemory: peak, trace, traceCut };
 }
 
 export interface MemoryRow {

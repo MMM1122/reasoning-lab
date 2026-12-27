@@ -64,6 +64,7 @@ import { trainLogistic } from "@/lib/algorithms/logistic";
 import { score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { means, sse } from "@/lib/algorithms/kmeans";
 import { responsibilities } from "@/lib/algorithms/em";
+import { smastar8 } from "@/lib/algorithms/smastar";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -737,6 +738,14 @@ describe("question bank", () => {
       const r = responsibilities([{ x: 1, y: 0 }], comps)[0][0];
       expect(r).toBeCloseTo(1 / (1 + Math.exp(-1.5)), 12);
       expect(Math.abs(r - ans("bayesian-26"))).toBeLessThan(0.001);
+    });
+    it("search-22: an SMA* node backs up the lowest f, forgotten successors included", () => {
+      expect(Math.min(7, 9, 6)).toBe(ans("search-22"));
+      // in a real run, a backed-up value never undercuts the node's previous f and never ignores forgotten successors
+      const run = smastar8(RBFS_BOARDS[1], 13, { trace: 1000 });
+      expect(run.cost).toBe(12);
+      expect(run.steps.some((s) => s.deleted !== null)).toBe(true);
+      for (const s of run.steps) for (const b of s.backups) expect(b.to).toBeGreaterThan(b.from);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

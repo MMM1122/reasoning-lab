@@ -3,6 +3,7 @@ import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, tru
 import { GRAPH_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
 import { astar8, effectiveBranching, GOAL8, manhattan, misplaced, neighbours8, PUZZLE8_HEURISTICS, puzzleSet, puzzleTable } from "@/lib/algorithms/puzzle8";
+import { SMA_RECORDED, smaTable, smastar8 } from "@/lib/algorithms/smastar";
 import { ida8, MEMORY_DEPTHS, MEMORY_RECORDED, memoryTable, RBFS_BOARDS, rbfs8, type RbfsEvent } from "@/lib/algorithms/rbfs";
 import { PUZZLE8_RECORDED, PUZZLE8_SET } from "@/labs/search/EightPuzzle";
 import { initialH, LRTA_GRIDS, runLrta, shortestLength } from "@/lib/algorithms/lrta";
@@ -359,4 +360,46 @@ describe("memory-bounded search on the 8-puzzle", () => {
     expect(depth).toBe(run.cost);
     expect(run.expanded).toBeGreaterThanOrEqual(astar8(RBFS_BOARDS[1], "manhattan").expanded);
   });
+});
+
+describe("SMA* on the 8-puzzle", () => {
+  it("is optimal whenever an optimal path fits, stays within its limit, and fails when none fits", () => {
+    const set = puzzleSet(MEMORY_DEPTHS);
+    for (const [d, boards] of Object.entries(set))
+      for (const b of boards.slice(0, 4))
+        for (const limit of [Number(d) + 1, Number(d) + 4, 50]) {
+          const r = smastar8(b, limit);
+          expect(r.cost).toBe(Number(d));
+          expect(r.peakMemory).toBeLessThanOrEqual(limit);
+        }
+    for (const b of [...set[8], ...set[12].slice(0, 3)]) expect(smastar8(b, 8).cost).toBe(Infinity);
+    const run = smastar8(RBFS_BOARDS[0], 9, { trace: 1000 });
+    expect([run.cost, run.generated, run.deleted]).toEqual([8, 14, 6]);
+    const fail = smastar8(RBFS_BOARDS[0], 8, { trace: 1000 });
+    expect([fail.cost, fail.generated, fail.deleted]).toEqual([Infinity, 391, 384]);
+    for (const r of [run, fail])
+      for (const st of r.steps) {
+        expect(st.tree.length).toBeLessThanOrEqual(r === run ? 9 : 8);
+        const g = st.tree.find((n) => n.id === st.generated.id)!;
+        expect(g.g).toBe(st.selected.g + 1);
+        expect(st.generated.f).toBeGreaterThanOrEqual(Math.max(st.selected.f, g.g + manhattan(g.board)));
+        if (st.generated.f === Infinity) expect(g.g).toBe((r === run ? 9 : 8) - 1);
+        if (st.deleted) {
+          expect(st.tree.some((n) => n.id === st.deleted!.id)).toBe(false);
+          expect(st.tree.some((n) => n.parent === st.deleted!.id)).toBe(false);
+          expect(st.tree.find((n) => n.id === st.deleted!.parent)!.forgotten).toBeGreaterThan(0);
+        }
+        // a node whose f was backed up holds the lowest f among its stored children unless some are forgotten
+        for (const b of st.backups) {
+          const node = st.tree.find((n) => n.id === b.id);
+          const kids = st.tree.filter((n) => n.parent === b.id);
+          if (node && node.forgotten === 0 && kids.length) expect(node.f).toBe(Math.min(...kids.map((k) => k.f)));
+          expect(b.to).toBeGreaterThan(b.from);
+        }
+      }
+  }, 60000);
+
+  it("matches the recorded comparison with A* and RBFS", () => {
+    expect(smaTable(puzzleSet(MEMORY_DEPTHS))).toEqual(SMA_RECORDED);
+  }, 120000);
 });

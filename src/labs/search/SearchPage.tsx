@@ -14,6 +14,7 @@ import { WeightedAstar } from "./WeightedAstar";
 import { BeamSearch } from "./BeamSearch";
 import { EightPuzzle } from "./EightPuzzle";
 import { RbfsLab } from "./RbfsLab";
+import { SmaStarLab } from "./SmaStarLab";
 import { LrtaLab } from "./LrtaLab";
 
 export function SearchPage() {
@@ -192,6 +193,7 @@ export function SearchPage() {
         <BeamSearch />
         <EightPuzzle />
         <RbfsLab />
+        <SmaStarLab />
         <LrtaLab />
       </Section>
 

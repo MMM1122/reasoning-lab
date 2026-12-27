@@ -4293,3 +4293,26 @@ test("the Bayesian Universe steps through EM for a Gaussian mixture and compares
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-em-table]")).toHaveAttribute("data-em-table", "three:76/84/1.000/1.000;four:53/22/0.975/0.713;uneven:62/32/0.971/1.000");
 });
+
+test("the Search Laboratory steps through SMA* with a memory limit and shows it failing when no solution fits", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-sma-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sma]");
+  await expect(ex).toHaveAttribute("data-sma", /^0\|9\|14\/14\|8\|14\|6\|\d+$/);
+  await expect(ex).toContainText("finds a solution of 8 slides after 14 generated nodes and 6 deletions");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "memory limit (nodes)", exact: true }).fill("8");
+    await expect(ex).toHaveAttribute("data-sma", /^0\|8\|391\/391\|∞\|391\|384\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("reports failure after 391 generated nodes and 384 deletions");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after step", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-sma", /^0\|8\|1\/391\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("step 1: the open node at depth 0 with f = 8");
+  await lab.getByRole("button", { name: "Failure: no solution fits in memory" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sma-table]")).toHaveAttribute("data-sma-table", "8:20.6/18.9/16.1/16/10/0;12:33.1/37.5/27.6/27.6/10/0;16:208.3/318.4/359.9/294.9/10/0;20:560.2/956.9/1209.2/1007.3/0/10;24:1272.5/3517.2/3556.8/3377.5/0/10");
+});

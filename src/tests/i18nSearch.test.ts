@@ -4,6 +4,7 @@ import { leftovers, visible } from "./zhRender";
 import { EightPuzzle, PuzzleRun, PuzzleTable } from "@/labs/search/EightPuzzle";
 import { LrtaChart, LrtaExplorer, LrtaLab } from "@/labs/search/LrtaLab";
 import { MemoryTable, RbfsExplorer, RbfsLab } from "@/labs/search/RbfsLab";
+import { SmaExplorer, SmaStarLab, SmaTable } from "@/labs/search/SmaStarLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { beamSearch } from "@/lib/algorithms/beam";
@@ -69,5 +70,19 @@ describe("memory-bounded search in Chinese mode", () => {
     const table = visible(createElement(MemoryTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("1,272.5");
+  });
+});
+
+describe("SMA* in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["IDA", "RBFS", "SMA", "A"]);
+    const intro = visible(createElement(SmaStarLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("SMA*（simplified memory-bounded A*，简化的内存受限 A*）");
+    for (const [initialBoard, initialLimit] of [[0, 9], [0, 8], [1, 13], [2, 17], [1, 10]]) for (const initialStep of [0, 1, 7, 9, 13, 999]) expect(leftovers(visible(createElement(SmaExplorer, { initialBoard, initialLimit, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(SmaExplorer, { initialLimit: 8 }))).toContain("生成 391 个节点、删除 384 次后报告失败");
+    const table = visible(createElement(SmaTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("生成 81,991.8 后失败");
   });
 });

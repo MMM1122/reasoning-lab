@@ -284,6 +284,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A depth-first search with a limit is the same as RBFS. RBFS's limit changes with the best alternative at each level, and it remembers backed-up f values.", "带上限的深度优先搜索就是 RBFS。实际上 RBFS 的上限在每一层随最好的备选变化，并且它记住回传的 f 值。"),
   },
   {
+    id: "search-22",
+    module: "search",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0,
+    prompt: B(
+      "In SMA*, a node with f = 5 has three successors, generated with f = 7, 6 and 9. Memory then overflows and the f = 6 successor is deleted as a leaf; the other two stay. Now that all three successors have been generated, what is the node's backed-up f?",
+      "在 SMA* 中，一个 f = 5 的节点有三个后继，生成时 f 分别为 7、6 和 9。随后内存溢出，f = 6 的后继作为叶子被删除；另外两个保留。三个后继都已生成过，该节点回传后的 f 是多少？",
+    ),
+    answer: 6,
+    why: B(
+      "Once all of a node's successors have been generated, its f is the lowest f among them, counting the forgotten ones through the values the node remembers: min(7, 9, 6) = 6. That is what lets SMA* come back to the deleted subtree when 6 becomes the lowest f in memory.",
+      "一个节点的所有后继都生成过之后，它的 f 是其中最低的 f，被遗忘的后继按节点记住的值计算：min(7, 9, 6) = 6。正是这一点让 SMA* 在 6 成为内存中最低的 f 时回到被删除的子树。",
+    ),
+    whyNot: B(
+      "5 keeps the node's own estimate, but every path through it now costs at least 6. 7 forgets the deleted successor's remembered f, which would make the node look worse than it is and could hide the optimal path. 9 takes the largest instead of the smallest.",
+      "5 保留了节点自己的估计，但经过它的每条路径现在至少花费 6。7 忘了被删除后继记住的 f，会让该节点看起来比实际更差，可能藏起最优路径。9 取了最大值而不是最小值。",
+    ),
+    assumption: B("A node's backed-up f is the minimum over all its successors, with deleted successors represented by the f values their parent remembers.", "节点回传的 f 是其所有后继的最小值，被删除的后继用父节点记住的 f 值代表。"),
+    misconception: B("Deleting a node in SMA* throws away what was learned about it. The parent keeps its f, so the work is summarised rather than lost.", "SMA* 删除一个节点就丢掉了关于它的所有信息。实际上父节点保留了它的 f，所以这些工作被概括下来而不是丢失。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",
