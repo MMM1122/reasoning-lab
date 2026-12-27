@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
+import { aggregate, gradient, LOGISTIC_DEFAULTS, logisticProb, logisticTable, objective, sigmoid, trainLogistic } from "@/lib/algorithms/logistic";
 import { entropy, growTree, informationGain, treeProb, treeStats, treeTable } from "@/lib/algorithms/decisionTree";
 import { NB_SCENARIOS, nbPosterior, nbTable, sampleExamples, trainNb, truePosterior } from "@/lib/algorithms/naiveBayes";
 import { BP_CASES, BP_KEYS, bpTable, factorGraph, fvKey, hasLoop, loopyBp, treeBp } from "@/lib/algorithms/bp";
@@ -287,6 +288,51 @@ describe("decision-tree learning", () => {
       "copied-200:0.8085/0.8164/0.8513/0.8561/0.8407",
       "copied-1000:0.8064/0.8147/0.8608/0.8645/0.8303",
       "copied-5000:0.8049/0.8186/0.8608/0.8664/0.8299",
+    ]);
+  });
+});
+
+describe("logistic regression", () => {
+  it("has the right gradient, lowers the objective every epoch and converges", () => {
+    const s = NB_SCENARIOS.independent;
+    const rows = sampleExamples(s, 200, 1);
+    const pats = aggregate(rows);
+    expect(pats.reduce((n, p) => n + p.spam + p.ham, 0)).toBe(200);
+    // finite differences agree with the analytic gradient
+    const w = [-0.5, 0.3, 1.2, -0.7, 0.1];
+    const g = gradient(pats, w, 0.001);
+    for (let i = 0; i < w.length; i++) {
+      const h = 1e-6;
+      const up = w.map((x, j) => (j === i ? x + h : x)),
+        dn = w.map((x, j) => (j === i ? x - h : x));
+      expect(g[i]).toBeCloseTo((objective(pats, up, 0.001) - objective(pats, dn, 0.001)) / (2 * h), 6);
+    }
+    const run = trainLogistic(rows, 4);
+    expect(run.loss[0]).toBeCloseTo(Math.log(2), 12);
+    for (let e = 1; e < run.loss.length; e++) expect(run.loss[e]).toBeLessThanOrEqual(run.loss[e - 1] + 1e-15);
+    expect(Math.max(...gradient(pats, run.history.at(-1)!, LOGISTIC_DEFAULTS.lambda).map(Math.abs))).toBeLessThan(1e-9);
+    expect(run.history.at(-1)!.map((x) => x.toFixed(3))).toEqual(["-2.153", "2.147", "3.605", "-2.348", "-1.178"]);
+    expect(sigmoid(0)).toBe(0.5);
+    expect(logisticProb([0, 1], [true])).toBeCloseTo(sigmoid(1), 12);
+  });
+
+  it("shares weight equally between a word and its copy, and matches the recorded table", () => {
+    const run = trainLogistic(sampleExamples(NB_SCENARIOS.copied, 200, 1), 5);
+    for (const w of run.history) expect(w[2]).toBe(w[5]);
+    const last = run.history.at(-1)!;
+    expect([last[2].toFixed(3), (last[2] + last[5]).toFixed(3)]).toEqual(["1.861", "3.721"]);
+    const f3 = (x: number) => x.toFixed(4);
+    expect(logisticTable().map((r) => `${r.scenario}-${r.size}:${f3(r.logistic)}/${f3(r.nb)}/${f3(r.tree)}/${f3(r.logisticGap)}`)).toEqual([
+      "independent-10:0.7454/0.7825/0.7903/0.2057",
+      "independent-50:0.8478/0.8492/0.8290/0.0836",
+      "independent-200:0.8619/0.8636/0.8561/0.0323",
+      "independent-1000:0.8680/0.8682/0.8645/0.0173",
+      "independent-5000:0.8684/0.8683/0.8664/0.0121",
+      "copied-10:0.7405/0.7893/0.7903/0.2151",
+      "copied-50:0.8478/0.8290/0.8290/0.0837",
+      "copied-200:0.8619/0.8407/0.8561/0.0322",
+      "copied-1000:0.8675/0.8303/0.8645/0.0166",
+      "copied-5000:0.8680/0.8299/0.8664/0.0107",
     ]);
   });
 });

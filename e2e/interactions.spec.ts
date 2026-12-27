@@ -4208,3 +4208,26 @@ test("the Bayesian Universe grows a decision tree by information gain and compar
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-dtree-table]")).toHaveAttribute("data-dtree-table", /independent-5000:0\.805\/0\.819\/0\.86\d\/0\.866\/0\.868;.*copied-5000:0\.805\/0\.819\/0\.86\d\/0\.866\/0\.830$/);
 });
+
+test("the Bayesian Universe trains logistic regression by gradient descent and compares it with naive Bayes and a tree", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-logit-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-logit]");
+  await expect(ex).toHaveAttribute("data-logit", "independent|200|2000|-2.153,2.147,3.605,-2.348,-1.178|0.2714");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after epoch", exact: true }).fill("0");
+    await expect(ex).toHaveAttribute("data-logit", "independent|200|0|0.000,0.000,0.000,0.000,0.000|0.6931", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after epoch", exact: true }).fill("2000");
+    await expect(ex).toHaveAttribute("data-logit", /\|2000\|/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("copied");
+  await expect(ex).toHaveAttribute("data-logit", "copied|200|2000|-2.199,2.178,1.861,-2.399,-1.205,1.861|0.2680");
+  await expect(ex).toContainText("1.861 each");
+  await lab.getByRole("button", { name: "Equal weights, adding up to about the single word's weight" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-logit-table]")).toHaveAttribute("data-logit-table", /independent-5000:0\.868\/0\.868\/0\.866;.*copied-5000:0\.868\/0\.830\/0\.866$/);
+});

@@ -1879,6 +1879,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Entropy is measured in bits (log base 2) and each branch is weighted by its share of the examples.", "熵以比特为单位（以 2 为底的对数），每个分支按其样本所占比例加权。"),
     misconception: B("A word that appears mostly in spam removes all uncertainty. Each branch here is still mixed, so most of the entropy remains.", "一个主要出现在垃圾邮件中的词能消除全部不确定性。实际上这里每个分支仍是混合的，所以大部分熵仍然存在。"),
   },
+  {
+    id: "bayesian-23",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Logistic regression with a bias w₀ and one word weight w₁, both starting at 0, is trained on two emails: one spam containing the word, and one non-spam without it. With no penalty and learning rate 1, what is w₁ after one batch gradient-descent step on the mean log loss?",
+      "带偏置 w₀ 和一个词权重 w₁ 的逻辑回归，两者都从 0 开始，在两封邮件上训练：一封含该词的垃圾邮件，一封不含该词的正常邮件。没有惩罚，学习率为 1，在平均对数损失上做一步批量梯度下降后 w₁ 是多少？",
+    ),
+    answer: 0.25,
+    why: B(
+      "With every weight 0 the model predicts 0.5 for both emails. The gradient for w₁ averages (prediction − label) × word over the two emails: ((0.5 − 1) × 1 + (0.5 − 0) × 0) / 2 = −0.25. Stepping against it with rate 1 gives w₁ = 0 + 0.25 = 0.25.",
+      "所有权重为 0 时，模型对两封邮件都预测 0.5。w₁ 的梯度是两封邮件上（预测 − 标签）× 词 的平均：((0.5 − 1) × 1 + (0.5 − 0) × 0) / 2 = −0.25。以学习率 1 逆着它走一步，得到 w₁ = 0 + 0.25 = 0.25。",
+    ),
+    whyNot: B(
+      "0.5 forgets to divide by the number of emails (the loss is a mean). −0.25 moves along the gradient instead of against it. 0 assumes the non-spam email pulls the weight back, but the word is absent from it, so it does not affect w₁.",
+      "0.5 忘了除以邮件数（损失是平均值）。−0.25 是顺着梯度而不是逆着梯度走。0 以为正常邮件会把权重拉回来，但它不含这个词，所以不影响 w₁。",
+    ),
+    assumption: B("The gradient of the mean log loss for a weight is the average of (predicted probability − label) times that weight's feature.", "平均对数损失对一个权重的梯度，是（预测概率 − 标签）乘以该权重特征的平均值。"),
+    misconception: B("Every example moves every weight. An example only moves the weights of the features it has, plus the bias.", "每个样本都会移动每个权重。实际上一个样本只移动它所具有特征的权重，外加偏置。"),
+  },
 
 
 

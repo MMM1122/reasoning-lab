@@ -15,6 +15,7 @@ import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
+import { LogisticExplorer, LogisticLab, LogisticTable } from "@/labs/bayesian/LogisticLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -143,5 +144,19 @@ describe("decision trees in Chinese mode", () => {
     const table = visible(createElement(TreeTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("0.866 对 0.868");
+  });
+});
+
+describe("logistic regression in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(LogisticLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("逻辑回归（logistic regression）");
+    for (const initialScenario of ["independent", "copied"] as const) for (const initialEpoch of [0, 10, 2000]) for (const initialSize of [10, 200]) expect(leftovers(visible(createElement(LogisticExplorer, { initialScenario, initialEpoch, initialSize })), keep)).toEqual([]);
+    expect(visible(createElement(LogisticExplorer, { initialScenario: "copied" }))).toContain("各为 1.861");
+    const table = visible(createElement(LogisticTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("0.849 对 0.848");
   });
 });

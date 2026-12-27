@@ -60,6 +60,7 @@ import { ruleChoice, ruleScores } from "@/lib/algorithms/ignorance";
 import { BP_CASES, factorGraph, treeBp } from "@/lib/algorithms/bp";
 import { nbPosterior } from "@/lib/algorithms/naiveBayes";
 import { informationGain } from "@/lib/algorithms/decisionTree";
+import { trainLogistic } from "@/lib/algorithms/logistic";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -693,6 +694,15 @@ describe("question bank", () => {
         ...[true, false, false, false].map((spam) => ({ spam, f: [false] })),
       ];
       expect(Math.abs(informationGain(rows, 0) - ans("bayesian-22"))).toBeLessThan(0.01);
+    });
+    it("bayesian-23: one gradient step of logistic regression", () => {
+      const rows = [
+        { spam: true, f: [true] },
+        { spam: false, f: [false] },
+      ];
+      const w = trainLogistic(rows, 1, { eta: 1, epochs: 1, lambda: 0 }).history[1];
+      expect(w[1]).toBeCloseTo(0.25, 12);
+      expect(Math.abs(w[1] - ans("bayesian-23"))).toBeLessThan(0.001);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
