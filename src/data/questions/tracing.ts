@@ -3353,6 +3353,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "logic-21",
+    module: "logic",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "Program: parent(a, b). parent(b, c). parent(c, d). ancestor(X, Y) :- parent(X, Y). ancestor(X, Z) :- ancestor(X, Y), ancestor(Y, Z). Tabled evaluation of the query ancestor(a, W) gives each distinct call, up to renaming of its variables, its own answer table. How many tables exist when evaluation finishes (count calls to both predicates)?",
+      "程序：parent(a, b). parent(b, c). parent(c, d). ancestor(X, Y) :- parent(X, Y). ancestor(X, Z) :- ancestor(X, Y), ancestor(Y, Z). 对查询 ancestor(a, W) 做表格化求值（tabled evaluation），每个不同的调用（在变量重命名意义下区分）都有自己的答案表。求值结束时共有多少张表（两个谓词的调用都要计数）？",
+    ),
+    answer: 8,
+    why: B(
+      "The query is the call ancestor(a, _). Its first clause calls parent(a, _); its second calls ancestor(a, _) again, which is the same call and reads its own table. Its answers b, c and d then make the second body goal the calls ancestor(b, _), ancestor(c, _) and ancestor(d, _), and each of those calls parent with the same first argument. That is ancestor(x, _) and parent(x, _) for x in a, b, c, d: 8 tables. ancestor(d, _) and parent(d, _) are tabled even though their tables stay empty.",
+      "查询就是调用 ancestor(a, _)。它的第一条子句调用 parent(a, _)；第二条子句再次调用 ancestor(a, _)，这是同一个调用，所以读取它自己的表。它的答案 b、c、d 使第二个体目标成为调用 ancestor(b, _)、ancestor(c, _) 和 ancestor(d, _)，而每个调用又以相同的第一个参数调用 parent。于是 x 取 a、b、c、d 时的 ancestor(x, _) 和 parent(x, _)：共 8 张表。ancestor(d, _) 和 parent(d, _) 即使表一直为空也会被表格化。",
+    ),
+    whyNot: B(
+      "4 counts only the ancestor calls; 7 forgets that the calls on d are made (and tabled) even though they have no answers; an answer like ancestor(a, b) is not a new call, so counting the 6 ancestor facts or the 3 parent facts as tables is wrong. The repeated call ancestor(a, _) inside itself does not create a second table, which is exactly why the recursion stops.",
+      "4 只数了 ancestor 的调用；7 忘了对 d 的调用虽然没有答案，但仍然被发出（并被表格化）；像 ancestor(a, b) 这样的答案不是新的调用，所以把 6 个 ancestor 事实或 3 个 parent 事实当作表来数是错的。ancestor(a, _) 在自身内部的重复调用不会产生第二张表，这正是递归能停下来的原因。",
+    ),
+    assumption: B("Tables are keyed by the call with its variables renumbered in order, so ancestor(a, Y) and ancestor(a, W) share one table; a call is made, and tabled, whenever a body goal is reached with its current bindings.", "表以变量按顺序重新编号后的调用为键，所以 ancestor(a, Y) 和 ancestor(a, W) 共用一张表；每当带着当前绑定到达一个体目标，就发出（并表格化）一个调用。"),
+    misconception: B("Tabling stores facts, one table per derived fact. It stores calls: each table belongs to a subgoal pattern, and the derived facts are the answers inside it.", "表格化存储的是事实，每个推出的事实一张表。实际上它存储的是调用：每张表属于一个子目标模式，推出的事实是表里的答案。"),
+  },
+  {
     id: "logic-20",
     module: "logic",
     kind: "mcq",

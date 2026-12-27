@@ -5,6 +5,7 @@ import { Predict } from "@/components/learning/Predict";
 import { selectClass } from "@/components/simulation/Controls";
 import { Slider } from "@/components/simulation/StatePanel";
 import { SldLab } from "./SldLab";
+import { TablingLab } from "./TablingLab";
 import { FAMILY_KBS, FAMILY_QUERY, forwardChainVars, parseAtom, parseProgram, parseTerm, showAtom, showTerm, unify, UNIFY_PRESETS, type AncestorRule, type LineRow, type Term, type UnifyRule } from "@/lib/algorithms/fol";
 
 /**
@@ -360,6 +361,7 @@ export function FolLab() {
         )}
       </div>
       <SldLab />
+      <TablingLab />
     </div>
   );
 }

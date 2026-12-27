@@ -10,6 +10,7 @@ import { phaseTransition } from "@/lib/algorithms/satPhase";
 import { WalkRun, WalkSat, WalkTable, WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { ChainExplorer, FolLab, LineTable, UnifyExplorer } from "@/labs/logic/FolLab";
 import { SldExplorer, SldTable, SLD_QUERIES } from "@/labs/logic/SldLab";
+import { TablingExplorer, TablingTable } from "@/labs/logic/TablingLab";
 import { UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { DiagnosisExplorer, DiagnosisLab, DiagnosisTable } from "@/labs/logic/DiagnosisLab";
 import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
@@ -192,5 +193,17 @@ describe("SLD resolution in Chinese mode", () => {
     const table = visible(createElement(SldTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("代价是完备性");
+  }, 120000);
+});
+
+describe("Tabling in Chinese mode", () => {
+  it("leaves no English outside the knowledge base's own names", () => {
+    const keep = new Set(["parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay", "SLD", "Datalog", "XSB", "X", "Y", "Z", "W", "G", "A", "D", "p", "tabling", "tabled", "evaluation"]);
+    for (const initialRule of ["linear", "doubling"] as const)
+      for (const initialQuery of SLD_QUERIES)
+        for (const initialPass of [1, 2, 3]) expect(leftovers(visible(createElement(TablingExplorer, { initialRule, initialQuery, initialPass })), keep)).toEqual([]);
+    const table = visible(createElement(TablingTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("不终止");
   }, 120000);
 });

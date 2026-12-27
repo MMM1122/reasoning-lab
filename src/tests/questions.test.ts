@@ -3,6 +3,7 @@ import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
 import { sld } from "@/lib/algorithms/sld";
+import { tabled } from "@/lib/algorithms/tabling";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
 import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
@@ -1044,6 +1045,14 @@ describe("question bank", () => {
       expect(before - Object.values(r.domains).flat().length).toBe(ans("constraints-20"));
       expect(Object.values(gac(decompose(csp)).domains).flat().length).toBe(before);
       expect([before, r.domains.D, r.domains.E]).toEqual([17, [4], [5]]);
+    });
+    it("logic-21: tables made by a tabled query", () => {
+      const p = parseProgram("parent(a, b). parent(b, c). parent(c, d). ancestor(X, Y) :- parent(X, Y). ancestor(X, Z) :- ancestor(X, Y), ancestor(Y, Z).");
+      const r = tabled(p, parseAtom("ancestor(a, W)"));
+      expect(r.finished).toBe(true);
+      expect(r.answers).toEqual(["ancestor(a, b)", "ancestor(a, c)", "ancestor(a, d)"]);
+      expect(r.tables).toBe(ans("logic-21"));
+      expect(r.passes.at(-1)!.tables.filter(([, a]) => a.length === 0).map(([k]) => k)).toEqual(["ancestor(d, _0)", "parent(d, _0)"]);
     });
     it("logic-20: the answers of a small SLD derivation", () => {
       const p = parseProgram("parent(ann, bob). parent(bob, cal). parent(bob, fay). grandparent(X, Z) :- parent(X, Y), parent(Y, Z).");

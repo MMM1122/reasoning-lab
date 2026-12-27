@@ -5193,3 +5193,25 @@ test("the Logic Lab steps through SLD resolution and loses a left-recursive quer
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sld-table]")).toHaveAttribute("data-sld-table", "l4:33/17/32/8 l8:259/83/128/16 l16:2055/359/512/32 l32:16399/1487/2048/64 d4:53/19/x/x d8:861/89/x/x d16:14725/373/x/x d32:247349/1517/x/x");
 });
+
+test("the Logic Lab fills answer tables and refutes a left-recursive query", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Variables: unification and chaining", exact: true }).click();
+  const lab = page.locator("[data-tab-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-tab]");
+  await expect(ex).toHaveAttribute("data-tab", "doubling|ancestor(ann, W)|1/2|12|5|129|17");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "pass", exact: true }).fill("1");
+    await ex.getByRole("slider", { name: "pass", exact: true }).fill("2");
+    await expect(ex).toHaveAttribute("data-tab", "doubling|ancestor(ann, W)|2/2|12|5|129|0", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Nothing new, so the tables are complete: 5 answers to the query, 12 tables, 129 attempts in all.", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "recursive rule" }).selectOption("linear");
+  await ex.getByRole("combobox", { name: "tabled query" }).selectOption("ancestor(eve, ann)");
+  await expect(ex).toHaveAttribute("data-tab", "linear|ancestor(eve, ann)|1/1|3|0|12|0");
+  await lab.getByRole("button", { name: "Answers no, with less work than forward chaining", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-tab-table]")).toHaveAttribute("data-tab-table", "l4:76/58/8 l8:284/214/16 l16:1084/814/32 l32:4220/3166/64 d4:122/62/10 d8:514/270/18 d16:2370/1374/34 d32:12162/8126/66");
+});
