@@ -452,7 +452,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("Path consistency keeps a relation for every pair of variables, including pairs with no stated constraint.", "路径一致性为每一对变量保存一个关系，包括没有写出约束的变量对。"),
     misconception: B("Consistency algorithms only remove values. Path consistency removes pairs of values, and can create a constraint where there was none.", "一致性算法只删去值。实际上路径一致性删去的是值对，并能在原本没有约束的地方产生约束。"),
+  },  {
+    id: "constraints-15",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "Domain splitting on one variable with domain {1, 2, …, 8} and no constraints, so arc consistency never removes anything and every branch is explored. Each split cuts a domain into two halves, and a branch stops when its domain has one value. How many splits happen in total?",
+      "对一个定义域为 {1, 2, …, 8} 且没有约束的变量做域分裂，所以弧一致性从不删值，每个分支都被探索。每次分裂把一个定义域切成两半，定义域只剩一个值时分支停止。总共发生多少次分裂？",
+    ),
+    answer: 7,
+    why: B(
+      "The splits form a binary tree whose leaves are the 8 single values: 1 split of {1…8}, 2 of the quarters' parents {1…4} and {5…8}, and 4 of the pairs, 1 + 2 + 4 = 7. A binary tree in which every split has two children always has one fewer split than leaves. Each branch is only log₂ 8 = 3 splits deep, which is why halving suits large domains.",
+      "分裂构成一棵二叉树，叶子是 8 个单值：{1…8} 分裂 1 次，{1…4} 和 {5…8} 各 1 次共 2 次，四个值对各 1 次共 4 次，1 + 2 + 4 = 7。每次分裂都有两个孩子的二叉树，分裂数总是比叶子数少一。每个分支只有 log₂ 8 = 3 次分裂那么深，这就是对半分裂适合大定义域的原因。",
+    ),
+    whyNot: B(
+      "3 is the depth of one branch, not the total. 8 counts the leaves, the single values, rather than the splits. 15 counts every node of the tree, leaves included.",
+      "3 是一个分支的深度，不是总数。8 数的是叶子，即单个值，而不是分裂。15 数的是树的全部节点，包括叶子。",
+    ),
+    assumption: B("Every split divides a domain into two non-empty halves, and both halves are explored.", "每次分裂都把定义域分成两个非空的半边，且两半都被探索。"),
+    misconception: B("Splitting in halves needs only log₂ d splits to reach every value. That is the depth of one branch; reaching every value needs d − 1 splits, unless arc consistency cuts branches off.", "对半分裂只需 log₂ d 次就能到达每个值。那是一个分支的深度；要到达每个值需要 d − 1 次分裂，除非弧一致性剪掉分支。"),
   },
+
 
 
   /* ---------------- Bayesian ---------------- */

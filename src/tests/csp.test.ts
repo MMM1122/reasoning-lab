@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activeConstraints, australia, check, countSolutions, courseScheduling, isSolution, minConflicts, nQueens, revise, runAC3, solveCSP, violations, type CSP } from "@/lib/algorithms/csp";
+import { activeConstraints, australia, check, countSolutions, courseScheduling, isSolution, minConflicts, neighborsOf, nQueens, revise, runAC3, solveCSP, violations, type CSP } from "@/lib/algorithms/csp";
+import { arcConsistency, domainSplit, halves, splitProblem, splitTable, SPLIT_PROBLEMS } from "@/lib/algorithms/domainSplit";
 import { pairKey, pathConsistency, pcCompareTable, PC_PROBLEMS, pcProblem, PC_TABLE_KEYS } from "@/lib/algorithms/pathConsistency";
 
 const opts = { forwardChecking: false, mrv: false, degree: false, lcv: false, ac3First: false };
@@ -123,6 +124,52 @@ describe("path consistency (PC-2)", () => {
       "queens4:0/32/44/8/0/22/260/2",
       "australia:0/0/162/0/0/105/1071/18",
       "queens5:0/40/140/0/0/68/2332/10",
+    ]);
+  });
+});
+
+describe("domain splitting with arc consistency", () => {
+  it("finds valid solutions, counts all of them correctly, and agrees with backtracking on which problems are solvable", () => {
+    for (const k of SPLIT_PROBLEMS) {
+      const csp = splitProblem(k);
+      const run = domainSplit(csp);
+      const bt = solveCSP(csp, { forwardChecking: true, mrv: false, degree: false, lcv: false, ac3First: false, recordFrames: false });
+      expect(run.solution === null).toBe(bt.solution === null);
+      if (run.solution) expect(isSolution(csp, run.solution)).toBe(true);
+      expect(run.truncated).toBe(false);
+      // every node's domains are arc consistent unless one is empty
+      for (const n of run.nodes) if (n.status !== "fail") expect(arcConsistency(csp, n.domains).revisions).toBe(0);
+    }
+    expect(domainSplit(nQueens(8), true).solutions).toBe(92);
+    expect(domainSplit(nQueens(6), true).solutions).toBe(4);
+    expect(domainSplit(australia(), true).solutions).toBe(18);
+    expect(domainSplit(courseScheduling(4), true).solutions).toBe(countSolutions(courseScheduling(4)).count);
+  });
+  it("restarting arc consistency from the arcs into the split variable gives the same domains as a full AC-3", () => {
+    const csp = nQueens(6);
+    const root = arcConsistency(csp, csp.domains).domains;
+    const [h] = halves(root.Q1);
+    const d = { ...root, Q1: h };
+    const partial = arcConsistency(csp, d, neighborsOf(csp, "Q1").map((y) => [y, "Q1"] as [string, string]));
+    const full = arcConsistency(csp, d);
+    expect(partial.domains).toEqual(full.domains);
+    expect(partial.checks).toBeLessThan(full.checks);
+  });
+  it("two colours: arc consistency removes nothing, and one split proves there is no solution", () => {
+    const run = domainSplit(australia(["red", "green"]));
+    expect(run.nodes.map((n) => n.status)).toEqual(["split", "fail", "fail"]);
+    expect(run.nodes[0].removedByAc).toBe(0);
+    expect(run.nodes[0].splitVar).toBe("WA");
+    expect(run.solution).toBeNull();
+  });
+  it("the recorded table", () => {
+    expect(splitTable().map((r) => `${r.problem}:${r.splitNodes}/${r.splitChecks},${r.fcNodes}/${r.fcChecks},${r.btNodes}/${r.btChecks}`)).toEqual([
+      "australia:6/133,7/32,7/15",
+      "australia2:3/64,4/12,4/10",
+      "schedule:9/183,6/37,6/20",
+      "queens4:4/157,8/48,8/36",
+      "queens8:25/3392,88/1128,113/2438",
+      "queens12:65/14329,193/3652,261/11755",
     ]);
   });
 });

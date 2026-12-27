@@ -800,7 +800,7 @@ export function SearchLab() {
               </thead>
               <tbody>
                 {frontierList.slice(0, 40).map((e, i) => (
-                  <tr key={e.order} className={i === 0 ? "text-current" : s.justAdded.includes(e.node) ? "text-frontier" : ""}>
+                  <tr key={e.order} className={i === 0 ? "text-warn" : s.justAdded.includes(e.node) ? "text-frontier" : ""}>
                     <td className="truncate pr-2">{cfg.env === "grid" ? `${e.back ? "← " : ""}(${e.node}) · ${e.path.length - 1} ${t("steps", "步")}` : e.back ? `← ${[...e.path].reverse().join("→")}` : e.path.join("→")}</td>
                     <td className="text-right">{fmt(e.g)}</td>
                     <td className="text-right">{fmt(e.h)}</td>

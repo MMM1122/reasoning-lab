@@ -13,6 +13,7 @@ import { bagTrees } from "@/lib/algorithms/bagging";
 import { mhLogDensity } from "@/lib/algorithms/metropolis";
 import { kalman } from "@/lib/algorithms/kalman";
 import { scoreAll, slCounts, slTruth } from "@/lib/algorithms/structure";
+import { domainSplit } from "@/lib/algorithms/domainSplit";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
@@ -684,6 +685,13 @@ describe("question bank", () => {
       for (const e of run.trace) if (e.kind === "descend") expect(e.limit).toBe(Math.min(e.limit, e.alternative));
       const kids = [11, 13, 11].sort((a, b) => a - b);
       expect(ans("search-21")).toBe(kids[0] <= 12 && Math.min(12, kids[1]) === 11 ? 0 : -1);
+    });
+    it("constraints-15: splits needed to reduce a domain of 8 to single values", () => {
+      const csp: CSP = { variables: ["X"], domains: { X: ["1", "2", "3", "4", "5", "6", "7", "8"] }, constraints: [] };
+      const all = domainSplit(csp, true);
+      expect(all.solutions).toBe(8);
+      expect(all.splits).toBe(ans("constraints-15"));
+      expect(Math.max(...all.nodes.map((n) => n.depth))).toBe(3);
     });
     it("constraints-14: path consistency derives X < Z − 1", () => {
       const run = pathConsistency(PC_PROBLEMS.chain());

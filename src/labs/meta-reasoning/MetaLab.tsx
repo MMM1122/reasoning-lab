@@ -214,7 +214,7 @@ export function MetaLab() {
         <span className="text-solution">★ {t("hidden goal", "隐藏目标")}</span>
         <span className="text-warn">◇ {t("decoy inside a dead-end pocket", "死路口袋中的诱饵")}</span>
         <span className="text-explored">■ {t("expanded", "已扩展")}</span>
-        <span className="text-current">● {t("current + local attention radius", "当前 + 局部注意半径")}</span>
+        <span className="text-warn">● {t("current + local attention radius", "当前 + 局部注意半径")}</span>
         <span className="text-frontier">▢ {t("global attention: coarse goal region (if available)", "全局注意：粗略目标区域（若可得）")}</span>
       </div>
 

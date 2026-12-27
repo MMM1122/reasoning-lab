@@ -115,7 +115,7 @@ export function SmaExplorer({ initialBoard = 0, initialLimit = 9, initialStep }:
           </thead>
           <tbody>
             {tree.map((n) => (
-              <tr key={n.id} className={`border-t border-line ${st && n.id === st.generated.id ? "text-[var(--solution)]" : st && n.id === st.selected.id ? "text-[var(--current)]" : ""}`}>
+              <tr key={n.id} className={`border-t border-line ${st && n.id === st.generated.id ? "text-[var(--solution)]" : st && n.id === st.selected.id ? "text-warn" : ""}`}>
                 <td className="pr-3" style={{ paddingLeft: `${n.g * 10}px` }}>
                   <Mini b={n.board} />
                 </td>

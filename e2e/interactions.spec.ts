@@ -4521,3 +4521,26 @@ test("the Bayesian Universe compares elimination orders for variable elimination
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-elim-table]")).toHaveAttribute("data-elim-table", "burglary:3/12,3/12,3/12,3/12,3/12;credit:3/20,3/20,3/20,4/28,3/20;star:2/32,2/32,2/32,9/1020,2/32;ladder:5/220,3/84,3/84,8/988,3/84;grid:6/332,4/140,4/140,9/2172,4/148");
 });
+
+test("the Constraint Satisfaction Lab solves problems by domain splitting with arc consistency", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-split-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-split]");
+  await expect(ex).toHaveAttribute("data-split", "queens4|1/4|split|Q1|4,4,4,4|solved");
+  const slider = ex.getByRole("slider", { name: "node", exact: true });
+  await expect(async () => {
+    await slider.fill("3");
+    await expect(ex).toHaveAttribute("data-split", "queens4|3/4|fail|-|1,1,1,0|solved", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await slider.fill("4");
+    await expect(ex).toHaveAttribute("data-split", "queens4|4/4|solution|-|1,1,1,1|solved", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australia2");
+  await expect(ex).toHaveAttribute("data-split", "australia2|1/3|split|WA|2,2,2,2,2,2,2|none");
+  await lab.getByRole("button", { name: "Fewer: 25", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-split-table]")).toHaveAttribute("data-split-table", "australia:6/133,7/32,7/15;australia2:3/64,4/12,4/10;schedule:9/183,6/37,6/20;queens4:4/157,8/48,8/36;queens8:25/3392,88/1128,113/2438;queens12:65/14329,193/3652,261/11755");
+});

@@ -202,7 +202,7 @@ function Remedy({ q }: { q: Question }) {
   const label = presetLabel(r.step, r.preset);
   const presets = r.step.presets ?? [];
   return (
-    <div className="space-y-1 border-l-2 border-current pl-3 text-[13px]" data-remedy={r.step.id} data-remedy-preset={r.preset ?? ""} data-remedy-source={r.source}>
+    <div className="space-y-1 border-l-2 border-[var(--current)] pl-3 text-[13px]" data-remedy={r.step.id} data-remedy-preset={r.preset ?? ""} data-remedy-source={r.source}>
       <div>
         <b className="font-mono text-[11px] uppercase text-accent-2">{t("Revisit in the lab", "回到实验室复习")}</b> {tb(r.step.title)}
         <span className="block text-muted">{tb(r.step.instruction)}</span>

@@ -72,7 +72,7 @@ export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
                     <td key={j} className={`px-2 py-2 text-center ${isN ? "outline outline-2 -outline-offset-4 outline-[var(--accent)]" : ""}`}>
                       <input type="number" value={g.payoffs[i][j][0]} onChange={(e) => setPay(i, j, 0, Number(e.target.value))} className={`w-12 rounded border bg-bg px-1 text-right ${rowBR ? "border-frontier text-frontier underline" : "border-line"}`} aria-label={`row payoff ${i},${j}`} />
                       ,{" "}
-                      <input type="number" value={g.payoffs[i][j][1]} onChange={(e) => setPay(i, j, 1, Number(e.target.value))} className={`w-12 rounded border bg-bg px-1 text-right ${colBR ? "border-current text-current underline" : "border-line"}`} aria-label={`column payoff ${i},${j}`} />
+                      <input type="number" value={g.payoffs[i][j][1]} onChange={(e) => setPay(i, j, 1, Number(e.target.value))} className={`w-12 rounded border bg-bg px-1 text-right ${colBR ? "border-[var(--current)] text-warn underline" : "border-line"}`} aria-label={`column payoff ${i},${j}`} />
                       <div className="mt-0.5 text-[10px] text-muted">
                         {isN ? "Nash " : ""}
                         {isP ? "★Pareto" : ""}

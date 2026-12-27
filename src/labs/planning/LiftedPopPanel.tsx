@@ -109,7 +109,7 @@ export function LiftedPopPanel() {
             <div className="font-mono text-[11px] uppercase tracking-wider text-muted">{t("Refinements, in order (values are the final bindings)", "精化步骤（按顺序；值为最终绑定）")}</div>
             <ol className="max-h-72 list-decimal overflow-auto pl-6 font-mono text-[11px]" tabIndex={0} aria-label={t("Lifted refinement history", "提升式精化历史")}>
               {p.history.map((h, i) => (
-                <li key={i} className={h.kind === "separate" ? "text-warn" : h.kind === "demote" || h.kind === "promote" ? "text-current" : ""}>
+                <li key={i} className={h.kind === "separate" ? "text-warn" : h.kind === "demote" || h.kind === "promote" ? "text-warn" : ""}>
                   {describe(h)}
                 </li>
               ))}

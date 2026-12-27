@@ -11,6 +11,8 @@ import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/csp
 import { BnbExplorer, BnbTable, SoftCspLab } from "@/labs/constraints/SoftCspLab";
 import { GaExplorer, GaLab, GaTable } from "@/labs/constraints/GaLab";
 import { PathConsistencyLab, PcCompareTable, PcExplorer } from "@/labs/constraints/PathConsistencyLab";
+import { DomainSplitLab, SplitExplorer, SplitTable } from "@/labs/constraints/DomainSplitLab";
+import { SPLIT_PROBLEMS } from "@/lib/algorithms/domainSplit";
 import { PC_PROBLEM_KEYS } from "@/lib/algorithms/pathConsistency";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
@@ -109,4 +111,18 @@ describe("path consistency in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("4-一致性, 4-consistency");
   });
+});
+
+describe("domain splitting in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from variable names and values", () => {
+    const keep = new Set(["WA", "NT", "SA", "Q", "NSW", "V", "T", "AI", "Logic", "Stats", "Algo", "ML", "Ethics", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10", "Q11", "Q12", "red", "green", "blue", "SOLVE"]);
+    const intro = visible(createElement(DomainSplitLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("域分裂（domain splitting）");
+    for (const initialProblem of SPLIT_PROBLEMS) for (const initialStep of [1, 2, 3, 999]) expect(leftovers(visible(createElement(SplitExplorer, { initialProblem, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(SplitExplorer, { initialProblem: "australia2", initialStep: 2 }))).toContain("有定义域为空");
+    const table = visible(createElement(SplitTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("8 皇后上约为三倍");
+  }, 60000);
 });

@@ -501,7 +501,7 @@ export function BayesLab() {
           {ve.steps.map((s, i) => (
             <div key={i} className="mt-3 border-t border-line pt-2">
               <div className="mb-1 font-mono text-[12px]">
-                {t("Step", "步骤")} {i + 1}: {t("eliminate", "消去")} <span className="text-current">{s.eliminate}</span> — {s.multiplied.join(" × ")} → Σ<sub>{s.eliminate}</sub> → <span className="text-accent">{s.result.name}</span>
+                {t("Step", "步骤")} {i + 1}: {t("eliminate", "消去")} <span className="text-warn">{s.eliminate}</span> — {s.multiplied.join(" × ")} → Σ<sub>{s.eliminate}</sub> → <span className="text-accent">{s.result.name}</span>
               </div>
               <FactorTable f={s.result} />
             </div>
@@ -572,7 +572,7 @@ export function BayesLab() {
                 <tr key={i} className="border-t border-line">
                   <td className="pr-3 text-muted">{i + 1}</td>
                   {net.nodes.map((n) => (
-                    <td key={n.id} className={`pr-2 ${n.id in evidence ? "text-current" : ""}`}>
+                    <td key={n.id} className={`pr-2 ${n.id in evidence ? "text-warn" : ""}`}>
                       {e.sample[n.id] ? "T" : "F"}
                     </td>
                   ))}
