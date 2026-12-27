@@ -21,7 +21,8 @@ describe("adaptive practice selection", () => {
     const ids = set.map((p) => p.question.id);
     const firstBayes = ids.findIndex((id) => id.startsWith("bayesian-"));
     const searchCount = ids.filter((id) => id.startsWith("search-")).length;
-    expect(searchCount).toBe(QUESTIONS.filter((q) => q.module === "search").length);
+    // every search question fits unless the module has more questions than the set holds
+    expect(searchCount).toBe(Math.min(20, QUESTIONS.filter((q) => q.module === "search").length));
     expect(firstBayes === -1 || firstBayes > ids.lastIndexOf(ids.find((id) => id.startsWith("search-"))!)).toBe(true);
     expect(ids).not.toContain("bayesian-1");
   });
