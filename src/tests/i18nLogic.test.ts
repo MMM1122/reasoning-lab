@@ -11,6 +11,7 @@ import { WalkRun, WalkSat, WalkTable, WALK_RECORDED } from "@/labs/logic/WalkSat
 import { ChainExplorer, FolLab, LineTable, UnifyExplorer } from "@/labs/logic/FolLab";
 import { SldExplorer, SldTable, SLD_QUERIES } from "@/labs/logic/SldLab";
 import { TablingExplorer, TablingTable } from "@/labs/logic/TablingLab";
+import { MagicExplorer, MagicTable } from "@/labs/logic/MagicLab";
 import { UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { DiagnosisExplorer, DiagnosisLab, DiagnosisTable } from "@/labs/logic/DiagnosisLab";
 import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
@@ -97,7 +98,7 @@ describe("WalkSAT in Chinese mode", () => {
 describe("unification and chaining with variables in Chinese mode", () => {
   it("leaves no English outside the knowledge base's own names", () => {
     // predicate, function and constant names of the examples are identifiers, as are the atoms above
-    const keep = new Set(["knows", "john", "elizabeth", "mother", "parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay", "SLD", "Prolog", "Datalog", "X", "Y", "Z", "W", "G", "A", "D", "p"]);
+    const keep = new Set(["knows", "john", "elizabeth", "mother", "parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay", "SLD", "Prolog", "Datalog", "X", "Y", "Z", "W", "G", "A", "D", "p", "magic", "bf"]);
     const intro = visible(createElement(FolLab));
     expect(leftovers(intro, keep)).toEqual([]);
     expect(intro).toContain("最一般合一子（most general unifier）");
@@ -203,6 +204,18 @@ describe("Tabling in Chinese mode", () => {
       for (const initialQuery of SLD_QUERIES)
         for (const initialPass of [1, 2, 3]) expect(leftovers(visible(createElement(TablingExplorer, { initialRule, initialQuery, initialPass })), keep)).toEqual([]);
     const table = visible(createElement(TablingTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("不终止");
+  }, 120000);
+});
+
+describe("Magic sets in Chinese mode", () => {
+  it("leaves no English outside the knowledge base's own names and the rewritten predicates", () => {
+    const keep = new Set(["parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay", "SLD", "X", "Y", "Z", "W", "G", "A", "D", "p", "n", "magic", "sets", "bf", "fb", "bb", "ff", "b", "f", "adornment", "magic_ancestor_bf", "magic_ancestor_fb", "magic_ancestor_bb", "magic_ancestor_ff", "magic_grandparent_fb", "ancestor_bf", "ancestor_fb", "ancestor_bb", "ancestor_ff", "grandparent_fb"]);
+    for (const initialRule of ["linear", "doubling"] as const)
+      for (const initialQuery of SLD_QUERIES)
+        for (const initialRound of [1, 3, 20]) expect(leftovers(visible(createElement(MagicExplorer, { initialRule, initialQuery, initialRound })), keep)).toEqual([]);
+    const table = visible(createElement(MagicTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("不终止");
   }, 120000);

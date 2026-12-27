@@ -5215,3 +5215,26 @@ test("the Logic Lab fills answer tables and refutes a left-recursive query", asy
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-tab-table]")).toHaveAttribute("data-tab-table", "l4:76/58/8 l8:284/214/16 l16:1084/814/32 l32:4220/3166/64 d4:122/62/10 d8:514/270/18 d16:2370/1374/34 d32:12162/8126/66");
 });
+
+test("the Logic Lab rewrites the program with magic sets and derives only relevant facts", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Variables: unification and chaining", exact: true }).click();
+  const lab = page.locator("[data-magic-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-magic]");
+  await expect(ex).toHaveAttribute("data-magic", "linear|ancestor(ann, W)|1/8|6|12|5|438");
+  await expect(ex.getByText("magic_ancestor_bf(Y) :- magic_ancestor_bf(X), parent(X, Y). % magic rule", { exact: false })).toBeVisible();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "round", exact: true }).fill("7");
+    await ex.getByRole("slider", { name: "round", exact: true }).fill("8");
+    await expect(ex).toHaveAttribute("data-magic", "linear|ancestor(ann, W)|8/8|6|12|5|438", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: "recursive rule" }).selectOption("doubling");
+  await ex.getByRole("combobox", { name: "query to rewrite for" }).selectOption("ancestor(A, eve)");
+  await expect(ex).toHaveAttribute("data-magic", "doubling|ancestor(A, eve)|1/7|12|26|4|792");
+  await expect(ex.getByText("a magic fact asks for everything", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "Roughly a quarter of them", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-magic-table]")).toHaveAttribute("data-magic-table", "l4:9/2/0/32 l8:35/9/0/268 l16:135/35/0/2024 l32:527/135/0/15376 d4:9/2/1/26 d8:35/9/1/200 d16:135/35/1/2272 d32:527/135/1/33024");
+});

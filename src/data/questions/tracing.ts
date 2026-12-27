@@ -3353,6 +3353,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "logic-22",
+    module: "logic",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "Program: parent(f, a). parent(a, b). parent(b, c). parent(b, d). parent(d, e). ancestor(X, Y) :- parent(X, Y). ancestor(X, Z) :- parent(X, Y), ancestor(Y, Z). It is rewritten with magic sets for the query ancestor(b, W), so the magic rule is magic_ancestor_bf(Y) :- magic_ancestor_bf(X), parent(X, Y) and the seed is magic_ancestor_bf(b). How many magic facts hold at the fixpoint, counting the seed?",
+      "程序：parent(f, a). parent(a, b). parent(b, c). parent(b, d). parent(d, e). ancestor(X, Y) :- parent(X, Y). ancestor(X, Z) :- parent(X, Y), ancestor(Y, Z). 针对查询 ancestor(b, W) 用 magic 集（magic sets）改写，于是 magic 规则为 magic_ancestor_bf(Y) :- magic_ancestor_bf(X), parent(X, Y)，种子为 magic_ancestor_bf(b)。到达不动点时共有多少个 magic 事实（包括种子）？",
+    ),
+    answer: 4,
+    why: B(
+      "The magic rule follows parent links downward from the seed: b gives c and d, d gives e, and c and e have no children. So the magic facts are magic_ancestor_bf(b), (c), (d) and (e): 4. They say which subgoals ancestor(x, ?) the query needs, and the guarded rules then derive ancestor facts only for those four people.",
+      "magic 规则从种子出发沿 parent 链接向下：b 给出 c 和 d，d 给出 e，而 c 和 e 没有孩子。所以 magic 事实是 magic_ancestor_bf(b)、(c)、(d) 和 (e)：共 4 个。它们说明查询需要哪些子目标 ancestor(x, ?)，随后带守卫的规则只为这四个人推出 ancestor 事实。",
+    ),
+    whyNot: B(
+      "3 forgets the seed, which is a magic fact too; 6 counts f and a as well, but the magic rule only moves from parent to child, so the people above b are never asked about; counting the 4 answers of the query is a coincidence of a different quantity (the answers are c, d and e plus none for b itself: 3).",
+      "3 忘了种子，它也是一个 magic 事实；6 把 f 和 a 也算了进去，但 magic 规则只从父母走向孩子，所以 b 以上的人从不会被询问；查询的答案是另一回事（答案是 c、d、e，共 3 个，b 本身不算）。",
+    ),
+    assumption: B("Bindings pass from left to right through the rule body, so in parent(X, Y), ancestor(Y, Z) the bound X makes Y bound before the recursive call: the recursive subgoal has adornment bf.", "绑定在规则体中从左到右传递，所以在 parent(X, Y), ancestor(Y, Z) 中，受约束的 X 在递归调用之前就使 Y 受约束：递归子目标的修饰（adornment）是 bf。"),
+    misconception: B("Magic facts are answers. They are questions: magic_ancestor_bf(d) means the subgoal ancestor(d, ?) must be answered, whether or not d turns out to have descendants.", "magic 事实是答案。其实它们是问题：magic_ancestor_bf(d) 表示子目标 ancestor(d, ?) 需要被回答，不管 d 最终是否有后代。"),
+  },
+  {
     id: "logic-21",
     module: "logic",
     kind: "numeric",

@@ -4,6 +4,7 @@ import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
 import { sld } from "@/lib/algorithms/sld";
 import { tabled } from "@/lib/algorithms/tabling";
+import { magicEval } from "@/lib/algorithms/magic";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
 import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
@@ -1045,6 +1046,14 @@ describe("question bank", () => {
       expect(before - Object.values(r.domains).flat().length).toBe(ans("constraints-20"));
       expect(Object.values(gac(decompose(csp)).domains).flat().length).toBe(before);
       expect([before, r.domains.D, r.domains.E]).toEqual([17, [4], [5]]);
+    });
+    it("logic-22: magic facts for a small query", () => {
+      const p = parseProgram("parent(f, a). parent(a, b). parent(b, c). parent(b, d). parent(d, e). ancestor(X, Y) :- parent(X, Y). ancestor(X, Z) :- parent(X, Y), ancestor(Y, Z).");
+      const r = magicEval(p, parseAtom("ancestor(b, W)"));
+      expect(r.magicFacts.length).toBe(ans("logic-22"));
+      expect([...r.magicFacts].sort()).toEqual(["magic_ancestor_bf(b)", "magic_ancestor_bf(c)", "magic_ancestor_bf(d)", "magic_ancestor_bf(e)"]);
+      expect(r.rewrite.rules.filter((x) => x.kind === "magic").map((x) => x.rule.body.map((b) => b.name).join(" "))).toEqual(["magic_ancestor_bf parent"]);
+      expect(r.answers).toEqual(["ancestor(b, c)", "ancestor(b, d)", "ancestor(b, e)"]);
     });
     it("logic-21: tables made by a tabled query", () => {
       const p = parseProgram("parent(a, b). parent(b, c). parent(c, d). ancestor(X, Y) :- parent(X, Y). ancestor(X, Z) :- ancestor(X, Y), ancestor(Y, Z).");
