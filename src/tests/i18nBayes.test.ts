@@ -7,6 +7,8 @@ import { SmoothExplorer, SmoothingLab } from "@/labs/bayesian/SmoothingLab";
 import { filter, machineHMM, MACHINE_SEQUENCE } from "@/lib/algorithms/hmm";
 import { CountTable, LearnCpt, LearnCurveView } from "@/labs/bayesian/LearnCpt";
 import { NoisyOrExplorer, NoisyOrLab, NoisyOrTable } from "@/labs/bayesian/NoisyOrLab";
+import { InterventionExplorer, InterventionLab, InterventionTable } from "@/labs/bayesian/InterventionLab";
+import { withConfounding } from "@/lib/algorithms/intervention";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { learningCurve } from "@/lib/algorithms/bnLearn";
 
@@ -78,5 +80,21 @@ describe("noisy-OR in Chinese mode", () => {
     const table = visible(createElement(NoisyOrTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("0.147 对 0.900");
+  });
+});
+
+describe("interventions in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["do"]);
+    const intro = visible(createElement(InterventionLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("调整公式（adjustment formula）");
+    const ex = visible(createElement(InterventionExplorer, {}));
+    expect(leftovers(ex, keep)).toEqual([]);
+    expect(ex).toContain("辛普森悖论：治疗在两组中都有帮助");
+    expect(visible(createElement(InterventionExplorer, { initial: withConfounding(0) }))).toContain("观察与干预一致");
+    expect(leftovers(visible(createElement(InterventionExplorer, { initial: withConfounding(0.4) })), keep)).toEqual([]);
+    const table = visible(createElement(InterventionTable));
+    expect(leftovers(table, keep)).toEqual([]);
   });
 });

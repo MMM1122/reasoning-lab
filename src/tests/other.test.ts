@@ -26,6 +26,8 @@ import { mixedNash as mixedNashOf } from "@/lib/algorithms/games";
 import { crossover as gaCross, fitness as gaFit, GA_DEFAULT, GA_RECORDED, gaTable, restartHillClimb, roulette, runGa } from "@/lib/algorithms/genetic";
 import { atomsOf as nafAtoms, NAF_PRESETS, nafChangeTable, nafConsequences as nafRun, parseNaf as nafParse, satisfies as nafSatisfies, stratify } from "@/lib/algorithms/naf";
 import { greedy as shapeGreedy, potential as shapePotential, runShaping, SHAPE_GAMMA, SHAPE_RECORDED, shapeGrid as shapeGridOf, shapingReward as shapeF, shapingTable, step as shapeStep, type Cell as ShapeCell } from "@/lib/algorithms/shaping";
+import { adjustmentTerms, causalNet, confoundTable, effects as causal, expectedCounts, mutilated, SIMPSON, withConfounding } from "@/lib/algorithms/intervention";
+import { enumerationAsk as enumAsk } from "@/lib/algorithms/bayes";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1541,4 +1543,25 @@ describe("reward shaping", () => {
   it("the recorded table matches a fresh computation", () => {
     expect(shapingTable().map((r) => ({ ...r, first20: Number(r.first20.toFixed(1)) }))).toEqual(SHAPE_RECORDED);
   }, 120000);
+});
+
+describe("interventions", () => {
+  it("in the Simpson preset conditioning and intervening disagree in sign, and enumeration on the cut network equals the adjustment formula", () => {
+    const e = causal(SIMPSON);
+    expect([e.seeTreated, e.seeUntreated, e.doTreated, e.doUntreated].map((x) => Number(x.toFixed(12)))).toEqual([0.5, 0.7, 0.65, 0.55]);
+    expect(e.severeGivenTreated).toBeCloseTo(0.8, 12);
+    for (const tt of [0, 1] as const) expect(adjustmentTerms(SIMPSON, tt).reduce((a, b) => a + b, 0)).toBeCloseTo(tt ? e.doTreated : e.doUntreated, 12);
+    // cutting Z → T leaves Z at its prior
+    expect(enumAsk(mutilated(SIMPSON, true), "Z", { T: true }).posterior).toBeCloseTo(SIMPSON.pz, 12);
+    expect(enumAsk(causalNet(SIMPSON), "Z", { T: true }).posterior).toBeCloseTo(0.8, 12);
+    const c = expectedCounts(SIMPSON);
+    expect(c.flat().reduce((a, x) => a + x.patients, 0)).toBeCloseTo(1000, 9);
+    expect((c[0][1].recovered + c[1][1].recovered) / (c[0][1].patients + c[1][1].patients)).toBeCloseTo(e.seeTreated, 12);
+  });
+  it("without confounding seeing equals doing, and the table falls by 0.05 per 0.1 of confounding", () => {
+    const e = causal(withConfounding(0));
+    expect(e.seeTreated - e.seeUntreated).toBeCloseTo(e.doTreated - e.doUntreated, 12);
+    const rows = confoundTable();
+    expect(rows.map((r) => [r.s, Number(r.see.toFixed(9)), Number(r.do.toFixed(9))])).toEqual([[0, 0.1, 0.1], [0.2, 0, 0.1], [0.4, -0.1, 0.1], [0.6, -0.2, 0.1], [0.8, -0.3, 0.1]]);
+  });
 });

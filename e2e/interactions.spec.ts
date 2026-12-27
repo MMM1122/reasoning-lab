@@ -3907,3 +3907,25 @@ test("the Reinforcement Learning Lab compares potential-based shaping with a nai
   await expect(ex).toContainText("greedy path from S never reaches the goal");
   await expect(lab.locator("[data-shape-table]")).toHaveAttribute("data-shape-table", "none:191.6/39/23;manhattan:64.6/50/57;true:18.4/50/6;naive:397.3/0/-");
 });
+
+test("the Bayesian Universe separates seeing from doing in a confounded clinic", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cause-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-cause]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "The within-group comparison: treatment raises recovery by 10 points" }).click();
+    await lab.getByRole("button", { name: "Commit & reveal" }).click();
+    await expect(lab.getByText(/^Correct\./)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-cause]");
+  await expect(ex).toHaveAttribute("data-cause", "0.50|0.20|0.80|-0.200|0.100");
+  await expect(ex).toContainText("Simpson's paradox: the treatment helps in both groups");
+  await expect(ex).toContainText("P(R | do(T=1)) = 0.90×0.50 + 0.40×0.50 = 0.650");
+  await ex.getByRole("button", { name: "no confounding" }).click();
+  await expect(ex).toHaveAttribute("data-cause", "0.50|0.50|0.50|0.100|0.100");
+  await expect(ex).toContainText("Seeing and doing agree");
+  await ex.getByRole("slider", { name: "P(treated | severe)", exact: true }).fill("0.7");
+  await expect(ex).toHaveAttribute("data-cause", "0.50|0.50|0.70|-0.004|0.100");
+  await expect(lab.locator("[data-cause-table]")).toHaveAttribute("data-cause-table", "0:0.100/0.100;0.2:0.000/0.100;0.4:-0.100/0.100;0.6:-0.200/0.100;0.8:-0.300/0.100");
+});

@@ -1561,6 +1561,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Each cause, and the leak, fails independently of the others.", "每个原因以及泄漏的失败彼此独立。"),
     misconception: B("Probabilities of separate causes add. They combine through the chance that all of them fail, so two causes together always give less than the sum.", "不同原因的概率可以相加。实际上它们通过“全部失败”的概率组合，所以两个原因同时出现时总是小于两者之和。"),
   },
+  {
+    id: "bayesian-19",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Severity Z causes both treatment T and recovery R, and T causes R. P(Z = severe) = 0.3. P(R | T = 1, mild) = 0.85 and P(R | T = 1, severe) = 0.5. Among treated patients, 60% are severe. What is P(R | do(T = 1)), the recovery rate if everyone were treated?",
+      "病情 Z 同时导致治疗 T 和康复 R，T 也导致 R。P(Z = 重症) = 0.3。P(R | T = 1, 轻症) = 0.85，P(R | T = 1, 重症) = 0.5。在接受治疗的病人中，60% 是重症。P(R | do(T = 1))，即如果所有人都接受治疗时的康复率，是多少？",
+    ),
+    answer: 0.745,
+    why: B(
+      "The adjustment formula weights each group by its share of the whole population, not of the treated: P(R | do(T = 1)) = 0.85 × 0.7 + 0.5 × 0.3 = 0.595 + 0.15 = 0.745.",
+      "调整公式按每组在全体人群中的比例加权，而不是在治疗者中的比例：P(R | do(T = 1)) = 0.85 × 0.7 + 0.5 × 0.3 = 0.595 + 0.15 = 0.745。",
+    ),
+    whyNot: B(
+      "0.64 = 0.85 × 0.4 + 0.5 × 0.6 is P(R | T = 1), which uses the treated group's mix of severity; the 60% is a distractor for do(T = 1). 0.675 averages the two groups equally.",
+      "0.64 = 0.85 × 0.4 + 0.5 × 0.6 是 P(R | T = 1)，用的是治疗组的病情构成；60% 对 do(T = 1) 来说是干扰项。0.675 是对两组简单平均。",
+    ),
+    assumption: B("Severity is the only common cause of treatment and recovery, so adjusting for it blocks every back-door path.", "病情是治疗与康复唯一的共同原因，所以按它调整就阻断了所有后门路径。"),
+    misconception: B("P(R | do(T = 1)) is the recovery rate among treated patients. That is P(R | T = 1); intervening removes the dependence of treatment on severity, so each severity group counts in proportion to the whole population.", "P(R | do(T = 1)) 就是治疗者的康复率。那是 P(R | T = 1)；干预去掉了治疗对病情的依赖，所以每个病情组按其在全体人群中的比例计入。"),
+  },
 
 
 

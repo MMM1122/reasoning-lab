@@ -55,6 +55,7 @@ import { CHICKEN, incentiveChecks, normalize } from "@/lib/algorithms/correlated
 import { crossover as gaCrossover, fitness as gaFitness } from "@/lib/algorithms/genetic";
 import { nafConsequences, parseNaf } from "@/lib/algorithms/naf";
 import { shapeGrid, shapingReward } from "@/lib/algorithms/shaping";
+import { effects as causalEffects } from "@/lib/algorithms/intervention";
 import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
@@ -544,6 +545,14 @@ describe("question bank", () => {
       expect(st.newH).toBe(3);
       expect(st.next).toEqual([0, 1]);
       expect(ans("search-20")).toBe(0);
+    });
+    it("bayesian-19: the adjustment formula for P(R | do(T = 1))", () => {
+      // P(T | Z) chosen so that 60% of the treated are severe: P(T|severe) 0.6 × 0.3 / (0.6 × 0.3 + P(T|mild) × 0.7) = 0.6 when P(T|mild) = 0.17142857…
+      const p = { pz: 0.3, pt: [0.18 / 0.7 / 1.5, 0.6] as [number, number], r: [[0.5, 0.2], [0.85, 0.5]] as [[number, number], [number, number]] };
+      const e = causalEffects(p);
+      expect(e.severeGivenTreated).toBeCloseTo(0.6, 9);
+      expect(e.seeTreated).toBeCloseTo(0.64, 9);
+      expect(Math.abs(e.doTreated - ans("bayesian-19"))).toBeLessThan(0.001);
     });
     it("bayesian-18: a noisy-OR probability with two causes and a leak", () => {
       expect(Math.abs(noisyOr([0.7, 0.4], 0.1, [true, true]) - ans("bayesian-18"))).toBeLessThan(0.001);
