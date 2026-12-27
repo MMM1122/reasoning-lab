@@ -970,6 +970,13 @@ describe("question bank", () => {
       expect(g.p[0]).toBeCloseTo(0.4, 9);
       expect(g.q[0]).toBeCloseTo(0.3, 9);
     });
+    it("multi-agent-23: one minimax-Q update", () => {
+      const next = solveMatrixGame([
+        [5, -1],
+        [-2, 2],
+      ]).value;
+      expect(2 + 0.5 * (1 + 0.9 * next - 2)).toBeCloseTo(ans("multi-agent-23"), 9);
+    });
     it("reinforcement-28: EXP3's probability of pulling an arm", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);

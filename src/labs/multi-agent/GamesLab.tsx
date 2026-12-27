@@ -18,6 +18,7 @@ import { ReplicatorLab } from "./ReplicatorLab";
 import { Auctions } from "./Auctions";
 import { VcgLab } from "./VcgLab";
 import { StochasticGameLab } from "./StochasticGameLab";
+import { MinimaxQLab } from "./MinimaxQLab";
 import { Expectimax } from "./Expectimax";
 import { MctsLab } from "./MctsLab";
 import { DepthLimitedLab } from "./DepthLimitedLab";
@@ -422,7 +423,12 @@ export function GamesTabs() {
             <Auctions />
             <VcgLab />
           </div>
-        ) : tab === "vote" ? <VotingLab /> : tab === "match" ? <MatchingLab /> : tab === "commit" ? <StackelbergLab /> : tab === "coop" ? <ShapleyLab /> : tab === "stoch" ? <StochasticGameLab /> : <DominanceLab />}</Fade>
+        ) : tab === "vote" ? <VotingLab /> : tab === "match" ? <MatchingLab /> : tab === "commit" ? <StackelbergLab /> : tab === "coop" ? <ShapleyLab /> : tab === "stoch" ? (
+          <div className="space-y-8">
+            <StochasticGameLab />
+            <MinimaxQLab />
+          </div>
+        ) : <DominanceLab />}</Fade>
     </div>
   );
 }

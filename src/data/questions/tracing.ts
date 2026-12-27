@@ -1890,6 +1890,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The value of a zero-sum game is the best pure-strategy guarantee. With no saddle point, mixing lifts the row player's guarantee above its pure maximin and pushes the column player's below its pure minimax until they meet.", "零和博弈的值就是最好的纯策略保证。没有鞍点时，混合会把行玩家的保证提高到纯 maximin 之上，把列玩家的压到纯 minimax 之下，直到两者相等。"),
   },
   {
+    id: "multi-agent-23",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    prompt: B(
+      "Minimax-Q, learning as the maximiser with γ = 0.9 and α = 0.5, holds Q(s, a, b) = 2. The players play (a, b) in s, the maximiser receives r = 1, and the game moves to s′, whose current Q-values form the matrix game [[5, −1], [−2, 2]] (rows: the maximiser's actions; columns: the minimiser's). What is Q(s, a, b) after the update?",
+      "minimax-Q 作为最大化者学习，γ = 0.9，α = 0.5，当前 Q(s, a, b) = 2。双方在 s 走出 (a, b)，最大化者得到 r = 1，博弈转到 s′，其当前 Q 值构成矩阵博弈 [[5, −1], [−2, 2]]（行：最大化者的动作；列：最小化者的动作）。更新后 Q(s, a, b) 是多少？",
+    ),
+    answer: 1.86,
+    tolerance: 0.001,
+    why: B(
+      "The bootstrap value is the matrix game's value at s′. It has no saddle point (pure maximin −1, pure minimax 2); the maximiser mixes the top row with p = 0.4, which makes both columns pay 7 × 0.4 − 2 = 0.8. Target = r + γ × 0.8 = 1 + 0.72 = 1.72. Update: 2 + 0.5 × (1.72 − 2) = 2 − 0.14 = 1.86.",
+      "自举值是 s′ 处矩阵博弈的值。它没有鞍点（纯 maximin 为 −1，纯 minimax 为 2）；最大化者以 p = 0.4 选上行，使两列都给出 7 × 0.4 − 2 = 0.8。目标 = r + γ × 0.8 = 1 + 0.72 = 1.72。更新：2 + 0.5 × (1.72 − 2) = 2 − 0.14 = 1.86。",
+    ),
+    whyNot: B(
+      "3.75 bootstraps from the largest entry, 5, as if the maximiser also chose the minimiser's action (target 5.5). 1.05 uses the pure maximin −1 (target 0.1), ignoring that mixing guarantees more. 1.95 uses the average entry 1 (target 1.9), the value against a uniformly random opponent, which is what independent Q-learning trained against random play would estimate.",
+      "3.75 从最大的元素 5 自举，好像最大化者也替最小化者选了动作（目标 5.5）。1.05 用纯 maximin −1（目标 0.1），忽略了混合能保证更多。1.95 用平均元素 1（目标 1.9），即对均匀随机对手的价值，这正是对随机对局训练的独立 Q 学习会估计的。",
+    ),
+    assumption: B("The next state's value is the value of its matrix game under mixed strategies, and the update moves Q a fraction α of the way to the target.", "下一状态的价值是其矩阵博弈在混合策略下的值，更新把 Q 朝目标移动 α 的比例。"),
+    misconception: B("Minimax-Q bootstraps from the best entry of the next matrix, as Q-learning takes the best next action. In a game the opponent also chooses, so the right summary of the next state is the matrix game's value, not its maximum entry.", "minimax-Q 像 Q 学习取最好的下一个动作那样，从下一矩阵中最好的元素自举。在博弈中对手也在选择，所以对下一状态的正确概括是矩阵博弈的值，而不是其最大元素。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

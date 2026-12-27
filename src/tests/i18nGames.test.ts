@@ -20,6 +20,7 @@ import { CE_GAMES } from "@/lib/algorithms/correlated";
 import { ShapleyExplorer, ShapleyLab, ShapleyTable } from "@/labs/multi-agent/ShapleyLab";
 import { VcgExplorer, VcgLab, VcgTable } from "@/labs/multi-agent/VcgLab";
 import { PursuitExplorer, StochasticGameLab, StochasticGameTable } from "@/labs/multi-agent/StochasticGameLab";
+import { MinimaxQExplorer, MinimaxQLab, MinimaxQTable } from "@/labs/multi-agent/MinimaxQLab";
 import { COOP_KEYS } from "@/lib/algorithms/shapley";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
@@ -223,5 +224,18 @@ describe("zero-sum stochastic games in Chinese mode", () => {
     const table = visible(createElement(StochasticGameTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("谨慎的代价");
+  }, 120000);
+});
+
+describe("minimax-Q in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["minimax", "Q", "Shapley", "max", "min", "s", "a", "b", "r", "p", "n", "V", "val", "A", "in", "Delta", "sum", "Big", "alpha", "gamma", "leftarrow"]);
+    const intro = visible(createElement(MinimaxQLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("minimax-Q：从对局中学习博弈的值");
+    for (const initialLayout of ["open3", "open4"]) expect(leftovers(visible(createElement(MinimaxQExplorer, { initialLayout, initialEpisodes: 1000, initialTrained: true })), keep)).toEqual([]);
+    const table = visible(createElement(MinimaxQTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("早期顺序可能颠倒");
   }, 120000);
 });

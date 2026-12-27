@@ -5108,3 +5108,23 @@ test("the Multi-Agent Lab solves a pursuit game by Shapley's value iteration", a
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sg-table]")).toHaveAttribute("data-sg-table", "open3:1.974/1.367 open4:3.546/2.54 pillar:8.898/8.774 random-5x2:-0.325/-1.523 random-5x3:-0.193/-2.525 random-10x3:-0.663/-3.08");
 });
+
+test("the Multi-Agent Lab trains minimax-Q beside independent Q-learning", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Stochastic games", exact: true }).click();
+  const lab = page.locator("[data-mq-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mq]");
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|0");
+  await ex.getByRole("button", { name: "Train both learners", exact: true }).click();
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|0|1.661/1.271|6852");
+  await expect(ex.getByText("minimax-Q's frozen policy holds 1.661 against a best responder", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "seeded run" }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|2");
+  await ex.getByRole("button", { name: "Train both learners", exact: true }).click();
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|2|1.779/1.367|7156");
+  await lab.getByRole("button", { name: "Independent Q-learning, this early in training", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mq-table]")).toHaveAttribute("data-mq-table", "open3-1000:1.548/1.347 open3-4000:1.966/1.367 open3-16000:1.974/1.367 open4-1000:1.589/2.228 open4-4000:3.054/2.521 open4-16000:3.458/2.536 pillar-1000:5.184/5.306 pillar-4000:8.694/6.135 pillar-16000:8.889/8.774");
+});
