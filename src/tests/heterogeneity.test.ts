@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chiSquareTail, heterogeneity } from "@/lib/statistics/heterogeneity";
-import { RUNS_ROWS, WINDOW_ROWS } from "@/data/findings";
+import { chiSquareTail, heterogeneity, homogeneityPower } from "@/lib/statistics/heterogeneity";
+import { AGREE_POWER_DETECTED, RUNS_ROWS, WINDOW_ROWS } from "@/data/findings";
 import { round } from "@/lib/statistics/stats";
 
 describe("homogeneity of win shares across groups", () => {
@@ -55,4 +55,23 @@ describe("homogeneity of win shares across groups", () => {
     const planned = heterogeneity(RUNS_ROWS.map((r) => [r.won, r.lost]));
     expect([planned.won, planned.lost, round(planned.chi2, 2), round(planned.pExact, 2), round(planned.pApprox, 2)]).toEqual([153, 36, 3.15, 0.69, 0.68]);
   });
+
+  const sizes = RUNS_ROWS.map((r) => r.won + r.lost);
+  const base = RUNS_ROWS.reduce((a, r) => a + r.won, 0) / sizes.reduce((a, b) => a + b, 0);
+  it("the power check: seeded, alternating shares around the pooled share, progress reported", () => {
+    const ticks: number[] = [];
+    const a = homogeneityPower(sizes, base, [0.2], 100, 83, (d) => ticks.push(d));
+    expect(a).toEqual(homogeneityPower(sizes, base, [0.2], 100, 83));
+    expect(a[0]).toMatchObject({ gap: 0.2, sims: 100, detected: 73 });
+    expect([round(a[0].low, 3), round(a[0].high, 3)]).toEqual([0.71, 0.91]);
+    expect(ticks.at(-1)).toBe(100);
+    // a share pushed past 1 is clamped
+    expect(homogeneityPower([10, 10], 0.95, [0.3], 5)[0].high).toBe(1);
+  }, 120_000);
+
+  it("replays the recorded power check: 1,000 sets per gap at the planned tests' sizes", () => {
+    const rows = homogeneityPower(sizes, base);
+    expect(rows.map((r) => r.detected)).toEqual(AGREE_POWER_DETECTED);
+    expect(rows[0].power).toBeLessThanOrEqual(0.05);
+  }, 1_200_000);
 });

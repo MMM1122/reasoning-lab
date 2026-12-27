@@ -4,11 +4,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
-import { WindowHeterogeneityView, windowHeterogeneity, PlannedAgreementView, HeteroCheckView, heteroCounts, WindowIntervalsView, windowIntervals, WindowSpreadView, windowSpread, windowOutcome, RunsView, orderOutcome, lowEndSplit, LowEndSplitView, SeedLedgerView, GrowthView, growthOutcome, ruleLabel, SizesSummaryView, sizeSummary, LowTailSplitView, lowTailNarrowing, BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { powerBand, AgreePowerView, agreePowerRows, agreeInputs, WindowHeterogeneityView, windowHeterogeneity, PlannedAgreementView, HeteroCheckView, heteroCounts, WindowIntervalsView, windowIntervals, WindowSpreadView, windowSpread, windowOutcome, RunsView, orderOutcome, lowEndSplit, LowEndSplitView, SeedLedgerView, GrowthView, growthOutcome, ruleLabel, SizesSummaryView, sizeSummary, LowTailSplitView, lowTailNarrowing, BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
-import { WINDOW_ROWS, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
+import { AGREE_POWER_DETECTED, WINDOW_ROWS, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 import { StudyPage, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
+import { METHOD_SOURCES, methodSourceHref } from "@/data/questions/sources";
+import { QUESTIONS } from "@/data/questions/bank";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -579,6 +581,29 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(texts.slice(0, 2).map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
   });
 
+  it("the agreement check's power, and the question links to the walkthrough sections", () => {
+    const rows = agreePowerRows(RUNS_ROWS, AGREE_POWER_DETECTED);
+    const sizes = agreeInputs(RUNS_ROWS).sizes;
+    const html = renderToStaticMarkup(createElement(AgreePowerView, { rows, sizes }));
+    expect(html).toContain('data-agree-power="0:45/1000|0.1:193/1000|0.2:736/1000|0.3:996/1000"');
+    const one = renderToStaticMarkup(createElement(AgreePowerView, { rows: [rows[1]], sizes, prediction: "low" }));
+    expect(one).toContain("与你的预测一致");
+    expect(powerBand(0.193)).toBe("low");
+    expect(powerBand(0.736)).toBe("mid");
+    expect(powerBand(0.996)).toBe("high");
+    const keep = new Set([...ALLOWED, "h_FF"]);
+    expect(leftovers(visible(createElement(AgreePowerView, { rows, sizes })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AgreePowerView, { rows: [rows[2]], sizes, prediction: "high" })), keep)).toEqual([]);
+    // every linked question exists, and every anchor it points to is on the walkthrough page
+    const page = renderToStaticMarkup(createElement(StudyPage));
+    for (const [qid, anchor] of Object.entries(METHOD_SOURCES)) {
+      expect(QUESTIONS.some((q) => q.id === qid)).toBe(true);
+      expect(page).toContain(`id="${anchor}"`);
+    }
+    expect(methodSourceHref("meta-reasoning-34")).toBe("/meta-reasoning/study#hetero");
+    expect(methodSourceHref("meta-reasoning-1")).toBeNull();
+  });
+
   it("homogeneity across the windows and across the planned tests, and the panel's check, in Chinese", () => {
     const wh = windowHeterogeneity(WINDOW_ROWS);
     expect(wh.map((x) => round(x.pExact, 2))).toEqual([0.04, 0.09, 0.12, 0.07, 0.07, 0.08]);
@@ -715,6 +740,7 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(en).toContain("| All | 19/19, 28/10, 36/8 | 36/65, 61/53, 75/38 |");
     expect(en).toContain("Pooled share won, with Wilson 95% intervals (estimates): h_FF 7 at 300: 0.5 (0.35–0.65)");
     expect(en).toContain("Homogeneity across the windows, exact p (Holm-adjusted): h_FF 7 at 300: 0.04 (0.24)");
+    expect(en).toContain("Power of the agreement check by true gap, seeded simulation of 1,000 sets each: 0: 45/1000 · 0.1: 193/1000 · 0.2: 736/1000 · 0.3: 996/1000");
     expect(en).toContain("Six planned tests: χ² = 3.15 on 5 df, exact p = 0.69; pooled share won 0.81 (Wilson 95% interval 0.75–0.86).");
     expect(en).toContain("Fixed-rule look by starting h_FF, deferring vs the rule at 300, 400, 500 (exploratory): 4: 0/1, 0/1, 0/1 · 5: 1/0, 1/0, 1/0 · 6: 3/1, 4/1, 4/1 · 7: 3/2, 5/0, 7/0. [4–7] vs 7 alone at 500: 5/2, a test would need about 14600 seeds.");
     expect(en).toContain("| three-way rule, 8 blocks, 325 | 31 / 12 | 21 (18.3) | 0.9 |");

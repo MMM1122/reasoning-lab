@@ -921,6 +921,9 @@ export const RUNS_ROWS: { id: string; blocks: number; budget: number; won: numbe
   { id: "lowtail7", blocks: 7, budget: 300, won: 15, lost: 3, order: "+++-++++++++++-+-+" },
 ];
 
+/** The agreement check's power at the six planned tests' sizes: simulated sets with p < 0.05 out of 1,000 per gap (0, 0.1, 0.2, 0.3), seed 83. */
+export const AGREE_POWER_DETECTED = [45, 193, 736, 996];
+
 /**
  * The fixed-rule growth look (seeds 45443–45942) split by starting h_FF: deferring at one value alone against the 180-seed rule, at 300,
  * 400 and 500 (deferring-only wins, rule-only wins). Seen seeds, so this only describes where the 1,000-seed set's extra wins came from.

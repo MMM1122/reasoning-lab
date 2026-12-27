@@ -9,6 +9,7 @@ import { moduleById } from "@/data/modules";
 import { computeLinked, describeSource, linkedAnswerHolds } from "@/lib/assessment/learnerQuestions";
 import Link from "next/link";
 import { PATHS } from "@/data/paths";
+import { methodSourceHref } from "@/data/questions/sources";
 import { presetLabel, remedyFor } from "@/lib/learning/paths";
 import { useRemedyPrefs } from "@/store/remedyPrefs";
 import { selectClass } from "@/components/simulation/Controls";
@@ -136,6 +137,13 @@ export function QuestionCard({ q, onAnswered, index, preview }: { q: Question; o
           <p>
             <b className="font-mono text-[11px] uppercase text-accent-2">4 · {t("Misconception targeted", "针对的误解")}</b> {tb(q.misconception)}
           </p>
+          {methodSourceHref(q.id) && (
+            <p>
+              <Link href={methodSourceHref(q.id)!} className="font-mono text-[11.5px] text-accent underline" data-question-source={q.id}>
+                {t("Where these numbers come from: the study walkthrough →", "这些数字的出处：研究演练页 →")}
+              </Link>
+            </p>
+          )}
           {preview ? <LinkedExperiment q={q} preview={preview} /> : q.experimentId && <LinkedExperiment q={q} />}
           {preview && <p className="font-mono text-[11px] text-muted">{t("Try-out only: this answer was not recorded in your progress. Add the experiment to your notebook to practise the question in the Exam Lab.", "仅供试答：这次作答没有记入你的进度。把实验加入笔记本后，可在练习实验室中练习这道题。")}</p>}
           {!correct && !q.learner && <Remedy q={q} />}

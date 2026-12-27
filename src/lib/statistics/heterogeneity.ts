@@ -1,3 +1,5 @@
+import { mulberry32 } from "@/lib/random/rng";
+
 /** ln Γ(x) for x > 0 (Lanczos approximation, about 15 significant digits). */
 function lnGamma(x: number): number {
   const g = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
@@ -96,4 +98,47 @@ export function heterogeneity(rows: [number, number][]): Heterogeneity {
   };
   walk(0, won, 0, 0);
   return { groups: used.length, won, lost, chi2, df, pApprox: chiSquareTail(chi2, df), pExact: Math.min(1, p) };
+}
+
+/** The gaps the power check simulates, its number of simulated sets and its seed. */
+export const POWER_GAPS = [0, 0.1, 0.2, 0.3];
+export const POWER_SIMS = 1000;
+export const POWER_SEED = 83;
+
+export interface HomogeneityPowerRow {
+  gap: number;
+  /** the two true shares: every other group (first, third, …) at the lower one, the rest at the higher one */
+  low: number;
+  high: number;
+  sims: number;
+  /** simulated sets where the exact homogeneity test gave p < 0.05 */
+  detected: number;
+  power: number;
+}
+
+/**
+ * How often would the exact homogeneity test notice a real difference? Seeded simulation: groups of the given sizes
+ * (decisive towers per group), alternating between true shares base − gap/2 and base + gap/2, each tower a win with its
+ * group's share. A gap of 0 gives the test's false-alarm rate, at most 5% because the exact test is conservative.
+ */
+export function homogeneityPower(sizes: number[], base: number, gaps = POWER_GAPS, sims = POWER_SIMS, seed = POWER_SEED, onProgress?: (done: number, total: number) => void): HomogeneityPowerRow[] {
+  const total = gaps.length * sims;
+  let done = 0;
+  return gaps.map((gap) => {
+    const rng = mulberry32(seed);
+    const low = Math.max(0, base - gap / 2);
+    const high = Math.min(1, base + gap / 2);
+    let detected = 0;
+    for (let s = 0; s < sims; s++) {
+      const rows = sizes.map((n, i): [number, number] => {
+        const p = i % 2 === 0 ? low : high;
+        let w = 0;
+        for (let k = 0; k < n; k++) if (rng() < p) w++;
+        return [w, n - w];
+      });
+      if (heterogeneity(rows).pExact < 0.05) detected++;
+      if (++done % 50 === 0 || done === total) onProgress?.(done, total);
+    }
+    return { gap, low, high, sims, detected, power: detected / sims };
+  });
 }

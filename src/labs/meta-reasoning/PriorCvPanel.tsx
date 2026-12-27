@@ -9,10 +9,11 @@ import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
 import { RUNS_ROWS, SELECTION_TESTS, WINDOW_ROWS } from "@/data/findings";
+import { POWER_GAPS, POWER_SEED, POWER_SIMS, type HomogeneityPowerRow } from "@/lib/statistics/heterogeneity";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { HETERO_GROUPS, HeteroCheckView, heteroCounts, type HeteroPrediction, WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { AgreePowerView, agreeInputs, type PowerPrediction, HETERO_GROUPS, HeteroCheckView, heteroCounts, type HeteroPrediction, WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -166,6 +167,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [growthPrediction, setGrowthPrediction] = useState<GrowthPrediction | "">("");
   const [growthFixed, setGrowthFixed] = useState(false);
   const [orderId, setOrderId] = useState("size10");
+  const [powerGap, setPowerGap] = useState(0.1);
+  const [powerPrediction, setPowerPrediction] = useState<PowerPrediction | "">("");
+  const [powerRun, setPowerRun] = useState<{ rows: HomogeneityPowerRow[]; gap: number; prediction: PowerPrediction } | null>(null);
   const [heteroId, setHeteroId] = useState("own300");
   const [heteroPrediction, setHeteroPrediction] = useState<HeteroPrediction | "">("");
   const [heteroRun, setHeteroRun] = useState<{ id: string; prediction: HeteroPrediction } | null>(null);
@@ -654,6 +658,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     );
   };
   const windowSeeds: [number, number] = [WINDOW_START + WINDOW_SIZE * windowW, WINDOW_START + WINDOW_SIZE * (windowW + 1) - 1];
+  const runPower = () => {
+    if (powerPrediction === "") return;
+    setError(null);
+    const gap = powerGap,
+      pred = powerPrediction,
+      { sizes, base } = agreeInputs(RUNS_ROWS);
+    jobs.run({ kind: "heteropower", seeds: [], sizes, base, gaps: [gap], sims: POWER_SIMS, seed: POWER_SEED }).then(
+      (r) => r.kind === "heteropower" && setPowerRun({ rows: r.rows, gap, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
   const runWindow = () => {
     if (windowPrediction === "") return;
     setError(null);
@@ -3505,6 +3520,50 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               </button>
             </div>
             {heteroRun && heteroRun.id === heteroId && <HeteroCheckView id={heteroRun.id} counts={heteroCounts(heteroRun.id, WINDOW_ROWS, RUNS_ROWS)} prediction={heteroRun.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-power>
+            <p className="text-xs text-muted">
+              {t(
+                `Could the agreement check have noticed a real gap? Simulate ${POWER_SIMS.toLocaleString("en-US")} sets of six planned tests at their own sizes, three at a true share half a gap below the pooled share and three half a gap above, and count how often the exact test gives p < 0.05. About a minute in the background worker.`,
+                `一致性检验本可能发现真实差距吗？在六次计划检验各自的规模上模拟 ${POWER_SIMS.toLocaleString("en-US")} 组检验：三次的真实比例比合并比例低半个差距，三次高半个差距，统计精确检验给出 p < 0.05 的频率。后台线程 (worker) 中约一分钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span>{t("True gap", "真实差距")}</span>
+              <select className={`${selectClass} max-w-full`} value={powerGap} onChange={(e) => setPowerGap(Number(e.target.value))} aria-label={t("True gap between the tests' shares", "各检验比例之间的真实差距")}>
+                {POWER_GAPS.filter((g) => g > 0).map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("The check will notice the gap…", "检验发现这个差距的频率会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={powerPrediction} onChange={(e) => setPowerPrediction(e.target.value as PowerPrediction | "")} aria-label={t("Power prediction", "功效预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="low">{t("less than half the time", "少于一半")}</option>
+                <option value="mid">{t("half the time to 80%", "一半到 80%")}</option>
+                <option value="high">{t("at least 80% of the time", "至少 80%")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runPower} disabled={running || powerPrediction === ""}>
+                {jobs.running === "heteropower" ? t("Running…", "运行中…") : t(`▶ Simulate ${POWER_SIMS.toLocaleString("en-US")} sets`, `▶ 模拟 ${POWER_SIMS.toLocaleString("en-US")} 组`)}
+              </button>
+              {jobs.running === "heteropower" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "heteropower" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {powerRun && powerRun.gap === powerGap && <AgreePowerView rows={powerRun.rows} sizes={agreeInputs(RUNS_ROWS).sizes} prediction={powerRun.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-order>
             <p className="text-xs text-muted">

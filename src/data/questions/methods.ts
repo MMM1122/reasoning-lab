@@ -863,4 +863,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("Several tests on the same data need adjusting together, and samples drawn the same way differ only by chance.", "同一数据上的多个检验需要一起校正，而以同样方式抽取的样本只会因随机性而不同。"),
     misconception: B("One p-value below 0.05 among several shows a real difference between samples.", "几个 p 值中有一个低于 0.05 就说明样本之间有真实差异。"),
   },
+  {
+    id: "meta-reasoning-35",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "concept"],
+    prompt: B(
+      "The six planned tests ran at different tower sizes and budgets. A test of homogeneity across their shares won gives p = 0.69. A seeded simulation at the tests' own sizes shows the same check would notice a true gap of 0.1 between settings only 19% of the time, a gap of 0.2 74% of the time, and a gap of 0.3 almost always. What does p = 0.69 support?",
+      "六次计划检验在不同的塔大小和预算下进行。对它们的获胜比例做同质性检验 (homogeneity test)，得到 p = 0.69。在这些检验自身规模上的带种子模拟表明，同样的检验只有 19% 的机会发现各设置之间 0.1 的真实差距，对 0.2 的差距为 74%，对 0.3 的差距几乎总能发现。p = 0.69 支持什么？",
+    ),
+    options: [
+      B("That the settings probably do not differ by as much as 0.3 in share won, while a gap of 0.1 could easily be hiding, since the check would miss it about four times in five", "各设置在获胜比例上的差异大概不会达到 0.3，而 0.1 的差距很可能被掩盖，因为检验大约五次中有四次会漏掉它"),
+      B("That the rule's share won is the same at every tower size and budget", "规则的获胜比例在每种塔大小和预算下都相同"),
+      B("Nothing at all, because a p-value above 0.05 carries no information", "什么都不支持，因为高于 0.05 的 p 值不含任何信息"),
+      B("That the pooled share of 0.81 will hold on any new tower size", "合并比例 0.81 在任何新的塔大小上都会成立"),
+    ],
+    answer: 0,
+    why: B(
+      "A large p-value says the counts fit one shared share; how much that rules out depends on the test's power. Here a gap of 0.3 would almost always have produced a small p, so its absence is informative, but a gap of 0.1 would have been missed about 81% of the time, so the data cannot speak to gaps that small.",
+      "大的 p 值说明这些计数与同一个共享比例相符；它能排除多少，取决于检验的功效。这里 0.3 的差距几乎总会产生小的 p 值，所以没有出现小 p 值是有信息的；但 0.1 的差距约有 81% 的时候会被漏掉，所以数据无法说明这么小的差距。",
+    ),
+    whyNot: B(
+      "Failing to find a difference is not finding equality: with 18 to 43 decisive towers per test, small differences go unseen. The p-value is not empty either: it is evidence against large gaps, which the check would usually have caught. And the six settings say nothing about a tower size none of them used.",
+      "没有发现差异并不等于发现了相等：每次检验只有 18 到 43 座决定性的塔，小的差异看不出来。p 值也不是毫无内容：它是反对大差距的证据，因为检验通常会抓住大差距。而这六种设置对它们都没有用过的塔大小说明不了什么。",
+    ),
+    assumption: B("What a non-significant result rules out depends on how likely the test was to detect each size of effect.", "不显著的结果能排除什么，取决于检验发现各种大小效应的可能性。"),
+    misconception: B("A large p-value shows that there is no difference.", "大的 p 值表明没有差异。"),
+  },
 ];

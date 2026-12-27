@@ -7,7 +7,7 @@ import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudge
 import { holmAdjust, seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
 import { runsTest } from "@/lib/statistics/runs";
-import { heterogeneity, type Heterogeneity } from "@/lib/statistics/heterogeneity";
+import { heterogeneity, POWER_GAPS, POWER_SIMS, type Heterogeneity, type HomogeneityPowerRow } from "@/lib/statistics/heterogeneity";
 import { SEED_LEDGER, ledgerClashes, ledgerTotals, type LedgerEntry, type LedgerKind } from "@/data/seedLedger";
 import { FIXED_BYFF, SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
@@ -3016,6 +3016,76 @@ export function PlannedAgreementView({ rows }: { rows: { id: string; won: number
           `The six planned tests ran on different tower sizes and budgets, each against its own size's rule, so they could have disagreed. Their shares won range from ${round(a.min, 2)} to ${round(a.max, 2)}. The homogeneity test gives χ² = ${round(a.chi2, 2)} on ${a.df} degrees of freedom, exact p = ${fmtP(a.pExact)}: no sign that the share differs between them. That is not proof the shares are equal: with ${Math.min(...sizes)} to ${Math.max(...sizes)} decisive towers per test, only a large difference would show. The pooled share, ${round(a.share, 2)} (Wilson 95% interval ${round(a.lo, 2)}–${round(a.hi, 2)}), describes these six settings together, not any one of them.`,
           `六次计划检验在不同的塔大小和预算下进行，各自对照自身大小的规则，所以它们本可能不一致。它们的获胜比例从 ${round(a.min, 2)} 到 ${round(a.max, 2)} 不等。同质性检验 (homogeneity test) 给出 χ² = ${round(a.chi2, 2)}，自由度 ${a.df}，精确 p = ${fmtP(a.pExact)}：没有迹象表明它们之间的比例不同。这并不证明比例相等：每次检验只有 ${Math.min(...sizes)} 到 ${Math.max(...sizes)} 座决定性的塔，只有很大的差异才会显现。合并比例 ${round(a.share, 2)}（Wilson 95% 区间 ${round(a.lo, 2)}–${round(a.hi, 2)}）描述的是这六种设置的整体，而不是其中任何一种。`,
         )}
+      </p>
+    </div>
+  );
+}
+
+/** The planned tests' sizes and pooled share, the inputs of the power check. */
+export function agreeInputs(rows: { won: number; lost: number }[]) {
+  const sizes = rows.map((r) => r.won + r.lost);
+  return { sizes, base: rows.reduce((a, r) => a + r.won, 0) / sizes.reduce((a, b) => a + b, 0) };
+}
+/** The recorded power check as rows: the gaps, their true shares around the pooled share, and the simulated sets detected. */
+export function agreePowerRows(rows: { won: number; lost: number }[], detected: number[]): HomogeneityPowerRow[] {
+  const { base } = agreeInputs(rows);
+  return POWER_GAPS.map((gap, i) => ({ gap, low: Math.max(0, base - gap / 2), high: Math.min(1, base + gap / 2), sims: POWER_SIMS, detected: detected[i], power: detected[i] / POWER_SIMS }));
+}
+export type PowerPrediction = "low" | "mid" | "high";
+/** Below one half, one half to 80%, or at least 80%. */
+export const powerBand = (power: number): PowerPrediction => (power < 0.5 ? "low" : power < 0.8 ? "mid" : "high");
+const BAND: Record<PowerPrediction, { en: string; zh: string }> = {
+  low: { en: "below 50%", zh: "低于 50%" },
+  mid: { en: "50% to 80%", zh: "50% 到 80%" },
+  high: { en: "at least 80%", zh: "至少 80%" },
+};
+/** How often the agreement check would notice a real gap between the planned tests' shares, by seeded simulation at their sizes. */
+export function AgreePowerView({ rows, sizes, prediction }: { rows: HomogeneityPowerRow[]; sizes: number[]; prediction?: PowerPrediction }) {
+  const { t, tb } = useT();
+  const pctOf = (x: number) => `${round(100 * x, 1)}%`;
+  const single = rows.length === 1;
+  const ok = prediction === undefined || (single && powerBand(rows[0].power) === prediction);
+  const at = (gap: number) => rows.find((r) => Math.abs(r.gap - gap) < 1e-9);
+  const z = at(0);
+  const g1 = at(0.1);
+  const g2 = at(0.2);
+  const g3 = at(0.3);
+  return (
+    <div className="space-y-1" data-agree-power={rows.map((r) => `${r.gap}:${r.detected}/${r.sims}`).join("|")}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("True gap", "真实差距")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Shares", "比例")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("p < 0.05", "p < 0.05")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Power", "功效")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.gap} className="border-b border-line/50" data-agree-power-row={r.gap}>
+                <td className="py-1 pr-2 font-mono">{r.gap === 0 ? t("none", "无") : round(r.gap, 2)}</td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">{r.gap === 0 ? round(r.low, 2) : `${round(r.low, 2)} · ${round(r.high, 2)}`}</td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                  {r.detected} / {r.sims.toLocaleString("en-US")}
+                </td>
+                <td className={`py-1 pr-2 text-right font-mono ${r.gap > 0 && r.power < 0.5 ? "text-warn" : ""}`}>{r.gap === 0 ? <span className="text-muted">{pctOf(r.power)}</span> : pctOf(r.power)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={ok ? "text-xs" : "text-xs text-warn"}>
+        {single
+          ? t(
+              `With a true gap of ${round(rows[0].gap, 2)} (three tests at ${round(rows[0].low, 2)}, three at ${round(rows[0].high, 2)}), the agreement check gave p < 0.05 in ${rows[0].detected} of ${rows[0].sims.toLocaleString("en-US")} simulated sets of six tests: power ${pctOf(rows[0].power)}, ${tb(BAND[powerBand(rows[0].power)])}${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."}`,
+              `在真实差距为 ${round(rows[0].gap, 2)} 时（三次检验为 ${round(rows[0].low, 2)}，三次为 ${round(rows[0].high, 2)}），一致性检验在 ${rows[0].sims.toLocaleString("en-US")} 组模拟的六次检验中有 ${rows[0].detected} 组给出 p < 0.05：功效 ${pctOf(rows[0].power)}，${tb(BAND[powerBand(rows[0].power)])}${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}`,
+            )
+          : t(
+              `Seeded simulation at the six tests' own sizes (${sizes.join(", ")} decisive towers), with three tests at one true share and three at another, centred on the pooled share. ${z ? `With no gap the check gave p < 0.05 in ${pctOf(z.power)} of sets, within its 5% false-alarm rate. ` : ""}${g1 && g2 && g3 ? `A gap of 0.1 was noticed in ${pctOf(g1.power)} of sets, 0.2 in ${pctOf(g2.power)} and 0.3 in ${pctOf(g3.power)}. ` : ""}So the agreement found above rules out large gaps between the settings, but it says little about gaps of 0.1: tests that size would usually look as if they agreed. Simulation with an assumed pattern of gaps; a different pattern gives different numbers.`,
+              `在六次检验各自的规模上做带种子的模拟（${sizes.join("、")} 座决定性的塔），三次检验取一个真实比例，另外三次取另一个，以合并比例为中心。${z ? `没有差距时，检验在 ${pctOf(z.power)} 的模拟组中给出 p < 0.05，在其 5% 的误报率之内。` : ""}${g1 && g2 && g3 ? `0.1 的差距在 ${pctOf(g1.power)} 的模拟组中被发现，0.2 在 ${pctOf(g2.power)}，0.3 在 ${pctOf(g3.power)}。` : ""}所以上面发现的一致性排除了各设置之间的大差距，但对 0.1 的差距说明不了多少：这样大小的检验通常看起来仍然一致。这是在假设的差距模式下的模拟；不同的模式会给出不同的数字。`,
+            )}
       </p>
     </div>
   );

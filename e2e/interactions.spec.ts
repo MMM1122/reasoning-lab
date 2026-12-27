@@ -1186,6 +1186,12 @@ test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs
   await expect(wd).toContainText("47943–48442");
   await wd.getByLabel("Window prediction").selectOption("win");
   await expect(wd.getByRole("button", { name: "▶ Score window 5" })).toBeEnabled();
+  const pw = page.locator("[data-portfolio] [data-priorcv] [data-select-power]");
+  const runPw = pw.getByRole("button", { name: "▶ Simulate 1,000 sets" });
+  await expect(runPw).toBeDisabled();
+  await pw.getByLabel("True gap between the tests' shares").selectOption("0.2");
+  await pw.getByLabel("Power prediction").selectOption("mid");
+  await expect(runPw).toBeEnabled();
   const hd = page.locator("[data-portfolio] [data-priorcv] [data-select-hetero]");
   const runHd = hd.getByRole("button", { name: "▶ Test agreement" });
   await expect(runHd).toBeDisabled();
@@ -1256,6 +1262,7 @@ test("the study walkthrough: the story links to it, and it lays out ten decision
   await expect(s.locator("[data-study-toc]")).toHaveAttribute("data-study-toc", "17");
   await expect(s.locator("[data-window-hetero]")).toHaveAttribute("data-window-hetero-held", "0");
   await expect(s.locator("[data-planned-agree]")).toHaveAttribute("data-planned-agree", "3.15|0.69");
+  await expect(s.locator("[data-agree-power]")).toHaveAttribute("data-agree-power", "0:45/1000|0.1:193/1000|0.2:736/1000|0.3:996/1000");
   await expect(s.locator("[data-window-intervals]")).toHaveAttribute("data-window-intervals", "own300:half|own400:above|own500:above|fitted300:below|fitted400:half|fitted500:above");
   await s.locator("[data-study-toc]").getByRole("link", { name: "Seed ledger" }).click();
   await expect(page).toHaveURL(/#ledger$/);
@@ -2044,10 +2051,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirty-four checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirty-five checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(34);
+  await expect(page.locator("fieldset")).toHaveCount(35);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2057,6 +2064,15 @@ test("the Exam Lab's research-methods topic: thirty-four checked questions on po
   await holm.getByRole("button", { name: "Check answer" }).click();
   await expect(holm).toContainText("Incorrect.");
   await expect(holm).toContainText("0.05 / 3");
+  await expect(page.locator("[data-question-source]")).toHaveCount(0);
+  const large = page.locator("fieldset", { hasText: "What does p = 0.69 support?" });
+  await large.getByRole("button", { name: /probably do not differ by as much as 0\.3/ }).click();
+  await large.getByRole("button", { name: "Check answer" }).click();
+  await expect(large).toContainText("Correct.");
+  await expect(sign.locator("[data-question-source]")).toHaveCount(0);
+  await large.locator('[data-question-source="meta-reasoning-35"]').click();
+  await expect(page).toHaveURL(/\/meta-reasoning\/study#agree-power$/);
+  await expect(page.locator("#agree-power")).toBeInViewport();
 });
 
 test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sample size, then one pre-registered test", async ({ page }) => {

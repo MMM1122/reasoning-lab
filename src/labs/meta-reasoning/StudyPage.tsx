@@ -6,10 +6,10 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
 import { runsTest } from "@/lib/statistics/runs";
 import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
-import { WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { AGREE_POWER_DETECTED, WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -227,6 +227,8 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   }
   const pa = plannedAgreement(RUNS_ROWS);
   out.push("", tb(AGREE_TEXT), "", t(`Six planned tests: χ² = ${round(pa.chi2, 2)} on ${pa.df} df, exact p = ${round(pa.pExact, 2)}; pooled share won ${round(pa.share, 2)} (Wilson 95% interval ${round(pa.lo, 2)}–${round(pa.hi, 2)}).`, `六次计划检验：χ² = ${round(pa.chi2, 2)}，自由度 ${pa.df}，精确 p = ${round(pa.pExact, 2)}；合并获胜比例 ${round(pa.share, 2)}（Wilson 95% 区间 ${round(pa.lo, 2)}–${round(pa.hi, 2)}）。`));
+  const ap = agreePowerRows(RUNS_ROWS, AGREE_POWER_DETECTED);
+  out.push("", tb(AGREE_POWER_TEXT), "", `${t("Power of the agreement check by true gap, seeded simulation of 1,000 sets each", "一致性检验按真实差距的功效，每个差距模拟 1,000 组（带种子）")}: ${ap.map((r) => `${r.gap}: ${r.detected}/${r.sims}`).join(" · ")}`);
   out.push("", `<a id="next"></a>`, t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", `<a id="habits"></a>`, t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
@@ -294,6 +296,11 @@ const sectionTitle = (id: string) => STUDY_SECTIONS.find((x) => x.id === id)!;
 const HETERO_TEXT: Text = {
   en: "The windows disagree in their counts. Do they disagree more than six random samples of the same towers would? A test of homogeneity, for each set and budget:",
   zh: "各窗口的计数并不一致。它们的分歧是否超过同一种塔的六个随机样本会有的程度？对每个集合和预算做同质性检验 (homogeneity test)：",
+};
+
+const AGREE_POWER_TEXT: Text = {
+  en: "A large p-value means something only if the test could have found a difference. How often would this check notice a real gap between the settings, at the tests' own sizes?",
+  zh: "只有当检验本可能发现差异时，大的 p 值才有意义。在这些检验自身的规模上，这个检验有多大机会发现各设置之间的真实差距？",
 };
 
 const AGREE_TEXT: Text = {
@@ -543,11 +550,11 @@ export function StudyPage() {
         <LowTailView rows={LOWTAIL_ROWS} {...LOWTAIL_META} />
         <p className="max-w-3xl text-[13.5px]">{tb(SPLIT_TEXT)}</p>
         <LowTailSplitView />
-        <p className="max-w-3xl text-[13.5px]">{tb(BOTTOM_TEXT)}</p>
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="bottom">{tb(BOTTOM_TEXT)}</p>
         <BottomShareView looks={BOTTOM_LOOK_ROWS} />
-        <p className="max-w-3xl text-[13.5px]">{tb(FITTED_TEXT)}</p>
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="fitted">{tb(FITTED_TEXT)}</p>
         <BottomShareView looks={FITTED_LOOK_ROWS} kind="fitted" />
-        <p className="max-w-3xl text-[13.5px]">{tb(GROWTH_TEXT)}</p>
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="growth">{tb(GROWTH_TEXT)}</p>
         <GrowthView rows={GROWTH_ROWS} />
         <p className="max-w-3xl text-[13.5px]">{tb(FIXED_TEXT)}</p>
         <div data-study-fixed>
@@ -555,10 +562,10 @@ export function StudyPage() {
         </div>
         <p className="max-w-3xl text-[13.5px]">{tb(LOWEND_TEXT)}</p>
         <LowEndSplitView />
-        <p className="max-w-3xl text-[13.5px]">{tb(WINDOW_TEXT)}</p>
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="windows">{tb(WINDOW_TEXT)}</p>
         <WindowSpreadView rows={WINDOW_ROWS} />
         <WindowIntervalsView rows={WINDOW_ROWS} />
-        <p className="max-w-3xl text-[13.5px]">{tb(HETERO_TEXT)}</p>
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="hetero">{tb(HETERO_TEXT)}</p>
         <WindowHeterogeneityView rows={WINDOW_ROWS} />
       </section>
       <section className="scroll-mt-20 space-y-2" id="sizes" data-study-sizes>
@@ -569,10 +576,12 @@ export function StudyPage() {
         <h2 className="font-serif text-xl text-fg">{t("Seed ledger", "种子台账")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(LEDGER_TEXT)}</p>
         <SeedLedgerView />
-        <p className="max-w-3xl text-[13.5px]">{tb(RUNS_TEXT)}</p>
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="runs">{tb(RUNS_TEXT)}</p>
         <RunsView rows={RUNS_ROWS} />
-        <p className="max-w-3xl text-[13.5px]">{tb(AGREE_TEXT)}</p>
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="agree">{tb(AGREE_TEXT)}</p>
         <PlannedAgreementView rows={RUNS_ROWS} />
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="agree-power">{tb(AGREE_POWER_TEXT)}</p>
+        <AgreePowerView rows={agreePowerRows(RUNS_ROWS, AGREE_POWER_DETECTED)} sizes={agreeInputs(RUNS_ROWS).sizes} />
       </section>
       <section className="scroll-mt-20 space-y-2" id="next" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>
