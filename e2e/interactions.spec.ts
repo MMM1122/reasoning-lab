@@ -2961,5 +2961,17 @@ test("Dyna-Q plans with a learned model, and misses a shortcut that opens later"
   await expect(sl.locator("[data-dyna-slippery-table]")).toHaveAttribute("data-dyna-slippery-table", "1:0.371|0.593|0.412;2:0.345|0.589|0.412;3:0.367|0.597|0.204;4:0.442|0.630|0.410;5:0.420|0.550|0.410");
   await expect(sl.locator("[data-dyna-slippery-off]")).toHaveCount(1);
   await expect(sl.locator("[data-dyna-slippery-off='3']")).toContainText("east from row 1, column 3");
+
+  // optimistic starting values, then the error over episodes
+  const op = dy.locator("[data-dyna-optimistic]");
+  await expect(op.locator("[data-dyna-optimistic-table]")).toHaveCount(0);
+  await op.getByRole("button", { name: "All 5", exact: true }).click();
+  await op.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(op.getByText(/^Correct\./)).toBeVisible();
+  await expect(op.locator("[data-dyna-optimistic-table]")).toHaveAttribute("data-dyna-optimistic-table", "1:0.412|0.428|0.427;2:0.412|0.421|0.420;3:0.204|0.215|0.421;4:0.410|0.406|0.416;5:0.410|0.421|0.402");
+  await expect(op.locator("[data-dyna-optimistic-half='3']")).toContainText("only 7 times (522 with q₀ = 1)");
+  await expect(op.locator("[data-dyna-optimistic-path]")).toContainText("lands at 0.432 with q₀ = 0");
+  await expect(op.locator("[data-dyna-curve]")).toHaveAttribute("data-dyna-curve", "0.040|0.172|0.050|0.006");
+  await expect(op.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Error in the start state's value");
 });
 

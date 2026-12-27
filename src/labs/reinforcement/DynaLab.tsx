@@ -4,6 +4,7 @@ import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
 import { DYNA_PLUS_KAPPA, blockingExperiment, cliffDyna, kappaSweep, shortcutExperiment, slipperyModels, sweepingComparison, type BlockingResult, type ShortcutResult, type SlipperyRow, type SweepRow } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
+import { OptimisticBlock } from "./OptimisticBlock";
 
 const fmt1 = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
 
@@ -58,6 +59,7 @@ export function DynaLab() {
           <ShortcutBlock />
           <SweepingBlock />
           <SlipperyBlock />
+          <OptimisticBlock />
         </>
       )}
     </div>
@@ -376,8 +378,8 @@ export function SlipperyTable({ truth, rows }: { truth: number; rows: SlipperyRo
       {off.map((r) => (
         <p key={r.seed} className="text-sm text-muted" data-dyna-slippery-off={r.seed}>
           {t(
-            `On seed ${r.seed} the counted model is ${f3(r.counted)}, well below the truth. Its model is accurate for the moves it tried, but some moves were never tried (${r.untried.map((u) => { const [rc, a] = u.split(":"); const [y, x] = rc.split(",").map(Number); return `${CELL_MOVE[a][0]} from row ${y + 1}, column ${x + 1}`; }).join("; ")}), so their values are still 0 and the route through them looks worthless. Counting removes the noise in the model; it cannot fill in moves the agent never made.`,
-            `在种子 ${r.seed} 上，计数模型为 ${f3(r.counted)}，远低于真实值。它对尝试过的动作的模型是准确的，但有些动作从未被尝试（${r.untried.map((u) => { const [rc, a] = u.split(":"); const [y, x] = rc.split(",").map(Number); return `第 ${y + 1} 行第 ${x + 1} 列向${CELL_MOVE[a][1]}`; }).join("；")}），它们的值仍为 0，经过它们的路线看起来毫无价值。计数消除了模型中的噪声，却无法补上智能体从未做过的动作。`,
+            `On seed ${r.seed} the counted model is ${f3(r.counted)}, well below the truth. Its model is accurate for the moves it tried, but some moves were never tried (${r.untried.map((u) => { const [rc, a] = u.split(":"); const [y, x] = rc.split(",").map(Number); return `${CELL_MOVE[a][0]} from row ${y + 1}, column ${x + 1}`; }).join("; ")}), so their values are still 0 and the route through them looks worthless. Counting averages away the noise only for moves tried often enough, and it cannot fill in moves the agent never made.`,
+            `在种子 ${r.seed} 上，计数模型为 ${f3(r.counted)}，远低于真实值。它对尝试过的动作的模型是准确的，但有些动作从未被尝试（${r.untried.map((u) => { const [rc, a] = u.split(":"); const [y, x] = rc.split(",").map(Number); return `第 ${y + 1} 行第 ${x + 1} 列向${CELL_MOVE[a][1]}`; }).join("；")}），它们的值仍为 0，经过它们的路线看起来毫无价值。计数只能为被尝试足够多次的动作平均掉噪声，也无法补上智能体从未做过的动作。`,
           )}
         </p>
       ))}

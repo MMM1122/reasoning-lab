@@ -5,7 +5,8 @@ import { CliffLab, CliffResults, CliffSweepView, EpisodeReplay, NStepBlock } fro
 import { MaxBiasLab, MaxBiasResults } from "@/labs/reinforcement/MaxBiasLab";
 import { BlockingView, DynaLab, ShortcutView, SlipperyBlock, SlipperyTable, SweepingBlock, SweepTable } from "@/labs/reinforcement/DynaLab";
 import { RLGuide } from "@/labs/reinforcement/RLLab";
-import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels } from "@/lib/algorithms/rl";
+import { OptimisticBlock, OptimisticView, SlipperyCurveChart } from "@/labs/reinforcement/OptimisticBlock";
+import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -103,4 +104,16 @@ describe("Dyna-Q in Chinese mode", () => {
     expect(leftovers(guide, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
     expect(guide).toContain("阅读指南");
   });
+  it("optimistic starting values and the error chart leave no English outside the algorithm names", () => {
+    const opt = optimisticModels();
+    const optView = visible(createElement(OptimisticView, { ...opt, again: 0.432 }));
+    expect(leftovers(optView, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(optView).toContain("第 1 行第 2 列 7 次");
+    const optIntro = visible(createElement(OptimisticBlock));
+    expect(leftovers(optIntro, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(optIntro).toContain("乐观初始值（optimistic starting values）");
+    const curve = visible(createElement(SlipperyCurveChart));
+    expect(leftovers(curve, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(curve).toContain("q₀ = 1 的计数模型 0.006");
+  }, 60000);
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -298,6 +298,39 @@ describe("Reinforcement learning", () => {
     const g = cliffGrid();
     const c = { alpha: 0.5, gamma: 1, epsilon: 0.1, episodes: 100, maxStepsPerEpisode: 200, start: CLIFF.start, seed: 5 };
     expect(dynaQ(g, c, 0, undefined, 0, true).Q).toEqual(qLearning(g, c).Q);
+  }, 60000);
+  it("optimistic starting values of 1 leave no move untried and put the counted model within 0.02 on all five seeds, while 0.5 does not fix seed 3", () => {
+    const { truth, topRange, rows } = optimisticModels();
+    expect(topRange.map((v) => v.toFixed(3))).toEqual(["0.594", "0.911"]);
+    expect(rows.map((r) => [r.seed, ...r.values.map((v) => v.toFixed(3))])).toEqual([
+      [1, "0.412", "0.428", "0.427"],
+      [2, "0.412", "0.421", "0.420"],
+      [3, "0.204", "0.215", "0.421"],
+      [4, "0.410", "0.406", "0.416"],
+      [5, "0.410", "0.421", "0.402"],
+    ]);
+    for (const r of rows) {
+      expect(Math.abs(r.values[2] - truth)).toBeLessThan(0.02);
+      expect(r.untried[2]).toBe(0);
+    }
+    // seed 3 with q0 = 0.5: every move met was tried, but the top route was hardly visited
+    expect(rows[2].untried[1]).toBe(0);
+    expect(rows[2].topVisits).toEqual([52, 7, 522]);
+    // q0 = 0 matches the plain counted model of the round before
+    expect(rows.map((r) => r.values[0])).toEqual(slipperyModels().rows.map((r) => r.counted));
+    // one seed is one exploration path: with 50 planning steps seed 3 lands near the truth even at q0 = 0
+    expect(slipperyStart(3, 50)).toBeCloseTo(0.432, 3);
+  }, 60000);
+  it("the start value's error over episodes: the optimistic counted model lowest at every plotted point, the last-outcome model stalling", () => {
+    const c = slipperyCurves();
+    expect(c).toHaveLength(60);
+    expect(c[0].episode).toBe(5);
+    const end = c.at(-1)!;
+    expect([end.q, end.last, end.counted, end.optimistic].map((v) => v.toFixed(3))).toEqual(["0.040", "0.172", "0.050", "0.006"]);
+    for (const r of c) expect(r.optimistic).toBeLessThan(Math.min(r.q, r.last, r.counted));
+    const later = c.filter((r) => r.episode >= 50).map((r) => r.last);
+    expect([Math.min(...later), Math.max(...later)].map((v) => v.toFixed(2))).toEqual(["0.11", "0.18"]);
+    expect(c.find((r) => r.episode === 50)!.q.toFixed(2)).toBe("0.44");
   }, 60000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };

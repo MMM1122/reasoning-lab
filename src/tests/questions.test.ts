@@ -334,6 +334,23 @@ describe("question bank", () => {
         expect(Math.abs(start(qLearning(m, cfg).Q) - V)).toBeLessThan(0.08);
       }
     }, 60000);
+    it("reinforcement-18: a counted model with one sample makes the last-outcome update", () => {
+      expect(ans("reinforcement-18")).toBe(0);
+      const m = parseGrid(["...", "..."], {}, { gamma: 0.9, pIntended: 1, stepReward: 0 });
+      const mk = () => {
+        const Q = emptyQ(m);
+        Q["0,0"].E = 0.3;
+        Q["1,0"] = { N: 0.1, E: 0.7, S: 0, W: 0 };
+        Q["0,1"] = { N: 0.9, E: 0, S: 0, W: 0 };
+        return Q;
+      };
+      // tried once, slipped south: the counted update equals the last-outcome update to the south cell
+      const once = expectedModelUpdate(mk(), [0, 0], "E", [{ n: 1, r: 0, s2: [1, 0], done: false }], 0.5, 0.9);
+      expect(once.newQ).toBeCloseTo(qUpdate(mk(), [0, 0], "E", 0, [1, 0], false, 0.5, 0.9).newQ, 12);
+      // and not the update under the true probabilities, which would put 0.6 on the east cell
+      const truth = expectedModelUpdate(mk(), [0, 0], "E", [{ n: 3, r: 0, s2: [0, 1], done: false }, { n: 2, r: 0, s2: [1, 0], done: false }], 0.5, 0.9);
+      expect(Math.abs(truth.newQ - once.newQ)).toBeGreaterThan(0.05);
+    });
     it("reinforcement-17: one expected update from a counted model", () => {
       const m = parseGrid(["...."], {}, { gamma: 0.9, pIntended: 1, stepReward: 0 });
       const mk = () => {

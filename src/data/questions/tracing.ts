@@ -986,4 +986,31 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The counts estimate the transition probabilities: 3 of 4 means P̂(s₁ | s, East) = 0.75.", "次数用来估计转移概率：4 次中 3 次意味着 P̂(s₁ | s, 东) = 0.75。"),
     misconception: B("Planning from a model must sample one outcome at a time. With counts the update can average over all outcomes at once, which removes the sampling noise.", "用模型规划必须一次抽样一个结果。有了次数，更新可以一次对所有结果取平均，从而去掉抽样噪声。"),
   },
+  {
+    id: "reinforcement-18",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["concept", "assumption"],
+    prompt: B(
+      "In a gridworld where each move goes the intended way 60% of the time and slips sideways otherwise, a Dyna-Q agent's model counts how often each outcome of each move happened. It has tried East from cell s exactly once, and that time it slipped south. What does the model's expected update for East from s use?",
+      "在一个每次移动 60% 的概率按预期方向走、否则向侧面打滑的网格世界里，Dyna-Q 智能体的模型记录每个动作每种结果出现的次数。它在格子 s 只向东试过一次，那次打滑到了南边。模型对从 s 向东的期望更新用的是什么？",
+    ),
+    options: [
+      B("Probability 1 of landing south of s: with one sample, the counted model is the same as remembering the last outcome", "以概率 1 落在 s 的南边：只有一个样本时，计数模型与只记住最后一次结果相同"),
+      B("Probability 0.6 east and 0.2 for each side, the true probabilities", "向东 0.6、两侧各 0.2，即真实概率"),
+      B("Equal probabilities over the outcomes it could have had", "对所有可能的结果给相等的概率"),
+      B("Nothing: a move tried only once is skipped in planning", "什么都不用：只试过一次的动作在规划中被跳过"),
+    ],
+    answer: 0,
+    why: B(
+      "The counted model estimates each outcome's probability by its share of the counts, here 1 of 1 for south. The expected update then averages over one outcome, which is exactly the update a last-outcome model makes. Counting only averages the slips away once a move has been tried many times, so a counted model still needs exploration that tries every move often enough. In the Reinforcement Learning Lab's slippery world, the run that stays far too low visited the top route's second cell only a handful of times.",
+      "计数模型按次数中的占比估计每种结果的概率，这里南边是 1 次中的 1 次。期望更新于是只对一个结果取平均，这正是最后一次结果模型做的更新。只有一个动作被试了很多次之后，计数才能把打滑平均掉，所以计数模型仍然需要把每个动作都试足够多次的探索。在强化学习实验室的打滑世界里，估值一直偏低很多的那次运行，只访问了上方路线第二个格子寥寥几次。",
+    ),
+    whyNot: B(
+      "The true probabilities are what the model is trying to estimate; it never sees them. It has no reason to give outcomes it never observed any weight, so it does not spread probability evenly. And a move tried once is in the model like any other, so planning does update it.",
+      "真实概率正是模型想要估计的东西，它从来看不到。它没有理由给从未观察到的结果任何权重，所以不会平均分配概率。只试过一次的动作和其他动作一样在模型里，所以规划会更新它。",
+    ),
+    assumption: B("The model's probabilities are the observed shares of its counts, with no prior added for unseen outcomes.", "模型的概率就是计数中观察到的占比，不为没见过的结果加任何先验。"),
+    misconception: B("A model that counts outcomes is unbiased from the start. It is only as good as its counts, and a count of one is as noisy as a single remembered outcome.", "记录结果次数的模型从一开始就没有偏差。它的好坏取决于次数，而次数为 1 时和只记住一个结果一样带噪声。"),
+  },
 ];

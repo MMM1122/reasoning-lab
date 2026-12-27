@@ -156,6 +156,8 @@ export interface QLearningResult {
   /** snapshot of Q after selected episodes for replay */
   snapshots: { episode: number; Q: QTable }[];
   lastTransitions: QTransition[];
+  /** max Q at the start state after each episode, when asked for */
+  startValues?: number[];
 }
 
 /**
@@ -468,11 +470,26 @@ export const MAX_BIAS: MaxBiasConfig = { bActions: 10, alpha: 0.1, epsilon: 0.1,
  * With planning = 0 it makes exactly the same choices and updates as qLearning(). If `changed` is given, the
  * environment becomes `changed` from episode `changeAt` on, while Q and the model carry over.
  */
-export function dynaQ(m: GridMDP, cfg: QLearningConfig, planning: number, change?: { changeAt: number; changed: GridMDP }, kappa = 0, counted = false): QLearningResult {
+export function dynaQ(
+  m: GridMDP,
+  cfg: QLearningConfig,
+  planning: number,
+  change?: { changeAt: number; changed: GridMDP },
+  kappa = 0,
+  counted = false,
+  extra: { q0?: number; trace?: boolean } = {},
+): QLearningResult {
   const rng = mulberry32(cfg.seed);
   const Q = emptyQ(m);
   // cells that open up when the environment changes need entries too
   if (change) for (const [k, v] of Object.entries(emptyQ(change.changed))) if (!(k in Q)) Q[k] = v;
+  // optimistic starting values: every move of a non-terminal cell starts at q0 until it is updated
+  if (extra.q0)
+    for (const [k, q] of Object.entries(Q)) {
+      const [r, c] = k.split(",").map(Number);
+      if (!(change?.changed ?? m).cells[r]?.[c]?.terminal && !m.cells[r]?.[c]?.terminal) for (const a of ACTIONS) q[a] = extra.q0;
+    }
+  const startValues: number[] = [];
   const episodes: Episode[] = [];
   let lastTransitions: QTransition[] = [];
   const model = new Map<string, { s: [number, number]; a: Action; r: number; s2: [number, number]; done: boolean }>();
@@ -535,8 +552,9 @@ export function dynaQ(m: GridMDP, cfg: QLearningConfig, planning: number, change
     }
     episodes.push({ index: ep, totalReward: total, steps, trajectory: traj, reachedTerminal: done });
     lastTransitions = trans;
+    if (extra.trace) startValues.push(maxQ(Q[key(...cfg.start)]));
   }
-  return { Q, episodes, snapshots: [{ episode: cfg.episodes - 1, Q: JSON.parse(JSON.stringify(Q)) }], lastTransitions };
+  return { Q, episodes, snapshots: [{ episode: cfg.episodes - 1, Q: JSON.parse(JSON.stringify(Q)) }], lastTransitions, ...(extra.trace ? { startValues } : {}) };
 }
 
 export const DYNA_PLANNING = [0, 5, 20, 50] as const;
@@ -768,4 +786,74 @@ export function slipperyModels(seeds: readonly number[] = [1, 2, 3, 4, 5]): { tr
     return { seed, q: at(qLearning(m, cfg).Q), last: at(dynaQ(m, cfg, 20).Q), counted: at(counted.Q), untried };
   });
   return { truth, rows };
+}
+
+export const SLIPPERY_Q0 = [0, 0.5, 1] as const;
+
+export interface OptimisticRow {
+  seed: number;
+  /** the counted model's start value after 300 episodes, one per starting value in SLIPPERY_Q0 */
+  values: number[];
+  /** real visits to row 1, column 2 (the top route's second cell), one per starting value */
+  topVisits: number[];
+  /** moves at visited non-terminal cells still at their starting value, so never updated, one per starting value */
+  untried: number[];
+}
+
+function slipperySetup() {
+  const p = MDP_PRESETS.stochastic;
+  const m = parseGrid(p.layout, p.rewards, { gamma: p.gamma, pIntended: p.pIntended, stepReward: p.stepReward });
+  const V = valueIteration(m, 1e-10, 5000).at(-1)!.V;
+  const truth = V[p.start[0]][p.start[1]];
+  const cfg = (seed: number) => ({ alpha: 0.1, gamma: p.gamma, epsilon: 0.1, episodes: 300, maxStepsPerEpisode: 200, start: p.start, seed });
+  return { m, truth, cfg, V };
+}
+
+/** The counted Dyna-Q model (20 planning steps) in the stochastic preset with every move starting at q0 instead of 0. */
+export function optimisticModels(seeds: readonly number[] = [1, 2, 3, 4, 5], q0s: readonly number[] = SLIPPERY_Q0): { truth: number; topRange: [number, number]; rows: OptimisticRow[] } {
+  const { m, truth, cfg, V } = slipperySetup();
+  const top = V[0].filter((_, c) => !m.cells[0][c].terminal && !m.cells[0][c].wall);
+  const rows = seeds.map((seed) => {
+    const runs = q0s.map((q0) => dynaQ(m, cfg(seed), 20, undefined, 0, true, { q0, trace: true }));
+    return {
+      seed,
+      values: runs.map((r) => r.startValues!.at(-1)!),
+      topVisits: runs.map((r) => r.episodes.reduce((n, e) => n + e.trajectory.filter(([y, x]) => y === 0 && x === 1).length, 0)),
+      untried: runs.map((r, i) => {
+        const visited = new Set(r.episodes.flatMap((e) => e.trajectory.map(([y, x]) => key(y, x))));
+        return [...visited].filter((k) => {
+          const [y, x] = k.split(",").map(Number);
+          return !m.cells[y][x].terminal;
+        }).reduce((n, k) => n + ACTIONS.filter((a) => r.Q[k][a] === q0s[i]).length, 0);
+      }),
+    };
+  });
+  return { truth, topRange: [Math.min(...top), Math.max(...top)], rows };
+}
+
+export type SlipperyCurveKey = "q" | "last" | "counted" | "optimistic";
+export const SLIPPERY_CURVE_KEYS: readonly SlipperyCurveKey[] = ["q", "last", "counted", "optimistic"];
+
+/** The start value's error |V̂ − V| averaged over seeds, every `every` episodes: Q-learning, Dyna-Q with each model, and the counted model started at 1. */
+export function slipperyCurves(seeds: readonly number[] = [1, 2, 3, 4, 5], every = 5): ({ episode: number } & Record<SlipperyCurveKey, number>)[] {
+  const { m, truth, cfg } = slipperySetup();
+  const traces: Record<SlipperyCurveKey, number[][]> = { q: [], last: [], counted: [], optimistic: [] };
+  for (const seed of seeds) {
+    traces.q.push(dynaQ(m, cfg(seed), 0, undefined, 0, false, { trace: true }).startValues!);
+    traces.last.push(dynaQ(m, cfg(seed), 20, undefined, 0, false, { trace: true }).startValues!);
+    traces.counted.push(dynaQ(m, cfg(seed), 20, undefined, 0, true, { trace: true }).startValues!);
+    traces.optimistic.push(dynaQ(m, cfg(seed), 20, undefined, 0, true, { q0: 1, trace: true }).startValues!);
+  }
+  const out: ({ episode: number } & Record<SlipperyCurveKey, number>)[] = [];
+  for (let ep = every - 1; ep < traces.q[0].length; ep += every) {
+    const mean = (k: SlipperyCurveKey) => traces[k].reduce((s, tr) => s + Math.abs(tr[ep] - truth), 0) / seeds.length;
+    out.push({ episode: ep + 1, q: mean("q"), last: mean("last"), counted: mean("counted"), optimistic: mean("optimistic") });
+  }
+  return out;
+}
+
+/** The counted Dyna-Q model's start value in the stochastic preset after 300 episodes, for one seed, planning count and starting value. */
+export function slipperyStart(seed: number, planning: number, q0 = 0): number {
+  const { m, cfg } = slipperySetup();
+  return dynaQ(m, cfg(seed), planning, undefined, 0, true, { q0, trace: true }).startValues!.at(-1)!;
 }
