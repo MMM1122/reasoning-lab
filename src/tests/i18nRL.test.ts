@@ -10,6 +10,7 @@ import { ExploreBlock, ExploreTable } from "@/labs/reinforcement/ExploreBlock";
 import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView";
 import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement/GradientBandit";
 import { AdvExplorer, AdversarialBandit, AdvTable } from "@/labs/reinforcement/AdversarialBandit";
+import { ContextualBandit, ContextualExplorer, ContextualTable } from "@/labs/reinforcement/ContextualBandit";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
 import { BatchExplorer, BatchTable, BatchTdLab } from "@/labs/reinforcement/BatchTdLab";
@@ -246,4 +247,17 @@ describe("adversarial bandits in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("EXP3 的平均遗憾 16");
   }, 60000);
+});
+
+describe("contextual bandits in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["LinUCB", "UCB", "x", "u", "t", "n", "ln", "A", "I", "b", "r", "a", "T", "text", "score", "sum", "tau", "top", "theta", "alpha", "sqrt", "quad"]);
+    const intro = visible(createElement(ContextualBandit));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("情境多臂老虎机（contextual bandit）");
+    for (const initialModel of ["linear", "xor"] as const) expect(leftovers(visible(createElement(ContextualExplorer, { initialModel })), keep)).toEqual([]);
+    const table = visible(createElement(ContextualTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("跨情境泛化是对模型下的赌注");
+  }, 120000);
 });

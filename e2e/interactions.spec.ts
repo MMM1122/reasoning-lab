@@ -5128,3 +5128,23 @@ test("the Multi-Agent Lab trains minimax-Q beside independent Q-learning", async
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mq-table]")).toHaveAttribute("data-mq-table", "open3-1000:1.548/1.347 open3-4000:1.966/1.367 open3-16000:1.974/1.367 open4-1000:1.589/2.228 open4-4000:3.054/2.521 open4-16000:3.458/2.536 pillar-1000:5.184/5.306 pillar-4000:8.694/6.135 pillar-16000:8.889/8.774");
 });
+
+test("the Reinforcement Learning Lab steps through LinUCB on a contextual bandit", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-cb-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cb]");
+  await expect(ex).toHaveAttribute("data-cb", "linear|31001|1|9|1.732,1.732,1.732|0|1|53.8,192.4,122.0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "LinUCB step t", exact: true }).fill("49");
+    await ex.getByRole("slider", { name: "LinUCB step t", exact: true }).fill("50");
+    await expect(ex).toHaveAttribute("data-cb", "linear|31001|50|4|0.617,0.729,0.754|2|0|53.8,192.4,122.0", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Step 50: LinUCB plays arm 3 and receives 0. It is the best arm for this context. Regret so far: 7.35.", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "reward model" }).selectOption("xor");
+  await expect(ex).toHaveAttribute("data-cb", "xor|31001|50|4|0.619,0.667,1.128|2|0|181.5,260.3,142.5");
+  await lab.getByRole("button", { name: "One UCB per context", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cb-table]")).toHaveAttribute("data-cb-table", "linear:32.2/949.6/349.7 xor:671.5/1246.9/392");
+});

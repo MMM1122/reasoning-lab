@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
+import { linUcbScore } from "@/lib/algorithms/linucb";
 import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
 import { prospectValue } from "@/lib/algorithms/prospect";
 import { temperatureAt } from "@/lib/algorithms/localSearch";
@@ -976,6 +977,18 @@ describe("question bank", () => {
         [-2, 2],
       ]).value;
       expect(2 + 0.5 * (1 + 0.9 * next - 2)).toBeCloseTo(ans("multi-agent-23"), 9);
+    });
+    it("reinforcement-29: a LinUCB score", () => {
+      const sc = linUcbScore(
+        [
+          [2, 1],
+          [1, 2],
+        ],
+        [2, 1],
+        [1, 0],
+        0.5,
+      );
+      expect(Math.abs(sc.score - ans("reinforcement-29"))).toBeLessThan(0.001);
     });
     it("reinforcement-28: EXP3's probability of pulling an arm", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);

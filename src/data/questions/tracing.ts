@@ -3220,6 +3220,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The ratio needs the environment's transition probabilities. It does not: they appear in both the π and b probabilities of the episode and cancel, leaving only the policies' action probabilities.", "比率需要环境的转移概率。实际上不需要：它们同时出现在回合在 π 和 b 下的概率中并相互抵消，只剩下策略的动作概率。"),
   },
   {
+    id: "reinforcement-29",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    prompt: B(
+      "LinUCB with two features and α = 0.5. For one arm, A = [[2, 1], [1, 2]] (the identity plus the outer products of the contexts it was played in) and b = (2, 1) (rewards times contexts). The current context is x = (1, 0). What is the arm's score θᵀx + α√(xᵀA⁻¹x)? Give three decimals.",
+      "LinUCB，两个特征，α = 0.5。某个臂的 A = [[2, 1], [1, 2]]（单位矩阵加上它被选中时各情境的外积），b = (2, 1)（奖励乘以情境）。当前情境 x = (1, 0)。该臂的分数 θᵀx + α√(xᵀA⁻¹x) 是多少？保留三位小数。",
+    ),
+    answer: 1.408,
+    tolerance: 0.001,
+    why: B(
+      "A⁻¹ = (1/3)[[2, −1], [−1, 2]] because det A = 3. θ = A⁻¹b = (1/3)(2·2 − 1, −2 + 2·1) = (1, 0), so the estimate θᵀx = 1. xᵀA⁻¹x picks the top-left entry, 2/3, so the bonus is 0.5 × √(2/3) = 0.5 × 0.8165 = 0.408. Score = 1 + 0.408 = 1.408.",
+      "det A = 3，所以 A⁻¹ = (1/3)[[2, −1], [−1, 2]]。θ = A⁻¹b = (1/3)(2·2 − 1, −2 + 2·1) = (1, 0)，所以估计 θᵀx = 1。xᵀA⁻¹x 取左上角元素 2/3，奖励项为 0.5 × √(2/3) = 0.5 × 0.8165 = 0.408。分数 = 1 + 0.408 = 1.408。",
+    ),
+    whyNot: B(
+      "1.707 uses √(xᵀAx) = √2 in the bonus, inverting nothing. 1.333 forgets the square root (0.5 × 2/3 added to 1). 2.408 takes θ = b, the reward sums without solving the ridge regression, so the estimate becomes 2.",
+      "1.707 在奖励项中用了 √(xᵀAx) = √2，没有求逆。1.333 忘了开平方（1 加上 0.5 × 2/3）。2.408 取 θ = b，即不解岭回归直接用奖励和，所以估计变成 2。",
+    ),
+    assumption: B("Disjoint LinUCB: each arm has its own A and b, A starts at the identity, and the bonus uses the inverse of A.", "不相交的 LinUCB：每个臂有自己的 A 和 b，A 从单位矩阵开始，奖励项用 A 的逆。"),
+    misconception: B("The confidence bonus depends only on how often the arm was played. In LinUCB it depends on the direction of the current context: an arm played often in other contexts can still have a large bonus in a new direction.", "置信奖励项只取决于该臂被选了多少次。在 LinUCB 中它取决于当前情境的方向：在其他情境中经常被选的臂，在一个新方向上仍可能有很大的奖励项。"),
+  },
+  {
     id: "reinforcement-28",
     module: "reinforcement",
     kind: "numeric",
