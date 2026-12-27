@@ -39,6 +39,7 @@ import { laplaceEstimate, mlEstimate } from "@/lib/algorithms/bnLearn";
 import { phaseCell } from "@/lib/algorithms/satPhase";
 import { effectiveBranching } from "@/lib/algorithms/puzzle8";
 import { senseUpdate } from "@/lib/algorithms/localize";
+import { policyEU, TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -260,6 +261,14 @@ describe("question bank", () => {
       expect(cells[1]).toBeGreaterThan(cells[0]);
       expect(cells[1]).toBeGreaterThan(cells[2]);
       expect(ans("logic-12")).toBe(0);
+    });
+    it("decision-9: one policy's expected utility in the test-then-treat network", () => {
+      const p = { ...TEST_TREAT, prior: 0.2, falsePositive: 0.1, testCost: 1 };
+      const ifPositive = { test: true, treat: { none: false, pos: true, neg: false } };
+      expect(policyEU(p, ifPositive)).toBeCloseTo(ans("decision-9"), 9);
+      // the distractors: no cost, and neither testing nor treating
+      expect(policyEU({ ...p, testCost: 0 }, ifPositive)).toBeCloseTo(91.8, 9);
+      expect(policyEU(p, { test: false, treat: { none: false, pos: false, neg: false } })).toBeCloseTo(80, 9);
     });
     it("logic-13: the lab's numbers behind the WalkSAT failure answer", () => {
       const at = (r: number) => WALK_RECORDED.find((c) => c.ratio === r)!;

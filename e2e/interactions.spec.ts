@@ -3468,3 +3468,21 @@ test("Dyna-Q plans with a learned model, and misses a shortcut that opens later"
   await expect(ex.locator("[data-dyna-explore-note]")).toContainText("above the true 0.420 on 7 (β = 0.05) and 10 (β = 0.1) of them");
 });
 
+test("the Decision Theory Lab solves a test-then-treat decision network by checking every policy and by backward induction", async ({ page }) => {
+  await page.goto("/decision");
+  const dn = page.locator("[data-decision-network]");
+  await expect(dn.locator("[data-dn-policies]")).toHaveCount(0);
+  await dn.getByRole("button", { name: "Test, and treat only if positive" }).click();
+  await dn.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(dn.getByText(/^Correct\./)).toBeVisible();
+  const view = dn.locator("[data-dn-policies]");
+  await expect(view).toHaveAttribute("data-dn-policies", "test, treat if positive:92.50;no test, don't treat:90.00;no test, treat:88.00;test, never treat:88.00;test, always treat:86.00;test, treat if negative:81.50");
+  await expect(view).toContainText("There are 16 policies");
+  await expect(dn.locator("[data-dn-backward]")).toHaveAttribute("data-dn-backward", "none:0.10|N;pos:0.33|T;neg:0.01|N|test");
+  await expect(dn.locator("[data-dn-worth]")).toHaveAttribute("data-dn-worth", "4.50");
+  await expect(dn.locator("[data-dn-cross]")).toContainText("The lines cross at a cost of 4.50");
+  await dn.getByRole("slider", { name: "test cost", exact: true }).fill("5");
+  await expect(view).toHaveAttribute("data-dn-policies", /^no test, don't treat:90\.00;test, treat if positive:89\.50;/);
+  await expect(dn.locator("[data-dn-backward]")).toHaveAttribute("data-dn-backward", /\|no$/);
+  await expect(dn.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Best expected utility against the test's cost");
+});

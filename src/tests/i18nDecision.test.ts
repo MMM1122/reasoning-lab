@@ -4,6 +4,8 @@ import { leftovers, visible } from "./zhRender";
 import { EvsiChart, InfoValue, InfoValueView } from "@/labs/decision/InfoValue";
 import { AllaisBlock, AllaisView, GambleView, StandardGamble, AVERSE_PS } from "@/labs/decision/StandardGamble";
 import { DECISION_PRESETS, elicitedUtility, sampleInformation } from "@/lib/algorithms/decision";
+import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/DecisionNetwork";
+import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -42,5 +44,21 @@ describe("the value of an imperfect test, in Chinese mode", () => {
     const av = visible(createElement(AllaisView, { u1: 0.95 }));
     expect(leftovers(av, ALLOWED)).toEqual([]);
     expect(av).toContain("选择为 1A 和 2A");
+  });
+});
+
+describe("the decision network in Chinese mode", () => {
+  it("leaves no English outside parentheses except EU and U", () => {
+    const keep = new Set([...ALLOWED]);
+    const intro = visible(createElement(DecisionNetwork));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("决策网络（decision network）");
+    const view = visible(createElement(NetworkView, { params: TEST_TREAT }));
+    expect(leftovers(view, keep)).toEqual([]);
+    expect(view).toContain("检测，阳性才治疗");
+    expect(view).toContain("检测最多值 4.50");
+    const chart = visible(createElement(CostChart, { params: TEST_TREAT }));
+    expect(leftovers(chart, keep)).toEqual([]);
+    expect(chart).toContain("两条线在成本 4.50 处相交");
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
 import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
+import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { PREDICT_RATIOS } from "@/labs/logic/PhaseTransition";
 import { dpll, random3Sat, satisfies } from "@/lib/algorithms/sat";
@@ -845,4 +846,38 @@ describe("WalkSAT", () => {
     expect(walkTable()).toEqual(WALK_RECORDED);
     expect(walkCell(4, WALK_N, 30, [0.5]).solved).toEqual([23]);
   }, 180000);
+});
+
+describe("the test-then-treat decision network", () => {
+  it("the chance outcomes sum to 1 for both choices of Test", () => {
+    for (const test of [false, true]) expect(outcomes(TEST_TREAT, test).reduce((a, o) => a + o[2], 0)).toBeCloseTo(1, 12);
+  });
+  it("16 policies collapse to 6 distinct ones, ranked by expected utility", () => {
+    expect(allPolicies()).toHaveLength(16);
+    expect(rankPolicies(TEST_TREAT).map((r) => `${r.key}:${r.eu.toFixed(2)}`)).toEqual([
+      "test, treat if positive:92.50",
+      "no test, don't treat:90.00",
+      "no test, treat:88.00",
+      "test, never treat:88.00",
+      "test, always treat:86.00",
+      "test, treat if negative:81.50",
+    ]);
+  });
+  it("backward induction agrees with checking every policy, on random parameters", () => {
+    const rng = mulberry32(5);
+    for (let i = 0; i < 200; i++) {
+      const p = { ...TEST_TREAT, prior: rng() * 0.6, sensitivity: 0.5 + rng() / 2, falsePositive: rng() / 2, testCost: rng() * 10 };
+      const best = Math.max(...allPolicies().map((x) => policyEU(p, x)));
+      expect(backward(p).value).toBeCloseTo(best, 9);
+      expect(rankPolicies(p)[0].eu).toBeCloseTo(best, 9);
+    }
+  });
+  it("the test is worth 4.5: the best policy tests up to that cost and skips it beyond", () => {
+    expect(testWorth(TEST_TREAT)).toBeCloseTo(4.5, 9);
+    const b = backward(TEST_TREAT);
+    expect(b.withTest.steps.map((s) => `${s.obs}:${s.posterior.toFixed(3)}:${s.treat}`)).toEqual(["pos:0.333:true", "neg:0.014:false"]);
+    expect(costSweep(TEST_TREAT).map((c) => c.key)).toEqual([...Array(5).fill("test, treat if positive"), ...Array(4).fill("no test, don't treat")]);
+    // a test whose result never changes the decision is worth nothing
+    expect(testWorth({ ...TEST_TREAT, prior: 0.01, sensitivity: 0.6, falsePositive: 0.4 })).toBeCloseTo(0, 9);
+  });
 });

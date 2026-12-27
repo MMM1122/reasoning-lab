@@ -687,6 +687,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The person's preferences satisfy the von Neumann–Morgenstern axioms, so utilities measured by standard gambles combine linearly in probabilities.", "这个人的偏好满足冯·诺依曼–摩根斯坦公理，所以用标准博彩测得的效用对概率是线性组合的。"),
     misconception: B("A utility is a feeling that cannot be measured. Under the axioms it is exactly the indifference probability in a standard gamble, once the worst and best outcomes are fixed at 0 and 1.", "效用是一种无法测量的感觉。在公理成立时，一旦最差和最好结果固定为 0 和 1，效用恰好就是标准博彩中的无差异概率。"),
   },
+  {
+    id: "decision-9",
+    module: "decision",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.01,
+    prompt: B(
+      "A decision network: P(disease) = 0.2. A test costing 1 says positive with probability 0.9 if the patient is sick and 0.1 if healthy. Utilities: healthy untreated 100, healthy treated 90, sick treated 70, sick untreated 0. What is the expected utility of the policy \"test, and treat only if positive\" (after the test's cost)?",
+      "一个决策网络：P(患病) = 0.2。检测花费 1，患者患病时以 0.9 的概率报告阳性，健康时以 0.1 的概率报告阳性。效用：健康未治疗 100，健康治疗 90，患病治疗 70，患病未治疗 0。策略“检测，阳性才治疗”的期望效用是多少（扣除检测成本后）？",
+    ),
+    answer: 90.8,
+    why: B(
+      "Sum over the four chance outcomes, each with the action the policy takes there. Sick and positive: 0.2 × 0.9 = 0.18, treated, 70. Sick and negative: 0.02, untreated, 0. Healthy and positive: 0.8 × 0.1 = 0.08, treated, 90. Healthy and negative: 0.72, untreated, 100. Total 12.6 + 0 + 7.2 + 72 = 91.8, minus the cost 1: 90.8. The Decision Theory Lab's decision network does the same sum for every policy.",
+      "对四种机会结果求和，每种结果用策略在那里采取的动作。患病且阳性：0.2 × 0.9 = 0.18，治疗，70。患病且阴性：0.02，不治疗，0。健康且阳性：0.8 × 0.1 = 0.08，治疗，90。健康且阴性：0.72，不治疗，100。合计 12.6 + 0 + 7.2 + 72 = 91.8，减去成本 1：90.8。决策理论实验室的决策网络对每个策略做同样的求和。",
+    ),
+    whyNot: B(
+      "91.8 forgets the test's cost. 80 is not testing and not treating (0.8 × 100), which this policy beats. Weighting the utilities by P(positive) and P(negative) alone, without splitting by disease, loses the fact that a positive result can still come from a healthy patient.",
+      "91.8 忘了检测成本。80 是不检测也不治疗（0.8 × 100），这个策略比它好。只按 P(阳性) 和 P(阴性) 加权效用而不按是否患病拆分，就丢掉了阳性结果也可能来自健康人这一点。",
+    ),
+    assumption: B("The treatment decision sees the test result (an information arc), and utility depends only on the disease, the treatment and the test's cost.", "治疗决策能看到检测结果（信息弧），效用只取决于是否患病、是否治疗和检测成本。"),
+    misconception: B("A policy's value can be read off the best action for the most likely state. It is an expectation over every chance outcome, each scored with the action the policy takes after what it observes there.", "策略的价值可以从最可能状态下的最优动作读出。它是对每种机会结果的期望，每种结果都用策略在那里观察之后采取的动作来打分。"),
+  },
 
   /* ---------------- Planning ---------------- */
   {
