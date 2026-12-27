@@ -3,6 +3,7 @@ import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, tru
 import { GRAPH_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
 import { astar8, effectiveBranching, GOAL8, manhattan, misplaced, neighbours8, PUZZLE8_HEURISTICS, puzzleSet, puzzleTable } from "@/lib/algorithms/puzzle8";
+import { ida8, MEMORY_DEPTHS, MEMORY_RECORDED, memoryTable, RBFS_BOARDS, rbfs8, type RbfsEvent } from "@/lib/algorithms/rbfs";
 import { PUZZLE8_RECORDED, PUZZLE8_SET } from "@/labs/search/EightPuzzle";
 import { initialH, LRTA_GRIDS, runLrta, shortestLength } from "@/lib/algorithms/lrta";
 
@@ -314,5 +315,48 @@ describe("LRTA*", () => {
     expect(len("cup").slice(0, 5)).toEqual([37, 25, 23, 11, 11]);
     expect(len("spiral").slice(0, 7)).toEqual([91, 17, 25, 29, 17, 15, 15]);
     expect([runLrta(LRTA_GRIDS.cup, 12).settledAt, runLrta(LRTA_GRIDS.spiral, 12).settledAt]).toEqual([4, 6]);
+  });
+});
+
+describe("memory-bounded search on the 8-puzzle", () => {
+  it("IDA* and RBFS find optimal solutions with memory linear in the depth", () => {
+    const set = puzzleSet(MEMORY_DEPTHS);
+    for (const [d, boards] of Object.entries(set))
+      for (const b of boards) {
+        const ida = ida8(b),
+          rb = rbfs8(b);
+        expect(ida.cost).toBe(Number(d));
+        expect(rb.cost).toBe(Number(d));
+        expect(ida.peakMemory).toBe(Number(d) + 1);
+        expect(rb.peakMemory).toBeLessThanOrEqual(1 + 4 + 3 * (Number(d) - 1));
+        expect(ida.bounds[0]).toBe(manhattan(b));
+        expect(ida.bounds.at(-1)).toBe(Number(d));
+      }
+    expect(memoryTable(set)).toEqual(MEMORY_RECORDED);
+    expect(RBFS_BOARDS).toEqual([set[8][0], set[12][0], set[16][0]]);
+  }, 60000);
+
+  it("RBFS descends within the best alternative and backs up the lowest f when it unwinds", () => {
+    const run = rbfs8(RBFS_BOARDS[1], 5000);
+    expect(run.traceCut).toBe(false);
+    expect(run.trace.at(-1)!.kind).toBe("goal");
+    let lastExpand: Extract<RbfsEvent, { kind: "expand" }> | null = null;
+    for (const e of run.trace) {
+      if (e.kind === "expand") {
+        lastExpand = e;
+        for (const c of e.children) expect(c.f).toBeGreaterThanOrEqual(e.depth + manhattan(e.board)); // f never drops below the parent's own g + h
+      }
+      if (e.kind === "descend") {
+        expect(e.limit).toBeLessThanOrEqual(e.alternative);
+        expect(e.f).toBeLessThanOrEqual(e.limit);
+      }
+      if (e.kind === "back") expect(e.f).toBeGreaterThan(e.limit);
+    }
+    expect(lastExpand).not.toBeNull();
+    // replaying descends and unwinds ends with the solution path on the stack: its length is the solution depth + 1
+    let depth = 0;
+    for (const e of run.trace) depth += e.kind === "descend" ? 1 : e.kind === "back" ? -1 : 0;
+    expect(depth).toBe(run.cost);
+    expect(run.expanded).toBeGreaterThanOrEqual(astar8(RBFS_BOARDS[1], "manhattan").expanded);
   });
 });

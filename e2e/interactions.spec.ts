@@ -4063,3 +4063,25 @@ test("the Multi-Agent Lab finds the leader's best commitment and compares it wit
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-stack-table]")).toHaveAttribute("data-stack-table", "commit:1.00/2.00/2.50@0.50;security:-0.67/-1.00/-0.60@0.60;chicken:7.00/7.00/7.00@1.00;prisoners:1.00/1.00/1.00@0.00;pennies:0.00/-1.00/0.00@0.50");
 });
+
+test("the Search Lab steps through recursive best-first search and compares memory-bounded searches", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-rbfs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rbfs]");
+  await expect(ex).toHaveAttribute("data-rbfs", "1|1/73|1|28|26");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("2");
+    await expect(ex).toHaveAttribute("data-rbfs", /^1\|2\/73\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("best alternative");
+  await ex.getByRole("slider", { name: "after event", exact: true }).fill("73");
+  await expect(ex).toHaveAttribute("data-rbfs", "1|73/73|13|28|26");
+  await expect(ex).toContainText("Goal reached at depth 12");
+  await ex.getByRole("combobox", { name: /^puzzle/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-rbfs", "0|1/23|1|10|10");
+  await lab.getByRole("button", { name: "About 40" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-memory-table]")).toHaveAttribute("data-memory-table", /^8:9\.8\/20\.6\/11\.6\/9\/9\.5\/17\.4;.*;24:791\.8\/1272\.5\/2147\.3\/25\/2118\.2\/47\.6$/);
+});

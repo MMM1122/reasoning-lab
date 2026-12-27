@@ -257,6 +257,33 @@ export const TRACING_QUESTIONS: Question[] = [
 
   /* ---------------- CSP ---------------- */
   {
+    id: "search-21",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Recursive best-first search is at a node with f-limit 12. After taking the maximum with the parent's f, its three children have f = 11, 13 and 11. What does RBFS do next?",
+      "递归最佳优先搜索（RBFS）位于一个 f 上限为 12 的节点。与父节点的 f 取最大值后，它的三个子节点的 f 为 11、13 和 11。RBFS 下一步做什么？",
+    ),
+    options: [
+      B("Descend into an f = 11 child with limit 11", "进入一个 f = 11 的子节点，上限 11"),
+      B("Descend into an f = 11 child with limit 12", "进入一个 f = 11 的子节点，上限 12"),
+      B("Descend into the f = 13 child with limit 12", "进入 f = 13 的子节点，上限 12"),
+      B("Unwind and report f = 11 to the parent", "回溯并向父节点报告 f = 11"),
+    ],
+    answer: 0,
+    why: B(
+      "The best child has f = 11, within the limit 12, so RBFS descends into it. Its limit is the smaller of the current limit (12) and the best alternative, the other child with f = 11: min(12, 11) = 11. As soon as the subtree's best f rises above 11, the other child looks at least as good and RBFS switches to it.",
+      "最好的子节点 f = 11，没有超过上限 12，所以 RBFS 进入它。它的上限取当前上限（12）与最好的备选（另一个 f = 11 的子节点）中的较小者：min(12, 11) = 11。一旦该子树的最佳 f 超过 11，另一个子节点看起来至少一样好，RBFS 就会转向它。",
+    ),
+    whyNot: B(
+      "Limit 12 ignores the alternative, which is what lets RBFS switch subtrees like best-first search. The f = 13 child is not the best. Unwinding happens only when the best child's f exceeds the limit, and 11 does not.",
+      "上限 12 忽略了备选，而正是备选让 RBFS 像最佳优先搜索那样在子树之间切换。f = 13 的子节点不是最好的。只有最好子节点的 f 超过上限时才回溯，而 11 没有超过。",
+    ),
+    assumption: B("RBFS passes each child the minimum of its own limit and the second-lowest f among the siblings.", "RBFS 传给每个子节点的上限，是它自己的上限与兄弟节点中第二低的 f 的较小者。"),
+    misconception: B("A depth-first search with a limit is the same as RBFS. RBFS's limit changes with the best alternative at each level, and it remembers backed-up f values.", "带上限的深度优先搜索就是 RBFS。实际上 RBFS 的上限在每一层随最好的备选变化，并且它记住回传的 f 值。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

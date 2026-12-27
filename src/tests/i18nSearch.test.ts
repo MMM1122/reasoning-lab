@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { EightPuzzle, PuzzleRun, PuzzleTable } from "@/labs/search/EightPuzzle";
 import { LrtaChart, LrtaExplorer, LrtaLab } from "@/labs/search/LrtaLab";
+import { MemoryTable, RbfsExplorer, RbfsLab } from "@/labs/search/RbfsLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { beamSearch } from "@/lib/algorithms/beam";
@@ -55,5 +56,18 @@ describe("LRTA* in Chinese mode", () => {
     for (const initial of ["open", "cup", "spiral"] as const) expect(leftovers(visible(createElement(LrtaExplorer, { initial })), keep)).toEqual([]);
     expect(visible(createElement(LrtaExplorer, { initial: "cup" }))).toContain("从第 4 次试验起，每次都走最短路径");
     expect(leftovers(visible(createElement(LrtaChart)), keep)).toEqual([]);
+  });
+});
+
+describe("memory-bounded search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["IDA", "RBFS"]);
+    const intro = visible(createElement(RbfsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("递归最佳优先搜索（recursive best-first search, RBFS）");
+    for (const initialBoard of [0, 1, 2]) for (const initialStep of [0, 1, 2, 3, 4, 999]) expect(leftovers(visible(createElement(RbfsExplorer, { initialBoard, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(MemoryTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("1,272.5");
   });
 });
