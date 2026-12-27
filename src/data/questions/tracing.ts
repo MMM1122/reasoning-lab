@@ -2020,5 +2020,27 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("No discounting (γ = 1), and the reward for this step is 0.", "不打折（γ = 1），且这一步的回报为 0。"),
     misconception: B("A step with zero reward teaches nothing. In TD learning, moving to a state that is valued more highly is itself evidence, and the TD error carries it back.", "回报为零的一步什么也学不到。在 TD 学习中，移到一个估值更高的状态本身就是证据，TD 误差会把它传回来。"),
   },
+  {
+    id: "reinforcement-24",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Potential-based shaping adds F = γΦ(s′) − Φ(s) to each reward, with γ = 0.9 and Φ(s) = γ^(h(s) − 1), where h(s) is the number of steps from s to the goal. The agent steps from a cell 3 steps from the goal to a cell 4 steps away, and the environment's reward for the step is 0. What is F (to three decimals)?",
+      "基于势的塑形给每个奖励加上 F = γΦ(s′) − Φ(s)，其中 γ = 0.9，Φ(s) = γ^(h(s) − 1)，h(s) 是从 s 到目标的步数。智能体从离目标 3 步的格子走到离目标 4 步的格子，环境对这一步的奖励为 0。F 是多少（保留三位小数）？",
+    ),
+    answer: -0.1539,
+    why: B(
+      "Φ(s) = 0.9² = 0.81 and Φ(s′) = 0.9³ = 0.729, so F = 0.9 × 0.729 − 0.81 = 0.6561 − 0.81 = −0.154. Stepping away is penalised by exactly the drop in the potential's discounted value, and a step along a shortest path gets F = 0.9 × 0.9^(h − 2) − 0.9^(h − 1) = 0.",
+      "Φ(s) = 0.9² = 0.81，Φ(s′) = 0.9³ = 0.729，所以 F = 0.9 × 0.729 − 0.81 = 0.6561 − 0.81 = −0.154。走开一步受到的惩罚恰好等于势的折扣价值的下降；沿最短路径走一步则 F = 0.9 × 0.9^(h − 2) − 0.9^(h − 1) = 0。",
+    ),
+    whyNot: B(
+      "−0.081 is Φ(s′) − Φ(s) without the γ on Φ(s′). −1 counts the change in distance rather than in the potential. +0.154 has the order of the terms reversed.",
+      "−0.081 是 Φ(s′) − Φ(s)，漏了 Φ(s′) 前面的 γ。−1 计算的是距离的变化而不是势的变化。+0.154 把两项的顺序弄反了。",
+    ),
+    assumption: B("The potential of the goal is 0, and the same γ is used in F as in the return.", "目标的势为 0，且 F 中的 γ 与回报中的相同。"),
+    misconception: B("Any extra reward for good-looking moves is harmless. Only a difference of potentials is guaranteed to leave the optimal policy unchanged; a plain bonus for getting closer can be farmed by going back and forth.", "对看起来不错的移动给额外奖励都是无害的。只有势的差才能保证不改变最优策略；单纯的靠近奖励可以靠来回走动刷取。"),
+  },
 
 ];

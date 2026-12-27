@@ -11,6 +11,7 @@ import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView
 import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement/GradientBandit";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
+import { ShapingExplorer, ShapingLab, ShapingTable } from "@/labs/reinforcement/ShapingLab";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -173,5 +174,17 @@ describe("TD and Monte Carlo prediction in Chinese mode", () => {
     const table = visible(createElement(TdTable));
     expect(leftovers(table, ALLOWED)).toEqual([]);
     expect(table).toContain("最好的 TD(0) 设置（α = 0.05）为 0.035");
+  });
+});
+
+describe("reward shaping in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const intro = visible(createElement(ShapingLab));
+    expect(leftovers(intro, ALLOWED)).toEqual([]);
+    expect(intro).toContain("基于势的塑形（potential-based shaping）");
+    for (const initial of ["none", "manhattan", "true", "naive"] as const) expect(leftovers(visible(createElement(ShapingExplorer, { initial })), ALLOWED)).toEqual([]);
+    const table = visible(createElement(ShapingTable));
+    expect(leftovers(table, ALLOWED)).toEqual([]);
+    expect(table).toContain("50 次运行中有 11 次");
   });
 });

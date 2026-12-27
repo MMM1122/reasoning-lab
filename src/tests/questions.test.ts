@@ -54,6 +54,7 @@ import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
 import { CHICKEN, incentiveChecks, normalize } from "@/lib/algorithms/correlated";
 import { crossover as gaCrossover, fitness as gaFitness } from "@/lib/algorithms/genetic";
 import { nafConsequences, parseNaf } from "@/lib/algorithms/naf";
+import { shapeGrid, shapingReward } from "@/lib/algorithms/shaping";
 import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
@@ -513,6 +514,16 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("reinforcement-24: one potential-based shaping reward", () => {
+      const g = shapeGrid(["...G"]);
+      const F = shapingReward(g, "true", [0, 1], [0, 0], 0.9);
+      expect([g.dist[0][1], g.dist[0][0]]).toEqual([2, 3]);
+      const g2 = shapeGrid(["....G"]);
+      const F2 = shapingReward(g2, "true", [0, 1], [0, 0], 0.9);
+      expect(F2).toBeCloseTo(0.9 * 0.9 ** 3 - 0.9 ** 2, 12);
+      expect(Math.abs(F2 - ans("reinforcement-24"))).toBeLessThan(0.001);
+      expect(F).toBeCloseTo(0.9 * 0.81 - 0.9, 12);
     });
     it("reinforcement-23: one TD(0) update", () => {
       const r = tdEpisode([0, 0, 0.5, 0.7, 0], [{ s: 2, r: 0, next: 3 }], 0.1);

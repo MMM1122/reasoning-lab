@@ -25,6 +25,7 @@ import { bestCe, CE_GAMES, ceTable, ceVertices, CHICKEN, drawRecommendations, ex
 import { mixedNash as mixedNashOf } from "@/lib/algorithms/games";
 import { crossover as gaCross, fitness as gaFit, GA_DEFAULT, GA_RECORDED, gaTable, restartHillClimb, roulette, runGa } from "@/lib/algorithms/genetic";
 import { atomsOf as nafAtoms, NAF_PRESETS, nafChangeTable, nafConsequences as nafRun, parseNaf as nafParse, satisfies as nafSatisfies, stratify } from "@/lib/algorithms/naf";
+import { greedy as shapeGreedy, potential as shapePotential, runShaping, SHAPE_GAMMA, SHAPE_RECORDED, shapeGrid as shapeGridOf, shapingReward as shapeF, shapingTable, step as shapeStep, type Cell as ShapeCell } from "@/lib/algorithms/shaping";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1507,4 +1508,37 @@ describe("negation as failure", () => {
       "lights+tripped_cb1:lit_l1,live_w1,live_w2/dark_l1",
     ]);
   });
+});
+
+describe("reward shaping", () => {
+  const g = shapeGridOf();
+  it("potential-based terms telescope along any path, and the true-distance potential is the optimal value", () => {
+    let s: ShapeCell = g.start,
+      sum = 0,
+      disc = 1;
+    const moves = [2, 2, 1, 1, 1, 0, 3, 2, 2, 2, 2, 1, 1, 1, 0, 0, 0];
+    for (const a of moves) {
+      const s2 = shapeStep(g, s, a);
+      sum += disc * shapeF(g, "manhattan", s, s2);
+      disc *= SHAPE_GAMMA;
+      s = s2;
+    }
+    expect(sum).toBeCloseTo(disc * shapePotential(g, "manhattan", s) - shapePotential(g, "manhattan", g.start), 12);
+    // along a shortest path the true-distance shaping reward is 0
+    expect(shapeF(g, "true", [6, 3], [5, 3])).toBeCloseTo(0, 12);
+    expect(shapePotential(g, "true", g.start)).toBeCloseTo(SHAPE_GAMMA ** 11, 12);
+    expect(shapeF(g, "naive", [1, 3], [1, 3])).toBe(0);
+    expect(shapeF(g, "naive", [0, 3], [1, 3])).toBe(0.5);
+  });
+  it("runs are reproducible and the naive bonus learns a policy that never reaches the goal", () => {
+    const r = runShaping(g, "true", 1);
+    expect(r.optimalFrom).toBe(10);
+    expect(runShaping(g, "true", 1).steps).toEqual(r.steps);
+    expect(runShaping(g, "naive", 1).optimalFrom).toBeNull();
+    const rec = runShaping(g, "manhattan", 1, 200, true);
+    expect(rec.policies.at(-1)).toEqual(rec.Q.flatMap((row) => row.map((q) => shapeGreedy(q))));
+  });
+  it("the recorded table matches a fresh computation", () => {
+    expect(shapingTable().map((r) => ({ ...r, first20: Number(r.first20.toFixed(1)) }))).toEqual(SHAPE_RECORDED);
+  }, 120000);
 });

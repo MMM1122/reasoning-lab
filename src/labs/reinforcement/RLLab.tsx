@@ -1,4 +1,5 @@
 "use client";
+import { ShapingLab } from "./ShapingLab";
 import { TdPrediction } from "./TdPrediction";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
@@ -397,7 +398,12 @@ export function RLTabs() {
             <BanditLab key={init.k} init={init.b} />
             <GradientBandit />
           </div>
-        ) : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : tab === "td" ? <TdPrediction /> : <DynaLab />}</Fade>
+        ) : tab === "q" ? (
+          <div className="space-y-6">
+            <QLearningLab key={init.k} init={init.q} />
+            <ShapingLab />
+          </div>
+        ) : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : tab === "td" ? <TdPrediction /> : <DynaLab />}</Fade>
     </div>
   );
 }
@@ -409,7 +415,7 @@ export function RLGuide({ onPick }: { onPick: (tab: RLTab) => void }) {
   const { t } = useT();
   const steps: { tab: RLTab; name: [string, string]; adds: [string, string] }[] = [
     { tab: "bandit", name: ["Multi-armed bandit", "多臂老虎机"], adds: ["One state, many actions: the trade-off between exploring and exploiting, with nothing to plan.", "一个状态、多个动作：探索与利用之间的权衡，没有需要规划的东西。"] },
-    { tab: "q", name: ["Gridworld Q-learning", "网格世界 Q-learning"], adds: ["States and delayed reward: learning action values from experience, without a model, and comparing them with value iteration's.", "状态与延迟奖励：不用模型、从经验中学习动作值，并与值迭代的结果比较。"] },
+    { tab: "q", name: ["Gridworld Q-learning", "网格世界 Q-learning"], adds: ["States and delayed reward: learning action values from experience, without a model, and comparing them with value iteration's; then shaping rewards that speed learning up or change the task.", "状态与延迟奖励：不用模型、从经验中学习动作值，并与值迭代的结果比较；然后是加快学习或改变任务的塑形奖励。"] },
     { tab: "td", name: ["TD vs Monte Carlo prediction", "TD 与蒙特卡洛预测"], adds: ["Evaluating one fixed policy from episodes: Monte Carlo waits for the outcome, TD(0) learns from its own next estimate, and which is closer after a given number of episodes.", "从回合中评估一个固定策略：蒙特卡洛等待结果，TD(0) 从自己对下一状态的估计中学习，以及在给定回合数后哪个更接近真值。"] },
     { tab: "cliff", name: ["Cliff", "悬崖"], adds: ["What the update's target should be: Q-learning, SARSA, Expected SARSA and n-step SARSA, and why learning the best policy is not the same as behaving well while learning.", "更新的目标应该是什么：Q-learning、SARSA、期望 SARSA 与 n 步 SARSA，以及为什么学到最佳策略不等于学习时表现好。"] },
     { tab: "bias", name: ["Maximisation bias", "最大化偏差"], adds: ["A flaw in every max over noisy estimates, and how Double Q-learning removes it.", "所有对带噪声估计取最大值都有的缺陷，以及双 Q 学习如何消除它。"] },

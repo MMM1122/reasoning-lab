@@ -3885,3 +3885,25 @@ test("the Logic Lab derives conclusions under negation as failure and shows a ne
   await expect(ex).toHaveAttribute("data-naf", "custom|not-stratified|p,q");
   await expect(lab.locator("[data-naf-table]")).toHaveAttribute("data-naf-table", "birds+abnormal:flies/-;birds+penguin:flies/abnormal;lights+broken_l1:lit_l1/dark_l1;lights+broken_s1:lit_l1,live_w2/dark_l1;lights+tripped_cb1:lit_l1,live_w1,live_w2/dark_l1");
 });
+
+test("the Reinforcement Learning Lab compares potential-based shaping with a naive bonus that changes the task", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "Gridworld Q-learning" });
+  await expect(async () => {
+    await tab.last().click();
+    await expect(page.locator("[data-shape-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-shape-lab]");
+  await expect(lab.locator("[data-shape]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Yes: the greedy policy circles and never reaches the goal" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-shape]");
+  await expect(ex).toHaveAttribute("data-shape", /^manhattan\|1\|200\|\d+\|12\|58$/);
+  await ex.getByRole("combobox", { name: /^shaping/ }).selectOption("true");
+  await expect(ex).toHaveAttribute("data-shape", /^true\|1\|200\|\d+\|12\|10$/);
+  await ex.getByRole("combobox", { name: /^shaping/ }).selectOption("naive");
+  await expect(ex).toHaveAttribute("data-shape", /^naive\|1\|200\|\d+\|-\|-$/);
+  await expect(ex).toContainText("greedy path from S never reaches the goal");
+  await expect(lab.locator("[data-shape-table]")).toHaveAttribute("data-shape-table", "none:191.6/39/23;manhattan:64.6/50/57;true:18.4/50/6;naive:397.3/0/-");
+});
