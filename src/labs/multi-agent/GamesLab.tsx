@@ -1,6 +1,7 @@
 "use client";
 import { CorrelatedLab } from "./CorrelatedLab";
 import { MatchingLab } from "./MatchingLab";
+import { StackelbergLab } from "./StackelbergLab";
 import { VotingLab } from "./VotingLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
@@ -352,7 +353,7 @@ export function RepeatedPDLab() {
 
 export function GamesTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "ce" | "auction" | "vote" | "match">("nf");
+  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "ce" | "auction" | "vote" | "match" | "commit">("nf");
   const [init, setInit] = useState<{ k: number; g?: NormalFormGame }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<NormalFormGame>("multi-agent");
@@ -388,6 +389,9 @@ export function GamesTabs() {
         <button className={tab === "match" ? btnActive : buttonClass} onClick={() => setTab("match")}>
           {t("Stable matching", "稳定匹配")}
         </button>
+        <button className={tab === "commit" ? btnActive : buttonClass} onClick={() => setTab("commit")}>
+          {t("Commitment", "承诺")}
+        </button>
       </div>
       <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? (
           <div className="space-y-6">
@@ -400,7 +404,7 @@ export function GamesTabs() {
             <RepeatedPDLab />
             <ReplicatorLab />
           </div>
-        ) : tab === "ce" ? <CorrelatedLab /> : tab === "auction" ? <Auctions /> : tab === "vote" ? <VotingLab /> : tab === "match" ? <MatchingLab /> : <DominanceLab />}</Fade>
+        ) : tab === "ce" ? <CorrelatedLab /> : tab === "auction" ? <Auctions /> : tab === "vote" ? <VotingLab /> : tab === "match" ? <MatchingLab /> : tab === "commit" ? <StackelbergLab /> : <DominanceLab />}</Fade>
     </div>
   );
 }

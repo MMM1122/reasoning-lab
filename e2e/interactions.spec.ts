@@ -4042,3 +4042,24 @@ test("the Logic Lab explains observations by abduction and compares them with co
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-abduce-table]")).toHaveAttribute("data-abduce-table", "bothDark:cb1;l1+l2;s1+l2;s1+s2;s2+l1/cb1;s1+s2;s1+l2;s2+l1;l1+l2/1;oneDark:s1;l1/cb1;s1;l1/0;switchDown:cb1;l1;s1/cb1;s1;l1/1;allWell:∅/∅/1;unseen:cb1;l1;s1/cb1;s1;l1/1");
 });
+
+test("the Multi-Agent Lab finds the leader's best commitment and compares it with Nash", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Commitment", exact: true });
+  await tab.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-stack-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-stack-lab]");
+  const ex = lab.locator("[data-stack]");
+  await expect(ex).toHaveAttribute("data-stack", "commit|0.50|1|2.50|0.50|2.50|1.00");
+  await ex.getByRole("slider", { name: "leader plays Up with probability", exact: true }).fill("0.6");
+  await expect(ex).toHaveAttribute("data-stack", "commit|0.60|0|0.60|0.50|2.50|1.00");
+  await ex.getByRole("combobox", { name: /^game/ }).selectOption("security");
+  await expect(ex).toHaveAttribute("data-stack", /^security\|0\.60\|1\|-0\.60\|0\.60\|-0\.60\|-0\.67$/);
+  await lab.getByRole("button", { name: "Never, when the follower breaks ties in the leader's favour" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-stack-table]")).toHaveAttribute("data-stack-table", "commit:1.00/2.00/2.50@0.50;security:-0.67/-1.00/-0.60@0.60;chicken:7.00/7.00/7.00@1.00;prisoners:1.00/1.00/1.00@0.00;pennies:0.00/-1.00/0.00@0.50");
+});

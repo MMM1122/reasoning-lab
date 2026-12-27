@@ -52,6 +52,7 @@ import { impossible, invariantsOf, regressStep } from "@/lib/algorithms/regressi
 import { HTN_DOMAINS, htnPlan } from "@/lib/algorithms/htn";
 import { deferredAcceptance, MATCH_PRESETS, parseMatching } from "@/lib/algorithms/matching";
 import { explain } from "@/lib/algorithms/abduction";
+import { COMMIT_GAME, optimalCommitment } from "@/lib/algorithms/stackelberg";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -636,6 +637,9 @@ describe("question bank", () => {
       expect(["3", "5", "9", "4"][ans("logic-17")]).toBe(String(e.explanations.length));
       expect(e.perObservation.map((p) => p.sets.length)).toEqual([3, 3]);
       expect(e.rejected).toEqual([]);
+    });
+    it("multi-agent-17: the value of the best commitment", () => {
+      expect(Math.abs(optimalCommitment(COMMIT_GAME).leader - ans("multi-agent-17"))).toBeLessThan(0.01);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

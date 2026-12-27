@@ -1377,6 +1377,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The explanations of a conjunction are just all combinations of the explanations of its parts. Combinations must be minimised and checked against the nogoods.", "合取的解释就是各部分解释的所有组合。实际上组合必须极小化，并对照矛盾集检查。"),
   },
   {
+    id: "multi-agent-17",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.01,
+    prompt: B(
+      "The leader picks Up or Down, the follower Left or Right. Payoffs (leader, follower): Up–Left (1, 1), Up–Right (3, 0), Down–Left (0, 0), Down–Right (2, 1). The leader commits to playing Up with probability p; the follower sees p and best-responds, breaking ties in the leader's favour. What is the leader's payoff under the best commitment? (Two decimals.)",
+      "领导者选上或下，跟随者选左或右。收益（领导者，跟随者）：上–左 (1, 1)，上–右 (3, 0)，下–左 (0, 0)，下–右 (2, 1)。领导者承诺以概率 p 选上；跟随者看到 p 后作最佳回应，平局时选对领导者有利的回应。最佳承诺下领导者的收益是多少？（保留两位小数。）",
+    ),
+    answer: 2.5,
+    why: B(
+      "The follower gets p from Left and 1 − p from Right, so Right is a best reply while p ≤ 0.5. Against Right the leader gets 3p + 2(1 − p) = 2 + p, largest at p = 0.5: 2.5. For p > 0.5 the follower plays Left and the leader gets only p ≤ 1.",
+      "跟随者选左得 p，选右得 1 − p，所以当 p ≤ 0.5 时右是最佳回应。面对右，领导者得 3p + 2(1 − p) = 2 + p，在 p = 0.5 时最大：2.5。当 p > 0.5 时跟随者选左，领导者最多只得 p ≤ 1。",
+    ),
+    whyNot: B(
+      "1 is the Nash payoff: Up strictly dominates Down, so without commitment the follower expects Up and plays Left. 2 is the best pure commitment (Down, answered by Right). 3 would need the follower to answer pure Up with Right, which it never does.",
+      "1 是纳什收益：上严格优于下，所以没有承诺时跟随者预期上并选左。2 是最佳纯策略承诺（下，回应为右）。3 需要跟随者对纯策略上回应右，而它从不会这样做。",
+    ),
+    assumption: B("The commitment is binding and observed, and the follower breaks ties in the leader's favour (strong Stackelberg).", "承诺有约束力且被观察到，跟随者在平局时选对领导者有利的回应（强斯塔克尔伯格，strong Stackelberg）。"),
+    misconception: B("Playing a strictly dominated action can never help. Committing to sometimes play it changes what the follower does, which is worth more than the payoff given up.", "选择严格劣势的动作永远没有好处。实际上，承诺有时选它会改变跟随者的行为，其价值超过放弃的收益。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

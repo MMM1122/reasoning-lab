@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
+import { bestNashLeader, breakpoints, commitmentCurve, followerBest, optimalCommitment, respond, STACKELBERG_GAMES, stackelbergTable } from "@/lib/algorithms/stackelberg";
 import { brokenIn, compareTable, explain, explainBrute } from "@/lib/algorithms/abduction";
 import { bestMisreports, blockingPairs, deferredAcceptance, flip, formatMatching, MATCH_BATCH_RECORDED, MATCH_PRESETS, matchingBatch, parseMatching, proposerRank, randomInstance, receiverRank, stableMatchings, type MatchInstance } from "@/lib/algorithms/matching";
 import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
@@ -1689,5 +1690,47 @@ describe("abduction", () => {
     const one = rows.find((r) => r.id === "oneDark")!;
     expect(one.consistency).toEqual([["cb1"], ["s1"], ["l1"]]);
     expect(one.abductive).toEqual([["s1"], ["l1"]]);
+  });
+});
+
+describe("Stackelberg commitment", () => {
+  it("finds the optimal commitment exactly, matching a fine grid, and never below the best Nash payoff", () => {
+    const table = stackelbergTable();
+    expect(table.map((r) => [r.id, r.nash, r.pure.leader, r.mixed.leader, r.mixed.p].map((x) => (typeof x === "number" ? Math.round(x * 1e6) / 1e6 + 0 : x)))).toEqual([
+      ["commit", 1, 2, 2.5, 0.5],
+      ["security", -0.666667, -1, -0.6, 0.6],
+      ["chicken", 7, 7, 7, 1],
+      ["prisoners", 1, 1, 1, 0],
+      ["pennies", 0, -1, 0, 0.5],
+    ]);
+    for (const { game } of STACKELBERG_GAMES) {
+      const opt = optimalCommitment(game);
+      let grid = -Infinity;
+      for (let k = 0; k <= 20000; k++) grid = Math.max(grid, respond(game, k / 20000).leader);
+      expect(opt.leader).toBeGreaterThanOrEqual(grid - 1e-9);
+      expect(opt.leader).toBeGreaterThanOrEqual(bestNashLeader(game) - 1e-9);
+      expect(followerBest(game, opt.p)).toContain(opt.response);
+    }
+    // random 2 × 3 games: breakpoints suffice, and commitment is never worse than any Nash equilibrium
+    const rng = mulberry32(5);
+    for (let s = 0; s < 200; s++) {
+      const g = { name: "r", rowActions: ["a", "b"], colActions: ["x", "y", "z"], payoffs: [0, 1].map(() => [0, 1, 2].map(() => [Math.floor(rng() * 9), Math.floor(rng() * 9)] as [number, number])) };
+      const opt = optimalCommitment(g);
+      for (let k = 0; k <= 1000; k++) expect(respond(g, k / 1000).leader).toBeLessThanOrEqual(opt.leader + 1e-9);
+      expect(opt.leader).toBeGreaterThanOrEqual(bestNashLeader(g) - 1e-9);
+    }
+  });
+
+  it("breaks follower ties in the leader's favour and draws the curve through the breakpoints", () => {
+    const g = STACKELBERG_GAMES[0].game;
+    expect(breakpoints(g)).toEqual([0, 0.5, 1]);
+    expect(followerBest(g, 0.5)).toEqual([0, 1]);
+    expect(respond(g, 0.5)).toEqual({ response: 1, leader: 2.5, follower: 0.5 });
+    expect(respond(g, 0.51).response).toBe(0);
+    expect(respond(g, 0.51).leader).toBeCloseTo(0.51, 10);
+    const curve = commitmentCurve(g);
+    expect(curve.length).toBe(101);
+    expect(curve.find((d) => d.p === 0.5)!.leader).toBe(2.5);
+    expect(commitmentCurve(STACKELBERG_GAMES[1].game).some((d) => d.p === 0.6)).toBe(true);
   });
 });

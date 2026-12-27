@@ -11,6 +11,8 @@ import { MctsChart, MctsExplorer, MctsLab } from "@/labs/multi-agent/MctsLab";
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 import { VoteExplorer, VoteTable, VotingLab } from "@/labs/multi-agent/VotingLab";
 import { MatchExplorer, MatchingLab, MatchTable } from "@/labs/multi-agent/MatchingLab";
+import { StackelbergExplorer, StackelbergLab, StackelbergTable } from "@/labs/multi-agent/StackelbergLab";
+import { STACKELBERG_GAMES } from "@/lib/algorithms/stackelberg";
 import { CeExplorer, CeTable, CorrelatedLab } from "@/labs/multi-agent/CorrelatedLab";
 import { CE_GAMES } from "@/lib/algorithms/correlated";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -135,5 +137,18 @@ describe("stable matching in Chinese mode", () => {
     const table = visible(createElement(MatchTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("名次 2 → 1");
+  });
+});
+
+describe("Stackelberg commitment in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["T"]);
+    const intro = visible(createElement(StackelbergLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("斯塔克尔伯格（Stackelberg）");
+    for (const g of STACKELBERG_GAMES) for (const initialP of [0, 0.5, 1]) expect(leftovers(visible(createElement(StackelbergExplorer, { initial: g.id, initialP })), keep)).toEqual([]);
+    const table = visible(createElement(StackelbergTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("−0.60 对纳什均衡的 −0.67");
   });
 });
