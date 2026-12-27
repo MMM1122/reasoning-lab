@@ -2919,6 +2919,19 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the Search Lab sweeps weighted A* over w and keeps every cost within w times the optimum", async ({ page }) => {
+  await page.goto("/search");
+  const wa = page.locator("[data-wastar]");
+  await wa.getByRole("button", { name: "Far fewer nodes, but a path more than twice as expensive" }).click();
+  await wa.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(wa.getByText(/^Correct\./)).toBeVisible();
+  await expect(wa.locator("[data-wastar-table]")).toHaveAttribute("data-wastar-table", "1:93/23|1.25:47/23|1.5:48/23|2:44/23|3:51/23|5:17/49|g:17/49");
+  await expect(wa.locator("[data-wastar-table]")).toContainText("5 × 23 = 115");
+  await wa.getByLabel("Grid").selectOption("maze");
+  await expect(wa.locator("[data-wastar-table]")).toHaveAttribute("data-wastar-table", "1:102/25|1.25:75/25|1.5:81/25|2:69/29|3:69/29|5:69/29|g:63/33");
+  await expect(wa.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Weighted A* against plain A*");
+});
+
 test("the Intelligent Agent Lab compares the four architectures on 30 seeded grids and against slip probability", async ({ page }) => {
   await page.goto("/agents");
   const lab = page.locator("[data-agent-batchlab]");

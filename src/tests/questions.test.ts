@@ -29,6 +29,8 @@ function bfsPathLength(m: GridMDP, start: [number, number]): number {
 }
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { solveTree } from "@/lib/algorithms/cspTree";
+import { weightedSweep } from "@/lib/algorithms/weightedAstar";
+import { GRID_PRESETS } from "@/data/presets/search";
 import { agentBatch, BATCH_SEEDS } from "@/lib/algorithms/agents";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve } from "@/lib/algorithms/logic";
@@ -129,6 +131,10 @@ describe("question bank", () => {
       expect(expansionOrder(bfs).join(", ")).toBe("S, A, B, C");
       expect([id.at(-1)!.state.solution, id.at(-1)!.state.solutionCost]).toEqual([["S", "A", "G"], 9]);
       expect(bfs.at(-1)!.state.solution).toEqual(["S", "A", "G"]);
+    });
+    it("search-17: the weighted A* bound, and the sweep staying inside it", () => {
+      expect(30 / 2.5).toBeCloseTo(ans("search-17"), 12);
+      for (const p of GRID_PRESETS) for (const r of weightedSweep(p.id)) if (r.w !== null) expect(r.ratio).toBeLessThanOrEqual(r.w + 1e-12);
     });
     it("search-14: IDA*'s bounds and expansions against A*", () => {
       const ida = run("idastar"), a = run("astar");

@@ -4,6 +4,9 @@ import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary } from "@/lib/algorithms/hmm";
 import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
 import { australia, countSolutions, isSolution } from "@/lib/algorithms/csp";
+import { presetGrid, weightedSweep } from "@/lib/algorithms/weightedAstar";
+import { gridToGraph, runSearch } from "@/lib/algorithms/search";
+import { GRID_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -52,6 +55,24 @@ describe("decision theory", () => {
     // a test that cannot change the decision is worth nothing
     expect(evsiThreshold({ actions: ["A", "B"], states: ["s", "t"], probs: [0.5, 0.5], outcomes: [[10, 10], [0, 0]] })).toBeNull();
     expect(() => sampleInformation(DECISION_PRESETS.investment, 0.9, 0.9)).toThrow();
+  });
+});
+
+describe("weighted A*", () => {
+  it("sweeps the four grid presets: plain A* optimal, costs within w times the optimum, greedy unbounded", () => {
+    const got = Object.fromEntries(GRID_PRESETS.map((p) => [p.id, weightedSweep(p.id).map((r) => `${r.w ?? "g"}:${r.expanded}/${r.cost}`).join(" ")]));
+    expect(got).toEqual({
+      maze: "1:102/25 1.25:75/25 1.5:81/25 2:69/29 3:69/29 5:69/29 g:63/33",
+      mud: "1:93/23 1.25:47/23 1.5:48/23 2:44/23 3:51/23 5:17/49 g:17/49",
+      pocket: "1:115/23 1.25:67/23 1.5:63/23 2:59/23 3:52/23 5:48/23 g:46/23",
+      open: "1:17/17 1.25:17/17 1.5:17/17 2:17/17 3:17/17 5:17/17 g:17/17",
+    });
+    // w = 1 is A* with an admissible heuristic: its cost is UCS's
+    for (const p of GRID_PRESETS) {
+      const grid = presetGrid(p.id);
+      const frames = runSearch({ graph: gridToGraph(grid), start: `${grid.start[0]},${grid.start[1]}`, goal: `${grid.goal[0]},${grid.goal[1]}`, algorithm: "ucs", heuristic: {}, mode: "graph" });
+      expect(weightedSweep(p.id, [1])[0].cost).toBe(frames.at(-1)!.state.solutionCost);
+    }
   });
 });
 

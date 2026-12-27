@@ -166,6 +166,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Bidirectional search assumes a known goal state and reversible (or listable) predecessors.", "双向搜索假设目标状态已知，并且前驱可逆（或可列出）。"),
     misconception: B("Bidirectional search applies wherever BFS does. It also needs to search backwards from a known goal.", "凡是能用 BFS 的地方都能用双向搜索。它还需要从已知目标反向搜索。"),
   },
+  {
+    id: "search-17",
+    module: "search",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Weighted A* with w = 2.5, an admissible heuristic and reopening allowed returns a path of cost 30. What is the smallest value the optimal cost could have?",
+      "加权 A*（w = 2.5，启发式可采纳，允许重新打开）返回一条代价为 30 的路径。最优代价最小可能是多少？",
+    ),
+    answer: 12,
+    why: B(
+      "Weighted A*'s guarantee is cost ≤ w · C*, so 30 ≤ 2.5 · C*, which gives C* ≥ 30 / 2.5 = 12. The optimum is somewhere between 12 and 30; the bound alone cannot say where.",
+      "加权 A* 的保证是代价 ≤ w · C*，所以 30 ≤ 2.5 · C*，得 C* ≥ 30 / 2.5 = 12。最优值在 12 到 30 之间；仅凭这个上界无法确定具体位置。",
+    ),
+    whyNot: B(
+      "75 multiplies instead of dividing: the bound limits the returned cost from above, so it limits the optimum from below. 30 assumes the path is optimal, which weighted A* does not promise.",
+      "75 是乘而不是除：上界从上方限制返回的代价，因此从下方限制最优值。30 假设路径是最优的，而加权 A* 并不保证这一点。",
+    ),
+    assumption: B("h is admissible; inflating it by w makes w·h overestimate by at most a factor of w.", "h 是可采纳的；乘以 w 后，w·h 的高估至多是 w 倍。"),
+    misconception: B("Weighted A* returns a path exactly w times the optimum. w is a worst-case bound; on many problems, like the open field in the Search Lab, the path is optimal anyway.", "加权 A* 返回的路径恰好是最优的 w 倍。w 只是最坏情况的上界；在许多问题上（例如搜索实验室中的空旷场地），路径照样是最优的。"),
+  },
 
   /* ---------------- CSP ---------------- */
   {
