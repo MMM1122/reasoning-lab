@@ -820,6 +820,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("A factor is not a probability distribution; τ(A) need not sum to 1 until the final normalisation.", "因子不是概率分布；τ(A) 在最后归一化之前不必和为 1。"),
     misconception: B("Every intermediate factor must sum to 1.", "每个中间因子都必须和为 1。"),
   },
+  {
+    id: "bayesian-14",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A hidden Markov model has states A and B. Today P(A) = 0.5. Transitions: P(A tomorrow | A today) = 0.7, P(A tomorrow | B today) = 0.4. Tomorrow's sensor reads o, with P(o | A) = 0.8 and P(o | B) = 0.3. One filtering step: what is P(A tomorrow | o)?",
+      "一个隐马尔可夫模型有状态 A 和 B。今天 P(A) = 0.5。转移：P(明天 A | 今天 A) = 0.7，P(明天 A | 今天 B) = 0.4。明天传感器读数为 o，P(o | A) = 0.8，P(o | B) = 0.3。做一步滤波：P(明天 A | o) 是多少？",
+    ),
+    answer: 0.765,
+    why: B(
+      "Predict: P(A tomorrow) = 0.5 · 0.7 + 0.5 · 0.4 = 0.55, so P(B tomorrow) = 0.45. Weight by the reading: A gets 0.55 · 0.8 = 0.44, B gets 0.45 · 0.3 = 0.135. Normalise: 0.44 / (0.44 + 0.135) = 0.44 / 0.575 ≈ 0.765.",
+      "预测：P(明天 A) = 0.5 · 0.7 + 0.5 · 0.4 = 0.55，所以 P(明天 B) = 0.45。按读数加权：A 得 0.55 · 0.8 = 0.44，B 得 0.45 · 0.3 = 0.135。归一化：0.44 / (0.44 + 0.135) = 0.44 / 0.575 ≈ 0.765。",
+    ),
+    whyNot: B(
+      "0.727 skips the prediction step and weights today's 0.5 directly (0.4 / 0.55). 0.44 forgets to normalise. 0.55 is the prediction before the reading is used.",
+      "0.727 跳过了预测步骤，直接给今天的 0.5 加权（0.4 / 0.55）。0.44 忘了归一化。0.55 是使用读数之前的预测。",
+    ),
+    assumption: B("The Markov assumption (tomorrow depends only on today) and that the reading depends only on tomorrow's state.", "马尔可夫假设（明天只取决于今天），以及读数只取决于明天的状态。"),
+    misconception: B("The observation can be applied to the old belief. The state may have changed overnight, so the belief must be moved forward through the transition model first.", "观测可以直接作用于旧信念。状态可能在一夜之间改变，所以必须先经过转移模型把信念推进一步。"),
+  },
 
   /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */
   {

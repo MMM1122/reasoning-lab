@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, type NormalFormGame } from "@/lib/algorithms/games";
+import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary } from "@/lib/algorithms/hmm";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
@@ -48,6 +49,41 @@ describe("decision theory", () => {
     // a test that cannot change the decision is worth nothing
     expect(evsiThreshold({ actions: ["A", "B"], states: ["s", "t"], probs: [0.5, 0.5], outcomes: [[10, 10], [0, 0]] })).toBeNull();
     expect(() => sampleInformation(DECISION_PRESETS.investment, 0.9, 0.9)).toThrow();
+  });
+});
+
+describe("hidden Markov model filtering", () => {
+  it("the machine example: hand values for the first two checks, the default sequence, beliefs that normalise, and prediction alone without a check", () => {
+    const h = machineHMM();
+    const f = filter(h, MACHINE_SEQUENCE);
+    expect(f[0].predicted[1]).toBeCloseTo(0.9 * 0.1 + 0.1 * 0.8, 12);
+    expect(f[0].belief[1]).toBeCloseTo((0.17 * 0.4) / (0.17 * 0.4 + 0.83 * 0.9), 12);
+    expect(f.map((s) => s.belief[1].toFixed(3))).toEqual(["0.083", "0.530", "0.842", "0.497", "0.265", "0.706", "0.394", "0.211", "0.128", "0.094"]);
+    for (const s of f) {
+      expect(s.belief[0] + s.belief[1]).toBeCloseTo(1, 12);
+      expect(s.norm).toBeCloseTo(s.weighted[0] + s.weighted[1], 12);
+    }
+    // the product of the normalisers is the probability of the whole sequence, which brute-force enumeration over the 2^11 state paths agrees with
+    let total = 0;
+    for (let m = 0; m < 1 << 11; m++) {
+      const path = [...Array(11)].map((_, k) => (m >> k) & 1);
+      let p = h.prior[path[0]];
+      for (let k = 1; k <= 10; k++) p *= h.trans[path[k - 1]][path[k]] * h.emit[path[k]][MACHINE_SEQUENCE[k - 1]];
+      total += p;
+    }
+    expect(f.reduce((a, s) => a * s.norm, 1)).toBeCloseTo(total, 15);
+    const gap = filter(h, [1, null]);
+    expect(gap[1].belief).toEqual(gap[1].predicted);
+  });
+  it("with no checks the belief drifts to the stationary value 1/3, the gap shrinking by 0.7 an hour", () => {
+    const h = machineHMM();
+    expect(stationary(h)[1]).toBeCloseTo(1 / 3, 12);
+    const d = driftCurve(h, MACHINE_SEQUENCE, 20);
+    for (const p of d) expect(p.none - 1 / 3).toBeCloseTo((0.1 - 1 / 3) * 0.7 ** p.t, 12);
+    expect(d.findIndex((p) => Math.abs(p.none - 1 / 3) < 0.01)).toBe(9);
+    expect(d[10].filtered).toBeCloseTo(0.0941, 4);
+    expect(d[11].filtered).toBeUndefined();
+    expect(stationary(machineHMM(0.95, 0.5))[1]).toBeCloseTo(0.05 / 0.55, 12);
   });
 });
 

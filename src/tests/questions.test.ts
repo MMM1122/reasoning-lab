@@ -30,6 +30,7 @@ function bfsPathLength(m: GridMDP, start: [number, number]): number {
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve } from "@/lib/algorithms/logic";
+import { filter, type HMM } from "@/lib/algorithms/hmm";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
 import { graphPlan, pairKey } from "@/lib/algorithms/graphplan";
 import { partialOrderPlan } from "@/lib/algorithms/pop";
@@ -279,6 +280,14 @@ describe("question bank", () => {
       expect(ve.steps[0].result.values[1]).toBeCloseTo(ans("bayesian-13"), 9);
       expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
       expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
+    });
+    it("bayesian-14: one filtering step in a two-state hidden Markov model", () => {
+      const h: HMM = { states: ["A", "B"], observations: ["o", "not o"], prior: [0.5, 0.5], trans: [[0.7, 0.3], [0.4, 0.6]], emit: [[0.8, 0.2], [0.3, 0.7]] };
+      const s = filter(h, [0])[0];
+      expect(s.predicted[0]).toBeCloseTo(0.55, 12);
+      expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
+      expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
+      expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
     });
     it("mdp-12: the stopping rule's guarantee, and value iteration staying inside it on every preset", () => {
       const bound = (g: number, th: number) => (g * th) / (1 - g);

@@ -7,6 +7,7 @@ import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { BayesLab } from "./BayesLab";
 import { BaseRate } from "./BaseRate";
+import { HmmLab } from "./HmmLab";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { enumerationAsk } from "@/lib/algorithms/bayes";
 
@@ -101,6 +102,8 @@ export function BayesPage() {
         <BayesLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Base-rate neglect: 1,000 simulated individuals", "忽略基础比率：1,000 个模拟个体")}</h3>
         <BaseRate />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Reasoning over time: filtering in a hidden Markov model", "随时间推理：隐马尔可夫模型中的滤波")}</h3>
+        <HmmLab />
       </Section>
       <Section id="predict">
         <Predict

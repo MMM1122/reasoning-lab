@@ -2919,6 +2919,30 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the Bayesian Lab filters a hidden Markov model hour by hour and shows the belief drifting without checks", async ({ page }) => {
+  await page.goto("/bayesian");
+  const hmm = page.locator("[data-hmm]");
+  await expect(hmm.locator("[data-hmm-seq]")).toHaveAttribute("data-hmm-seq", "0110010000");
+  await hmm.getByRole("button", { name: "Yes, above one half" }).click();
+  await hmm.getByRole("button", { name: "Commit & reveal" }).nth(0).click();
+  await expect(hmm.getByText(/^Correct\./)).toBeVisible();
+  await expect(hmm.locator("[data-hmm-step]")).toHaveAttribute("data-hmm-step", "2|0.158|0.179|0.530");
+  await expect(hmm.locator("[data-hmm-beliefs]")).toHaveAttribute("data-hmm-beliefs", "0.083|0.530|0.842|0.497|0.265|0.706|0.394|0.211|0.128|0.094");
+  await hmm.getByRole("button", { name: "hour 2: fail" }).click();
+  await expect(hmm.locator("[data-hmm-seq]")).toHaveAttribute("data-hmm-seq", "0-10010000");
+  await expect(hmm.locator("[data-hmm-step]")).toContainText("nothing observed, so the belief is the prediction: P(Faulty) = 0.158");
+  await hmm.getByRole("button", { name: "add fail" }).click();
+  await expect(hmm.locator("[data-hmm-seq]")).toHaveAttribute("data-hmm-seq", "0-100100001");
+
+  await hmm.getByRole("button", { name: "It settles at 1/3" }).click();
+  await hmm.getByRole("button", { name: "Commit & reveal" }).nth(1).click();
+  await expect(hmm.getByText(/^Correct\. It settles/)).toBeVisible();
+  await expect(hmm.locator("[data-hmm-drift]")).toHaveAttribute("data-hmm-drift", "0.333|9");
+  await expect(hmm.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Belief that the machine is faulty, hour by hour");
+  await hmm.getByLabel("P(stays Faulty)").fill("0.5");
+  await expect(hmm.locator("[data-hmm-drift]")).toHaveAttribute("data-hmm-drift", "0.167|3");
+});
+
 test("the Logic Lab proves a query top-down, step by step, and compares it with forward chaining", async ({ page }) => {
   await page.goto("/logic");
   await page.getByRole("button", { name: "Horn KB: forward and top-down" }).click();
