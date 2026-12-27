@@ -1455,5 +1455,27 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("Rewards are normal with a known σ, and the prior is normal, so the posterior is normal too (a conjugate prior).", "奖励服从正态分布且 σ 已知，先验也是正态，所以后验仍是正态（共轭先验）。"),
     misconception: B("Thompson sampling pulls the arm with the highest posterior mean. It pulls the arm with the highest random draw from the posteriors, which is how uncertain arms still get tried.", "汤普森采样拉动后验均值最高的臂。实际上它拉动的是从各后验中随机抽到最大值的臂，正因如此，不确定的臂仍会被尝试。"),
+  },  {
+    id: "reinforcement-21",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0.001,
+    prompt: B(
+      "SARSA(λ) with accumulating traces, α = 0.5, γ = 1, λ = 0.5, all Q values 0 and all traces 0 at the start. One episode: s₁ →(a) s₂ with reward 0, s₂ →(a) s₃ with reward 0, s₃ →(a) terminal with reward +10. Each step bumps the visited pair's trace by 1, updates every pair by αδe, then multiplies every trace by γλ. What is Q(s₁, a) after the episode?",
+      "使用累积迹的 SARSA(λ)，α = 0.5，γ = 1，λ = 0.5，开始时所有 Q 值和迹都为 0。一个回合：s₁ →(a) s₂ 奖励 0，s₂ →(a) s₃ 奖励 0，s₃ →(a) 终止状态 奖励 +10。每一步先把被访问的对的迹加 1，再按 αδe 更新所有的对，然后把所有迹乘以 γλ。回合结束后 Q(s₁, a) 是多少？",
+    ),
+    answer: 1.25,
+    why: B(
+      "The first two TD errors are 0 + 0 − 0 = 0, so nothing changes, but the traces build up: after step 2, e(s₁, a) = 0.5 × 0.5 = 0.25 by the time of step 3 (bumped at step 1, decayed twice), and e(s₂, a) = 0.5. At step 3, e(s₃, a) = 1 and δ = 10 − 0 = 10 (no bootstrap from the terminal state). So Q(s₁, a) = 0 + 0.5 × 10 × 0.25 = 1.25 (and Q(s₂, a) = 2.5, Q(s₃, a) = 5).",
+      "前两个 TD 误差都是 0 + 0 − 0 = 0，所以值不变，但迹在积累：到第 3 步时 e(s₁, a) = 0.5 × 0.5 = 0.25（第 1 步加 1，之后衰减两次），e(s₂, a) = 0.5。第 3 步 e(s₃, a) = 1，δ = 10 − 0 = 10（终止状态不自举）。所以 Q(s₁, a) = 0 + 0.5 × 10 × 0.25 = 1.25（Q(s₂, a) = 2.5，Q(s₃, a) = 5）。",
+    ),
+    whyNot: B(
+      "0 is one-step SARSA, where the reward reaches only Q(s₃, a) in this episode. 5 is Q(s₃, a), whose trace is 1. 2.5 is Q(s₂, a), or forgetting that s₁'s trace decayed twice.",
+      "0 是一步 SARSA 的结果，这一回合里奖励只传到 Q(s₃, a)。5 是迹为 1 的 Q(s₃, a)。2.5 是 Q(s₂, a)，或者忘了 s₁ 的迹衰减了两次。",
+    ),
+    assumption: B("The trace decays by γλ after every step, and the terminal state contributes no bootstrap value.", "迹在每一步之后按 γλ 衰减，终止状态不提供自举值。"),
+    misconception: B("Traces change Q only when they are created. They change nothing until a nonzero TD error arrives, and then every pair with a trace moves at once.", "迹在产生时就改变 Q。其实在出现非零 TD 误差之前它们什么也不改变，而一旦出现，所有带迹的对会同时更新。"),
   },
+
 ];

@@ -3,8 +3,9 @@ import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIterat
 import { cheapestKind } from "@/labs/mdp/SweepCosts";
 import { armPosterior, selectArm, THOMPSON_PRIOR_SD } from "@/lib/algorithms/rl";
 import { averageRegret, THOMPSON_RECORDED } from "@/labs/reinforcement/ThompsonView";
+import { LAMBDA_COLLAPSE_RECORDED } from "@/labs/reinforcement/TraceLab";
 import { mulberry32 } from "@/lib/random/rng";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart, exploreRow, exploreSummary, slipperyTruth, qGreedyPolicy } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart, exploreRow, exploreSummary, slipperyTruth, qGreedyPolicy, sarsaLambda, lambdaSweep, LAMBDA_CURVE_EPISODES } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("finite horizon: V_k is value iteration's k-th iterate, the policy depends on the steps left, and it settles on the infinite-horizon one", () => {
@@ -59,6 +60,20 @@ describe("MDP", () => {
 });
 
 describe("Reinforcement learning", () => {
+  it("SARSA(λ): λ = 0 is one-step SARSA, traces speed up learning on the cliff, and accumulating traces with a large α collapse", () => {
+    const m = cliffGrid();
+    const cfg = { alpha: 0.5, gamma: 1, epsilon: 0.1, episodes: 200, maxStepsPerEpisode: 200, start: CLIFF.start, seed: 3 };
+    expect(sarsaLambda(m, cfg, 0).Q).toEqual(sarsa(m, cfg).Q);
+    expect(sarsaLambda(m, cfg, 0, "accumulating").Q).toEqual(sarsa(m, cfg).Q);
+    const f = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
+    const pin = (rows: ReturnType<typeof lambdaSweep>) => rows.map((r) => `${r.lambda}:${Number.isFinite(r.median) ? r.median : "never"}|${r.reached}|${f(r.first50)}|${f(r.last100)}|${f(r.falls)}`).join(";");
+    const rep = lambdaSweep("replacing", 0.5);
+    expect(pin(rep)).toBe("0:46.5|10|-56.0|-20.0|35.9;0.5:36|10|-51.7|-20.0|30.4;0.8:34|10|-51.5|-19.1|31.3;0.9:31|10|-55.3|-25.0|37.8;0.95:34.5|10|-57.5|-26.9|47.3");
+    expect(rep[0].curve).toHaveLength(LAMBDA_CURVE_EPISODES);
+    const acc = lambdaSweep("accumulating", 0.5);
+    expect(pin(acc)).toBe("0:46.5|10|-56.0|-20.0|35.9;0.5:32|10|-47.3|-18.0|28.5;0.8:29|10|-48.3|-23.0|31.0;0.9:35|10|-58.7|-27.9|87.9;0.95:never|2|-96.6|-96.4|456.7");
+    expect({ falls: Number(f(acc[4].falls)), reached: acc[4].reached }).toEqual(LAMBDA_COLLAPSE_RECORDED);
+  }, 60000);
   it("Q-learning uses no bootstrap on terminal transitions", () => {
     const m = parseGrid([".G"], { G: 1 }, { gamma: 0.9, pIntended: 1 });
     const Q = emptyQ(m);

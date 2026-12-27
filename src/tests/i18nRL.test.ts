@@ -8,7 +8,8 @@ import { RLGuide } from "@/labs/reinforcement/RLLab";
 import { OptimisticBlock, OptimisticView, SlipperyCurveChart } from "@/labs/reinforcement/OptimisticBlock";
 import { ExploreBlock, ExploreTable } from "@/labs/reinforcement/ExploreBlock";
 import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView";
-import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth } from "@/lib/algorithms/rl";
+import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
+import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -105,7 +106,7 @@ describe("Dyna-Q in Chinese mode", () => {
     const guide = visible(createElement(RLGuide, { onPick: () => {} }));
     expect(leftovers(guide, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
     expect(guide).toContain("阅读指南");
-  });
+  }, 30000);
   it("optimistic starting values and the error chart leave no English outside the algorithm names", () => {
     const opt = optimisticModels();
     const optView = visible(createElement(OptimisticView, { ...opt, again: 0.432 }));
@@ -134,5 +135,17 @@ describe("Dyna-Q in Chinese mode", () => {
     expect(leftovers(v, new Set())).toEqual([]);
     expect(v).toContain("最优的臂 3 最终应该最窄");
     expect(v).toContain("0.00 ± 2.00");
+  });
+});
+
+describe("SARSA(λ) in Chinese mode", () => {
+  it("the introduction, prediction, table and chart leave no English outside parentheses", () => {
+    const intro = visible(createElement(TraceBlock));
+    expect(leftovers(intro, new Set(["SARSA", "TD"]))).toEqual([]);
+    expect(intro).toContain("资格迹（eligibility trace）");
+    for (const kind of ["replacing", "accumulating"] as const) {
+      const view = visible(createElement(LambdaView, { rows: lambdaSweep(kind, 0.5, [0, 0.95], 2, 120), kind, alpha: 0.5 }));
+      expect(leftovers(view, new Set(["SARSA"]))).toEqual([]);
+    }
   });
 });

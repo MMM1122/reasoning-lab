@@ -2901,6 +2901,27 @@ test("the cliff walk compares SARSA with Q-learning after a prediction", async (
   await expect(ns.locator("[data-cliff-nstep-table]")).toHaveAttribute("data-cliff-nstep-table", "1:-55.0|-17.3|31;2:-46.3|-21.9|38;4:-60.9|-41.4|51;8:-106.8|-20.8|52");
 });
 
+test("SARSA(λ) on the cliff: traces speed learning, and accumulating traces with a large step size collapse", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Cliff: SARSA vs Q-learning" }).click();
+  const cliff = page.locator("[data-cliff]");
+  await cliff.getByRole("button", { name: "SARSA", exact: true }).click();
+  await cliff.getByRole("button", { name: "Commit & reveal" }).click();
+  const lam = cliff.locator("[data-cliff-lambda]");
+  await expect(lam.locator("[data-cliff-lambda-table]")).toHaveCount(0);
+  await lam.getByRole("button", { name: "It keeps falling off the cliff and rarely learns a route" }).click();
+  await lam.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lam.getByText(/^Correct\./)).toBeVisible();
+  const table = lam.locator("[data-cliff-lambda-table]");
+  await expect(table).toHaveAttribute("data-cliff-lambda-table", "0:46.5|10|-56.0|-20.0|35.9;0.5:36|10|-51.7|-20.0|30.4;0.8:34|10|-51.5|-19.1|31.3;0.9:31|10|-55.3|-25.0|37.8;0.95:34.5|10|-57.5|-26.9|47.3");
+  await expect(lam.locator("[data-cliff-lambda-note]")).toContainText("Fastest here: λ = 0.9 (median episode 31, against 46.5 for one-step SARSA)");
+  await expect(lam.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Reward per episode while learning, by λ");
+  await lam.getByLabel("Traces").selectOption("accumulating");
+  await expect(table).toHaveAttribute("data-cliff-lambda-table", /;0\.95:never\|2\|-96\.6\|-96\.4\|456\.7$/);
+  await lam.getByLabel("Step size α").selectOption("0.2");
+  await expect(table).toHaveAttribute("data-cliff-lambda-table", /^0:78\.5\|10\|.*;0\.95:51\.5\|10\|-79\.7\|-24\.9\|65\.0$/);
+});
+
 test("the maximisation-bias example compares Q-learning with Double Q-learning after a prediction", async ({ page }) => {
   await page.goto("/reinforcement");
   await page.getByRole("button", { name: "Maximisation bias: Double Q-learning" }).click();

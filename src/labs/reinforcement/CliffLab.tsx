@@ -4,6 +4,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
 import { CLIFF_EPSILONS, cliffComparison, cliffNStep, cliffSweep, type CliffRun, type QTable, type QTransition } from "@/lib/algorithms/rl";
+import { TraceBlock } from "./TraceLab";
 import type { Action } from "@/lib/algorithms/mdp";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
@@ -76,6 +77,7 @@ export function CliffLab() {
           <CliffResults m={run.m} q={run.q} sarsa={run.sarsa} expected={run.expected} epsilon={epsilon} decay={decay} />
           <CliffSweepView rows={sweep} />
           <NStepBlock />
+          <TraceBlock />
         </>
       )}
     </div>

@@ -357,6 +357,100 @@ export function cliffNStep(seed = 1, ns: readonly number[] = CLIFF_NSTEPS, epsil
   return ns.map((n) => ({ n, run: summariseCliff(m, nStepSarsa(m, cfg, n)) }));
 }
 
+export type TraceKind = "accumulating" | "replacing";
+
+/**
+ * SARSA(λ) with eligibility traces: every step's TD error δ = R + γQ(S′, A′) − Q(S, A) (no bootstrap past a terminal state)
+ * updates every pair in proportion to its trace e, Q ← Q + αδe, and then all traces decay by γλ. The visited pair's trace
+ * is raised by 1 (accumulating) or set to 1 (replacing) before the update; traces start at 0 in each episode.
+ * With λ = 0 it makes exactly the same choices and updates as sarsa().
+ */
+export function sarsaLambda(m: GridMDP, cfg: QLearningConfig, lambda: number, kind: TraceKind = "replacing"): QLearningResult {
+  const rng = mulberry32(cfg.seed);
+  const Q = emptyQ(m);
+  const episodes: Episode[] = [];
+  let lastTransitions: QTransition[] = [];
+  for (let ep = 0; ep < cfg.episodes; ep++) {
+    const eps = epsilonAt(cfg, ep);
+    const choose = (r: number, c: number): Action => (rng() < eps ? ACTIONS[Math.floor(rng() * 4)] : argmaxQ(Q[key(r, c)], rng));
+    const E = new Map<string, number>(); // "r,c|a" → trace
+    let s: [number, number] = cfg.start;
+    let a = choose(...s);
+    const traj: [number, number][] = [s];
+    const trans: QTransition[] = [];
+    let t = 0,
+      total = 0,
+      done = false;
+    while (!done && t < cfg.maxStepsPerEpisode) {
+      const nx = sampleTransition(m, s[0], s[1], a, rng);
+      done = m.cells[nx.r][nx.c].terminal;
+      total += nx.reward * Math.pow(cfg.gamma, t);
+      const s2: [number, number] = [nx.r, nx.c];
+      const a2 = done ? a : choose(...s2);
+      const oldQ = Q[key(...s)][a];
+      const target = nx.reward + (done ? 0 : cfg.gamma * Q[key(...s2)][a2]);
+      const delta = target - oldQ;
+      const k = `${key(...s)}|${a}`;
+      E.set(k, kind === "accumulating" ? (E.get(k) ?? 0) + 1 : 1);
+      for (const [ek, e] of E) {
+        const [sk, ak] = ek.split("|");
+        Q[sk][ak as Action] += cfg.alpha * delta * e;
+        E.set(ek, e * cfg.gamma * lambda);
+      }
+      trans.push({ s, a, r: nx.reward, s2, terminal: done, target, oldQ, newQ: Q[key(...s)][a] });
+      s = s2;
+      a = a2;
+      traj.push(s);
+      t++;
+    }
+    episodes.push({ index: ep, totalReward: total, steps: t, trajectory: traj, reachedTerminal: done });
+    lastTransitions = trans;
+  }
+  return { Q, episodes, snapshots: [{ episode: cfg.episodes - 1, Q: JSON.parse(JSON.stringify(Q)) }], lastTransitions };
+}
+
+export const LAMBDAS = [0, 0.5, 0.8, 0.9, 0.95] as const;
+export const LAMBDA_SEEDS = 10;
+/** The reward per episode (20-episode moving average) that counts as having learned a route: the safe route scores −17. */
+export const LAMBDA_TARGET = -30;
+export const LAMBDA_CURVE_EPISODES = 150;
+
+export interface LambdaRow {
+  lambda: number;
+  /** seeds whose moving average reached LAMBDA_TARGET within the run */
+  reached: number;
+  /** median episode (1-based) at which the moving average first reached LAMBDA_TARGET; Infinity when half or more never did */
+  median: number;
+  first50: number;
+  last100: number;
+  falls: number;
+  /** moving-average reward per episode, averaged over the seeds, for the first LAMBDA_CURVE_EPISODES episodes */
+  curve: number[];
+}
+
+/** SARSA(λ) on the cliff for each λ over seeds 1…LAMBDA_SEEDS (ε = 0.1, 500 episodes). */
+export function lambdaSweep(kind: TraceKind, alpha: number, lambdas: readonly number[] = LAMBDAS, seeds = LAMBDA_SEEDS, episodes = 500): LambdaRow[] {
+  const m = cliffGrid();
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  return lambdas.map((lambda) => {
+    const runs = Array.from({ length: seeds }, (_, i) =>
+      summariseCliff(m, sarsaLambda(m, { alpha, gamma: CLIFF.gamma, epsilon: 0.1, episodes, maxStepsPerEpisode: 200, start: CLIFF.start, seed: i + 1 }, lambda, kind)),
+    );
+    const hit = runs.map((r) => r.curve.findIndex((v) => v >= LAMBDA_TARGET)).map((i) => (i < 0 ? Infinity : i + 1));
+    const sorted = [...hit].sort((a, b) => a - b);
+    const median = seeds % 2 ? sorted[(seeds - 1) / 2] : (sorted[seeds / 2 - 1] + sorted[seeds / 2]) / 2;
+    return {
+      lambda,
+      reached: hit.filter(Number.isFinite).length,
+      median,
+      first50: mean(runs.map((r) => r.avgFirst)),
+      last100: mean(runs.map((r) => r.avgLast)),
+      falls: mean(runs.map((r) => r.falls)),
+      curve: Array.from({ length: Math.min(LAMBDA_CURVE_EPISODES, episodes) }, (_, e) => mean(runs.map((r) => r.curve[e]))),
+    };
+  });
+}
+
 function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa" | "expected"): QLearningResult {
   const rng = mulberry32(cfg.seed);
   const Q = emptyQ(m);

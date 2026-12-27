@@ -9,7 +9,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon } from "@/lib/algorithms/mdp";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
-import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
+import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
 /** fewest moves from start to a terminal cell, by breadth-first search over open cells */
@@ -517,6 +517,36 @@ describe("question bank", () => {
       expect(r.topVisits.slice(1)).toEqual([7, 522]);
       expect(Math.abs(r.values[2] - truth)).toBeLessThan(0.02);
     }, 60000);
+    it("reinforcement-21: one SARSA(λ) episode with accumulating traces", () => {
+      // an independent replay of the trace rule over a list of steps (s, a, r, terminal); the next step's pair is the bootstrap pair
+      const replay = (steps: { s: string; a: string; r: number; terminal: boolean }[], alpha: number, gamma: number, lambda: number) => {
+        const Q: Record<string, number> = {};
+        const E: Record<string, number> = {};
+        steps.forEach((st, i) => {
+          const k = `${st.s}|${st.a}`;
+          const next = steps[i + 1];
+          const delta = st.r + (st.terminal ? 0 : gamma * (Q[`${next.s}|${next.a}`] ?? 0)) - (Q[k] ?? 0);
+          E[k] = (E[k] ?? 0) + 1;
+          for (const p of Object.keys(E)) {
+            Q[p] = (Q[p] ?? 0) + alpha * delta * E[p];
+            E[p] *= gamma * lambda;
+          }
+        });
+        return Q;
+      };
+      const hand = replay([{ s: "s1", a: "a", r: 0, terminal: false }, { s: "s2", a: "a", r: 0, terminal: false }, { s: "s3", a: "a", r: 10, terminal: true }], 0.5, 1, 0.5);
+      expect(hand["s1|a"]).toBeCloseTo(ans("reinforcement-21"), 12);
+      expect([hand["s2|a"], hand["s3|a"]]).toEqual([2.5, 5]);
+      // sarsaLambda makes the same updates as the replay on a real (random-walk) episode
+      const m = parseGrid(["...G"], { G: 10 }, { gamma: 1, pIntended: 1, stepReward: 0 });
+      const res = sarsaLambda(m, { alpha: 0.5, gamma: 1, epsilon: 0, episodes: 1, maxStepsPerEpisode: 50, start: [0, 0], seed: 1 }, 0.5, "accumulating");
+      const q = replay(res.lastTransitions.map((tr) => ({ s: tr.s.join(","), a: tr.a, r: tr.r, terminal: tr.terminal })), 0.5, 1, 0.5);
+      expect(res.lastTransitions.length).toBeGreaterThan(3);
+      for (const [k, v] of Object.entries(q)) {
+        const [st, a] = k.split("|");
+        expect(res.Q[st][a as "N"]).toBeCloseTo(v, 12);
+      }
+    });
     it("reinforcement-20: a normal posterior after three pulls", () => {
       const p = armPosterior(0.8, 3, 1);
       expect(p.mean).toBeCloseTo(ans("reinforcement-20"), 3);
