@@ -908,6 +908,30 @@ export const FIXED_RULE_ROWS: GrowthRowData[] = [
   },
 ];
 
+/**
+ * Each planned three-way and size test replayed tower by tower: the towers only one choice solved, in seed order (+ the deferring rule,
+ * − the refitted rule). The counts equal the recorded tests; the order is what a runs test reads.
+ */
+export const RUNS_ROWS: { id: string; blocks: number; budget: number; won: number; lost: number; order: string }[] = [
+  { id: "threeway", blocks: 8, budget: 350, won: 30, lost: 6, order: "+++-++-++++++-+++++-+++++++++++++-+-" },
+  { id: "threeway2", blocks: 8, budget: 375, won: 19, lost: 3, order: "++++++++-++++-+-++++++" },
+  { id: "threeway325", blocks: 8, budget: 325, won: 31, lost: 12, order: "++-++++++++-++-+--+++++-+++--+-+-++-++++-++" },
+  { id: "size450", blocks: 9, budget: 450, won: 33, lost: 6, order: "+++++++++--++-++++-+++++-++++++++-+++++" },
+  { id: "size10", blocks: 10, budget: 500, won: 25, lost: 6, order: "+-++-++-+-+-++++++++++++++-++++" },
+  { id: "lowtail7", blocks: 7, budget: 300, won: 15, lost: 3, order: "+++-++++++++++-+-+" },
+];
+
+/**
+ * The fixed-rule growth look (seeds 45443–45942) split by starting h_FF: deferring at one value alone against the 180-seed rule, at 300,
+ * 400 and 500 (deferring-only wins, rule-only wins). Seen seeds, so this only describes where the 1,000-seed set's extra wins came from.
+ */
+export const FIXED_BYFF: { ff: number; deferTowers: number; differ: number; rows: [number, number][] }[] = [
+  { ff: 4, deferTowers: 5, differ: 2, rows: [[0, 1], [0, 1], [0, 1]] },
+  { ff: 5, deferTowers: 6, differ: 5, rows: [[1, 0], [1, 0], [1, 0]] },
+  { ff: 6, deferTowers: 15, differ: 6, rows: [[3, 1], [4, 1], [4, 1]] },
+  { ff: 7, deferTowers: 22, differ: 16, rows: [[3, 2], [5, 0], [7, 0]] },
+];
+
 /** Each size's refitted rule as its tests used it: refitted on seeds 1–180 at 250, with the improved rule's threshold 6.5 on 8 and 9 blocks. */
 export const SIZE_RULES: Record<number, { feature: "ff" | "gc" | "gap" | "ff-gc" | "lmcut-ff"; threshold: number; below: "gc" | "ff" | "lmcut"; above: "gc" | "ff" | "lmcut" }> = {
   7: SIZE7_META.rule,

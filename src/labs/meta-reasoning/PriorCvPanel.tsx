@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { useLab } from "@/hooks/useLab";
 import { useMetaJobs } from "@/hooks/useMetaJobs";
-import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, BOTTOM_LOOK_TEST, BOTTOM_LOOK_BUDGETS, FITTED_LOOK_TEST, FITTED_BUDGET, GROWTH_TEST, GROWTH_TRAINS, FIXED_RULE_TEST, FIXED_RULE_TRAIN, type GrowthReport, type DeferSetsReport, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
+import { type SequentialReplication, type BudgetTryReport, type VariantReport, CURVE_BUDGETS, CURVE_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, MEMBERS, POOL_SEEDS, poolConfigs, type PortfolioParams, type PriorCvReport, type PriorFeature, type PriorKind, type PriorScreen, type PriorTable, type ReplicationRow, type SwitchPointCell, type MetaSweepCell, type MetaSweepPoint, type MarginCell, type MarginPoint, type StagnationCell, type StagnationPoint, type CombinedCell, type CombinedPoint, type CombinedVariant, type EstimateCell, type EstimatePoint, type EstimateVariant, type SplitCell, type SplitPoint, type SplitVariant, type RegimeCell, type RegimePoint, type RegimeVariant, type SelectionCell, type SelectionReplicationCell, type FallbackCell, type PreregisteredReport, type BoundaryReport, type CellLook, type ThreeWayReport, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareReport, SIZE_LOOK_TEST, SIZE_LOOK_BLOCKS, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, SIZE7_TEST, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, BOTTOM_LOOK_TEST, BOTTOM_LOOK_BUDGETS, FITTED_LOOK_TEST, FITTED_BUDGET, GROWTH_TEST, GROWTH_TRAINS, FIXED_RULE_TEST, FIXED_RULE_TRAIN, ORDER_TESTS, type plannedTestOrder, type GrowthReport, type DeferSetsReport, type SizeLookReport, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, type DeferLookReport, type ReconsiderReport, type RoadReport, type SplitStartCell, pricedMean, breakEvenPrice, type SelectionRow, REGIME_VARIANTS, signTestP, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop } from "@/lib/algorithms/portfolio";
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
@@ -12,7 +12,7 @@ import { SELECTION_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -63,7 +63,7 @@ export const clearOf = (r: PriorCvReport, method: "normal" | "bootstrap" = "norm
 /** A notebook entry holding a selection test's outcome: counts for a sign-test report, looks for a sequential one. */
 
 export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; params: PortfolioParams }) {
-  const { t } = useT();
+  const { t, tb } = useT();
   const lab = useLab("meta-reasoning");
   const jobs = useMetaJobs();
   const [res, setRes] = useState<{ report: PriorCvReport; key: string } | null>(null);
@@ -165,6 +165,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [growth, setGrowth] = useState<{ report: GrowthReport; key: string; prediction: GrowthPrediction } | null>(null);
   const [growthPrediction, setGrowthPrediction] = useState<GrowthPrediction | "">("");
   const [growthFixed, setGrowthFixed] = useState(false);
+  const [orderId, setOrderId] = useState("size10");
+  const [orderPrediction, setOrderPrediction] = useState<OrderPrediction | "">("");
+  const [orderRun, setOrderRun] = useState<{ row: ReturnType<typeof plannedTestOrder>; key: string; prediction: OrderPrediction } | null>(null);
   const [otherBlocks, setOtherBlocks] = useState<10 | 7>(10);
   const [otherSize, setOtherSize] = useState<{ report: SizeLookReport; key: string; prediction: SizePrediction } | null>(null);
   const [otherPrediction, setOtherPrediction] = useState<SizePrediction | "">("");
@@ -641,6 +644,17 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
     setSetsRun("fitted");
     jobs.run({ kind: "selectsets", cfg, seeds: Array.from({ length: FITTED_LOOK_TEST[1] - FITTED_LOOK_TEST[0] + 1 }, (_, i) => i + FITTED_LOOK_TEST[0]), params, test: FITTED_LOOK_TEST, blocks: fittedBlocks, rule: "fitted" }).then(
       (r) => r.kind === "selectsets" && setFittedLook({ report: r.report, key: k, prediction: pred }),
+      (e: Error) => e.message !== "cancelled" && setError(e.message),
+    );
+  };
+  const runOrder = () => {
+    if (orderPrediction === "") return;
+    setError(null);
+    const k = `${msKey}|${orderId}`,
+      pred = orderPrediction,
+      x = ORDER_TESTS[orderId];
+    jobs.run({ kind: "selectorder", cfg, seeds: Array.from({ length: x.test[1] - x.test[0] + 1 }, (_, i) => i + x.test[0]), params, id: orderId }).then(
+      (r) => r.kind === "selectorder" && setOrderRun({ row: r.row, key: k, prediction: pred }),
       (e: Error) => e.message !== "cancelled" && setError(e.message),
     );
   };
@@ -3396,6 +3410,49 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {growth && growth.key === `${msKey}|${growthFixed}` && <GrowthView rows={growth.report.rows.map((r) => ({ ...r, cells: r.cells.map((c): [number, number, number] => [c.ff, c.rescued, c.lost]) }))} prediction={growth.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-order>
+            <p className="text-xs text-muted">
+              {t(
+                `A check on the sign test's assumption: replay one planned test tower by tower (seeds ${ORDER_TESTS[orderId].test[0]}–${ORDER_TESTS[orderId].test[1]}) and read the towers only one choice solved in seed order. If neighbouring seeds gave related towers, wins and losses would come in streaks. The runs test counts the streaks. Up to about twelve minutes in the background worker for the largest test.`,
+                `检查符号检验的假设：逐塔重演一次计划检验（种子 ${ORDER_TESTS[orderId].test[0]}–${ORDER_TESTS[orderId].test[1]}），按种子顺序读出只有一种选择能解出的塔。如果相邻种子给出相关的塔，胜负就会成串出现。游程检验 (runs test) 统计这些串。最大的检验在后台线程 (worker) 中约需十二分钟。`,
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span>{t("Planned test", "计划检验")}</span>
+              <select className={`${selectClass} max-w-full`} value={orderId} onChange={(e) => setOrderId(e.target.value)} aria-label={t("Planned test to replay", "要重演的计划检验")}>
+                {Object.keys(ORDER_TESTS).map((id) => (
+                  <option key={id} value={id}>
+                    {tb(ORDER_LABEL[id])}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("Wins and losses in seed order will…", "按种子顺序，胜负会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={orderPrediction} onChange={(e) => setOrderPrediction(e.target.value as OrderPrediction | "")} aria-label={t("Seed-order prediction", "种子顺序预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="streaks">{t("come in streaks", "成串出现")}</option>
+                <option value="none">{t("look like a random order", "看起来像随机顺序")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={runOrder} disabled={running || orderPrediction === ""}>
+                {jobs.running === "selectorder" ? t("Running…", "运行中…") : t("▶ Replay in seed order", "▶ 按种子顺序重演")}
+              </button>
+              {jobs.running === "selectorder" && (
+                <button className={buttonClass} onClick={jobs.cancel}>
+                  {t("■ Stop", "■ 停止")}
+                </button>
+              )}
+              {jobs.running === "selectorder" && jobs.progress && (
+                <span className="font-mono text-[11px] text-muted" aria-live="polite">
+                  {jobs.progress.done} / {jobs.progress.total}
+                </span>
+              )}
+            </div>
+            {orderRun && orderRun.key === `${msKey}|${orderId}` && <RunsView rows={[orderRun.row]} prediction={orderRun.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-defer>
             <p className="text-xs text-muted">

@@ -2479,11 +2479,11 @@ export interface DeferSetsReport {
   cfg: LeagueInstanceConfig;
   rule: SelectStump;
   instances: number;
-  sets: { name: string; defer: number[]; deferTowers: number; differ: number; rows: { budget: number; threeOnly: number; ruleOnly: number }[] }[];
+  sets: { name: string; defer: number[]; deferTowers: number; differ: number; rows: { budget: number; threeOnly: number; ruleOnly: number; order?: string }[] }[];
 }
 
 /** Several deferral sets against the same refitted rule on the same fresh towers, measured once. */
-export function selectionDeferSets(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets: number[], test: [number, number], sets: { name: string; defer: number[] }[], threshold: number | null = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void): DeferSetsReport {
+export function selectionDeferSets(cfg: LeagueInstanceConfig, p: PortfolioParams, budgets: number[], test: [number, number], sets: { name: string; defer: number[] }[], threshold: number | null = TRY3_THRESHOLD, train: [number, number] = [1, 180], onProgress?: (done: number, total: number) => void, withOrder = false): DeferSetsReport {
   const total = train[1] - train[0] + 1 + (test[1] - test[0] + 1);
   let done = 0;
   const tick = () => onProgress?.(++done, total);
@@ -2510,7 +2510,14 @@ export function selectionDeferSets(cfg: LeagueInstanceConfig, p: PortfolioParams
         differ: te.filter((m) => threeOf(m) !== ruleOf(m)).length,
         rows: budgets.map((b) => {
           const ok = (m: MemberMeasure, x: MemberId) => m.solved[x] && m.total![x] < b;
-          return { budget: b, threeOnly: te.filter((m) => ok(m, threeOf(m)) && !ok(m, ruleOf(m))).length, ruleOnly: te.filter((m) => !ok(m, threeOf(m)) && ok(m, ruleOf(m))).length };
+          const row = { budget: b, threeOnly: te.filter((m) => ok(m, threeOf(m)) && !ok(m, ruleOf(m))).length, ruleOnly: te.filter((m) => !ok(m, threeOf(m)) && ok(m, ruleOf(m))).length };
+          if (!withOrder) return row;
+          // the towers where exactly one of the two choices solves, in seed order: + for the deferring rule, − for the refitted rule
+          const order = te
+            .filter((m) => ok(m, threeOf(m)) !== ok(m, ruleOf(m)))
+            .map((m) => (ok(m, threeOf(m)) ? "+" : "-"))
+            .join("");
+          return { ...row, order };
         }),
       };
     }),
@@ -2621,6 +2628,23 @@ export const FIXED_RULE_TRAIN = 180;
 /** The growth look with one factor changed at a time: the rule and prior stay fitted on seeds 1–180, and only the set is refitted on 1–n. */
 export const fixedRuleGrowthLook = (base: LeagueInstanceConfig, p: PortfolioParams, blocks: number, trains = GROWTH_TRAINS, test: [number, number] = FIXED_RULE_TEST, onProgress?: (done: number, total: number) => void): GrowthReport =>
   fittedGrowthLook(base, p, blocks, trains, test, BOTTOM_LOOK_BUDGETS, onProgress, FIXED_RULE_TRAIN);
+
+/** The planned three-way and size tests, as each was run: tower size, budget, seeds, deferral set and threshold (null keeps the refit). */
+export const ORDER_TESTS: Record<string, { blocks: number; budget: number; test: [number, number]; defer: number[]; threshold: number | null }> = {
+  threeway: { blocks: 8, budget: THREEWAY_BUDGET, test: THREEWAY_TEST, defer: [7], threshold: TRY3_THRESHOLD },
+  threeway2: { blocks: 8, budget: THREEWAY2_BUDGET, test: THREEWAY2_TEST, defer: [7], threshold: TRY3_THRESHOLD },
+  threeway325: { blocks: 8, budget: THREEWAY325_BUDGET, test: THREEWAY325_TEST, defer: [7], threshold: TRY3_THRESHOLD },
+  size450: { blocks: 9, budget: SIZE_TEST_BUDGET, test: SIZE_TEST, defer: [7], threshold: TRY3_THRESHOLD },
+  size10: { blocks: 10, budget: SIZE10_TEST_BUDGET, test: SIZE10_PLANNED, defer: [7], threshold: null },
+  lowtail7: { blocks: 7, budget: LOWTAIL_TEST_BUDGET, test: LOWTAIL_PLANNED, defer: LOWTAIL_DEFER, threshold: null },
+};
+/** Replay one planned test tower by tower: its counts and the order of its decisive towers (+ deferring rule, − refitted rule). */
+export function plannedTestOrder(base: LeagueInstanceConfig, p: PortfolioParams, id: string, onProgress?: (done: number, total: number) => void): { id: string; blocks: number; budget: number; won: number; lost: number; order: string } {
+  const x = ORDER_TESTS[id];
+  const r = selectionDeferSets(sizeConfigOf(base, x.blocks), p, [x.budget], x.test, [{ name: id, defer: x.defer }], x.threshold, [1, 180], onProgress, true);
+  const row = r.sets[0].rows[0];
+  return { id, blocks: x.blocks, budget: x.budget, won: row.threeOnly, lost: row.ruleOnly, order: row.order! };
+}
 
 export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
 export const DEFER_LOOK_BUDGETS = [400, 450, 500];

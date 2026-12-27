@@ -1,8 +1,8 @@
 import { mulberry32 } from "@/lib/random/rng";
 import { describe, expect, it } from "vitest";
-import { fixedRuleGrowthLook, FIXED_RULE_TEST, fittedGrowthLook, GROWTH_TEST, GROWTH_TRAINS, selectionDeferSets, fittedDeferSet, fittedSetLook, FITTED_LOOK_TEST, bottomShareSet, bottomShareLook, ownDeferSet, sizeConfigOf, BOTTOM_LOOK_TEST, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, sizeCfg, SIZE10_TEST, SIZE7_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, startFFCounts, selectionDeferLook, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, selectionSizeLook, sizeLookCfg, SIZE_LOOK_TEST, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, selectionBudgetAware, AWARE_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
+import { plannedTestOrder, ORDER_TESTS, fixedRuleGrowthLook, FIXED_RULE_TEST, fittedGrowthLook, GROWTH_TEST, GROWTH_TRAINS, selectionDeferSets, fittedDeferSet, fittedSetLook, FITTED_LOOK_TEST, bottomShareSet, bottomShareLook, ownDeferSet, sizeConfigOf, BOTTOM_LOOK_TEST, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, sizeCfg, SIZE10_TEST, SIZE7_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, LOWTAIL_TEST, LOWTAIL_DEFER, startFFCounts, selectionDeferLook, DEFER_LOOK_TEST, DEFER_LOOK_BUDGETS, selectionSizeLook, sizeLookCfg, SIZE_LOOK_TEST, SIZE_LOOK_BUDGETS, SIZE_TEST, SIZE_TEST_BUDGET, selectionBudgetAware, AWARE_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, selectionThreeWay, THREEWAY_BUDGET, THREEWAY_TEST, selectionCellLook, cellCounts, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, CURVE_BUDGETS, CURVE_TEST, TRY3_TEST, TRY3_THRESHOLD, selectionVariant, DEFAULT_PORTFOLIO, MEMBERS, combinedReplication, estimateReplication, oracleGap, selectionCells, selectionReplication, selectionFallbackCells, preregisteredSelectionCell, selectionSplitStartCells, pricedMean, breakEvenPrice, trainSelectStump, signTestPower, seedsForPower, sequentialSignTest, sequentialOperating, peekingStop, POWERED_TEST, REPLICATION_TEST, FIFTH_TEST, TRY2_BUDGET, TRY2_TEST, selectionAtBudget, SEQUENTIAL_START, sequentialReplication, selectionBudgetBoundary, selectionReconsider, selectionDomains, roadSelection, pricedPrior, regimeLarger, splitReplication, regimeSweep, signTestP, measureMembers, marginSweepReplication, stagnationSweepReplication, metaSweepReplication, type MetaSweepPoint, priorScreenAll, priorScreenFeatures, switchPointReplication, ResumableSearch, binOf, instanceFeature, learnPrior, bootstrapCI, priorReplication, meanCI, poolConfigs, portfolioBatch, priorCrossValidation, runPortfolio } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { FIXED_RULE_ROWS, GROWTH_ROWS, LOWTAIL_BYFF, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, SIZE_FF_COUNTS, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, LOWTAIL_BYFF, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, SIZE_FF_COUNTS, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, SIZE7_META, SIZE7_ROWS, SIZE7_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { leagueInstance, type LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { groundReachable, toProblem } from "@/lib/algorithms/schemas";
 import { plan, planCost, simulatePlan, satisfiesGoal } from "@/lib/algorithms/planning";
@@ -1043,6 +1043,28 @@ describe("try 3: h_FF = 6 moved to the other side of the split, and the estimati
     expect(r.instances).toBe(FIXED_RULE_TEST[1] - FIXED_RULE_TEST[0] + 1);
     expect(r.rows.map((x) => ({ ...x, cells: x.cells.map((c) => [c.ff, c.rescued, c.lost]) }))).toEqual(FIXED_RULE_ROWS);
   });
+
+  it("the replayed tests' recorded orders agree with the recorded counts, and the fixed-rule split adds up to the look", () => {
+    const alias: Record<string, string> = { threeway: "threeway1" };
+    for (const r of RUNS_ROWS) {
+      const rec = IMPROVED_TESTS.find((x) => x.id === (alias[r.id] ?? r.id))!;
+      expect([r.won, r.lost]).toEqual([rec.rescued, rec.lost]);
+      expect([[...r.order].filter((c) => c === "+").length, [...r.order].filter((c) => c === "-").length]).toEqual([r.won, r.lost]);
+      expect(ORDER_TESTS[r.id].test).toEqual(rec.seeds);
+      expect([ORDER_TESTS[r.id].blocks, ORDER_TESTS[r.id].budget]).toEqual([r.blocks, r.budget]);
+    }
+    // each tower's choice changes only at its own h_FF, so the split adds up to the 1,000-seed set [4–7] and h_FF 7 alone is the tested set
+    const g = FIXED_RULE_ROWS.find((x) => x.train === 1000)!;
+    expect(g.defer).toEqual(FIXED_BYFF.map((x) => x.ff));
+    expect([0, 1, 2].map((i) => FIXED_BYFF.reduce((a, x) => [a[0] + x.rows[i][0], a[1] + x.rows[i][1]], [0, 0]))).toEqual(g.sets[0].rows.map((r) => [r.threeOnly, r.ruleOnly]));
+    expect(FIXED_BYFF.find((x) => x.ff === 7)!.rows).toEqual(g.sets[1].rows.map((r) => [r.threeOnly, r.ruleOnly]));
+    expect(FIXED_BYFF.reduce((a, x) => a + x.deferTowers, 0)).toBe(g.sets[0].deferTowers);
+  });
+
+  for (const id of ["lowtail7", "size10", "size450"])
+    it(`the ${id} planned test replayed tower by tower: the same counts, and the order the runs test reads`, { timeout: 3000000 }, () => {
+      expect(plannedTestOrder(blocks6, p, id)).toEqual(RUNS_ROWS.find((r) => r.id === id));
+    });
 
   it("h_FF at the start, counted on each size's look seeds, matches the recorded counts and each look's h_FF = 7 towers", { timeout: 600000 }, () => {
     const seedsOf: Record<number, [number, number]> = { 7: SIZE7_TEST, 8: IMPROVED_CURVE_TEST, 9: SIZE_LOOK_TEST, 10: SIZE10_TEST };

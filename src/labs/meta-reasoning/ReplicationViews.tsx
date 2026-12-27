@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
-import { SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, DEFER_LOOK_TEST, type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST, SIZE_TEST, SIZE_TEST_BUDGET, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
+import { BOTTOM_LOOK_BUDGETS, FIXED_RULE_TEST, SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, DEFER_LOOK_TEST, type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST, SIZE_TEST, SIZE_TEST_BUDGET, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
 import { seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
+import { runsTest } from "@/lib/statistics/runs";
 import { SEED_LEDGER, ledgerClashes, ledgerTotals, type LedgerEntry, type LedgerKind } from "@/data/seedLedger";
-import { SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { FIXED_BYFF, SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, sequenceBudget, shrinkEvidence, shrinkSweep, sprtCapCurve, sprtStopEstimate, stopEstimateCheck, stopEstimateCurve } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
@@ -2621,6 +2622,125 @@ export function SeedLedgerView({ ledger = SEED_LEDGER }: { ledger?: LedgerEntry[
         </div>
       </details>
     </figure>
+  );
+}
+
+/** Short names for the replayed planned tests. */
+export const ORDER_LABEL: Record<string, { en: string; zh: string }> = {
+  threeway: { en: "three-way rule, 8 blocks, 350", zh: "三向规则，8 块，350" },
+  threeway2: { en: "three-way rule, 8 blocks, 375", zh: "三向规则，8 块，375" },
+  threeway325: { en: "three-way rule, 8 blocks, 325", zh: "三向规则，8 块，325" },
+  size450: { en: "9 blocks, 450", zh: "9 块，450" },
+  size10: { en: "10 blocks, 500", zh: "10 块，500" },
+  lowtail7: { en: "7 blocks low end, 300", zh: "7 块低端，300" },
+};
+export type OrderPrediction = "streaks" | "none";
+/** Clustered if any test's few-runs tail is below 5%. */
+export const orderOutcome = (rows: { order: string }[]): OrderPrediction => (rows.some((r) => runsTest(r.order).pFew < 0.05) ? "streaks" : "none");
+
+/** The planned tests' decisive towers in seed order, with the runs test on each (does a win make the next tower's win more likely?). */
+export function RunsView({ rows, prediction }: { rows: { id: string; blocks: number; budget: number; won: number; lost: number; order: string }[]; prediction?: OrderPrediction }) {
+  const { t, tb } = useT();
+  const tests = rows.map((r) => ({ ...r, rt: runsTest(r.order) }));
+  const outcome = orderOutcome(rows);
+  const ok = prediction === undefined || prediction === outcome;
+  const minFew = Math.min(...tests.map((x) => x.rt.pFew));
+  const fewer = tests.filter((x) => x.rt.runs < x.rt.expected).length;
+  return (
+    <div className="space-y-1" data-runs={tests.map((x) => `${x.id}:${x.rt.runs}`).join("|")} data-runs-verdict={outcome}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Planned test", "计划检验")}</th>
+              <th className="py-1 pr-2 text-right font-normal">+ / −</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Runs", "游程")}</th>
+              <th className="py-1 text-right font-normal">{t("p (few runs)", "p（游程少）")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tests.map((x) => (
+              <tr key={x.id} className="border-b border-line/50 align-baseline" data-runs-row={x.id}>
+                <td className="py-1 pr-2">
+                  {tb(ORDER_LABEL[x.id] ?? { en: x.id, zh: x.id })}
+                  <span className="block break-all font-mono text-[11px] leading-tight tracking-tight text-muted" aria-label={t(`order: ${x.won} wins and ${x.lost} losses`, `顺序：${x.won} 胜 ${x.lost} 负`)}>
+                    {x.order.replace(/-/g, "−")}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                  {x.won} / {x.lost}
+                </td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                  {x.rt.runs} <span className="text-muted">({round(x.rt.expected, 1)})</span>
+                </td>
+                <td className={`whitespace-nowrap py-1 text-right font-mono ${x.rt.pFew < 0.05 ? "text-warn" : ""}`}>{round(x.rt.pFew, 2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={ok ? "text-xs" : "text-xs text-warn"}>
+        {t(
+          `Each row replays one planned test tower by tower and lists the towers only one choice solved, in seed order (+ the deferring rule, − the refitted rule); the counts equal the recorded tests. A run is a streak of one sign. If neighbouring seeds gave related towers, wins and losses would bunch and there would be fewer runs than a random order gives (in brackets). ${outcome === "none" ? `No test has fewer runs than chance would readily give: the smallest one-sided p is ${round(minFew, 2)}, and ${fewer} of ${tests.length} tests have fewer runs than expected, as chance would have it.` : "At least one test has fewer runs than chance readily gives, so its p-value may be too small."}${prediction === undefined ? "" : ok ? " As you predicted." : " Not what you predicted."} This checks one kind of dependence only; it cannot show the towers are independent.`,
+          `每一行把一次计划检验逐塔重演，并按种子顺序列出只有一种选择能解出的塔（+ 表示延迟规则，− 表示重新拟合的规则）；计数与记录的检验一致。一个游程 (run) 是同一符号的一串。如果相邻种子给出相关的塔，胜负就会扎堆，游程会比随机顺序给出的（括号中）更少。${outcome === "none" ? `没有任何检验的游程少到随机难以给出：最小的单侧 p 为 ${round(minFew, 2)}，${tests.length} 次检验中有 ${fewer} 次游程少于期望，这与随机情况相符。` : "至少有一次检验的游程少于随机通常给出的数量，所以它的 p 值可能偏小。"}${prediction === undefined ? "" : ok ? "与你的预测一致。" : "与你的预测不同。"}这只检查一种依赖；它不能证明这些塔相互独立。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Where the 1,000-seed fixed-rule set's extra wins came from, and what a test of [4–7] against h_FF = 7 alone would cost. */
+export function lowEndSplit(budget = 500) {
+  const i = BOTTOM_LOOK_BUDGETS.indexOf(budget);
+  const below = FIXED_BYFF.filter((x) => x.ff !== 7);
+  const won = below.reduce((a, x) => a + x.rows[i][0], 0);
+  const lost = below.reduce((a, x) => a + x.rows[i][1], 0);
+  const plan = deferTestSize({ budget, wideOnly: won, narrowOnly: lost }, FIXED_RULE_TEST[1] - FIXED_RULE_TEST[0] + 1);
+  const largest = Math.max(...SEED_LEDGER.filter((x) => x.kind === "test").map((x) => x.seeds[1] - x.seeds[0] + 1));
+  const net = 1000 * plan.rate * (2 * plan.share - 1);
+  return { budget, won, lost, n: plan.n, share: plan.share, rate: plan.rate, largest, net, worth: plan.n !== null && plan.n <= largest };
+}
+export function LowEndSplitView() {
+  const { t } = useT();
+  const s = lowEndSplit();
+  const budgets = BOTTOM_LOOK_BUDGETS;
+  return (
+    <div className="space-y-1" data-lowend-split={FIXED_BYFF.map((x) => `${x.ff}:${x.rows[budgets.indexOf(s.budget)].join("/")}`).join("|")} data-lowend-n={`${s.n ?? "—"}|${s.worth ? "test" : "no"}`}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[22rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Start h_FF", "起点 h_FF")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Towers", "塔")}</th>
+              {budgets.map((b) => (
+                <th key={b} className="py-1 pr-2 text-right font-normal">
+                  {b}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {FIXED_BYFF.map((x) => (
+              <tr key={x.ff} className="border-b border-line/50" data-lowend-row={x.ff}>
+                <td className="py-1 pr-2 font-mono">{x.ff}</td>
+                <td className="py-1 pr-2 text-right font-mono">{x.deferTowers}</td>
+                {x.rows.map((r, i) => (
+                  <td key={i} className={`py-1 pr-2 text-right font-mono ${r[0] > r[1] ? "text-solution" : r[0] < r[1] ? "text-warn" : ""}`}>
+                    {r[0]}/{r[1]}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `[4–7] and h_FF = 7 alone make the same choice everywhere but h_FF 4 to 6, so their head-to-head at ${s.budget} is the sum of those rows: ${s.won} towers to ${s.lost}. ${s.n === null ? "Too few to plan a test on." : `Shrunk with a = 4 to a share of ${round(s.share, 2)}, with ${round(1000 * s.rate, 1)} decisive towers per 1,000 seeds, a planned test at 80% power would need about ${s.n.toLocaleString("en-US")} fresh seeds for an expected net gain of ${round(s.net, 1)} towers per 1,000. ${s.worth ? `That is within the size of earlier tests (the largest used ${s.largest.toLocaleString("en-US")}).` : `That is more than any planned test so far (the largest used ${s.largest.toLocaleString("en-US")}), for that small a gain, so it is not worth running.`}`} Seen seeds: this only describes the look.`,
+          `[4–7] 与只在 h_FF = 7 让步除了 h_FF 4 到 6 之外在各处做相同的选择，所以它们在 ${s.budget} 下的正面比较就是这几行之和：${s.won} 座对 ${s.lost} 座。${s.n === null ? "太少，无法据此计划检验。" : `以 a = 4 收缩到比例 ${round(s.share, 2)}，每 1,000 个种子有 ${round(1000 * s.rate, 1)} 座决定性的塔，一次 80% 功效的计划检验大约需要 ${s.n.toLocaleString("en-US")} 个新种子，期望净收益为每 1,000 个种子 ${round(s.net, 1)} 座塔。${s.worth ? `这在以往检验的规模之内（最大的一次用了 ${s.largest.toLocaleString("en-US")} 个）。` : `这比迄今任何一次计划检验都多（最大的一次用了 ${s.largest.toLocaleString("en-US")} 个），而收益这么小，所以不值得做。`}`}种子已看过：这只描述这次观察。`,
+        )}
+      </p>
+    </div>
   );
 }
 

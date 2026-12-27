@@ -755,4 +755,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("A comparison can credit a difference to one factor only if the other factors are held fixed.", "只有当其他因素保持不变时，比较才能把差异归因于某一个因素。"),
     misconception: B("If an outcome does not improve as a setting grows, the setting does not matter.", "如果结果没有随某个设置增大而改善，这个设置就不重要。"),
   },
+  {
+    id: "meta-reasoning-31",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "failure"],
+    prompt: B(
+      "Each planned test counted the towers only one choice solved and used a sign test on the counts. A runs test on the same towers, taken in seed order, finds that wins and losses are no more clustered than a random order would give. What does that result support?",
+      "每次计划检验都统计只有一种选择能解出的塔，并对计数做符号检验 (sign test)。在同样的塔上按种子顺序做游程检验 (runs test)，发现胜负的聚集程度并不比随机顺序更高。这个结果支持什么？",
+    ),
+    options: [
+      B("That one kind of dependence the sign test rules out, neighbouring seeds giving related outcomes, does not show up; it cannot prove the towers are independent", "符号检验所排除的一种依赖，即相邻种子给出相关结果，没有出现；它不能证明这些塔相互独立"),
+      B("That the deferring rule wins more often than it loses, since few runs mean many wins", "延迟规则赢的次数多于输的次数，因为游程少意味着赢得多"),
+      B("That the sign test's p-value is now exact, since independence has been shown", "符号检验的 p 值现在是精确的，因为独立性已经被证明"),
+      B("Nothing, because the sign test does not assume independence when there are many towers", "什么也不支持，因为塔很多时符号检验并不假设独立"),
+    ],
+    answer: 0,
+    why: B(
+      "The sign test treats each disagreeing tower as a separate fair coin under the null hypothesis. If nearby seeds produced related towers, wins and losses would come in streaks, the effective sample would be smaller, and the p-value too small. The runs test looks for exactly that kind of streak in seed order. Not finding streaks is reassuring, but other dependence (two towers far apart sharing a structure) would not show up in seed order at all.",
+      "在零假设下，符号检验把每座结果不同的塔当作一枚独立的公平硬币。如果相近的种子产生相关的塔，胜负就会成串出现，有效样本会变小，p 值也会过小。游程检验正是在种子顺序中寻找这种成串现象。没有发现成串是令人放心的，但其他依赖（相隔很远的两座塔共享某种结构）在种子顺序中根本不会显现。",
+    ),
+    whyNot: B(
+      "Whether the rule wins more often is the sign test's question; the runs test ignores the totals and looks only at the order. A test that finds nothing cannot prove an assumption, so the p-value is not made exact. And the sign test assumes independence at every sample size; large samples do not remove that assumption.",
+      "规则是否赢得更多是符号检验的问题；游程检验不看总数，只看顺序。一个什么也没发现的检验不能证明一个假设，所以 p 值并没有因此变得精确。符号检验在任何样本量下都假设独立；大样本并不能免除这个假设。",
+    ),
+    assumption: B("The sign test's p-value assumes the towers it counts are independent of one another.", "符号检验的 p 值假设它所计数的塔彼此独立。"),
+    misconception: B("A check that finds no problem proves the assumption it checks.", "一个没有发现问题的检查就证明了它所检查的假设。"),
+  },
 ];

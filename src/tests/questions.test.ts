@@ -17,6 +17,7 @@ import { partialOrderPlan } from "@/lib/algorithms/pop";
 import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
+import { runsTest } from "@/lib/statistics/runs";
 import { GROWTH_TEST, FITTED_LOOK_TEST, LOWTAIL_TEST, LOWTAIL_TEST_BUDGET, THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
 import { GROWTH_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, LOWTAIL_ROWS, SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
@@ -240,8 +241,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are thirty, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30].map((n) => `meta-reasoning-${n}`));
+  it("are thirty-one, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -353,6 +354,10 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(GROWTH_ROWS[1].rule.threshold).toBe(Infinity);
     expect(GROWTH_TEST).toEqual([44943, 45442]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-30")!.answer).toBe(0);
+    // question 31: the runs test reads only the order (the same counts in two orders give different runs), and a streak is flagged
+    expect([runsTest("+++---").runs, runsTest("+-+-+-").runs]).toEqual([2, 6]);
+    expect(runsTest("+".repeat(12) + "-".repeat(6) + "+".repeat(12)).pFew).toBeLessThan(0.001);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-31")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);
