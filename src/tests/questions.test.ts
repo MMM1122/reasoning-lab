@@ -7,7 +7,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
 import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate } from "@/lib/algorithms/rl";
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
@@ -255,6 +255,15 @@ describe("question bank", () => {
       };
       expect(sarsaUpdate(mk(), [0, 0], "E", -1, [0, 1], "N", false, 0.5, 1).newQ).toBeCloseTo(ans("reinforcement-10"), 12);
       expect(qUpdate(mk(), [0, 0], "E", -1, [0, 1], false, 0.5, 1).newQ).toBeCloseTo(-4, 12);
+    });
+    it("reinforcement-11: one Expected SARSA update with ε = 0.2", () => {
+      const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
+      const Q = emptyQ(m);
+      Q["0,0"].E = -5;
+      Q["0,1"] = { N: -4, E: -2, S: -10, W: -6 };
+      expect(expectedSarsaUpdate(Q, [0, 0], "E", -1, [0, 1], false, 0.5, 1, 0.2).newQ).toBeCloseTo(ans("reinforcement-11"), 12);
+      // the distractor that gives the greedy action only 1 − ε
+      expect(-5 + 0.5 * (-1 + 0.8 * -2 + 0.2 * ((-4 - 10 - 6) / 3) + 5)).toBeCloseTo(-4.4667, 4);
     });
   });
 });

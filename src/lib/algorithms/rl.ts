@@ -78,6 +78,14 @@ export interface QLearningConfig {
   maxStepsPerEpisode: number;
   start: [number, number];
   seed: number;
+  /** when set, ε falls in a straight line from its value in the first episode to 0 in the last */
+  epsilonDecay?: boolean;
+}
+
+/** The exploration rate used in episode ep (counted from 0). */
+export function epsilonAt(cfg: Pick<QLearningConfig, "epsilon" | "episodes" | "epsilonDecay">, ep: number): number {
+  if (!cfg.epsilonDecay || cfg.episodes <= 1) return cfg.epsilon;
+  return (cfg.epsilon * (cfg.episodes - 1 - ep)) / (cfg.episodes - 1);
 }
 
 export type QTable = Record<string, Record<Action, number>>;
@@ -163,6 +171,20 @@ export function sarsaUpdate(Q: QTable, s: [number, number], a: Action, r: number
   return { s, a, r, s2, terminal, target, oldQ, newQ };
 }
 
+/**
+ * Expected SARSA update: the target averages Q(s′,·) over the ε-greedy policy instead of using one sampled next action,
+ * r + γ[(1 − ε) max Q(s′,·) + ε · mean Q(s′,·)], or r at a terminal transition.
+ */
+export function expectedSarsaUpdate(Q: QTable, s: [number, number], a: Action, r: number, s2: [number, number], terminal: boolean, alpha: number, gamma: number, epsilon: number): QTransition {
+  const oldQ = Q[key(...s)][a];
+  const q2 = Q[key(...s2)];
+  const mean = ACTIONS.reduce((t, b) => t + q2[b], 0) / ACTIONS.length;
+  const target = terminal ? r : r + gamma * ((1 - epsilon) * maxQ(q2) + epsilon * mean);
+  const newQ = oldQ + alpha * (target - oldQ);
+  Q[key(...s)][a] = newQ;
+  return { s, a, r, s2, terminal, target, oldQ, newQ };
+}
+
 /** A small cliff walk: the bottom row between start and goal is a cliff (−100, episode ends); every step costs 1; moves are deterministic. */
 export const CLIFF = { layout: ["........", "........", "........", ".PPPPPPG"], rewards: { P: -100, G: 0 }, gamma: 1, pIntended: 1, stepReward: -1, start: [3, 0] as [number, number] };
 
@@ -193,9 +215,9 @@ export interface CliffRun {
 }
 
 /** Q-learning and SARSA on the same cliff with the same settings and seed. */
-export function cliffComparison(seed = 1, episodes = 500, epsilon = 0.1, alpha = 0.5): { m: GridMDP; q: CliffRun; sarsa: CliffRun } {
+export function cliffComparison(seed = 1, episodes = 500, epsilon = 0.1, alpha = 0.5, epsilonDecay = false): { m: GridMDP; q: CliffRun; sarsa: CliffRun; expected: CliffRun } {
   const m = parseGrid(CLIFF.layout, CLIFF.rewards, { gamma: CLIFF.gamma, pIntended: CLIFF.pIntended, stepReward: CLIFF.stepReward });
-  const cfg = { alpha, gamma: CLIFF.gamma, epsilon, episodes, maxStepsPerEpisode: 200, start: CLIFF.start, seed };
+  const cfg = { alpha, gamma: CLIFF.gamma, epsilon, episodes, maxStepsPerEpisode: 200, start: CLIFF.start, seed, epsilonDecay };
   const summarise = (res: QLearningResult): CliffRun => {
     const rewards = res.episodes.map((e) => e.totalReward);
     const tail = rewards.slice(-100);
@@ -209,7 +231,17 @@ export function cliffComparison(seed = 1, episodes = 500, epsilon = 0.1, alpha =
       }),
     };
   };
-  return { m, q: summarise(qLearning(m, cfg)), sarsa: summarise(sarsa(m, cfg)) };
+  return { m, q: summarise(qLearning(m, cfg)), sarsa: summarise(sarsa(m, cfg)), expected: summarise(expectedSarsa(m, cfg)) };
+}
+
+export const CLIFF_EPSILONS = [0, 0.05, 0.1, 0.2] as const;
+
+/** Reward per episode over the last 100 episodes for the three methods at each ε (fixed, seed 1, 500 episodes). */
+export function cliffSweep(seed = 1, epsilons: readonly number[] = CLIFF_EPSILONS): { epsilon: number; q: number; sarsa: number; expected: number }[] {
+  return epsilons.map((epsilon) => {
+    const c = cliffComparison(seed, 500, epsilon, 0.5);
+    return { epsilon, q: c.q.avgLast, sarsa: c.sarsa.avgLast, expected: c.expected.avgLast };
+  });
 }
 
 export function qLearning(m: GridMDP, cfg: QLearningConfig): QLearningResult {
@@ -221,7 +253,12 @@ export function sarsa(m: GridMDP, cfg: QLearningConfig): QLearningResult {
   return tdControl(m, cfg, "sarsa");
 }
 
-function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa"): QLearningResult {
+/** Expected SARSA: the target averages over the ε-greedy policy at the next state, so no single random next action moves it. */
+export function expectedSarsa(m: GridMDP, cfg: QLearningConfig): QLearningResult {
+  return tdControl(m, cfg, "expected");
+}
+
+function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa" | "expected"): QLearningResult {
   const rng = mulberry32(cfg.seed);
   const Q = emptyQ(m);
   const episodes: Episode[] = [];
@@ -235,7 +272,8 @@ function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa"): QLear
       done = false;
     const traj: [number, number][] = [[r, c]];
     const trans: QTransition[] = [];
-    const choose = (r: number, c: number): Action => (rng() < cfg.epsilon ? ACTIONS[Math.floor(rng() * 4)] : argmaxQ(Q[key(r, c)], rng));
+    const eps = epsilonAt(cfg, ep);
+    const choose = (r: number, c: number): Action => (rng() < eps ? ACTIONS[Math.floor(rng() * 4)] : argmaxQ(Q[key(r, c)], rng));
     // Q-learning chooses each action when it is taken; SARSA has already chosen it, for its previous update
     let next: Action | null = null;
     while (!done && steps < cfg.maxStepsPerEpisode) {
@@ -244,6 +282,7 @@ function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa"): QLear
       const nx = sampleTransition(m, r, c, a, rng);
       done = m.cells[nx.r][nx.c].terminal;
       if (rule === "q") trans.push(qUpdate(Q, [r, c], a, nx.reward, [nx.r, nx.c], done, cfg.alpha, cfg.gamma));
+      else if (rule === "expected") trans.push(expectedSarsaUpdate(Q, [r, c], a, nx.reward, [nx.r, nx.c], done, cfg.alpha, cfg.gamma, eps));
       else {
         const a2: Action = done ? a : choose(nx.r, nx.c);
         trans.push(sarsaUpdate(Q, [r, c], a, nx.reward, [nx.r, nx.c], a2, done, cfg.alpha, cfg.gamma));

@@ -829,4 +829,23 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("SARSA chooses the next action before updating, and its target uses that action's Q-value.", "SARSA 在更新之前选好下一个动作，其目标使用该动作的 Q 值。"),
     misconception: B("SARSA and Q-learning make the same update. They differ exactly when the next action is exploratory.", "SARSA 与 Q-learning 的更新相同。它们恰恰在下一个动作是探索性动作时不同。"),
   },
+  {
+    id: "reinforcement-11",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Expected SARSA with α = 0.5, γ = 1 and an ε-greedy policy with ε = 0.2 (a random move picks any of the 4 actions, the greedy one included). The agent is in s with Q(s, East) = −5, moves East, gets reward −1 and lands in s′, where Q(s′, ·) is North −4, East −2, South −10, West −6. What does Expected SARSA set Q(s, East) to?",
+      "期望 SARSA（Expected SARSA），α = 0.5，γ = 1，ε-贪婪策略 ε = 0.2（随机动作在 4 个动作中任选一个，包括贪婪动作）。智能体位于 s，Q(s, 东) = −5，向东移动，获得奖励 −1，到达 s′，其中 Q(s′, ·) 为 北 −4、东 −2、南 −10、西 −6。期望 SARSA 把 Q(s, 东) 设为多少？",
+    ),
+    answer: -4.35,
+    why: B(
+      "Under the policy, East (greedy) has probability 0.8 + 0.2/4 = 0.85 and each other action 0.05. The expected next value is 0.85 · (−2) + 0.05 · (−4 − 10 − 6) = −1.7 − 1 = −2.7, the same as 0.8 · max + 0.2 · mean = 0.8 · (−2) + 0.2 · (−5.5). The target is −1 + (−2.7) = −3.7, and the update is −5 + 0.5 · (−3.7 + 5) = −4.35.",
+      "在该策略下，东（贪婪）的概率为 0.8 + 0.2/4 = 0.85，其他每个动作为 0.05。下一状态的期望值为 0.85 · (−2) + 0.05 · (−4 − 10 − 6) = −1.7 − 1 = −2.7，与 0.8 · 最大值 + 0.2 · 平均值 = 0.8 · (−2) + 0.2 · (−5.5) 相同。目标为 −1 + (−2.7) = −3.7，更新为 −5 + 0.5 · (−3.7 + 5) = −4.35。",
+    ),
+    whyNot: B("−4 is Q-learning (it uses the greedy −2 alone). −5 is SARSA after sampling North. About −4.47 gives the greedy action only 0.8 and spreads 0.2 over the other three, forgetting that a random move can pick the greedy action too.", "−4 是 Q-learning（只用贪婪的 −2）。−5 是 SARSA 抽到北之后的结果。约 −4.47 只给贪婪动作 0.8 的概率，把 0.2 分给其他三个动作，忘了随机动作也可能选中贪婪动作。"),
+    assumption: B("The expectation is over the policy the agent follows, ε-greedy here, with the random move uniform over all four actions.", "期望是对智能体所执行的策略取的，这里是 ε-贪婪，随机动作在全部四个动作上均匀分布。"),
+    misconception: B("Expected SARSA is just SARSA with a different step size. It replaces the one sampled next action with the average over all of them, which removes that source of noise.", "期望 SARSA 只是换了步长的 SARSA。它用所有下一动作的平均值取代了一个抽样的下一动作，从而去掉了这一噪声来源。"),
+  },
 ];

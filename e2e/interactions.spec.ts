@@ -2856,4 +2856,20 @@ test("the cliff walk compares SARSA with Q-learning after a prediction", async (
   const rows = res.locator("[data-cliff-table] tbody tr");
   await expect(rows.nth(0)).toHaveText(/Q-learning\s*-27\.3\s*90\s*9 steps/);
   await expect(rows.nth(1)).toHaveText(/SARSA\s*-17\.3\s*31\s*13 steps/);
+  await expect(rows.nth(2)).toHaveText(/Expected SARSA\s*-20\.5\s*29\s*11 steps/);
+
+  // the sweep over ε marks the best method per row
+  const sweep = cliff.locator("[data-cliff-sweep]");
+  await expect(sweep).toHaveAttribute("data-cliff-sweep", "-9.0|-9.0|-9.0;-16.2|-15.6|-14.3;-27.3|-17.3|-20.5;-39.7|-36.7|-20.5");
+  await expect(sweep.locator('[data-cliff-sweep-row="0.2"] td').nth(3)).toHaveText("-20.5 ★");
+
+  // another ε reruns all three; ε falling to 0 explains why SARSA keeps its long path
+  await cliff.getByLabel("Exploration ε").selectOption("0");
+  await expect(res).toHaveAttribute("data-cliff-results", "0|0");
+  await expect(rows.nth(0)).toHaveText(/Q-learning\s*-9\.0\s*7\s*9 steps/);
+  await cliff.getByLabel("Exploration ε").selectOption("0.1");
+  await cliff.getByLabel("ε falls to 0 over the episodes").check();
+  await expect(res).toHaveAttribute("data-cliff-results", "0.1|1");
+  await expect(rows.nth(1)).toHaveText(/SARSA\s*-13\.2\s*25\s*13 steps/);
+  await expect(res.locator("[data-cliff-decay-note]")).toContainText("SARSA's greedy path is still 13 steps after 500 episodes");
 });

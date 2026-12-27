@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -84,6 +84,47 @@ describe("Reinforcement learning", () => {
       expect(c.q.path.length).toBeLessThan(c.sarsa.path.length);
     }
     expect(greedyPath(m, emptyQ(m), [3, 0]).length).toBeGreaterThan(1);
+  });
+  it("Expected SARSA's target averages Q(s',·) over the ε-greedy policy, and equals Q-learning's at ε = 0", () => {
+    const m = parseGrid(["..G"], { G: 10 }, { gamma: 0.9, pIntended: 1, stepReward: 0 });
+    const Q = emptyQ(m);
+    Q["0,1"] = { N: 4, E: 8, S: 0, W: 2 };
+    // ε = 0.2: the greedy E has probability 0.8 + 0.05, each other action 0.05; mean Q = 3.5
+    const t = expectedSarsaUpdate(Q, [0, 0], "E", 0, [0, 1], false, 0.5, 0.9, 0.2);
+    expect(t.target).toBeCloseTo(0.9 * (0.85 * 8 + 0.05 * (4 + 0 + 2)), 12);
+    expect(t.target).toBeCloseTo(0.9 * (0.8 * 8 + 0.2 * 3.5), 12);
+    const end = expectedSarsaUpdate(Q, [0, 1], "E", 10, [0, 2], true, 0.5, 0.9, 0.2);
+    expect(end.target).toBe(10);
+    const cfg = { alpha: 0.5, gamma: 0.9, epsilon: 0, episodes: 30, maxStepsPerEpisode: 50, start: [0, 0] as [number, number], seed: 3 };
+    expect(expectedSarsa(m, cfg).Q).toEqual(qLearning(m, cfg).Q);
+  });
+  it("ε can fall in a straight line to 0, and Q-learning's runs are unchanged without it", () => {
+    [0.2, 0.15, 0].forEach((want, k) => expect(epsilonAt({ epsilon: 0.2, episodes: 5, epsilonDecay: true }, [0, 1, 4][k])).toBeCloseTo(want, 12));
+    expect(epsilonAt({ epsilon: 0.2, episodes: 5 }, 4)).toBe(0.2);
+    const m = parseGrid(["...", ".#G"], { G: 1 }, { gamma: 0.9, pIntended: 0.8, stepReward: -0.04 });
+    const cfg = { alpha: 0.3, gamma: 0.9, epsilon: 0.2, episodes: 40, maxStepsPerEpisode: 60, start: [0, 0] as [number, number], seed: 11 };
+    expect(qLearning(m, { ...cfg, epsilonDecay: false }).Q).toEqual(qLearning(m, cfg).Q);
+    expect(qLearning(m, { ...cfg, epsilonDecay: true }).Q).not.toEqual(qLearning(m, cfg).Q);
+  });
+  it("on the cliff, Expected SARSA keeps a middle path, the sweep over ε ranks Q-learning last, and with ε falling to 0 SARSA keeps its long path", () => {
+    const f = (x: number) => Math.round(x * 10) / 10;
+    const base = cliffComparison(1, 500, 0.1, 0.5);
+    expect([f(base.expected.avgLast), base.expected.falls, base.expected.path.length - 1]).toEqual([-20.5, 29, 11]);
+    const sweep = cliffSweep(1);
+    expect(sweep.map((r) => [r.epsilon, f(r.q), f(r.sarsa), f(r.expected)])).toEqual([
+      [0, -9, -9, -9],
+      [0.05, -16.2, -15.6, -14.3],
+      [0.1, -27.3, -17.3, -20.5],
+      [0.2, -39.7, -36.7, -20.5],
+    ]);
+    // Q-learning is last at every ε > 0, on three seeds
+    for (const seed of [1, 2, 3]) for (const r of cliffSweep(seed).slice(1)) expect(r.q).toBeLessThan(Math.min(r.sarsa, r.expected));
+    const d = cliffComparison(1, 500, 0.1, 0.5, true);
+    expect([d.q, d.sarsa, d.expected].map((r) => [f(r.avgLast), r.falls, r.path.length - 1])).toEqual([
+      [-10.1, 43, 9],
+      [-13.2, 25, 13],
+      [-11.2, 16, 11],
+    ]);
   });
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };
