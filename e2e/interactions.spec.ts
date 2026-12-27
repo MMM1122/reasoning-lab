@@ -2961,6 +2961,24 @@ test("the Intelligent Agent Lab compares the four architectures on 30 seeded gri
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Mean reward against slip probability");
 });
 
+test("the Constraint Satisfaction Lab compares hill climbing, min-conflicts and simulated annealing on n-queens", async ({ page }) => {
+  await page.goto("/constraints");
+  const ls = page.locator("[data-local]");
+  await ls.getByRole("button", { name: "Only a few (under 6)" }).click();
+  await ls.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ls.getByText(/^Correct\./)).toBeVisible();
+  await expect(ls.locator("[data-local-runs]")).toHaveAttribute("data-local-runs", /^stuck\|(\d+|no)\|164$/);
+  await expect(ls.locator("[data-local-runs]")).toContainText("stuck at a local minimum after 3 steps, 2 attacking pairs");
+  await expect(ls.locator("[data-anneal-trace]")).toHaveAttribute("data-anneal-trace", /^2:0\|0:1\|0:1\|-1:1\|0:1\|-3:1/);
+  await expect(ls.locator("[data-anneal-trace] tbody tr").first()).toContainText("1.980");
+  await expect(ls.locator("[data-local-solved]")).toHaveAttribute("data-local-solved", "4|26|24");
+  await expect(ls.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Share of seeds solved by step budget");
+  await ls.getByLabel("queens n").selectOption("16");
+  await expect(ls.locator("[data-local-solved]")).toHaveAttribute("data-local-solved", "2|30|3");
+  await ls.getByLabel("seed").fill("7");
+  await expect(ls.locator("[data-local-runs] [role='img']")).toHaveCount(3);
+});
+
 test("the Constraint Satisfaction Lab solves tree-structured problems without backtracking and compares cutset conditioning", async ({ page }) => {
   await page.goto("/constraints");
   const tree = page.locator("[data-tree]");

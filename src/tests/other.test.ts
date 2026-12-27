@@ -4,7 +4,9 @@ import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary, particleFilter, particleError, PARTICLE_COUNTS } from "@/lib/algorithms/hmm";
 import { PARTICLE_ERROR_RECORDED, PF_SEEDS } from "@/labs/bayesian/ParticleFilter";
 import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
-import { australia, countSolutions, isSolution } from "@/lib/algorithms/csp";
+import { australia, countSolutions, isSolution, nQueens } from "@/lib/algorithms/csp";
+import { attackingPairs, conflictsAt, localSearch, solvedByBudget, temperatureAt, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
+import { LOCAL_SOLVED_RECORDED } from "@/labs/constraints/LocalSearchCompare";
 import { presetGrid, weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { gridToGraph, runSearch } from "@/lib/algorithms/search";
 import { GRID_PRESETS } from "@/data/presets/search";
@@ -13,6 +15,35 @@ import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, val
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent, randomAgentEnv, agentBatch, slipSweep, AGENT_TYPES, BATCH_RECORDED, BATCH_SEEDS, BATCH_SETTINGS } from "@/lib/algorithms/agents";
+
+describe("local search on n-queens", () => {
+  it("costs, solutions checked against the CSP, hill climbing never worsens, annealing's acceptance rule, and the recorded solved counts", () => {
+    expect(attackingPairs([0, 1, 2, 3])).toBe(6);
+    expect(attackingPairs([1, 3, 0, 2])).toBe(0);
+    expect(conflictsAt([1, 3, 0, 2], 0, 0)).toBe(1);
+    const q8 = nQueens(8);
+    for (let seed = 1; seed <= 30; seed++)
+      for (const m of LOCAL_METHODS) {
+        const r = localSearch(m, 8, seed, 1000);
+        // the running cost is the true cost after every step, and a solved board satisfies the CSP
+        expect(r.steps.at(-1)?.cost ?? attackingPairs(r.start)).toBe(attackingPairs(r.rows));
+        if (r.solvedAt !== null) expect(isSolution(q8, Object.fromEntries(r.rows.map((row, c) => [`Q${c + 1}`, String(row + 1)])))).toBe(true);
+        if (m === "hill") r.steps.forEach((st) => expect(st.delta).toBeLessThan(0));
+        if (m === "anneal")
+          r.steps.forEach((st) => {
+            expect(st.temperature).toBeCloseTo(temperatureAt(st.step), 12);
+            expect(st.pAccept).toBeCloseTo(st.delta <= 0 ? 1 : Math.exp(-st.delta / st.temperature!), 12);
+            if (st.delta <= 0) expect(st.accepted).toBe(true);
+          });
+      }
+    // all three methods start from the same board for a seed
+    expect(localSearch("hill", 8, 5, 10).start).toEqual(localSearch("anneal", 8, 5, 10).start);
+    for (const n of [8, 16]) {
+      const shares = solvedByBudget(n);
+      LOCAL_METHODS.forEach((m) => expect(shares[m].map((x) => Math.round(x * 30))).toEqual(LOCAL_SOLVED_RECORDED[n][m]));
+    }
+  }, 60000);
+});
 
 describe("decision theory", () => {
   it("standard gambles: straight-line answers reproduce the risk-neutral choice; square-root answers are risk-averse and pick Bonds", () => {

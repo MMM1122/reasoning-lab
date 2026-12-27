@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CutsetTable, TreeCspLab, TreeStepView } from "@/labs/constraints/TreeCspLab";
+import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
+import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -25,4 +27,20 @@ describe("tree-structured CSPs in Chinese mode", () => {
     expect(leftovers(table, VARS)).toEqual([]);
     expect(table).toContain("最差的一种要 179 次检查");
   }, 60000);
+  it("the local search comparison, its runs, the annealing trace and the chart leave no English outside parentheses", () => {
+    const intro = visible(createElement(LocalSearchCompare));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("模拟退火");
+    for (const seed of [1, 2]) {
+      const runs = LOCAL_METHODS.map((m) => localSearch(m, 8, seed, 1000));
+      const v = visible(createElement(LocalRunsView, { runs }));
+      expect(leftovers(v, new Set())).toEqual([]);
+      const tr = visible(createElement(AnnealTrace, { run: runs[2] }));
+      expect(leftovers(tr, new Set())).toEqual([]);
+    }
+    expect(visible(createElement(LocalRunsView, { runs: LOCAL_METHODS.map((m) => localSearch(m, 8, 1, 1000)) }))).toContain("困在局部极小值");
+    const chart = visible(createElement(LocalSolvedChart, { n: 16 }));
+    expect(leftovers(chart, new Set())).toEqual([]);
+    expect(chart).toContain("最少冲突 30");
+  });
 });

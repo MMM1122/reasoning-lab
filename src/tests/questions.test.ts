@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { temperatureAt } from "@/lib/algorithms/localSearch";
 import { QUESTIONS } from "@/data/questions/bank";
 import { enumerationAsk, makeNode, type BayesNet } from "@/lib/algorithms/bayes";
 import { runSearch } from "@/lib/algorithms/search";
@@ -171,6 +172,13 @@ describe("question bank", () => {
       expect([c[3].meanReward.toFixed(1), c[2].meanReward.toFixed(1)]).toEqual(["-64.2", "-77.8"]);
       expect(ans("agents-8")).toBe(1);
     }, 60000);
+    it("constraints-10: annealing's acceptance probability at step 100", () => {
+      const T = temperatureAt(100);
+      expect(T).toBeCloseTo(0.732, 3);
+      expect(Math.exp(-1 / T)).toBeCloseTo(ans("constraints-10"), 3);
+      expect(Math.exp(-1 / temperatureAt(1))).toBeCloseTo(0.6, 2);
+      expect(Math.exp(-1 / temperatureAt(300))).toBeLessThan(0.0001);
+    });
     it("constraints-9: directed arc consistency at a root with two children", () => {
       const dom = ["1", "2", "3", "4"];
       const csp: CSP = { variables: ["A", "B", "C"], domains: { A: dom, B: dom, C: dom }, constraints: [

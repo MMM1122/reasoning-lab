@@ -6,6 +6,7 @@ import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
+import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TreeCspLab } from "./TreeCspLab";
 import { australia, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
 
@@ -105,6 +106,7 @@ export function CSPPage() {
         <CSPLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tree-structured problems and cutset conditioning", "树结构问题与割集条件化")}</h3>
         <TreeCspLab />
+        <LocalSearchCompare />
       </Section>
       <Section id="predict">
         <Predict

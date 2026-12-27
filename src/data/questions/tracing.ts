@@ -223,7 +223,29 @@ export const TRACING_QUESTIONS: Question[] = [
     whyNot: B("{2, 3, 4} revises A against C only, and {1, 2, 3} against B only; pass 1 revises A against both children. {2} would need a constraint between B and C, which a tree with these two edges does not have.", "{2, 3, 4} 只用 C 修订了 A，{1, 2, 3} 只用 B 修订了 A；第 1 遍要用两个子节点都修订 A。{2} 需要 B 与 C 之间有约束，而只有这两条边的树没有。"),
     assumption: B("The constraint graph is a tree, so each child's own subtree has already been made consistent before its parent is revised against it.", "约束图是一棵树，所以在用子节点修订父节点之前，子节点自己的子树已经做过一致化。"),
     misconception: B("Directed arc consistency is full arc consistency. It only revises parents against children, which is all that backtrack-free assignment from the root needs.", "定向弧一致就是完全弧一致。它只用子节点修订父节点，而这正是从根往下无回溯赋值所需要的全部。"),
+  },  {
+    id: "constraints-10",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Simulated annealing on n-queens with temperature T = 2 × 0.99^step. At step 100 it proposes a move that adds one attacking pair (Δ = +1). With what probability is the move accepted?",
+      "n 皇后上的模拟退火，温度 T = 2 × 0.99^步数。在第 100 步它提出一个多出一对攻击的移动（Δ = +1）。这个移动被接受的概率是多少？",
+    ),
+    answer: 0.255,
+    why: B(
+      "First the temperature: 0.99^100 ≈ 0.366, so T ≈ 2 × 0.366 = 0.732. A worse move is accepted with probability e^(−Δ/T) = e^(−1/0.732) = e^(−1.366) ≈ 0.255. Early in the run (T = 1.98 at step 1) the same move would be accepted with probability e^(−1/1.98) ≈ 0.60; by step 300 (T ≈ 0.098) almost never (about 0.00004).",
+      "先求温度：0.99^100 ≈ 0.366，所以 T ≈ 2 × 0.366 = 0.732。更差的移动以概率 e^(−Δ/T) = e^(−1/0.732) = e^(−1.366) ≈ 0.255 被接受。运行初期（第 1 步 T = 1.98）同样的移动会以 e^(−1/1.98) ≈ 0.60 的概率被接受；到第 300 步（T ≈ 0.098）几乎从不接受（约 0.00004）。",
+    ),
+    whyNot: B(
+      "0.366 is 0.99^100, the cooling factor, not a probability of acceptance. 0.732 is the temperature itself. 1 is the probability for a move that does not make things worse (Δ ≤ 0).",
+      "0.366 是 0.99^100，即冷却系数，而不是接受概率。0.732 是温度本身。1 是不会变差的移动（Δ ≤ 0）的接受概率。",
+    ),
+    assumption: B("A worse move is accepted with probability e^(−Δ/T) (the Metropolis rule), and a move that is no worse is always accepted.", "更差的移动以概率 e^(−Δ/T) 被接受（Metropolis 准则），不会更差的移动总是被接受。"),
+    misconception: B("Annealing accepts worse moves with a fixed probability. The chance falls both with the size of the worsening Δ and with the temperature, so late in a run it is almost pure descent.", "模拟退火以固定概率接受更差的移动。实际上这个概率随变差幅度 Δ 增大而下降，也随温度降低而下降，所以运行后期几乎是纯粹的下降。"),
   },
+
 
   /* ---------------- Bayesian ---------------- */
   {
