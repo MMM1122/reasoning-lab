@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
+import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
+import { BN_PRESETS } from "@/data/presets/bayes";
 
 // Classic burglary network (numbers from the widely used textbook example)
 const burglary: BayesNet = {
@@ -96,5 +98,32 @@ describe("approximate inference", () => {
     const g = gibbsSampling(sprinkler, "R", ev, 20000, 5, 200);
     expect(Math.abs(g.estimate - exact)).toBeLessThan(0.02);
     expect(g.steps.every((s) => s.variable !== "W")).toBe(true); // evidence is never resampled
+  });
+});
+
+describe("learning network tables from data", () => {
+  const net = (id: string) => BN_PRESETS.find((p) => p.id === id)!.net;
+  it("counts per parent configuration, ML and Laplace estimates, and both converge to the truth", () => {
+    const bn = net("credit");
+    const cases = sampleCases(bn, 100, 1);
+    expect(cases).toHaveLength(100);
+    // seed 1: 49 stable-income, low-debt borrowers and no default among them
+    const def = countRows(bn, cases, "Default");
+    expect(def).toEqual([{ n: 15, k: 3 }, { n: 7, k: 6 }, { n: 49, k: 0 }, { n: 29, k: 7 }]);
+    expect(def.reduce((s, r) => s + r.n, 0)).toBe(100);
+    expect(mlEstimate(def[2])).toBe(0);
+    expect(laplaceEstimate(def[2])).toBeCloseTo(1 / 51, 12);
+    expect(mlEstimate({ n: 0, k: 0 })).toBeNull();
+    const ml = learnNet(bn, cases, "ml");
+    expect(hasFalseCertainty(bn, ml)).toBe(true);
+    expect(hasFalseCertainty(bn, learnNet(bn, cases, "laplace"))).toBe(false);
+    expect(cptError(bn, bn)).toBe(0);
+    const pin = (rows: ReturnType<typeof learningCurve>) => rows.map((r) => `${r.n}:${r.ml.toFixed(4)}/${r.laplace.toFixed(4)}/${r.mlCertain}`).join(" ");
+    expect(pin(learningCurve(bn))).toBe("10:0.1877/0.1311/20 30:0.1267/0.0953/20 100:0.0655/0.0579/6 300:0.0329/0.0320/0 1000:0.0185/0.0182/0 3000:0.0110/0.0109/0");
+    // rare parent configurations: the burglary network's tables stay poor, and smoothing hurts at 10 cases
+    const b = learningCurve(net("burglary"));
+    expect(b[0].laplace).toBeGreaterThan(b[0].ml);
+    expect(b.at(-1)!.mlCertain).toBe(19);
+    expect(pin(learningCurve(net("medical")))).toBe("10:0.2008/0.2126/20 30:0.1586/0.1667/20 100:0.1331/0.1443/19 300:0.0625/0.0740/19 1000:0.0356/0.0357/13 3000:0.0174/0.0188/3");
   });
 });

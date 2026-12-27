@@ -3040,6 +3040,25 @@ test("the Constraint Satisfaction Lab solves tree-structured problems without ba
   await expect(cut.locator("[data-cutset-table]")).toHaveAttribute("data-cutset-table", "3:15/33:14-16-179/33-34:1106|2:10/22:10-26-84/22-22:2856");
 });
 
+test("the Bayesian Lab learns network tables from sampled cases, by maximum likelihood and with Laplace smoothing", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lc = page.locator("[data-learn-cpt]");
+  await expect(lc.locator("[data-learn-counts]")).toHaveCount(0);
+  await lc.getByRole("button", { name: "Laplace with 10; about the same with 3,000" }).click();
+  await lc.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lc.getByText(/^Correct\./)).toBeVisible();
+  await expect(lc.locator("[data-learn-counts]")).toHaveAttribute("data-learn-counts", "75/100,16/25,62/75,16/25,20/75,3/15,6/7,0/49,7/29,8/84,10/16");
+  const curve = lc.locator("[data-learn-curve]");
+  await expect(curve).toHaveAttribute("data-learn-curve", "10:0.1877/0.1311/20 30:0.1267/0.0953/20 100:0.0655/0.0579/6 300:0.0329/0.0320/0 1000:0.0185/0.0182/0 3000:0.0110/0.0109/0");
+  await expect(lc.locator("[data-learn-note]")).toContainText("With 300 cases or more, no seed's ML tables call a possible case impossible");
+  await expect(lc.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Error of the learned tables against the number of cases");
+  await lc.getByLabel("Cases").selectOption("10");
+  await expect(lc.locator("[data-learn-counts]")).toHaveAttribute("data-learn-counts", /^\d+\/10,/);
+  await lc.getByLabel("Network").selectOption("burglary");
+  await expect(lc).toHaveAttribute("data-learn-cpt", "burglary");
+  await expect(lc.locator("[data-learn-note]")).toContainText("Even with 3,000 cases, 19 of 20 seeds' ML tables call a possible case impossible");
+});
+
 test("the Bayesian Lab runs a particle filter beside the exact filter, with its error by number of particles", async ({ page }) => {
   await page.goto("/bayesian");
   const pf = page.locator("[data-pf]");

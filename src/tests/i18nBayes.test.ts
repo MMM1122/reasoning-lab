@@ -4,6 +4,9 @@ import { leftovers, visible } from "./zhRender";
 import { HmmDriftChart, HmmLab, HmmStepView } from "@/labs/bayesian/HmmLab";
 import { ParticleErrorChart, ParticleFilter, ParticleRun } from "@/labs/bayesian/ParticleFilter";
 import { filter, machineHMM, MACHINE_SEQUENCE } from "@/lib/algorithms/hmm";
+import { CountTable, LearnCpt, LearnCurveView } from "@/labs/bayesian/LearnCpt";
+import { BN_PRESETS } from "@/data/presets/bayes";
+import { learningCurve } from "@/lib/algorithms/bnLearn";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -35,5 +38,19 @@ describe("hidden Markov model filtering in Chinese mode", () => {
     const chart = visible(createElement(ParticleErrorChart));
     expect(leftovers(chart, new Set())).toEqual([]);
     expect(chart).toContain("1000 个粒子 0.0129");
+  });
+});
+
+describe("learning network tables in Chinese mode", () => {
+  it("leaves no English outside parentheses except the variable names and ML", () => {
+    const intro = visible(createElement(LearnCpt));
+    expect(leftovers(intro, new Set(["ML"]))).toEqual([]);
+    expect(intro).toContain("拉普拉斯平滑（Laplace smoothing）");
+    for (const id of ["credit", "burglary", "medical"]) {
+      const bn = BN_PRESETS.find((p) => p.id === id)!.net;
+      const names = new Set(["ML", ...bn.nodes.flatMap((n) => n.id.match(/[A-Za-z]{2,}/g) ?? [])]);
+      expect(leftovers(visible(createElement(CountTable, { bn, n: 30 })), names)).toEqual([]);
+      expect(leftovers(visible(createElement(LearnCurveView, { rows: learningCurve(bn, [10, 100], 3) })), names)).toEqual([]);
+    }
   });
 });

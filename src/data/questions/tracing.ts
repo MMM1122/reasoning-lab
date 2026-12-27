@@ -1084,7 +1084,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("Each particle's weight is the observation's likelihood in its state, and the weights are normalised before they are read as probabilities.", "每个粒子的权重是其状态下观测的似然，权重要先归一化才能当作概率来读。"),
     misconception: B("The particles after resampling are the estimate. Resampling adds randomness: the weighted share, here 0.8, is the estimate, and the resampled count (4 expected, but 3 or 5 are quite possible) only approximates it.", "重采样之后的粒子就是估计值。重采样会引入随机性：加权份额（这里是 0.8）才是估计值，重采样后的数目（预期 4 个，但 3 个或 5 个也很常见）只是对它的近似。"),
+  },  {
+    id: "bayesian-16",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A network has Default with parents IncomeStable and DebtBurden. In the training data, 4 cases have IncomeStable = false and DebtBurden = true, and Default is true in 3 of them. What is the Laplace (add-one) estimate of P(Default = true | IncomeStable = false, DebtBurden = true)? Give 3 decimals.",
+      "某网络中 Default 的父节点是 IncomeStable 和 DebtBurden。训练数据中有 4 个样例 IncomeStable = 假且 DebtBurden = 真，其中 3 个 Default 为真。P(Default = 真 | IncomeStable = 假, DebtBurden = 真) 的拉普拉斯（加一）估计是多少？保留 3 位小数。",
+    ),
+    answer: 0.667,
+    why: B(
+      "Laplace smoothing adds one imagined true and one imagined false case to this parent configuration: (k + 1) / (n + 2) = (3 + 1) / (4 + 2) = 4 / 6 ≈ 0.667. Only the 4 cases with these parent values count; cases with other parent values belong to other rows of the table.",
+      "拉普拉斯平滑为这个父节点配置加上一个想象的真样例和一个想象的假样例：(k + 1) / (n + 2) = (3 + 1) / (4 + 2) = 4 / 6 ≈ 0.667。只有父节点取这些值的 4 个样例参与计数；其他父节点取值的样例属于表的其他行。",
+    ),
+    whyNot: B(
+      "0.75 is the maximum likelihood estimate 3 / 4. 0.8 adds one to the true count but only one to the total, (3 + 1) / (4 + 1). 0.5 is the estimate with no data at all.",
+      "0.75 是最大似然估计 3 / 4。0.8 是只给总数加一、给真计数加一，(3 + 1) / (4 + 1)。0.5 是完全没有数据时的估计。",
+    ),
+    assumption: B("The structure is known and every case observes all variables, so each table row is estimated from its own counts.", "结构已知，且每个样例都观测到所有变量，所以每一行都由它自己的计数来估计。"),
+    misconception: B("Smoothing is always better. It moves small-sample estimates towards 0.5, which helps when n is tiny but hurts for rows whose true value is near 0 or 1, and it fades as n grows.", "平滑总是更好。它把小样本估计拉向 0.5，n 很小时有帮助，但对真值接近 0 或 1 的行反而有害，而且随着 n 增大其作用逐渐消失。"),
   },
+
 
 
   /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */

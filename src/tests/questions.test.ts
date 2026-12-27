@@ -35,6 +35,7 @@ import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { agentBatch, BATCH_SEEDS } from "@/lib/algorithms/agents";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
+import { laplaceEstimate, mlEstimate } from "@/lib/algorithms/bnLearn";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
@@ -375,6 +376,12 @@ describe("question bank", () => {
       expect(ve.steps[0].result.values[1]).toBeCloseTo(ans("bayesian-13"), 9);
       expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
       expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
+    });
+    it("bayesian-16: a Laplace-smoothed table entry", () => {
+      const r = { n: 4, k: 3 };
+      expect(laplaceEstimate(r)).toBeCloseTo(ans("bayesian-16"), 3);
+      expect(mlEstimate(r)).toBe(0.75);
+      expect(laplaceEstimate({ n: 0, k: 0 })).toBe(0.5);
     });
     it("bayesian-15: one particle weighting step", () => {
       const h = { states: ["Working", "Faulty"], observations: ["pass", "fail"], prior: [0.6, 0.4], trans: [[1, 0], [0, 1]], emit: [[0.9, 0.1], [0.4, 0.6]] };
