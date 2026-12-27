@@ -894,4 +894,31 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The update for time 0 happens once R₂ and A₂ are known, two steps later; earlier updates in the same episode do not change Q(S₂, A₂) here.", "时刻 0 的更新在 R₂ 和 A₂ 已知时进行，也就是两步之后；同一回合中更早的更新在这里不会改变 Q(S₂, A₂)。"),
     misconception: B("The bootstrap term is discounted once, like in one-step methods. After n rewards it is discounted by γⁿ.", "自举项只折扣一次，和一步方法一样。经过 n 个奖励之后，它要乘以 γⁿ。"),
   },
+  {
+    id: "reinforcement-14",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["failure", "assumption"],
+    prompt: B(
+      "Dyna-Q with 50 planning steps learns a 16-step route through a maze. Then a gap opens in a wall that makes a 10-step route possible. With ε = 0.1, after 300 more episodes its greedy path is still 16 steps. What goes wrong?",
+      "Dyna-Q 用 50 个规划步学会了一条穿过迷宫的 16 步路线。随后墙上开了一个缺口，使 10 步的路线成为可能。在 ε = 0.1 下，再训练 300 个回合后，它的贪婪路径仍是 16 步。问题出在哪里？",
+    ),
+    options: [
+      B("Its model only contains moves it has tried, so planning keeps rehearsing the old route, and the untried move through the gap keeps its initial value, which looks worse than the known route; ε-greedy exploration rarely reaches the gap", "它的模型只包含尝试过的动作，所以规划一直在演练旧路线；穿过缺口的那一步没被尝试过，保留初始值，看起来比已知路线差；ε-贪婪探索很少到达那个缺口"),
+      B("Planning steps use the true environment, which still has the wall", "规划步使用的是真实环境，而真实环境里墙还在"),
+      B("50 planning steps are too few; with more planning it would find the gap", "50 个规划步太少了；规划更多就能找到缺口"),
+      B("Dyna-Q's update is not Q-learning's, so it cannot learn shortest paths", "Dyna-Q 的更新不是 Q-learning 的，所以学不到最短路径"),
+    ],
+    answer: 0,
+    why: B(
+      "Dyna-Q's planning replays remembered transitions, and a transition it has never taken is not in its model, so planning cannot discover the gap; it can only re-propagate values along the old route. Finding the gap needs real exploration, and with ε = 0.1 the agent rarely strings together enough random moves to reach it and then continue to the goal. In the Reinforcement Learning Lab's shortcut maze, Q-learning and Dyna-Q with 10 or 50 planning steps all still take 16 steps after 300 episodes on seeds 1 to 3. Dyna-Q+ adds a bonus to moves not tried for a long time to fix exactly this.",
+      "Dyna-Q 的规划重放的是记住的转移，从未走过的转移不在模型里，所以规划不可能发现缺口，只能沿旧路线重新传播价值。发现缺口需要真实的探索，而在 ε = 0.1 下，智能体很少能连起足够多的随机动作到达缺口并继续走到目标。在强化学习实验室的捷径迷宫中，种子 1 到 3 上，Q-learning 以及 10 或 50 个规划步的 Dyna-Q 在 300 个回合后都仍走 16 步。Dyna-Q+ 为很久没尝试的动作加上奖励，正是为了解决这个问题。",
+    ),
+    whyNot: B(
+      "Planning uses the learned model, not the environment, so the wall in the old model is not the issue; the gap is simply absent from it. More planning does not help either: 10 and 50 planning steps both stay at 16. And Dyna-Q's update is Q-learning's; it learns the shortest route it has experience of.",
+      "规划使用的是学到的模型，而不是环境，所以问题不在于旧模型里的墙；缺口只是根本不在模型里。规划更多也没用：10 和 50 个规划步都停在 16 步。Dyna-Q 的更新就是 Q-learning 的；它学到的是它有经验的最短路线。",
+    ),
+    assumption: B("The model records only transitions the agent has experienced, and exploration is plain ε-greedy with no bonus for untried moves.", "模型只记录智能体经历过的转移，探索是普通的 ε-贪婪，没有为未尝试的动作加奖励。"),
+    misconception: B("Planning with a model can find anything the agent could find by acting. A learned model only knows what the agent has seen, so a change in an unvisited part of the world stays invisible to planning.", "用模型规划能找到智能体通过行动能找到的一切。学到的模型只知道智能体见过的东西，所以世界中未访问部分的变化对规划是不可见的。"),
+  },
 ];

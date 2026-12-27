@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -192,6 +192,38 @@ describe("Reinforcement learning", () => {
     expect(Math.max(...r2.leftDouble)).toBeLessThan(0.55);
     expect(r2.qALeft).toBeGreaterThan(r2.doubleALeft);
   }, 30000);
+  it("Dyna-Q with no planning is Q-learning, and planning speeds early learning on the cliff on three seeds", () => {
+    const g = cliffGrid();
+    const c = { alpha: 0.5, gamma: 1, epsilon: 0.1, episodes: 200, maxStepsPerEpisode: 200, start: CLIFF.start, seed: 5 };
+    expect(dynaQ(g, c, 0).Q).toEqual(qLearning(g, c).Q);
+    const f = (x: number) => Math.round(x * 10) / 10;
+    expect(cliffDyna(1).map(({ n, run }) => [n, f(run.avgFirst), f(run.avgLast), run.path.length - 1])).toEqual([
+      [0, -58.5, -27.3, 9],
+      [5, -39.2, -21.2, 9],
+      [20, -40.8, -24.4, 9],
+      [50, -43.2, -28.1, 9],
+    ]);
+    for (const seed of [1, 2, 3]) {
+      const rows = cliffDyna(seed);
+      for (const r of rows.slice(1)) expect(r.run.avgFirst).toBeGreaterThan(rows[0].run.avgFirst);
+    }
+  });
+  it("maximisation bias grows with the number of actions at B; Double Q-learning's peak stays at the first episodes' coin flips", () => {
+    const pct = (x: number) => Math.round(x * 1000) / 10;
+    const peaks = MAX_BIAS_ACTIONS.map((b) => {
+      const r = maxBiasExperiment({ ...MAX_BIAS, bActions: b });
+      return [pct(Math.max(...r.leftQ)), pct(Math.max(...r.leftDouble))];
+    });
+    expect(peaks).toEqual([
+      [50.6, 51.1],
+      [65.7, 51.1],
+      [94.7, 51.1],
+      [97.1, 51.1],
+    ]);
+    // with 50 actions Q-learning still goes left most of the time at the end
+    const many = maxBiasExperiment({ ...MAX_BIAS, bActions: 50 });
+    expect(many.leftQ.slice(-50).reduce((a, b) => a + b, 0) / 50).toBeGreaterThan(0.8);
+  }, 60000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };
     const greedy = runBandit({ ...cfg, strategy: "greedy" }).at(-1)!.cumulativeRegret;

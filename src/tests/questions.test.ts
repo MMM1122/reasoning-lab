@@ -7,7 +7,26 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
 import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment } from "@/lib/algorithms/rl";
+import type { GridMDP } from "@/lib/algorithms/mdp";
+
+/** fewest moves from start to a terminal cell, by breadth-first search over open cells */
+function bfsPathLength(m: GridMDP, start: [number, number]): number {
+  const dist = new Map([[start.join(","), 0]]);
+  const queue: [number, number][] = [start];
+  while (queue.length) {
+    const [r, c] = queue.shift()!;
+    const d = dist.get(`${r},${c}`)!;
+    if (m.cells[r][c].terminal) return d;
+    for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nc < 0 || nr >= m.rows || nc >= m.cols || m.cells[nr][nc].wall || dist.has(`${nr},${nc}`)) continue;
+      dist.set(`${nr},${nc}`, d + 1);
+      queue.push([nr, nc]);
+    }
+  }
+  return -1;
+}
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
@@ -275,6 +294,17 @@ describe("question bank", () => {
       expect(-8 + 0.5 * (-1 - 0.9 - 0.9 * 6 + 8)).toBeCloseTo(-7.65, 12);
       expect(nStepReturn([-1, -1], 1, -6)).toBe(-8);
     });
+    it("reinforcement-14: after the shortcut opens, Q-learning and Dyna-Q with 10 or 50 planning steps still take 16 steps, on seeds 1 to 3", () => {
+      expect(ans("reinforcement-14")).toBe(0);
+      for (const seed of [1, 2, 3]) {
+        const { after, rows } = shortcutExperiment(seed);
+        expect(rows.map((r) => r.n)).toEqual([0, 10, 50]);
+        // the shortest route in the changed maze is 10 steps
+        expect(bfsPathLength(after, [5, 3])).toBe(10);
+        for (const r of rows.slice(1)) expect(r.path.length - 1).toBe(16);
+        expect(rows[0].path.length - 1).toBeGreaterThanOrEqual(16);
+      }
+    }, 60000);
     it("reinforcement-11: one Expected SARSA update with ε = 0.2", () => {
       const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
       const Q = emptyQ(m);

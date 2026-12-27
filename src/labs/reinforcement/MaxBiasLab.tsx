@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
-import { MAX_BIAS, maxBiasExperiment, type MaxBiasResult } from "@/lib/algorithms/rl";
+import { MAX_BIAS, MAX_BIAS_ACTIONS, maxBiasExperiment, type MaxBiasResult } from "@/lib/algorithms/rl";
+import { selectClass } from "@/components/simulation/Controls";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -14,6 +15,8 @@ export function MaxBiasLab() {
   const { t } = useT();
   const res = useMemo(() => maxBiasExperiment(MAX_BIAS), []);
   const [revealed, setRevealed] = useState(false);
+  const [bActions, setBActions] = useState(MAX_BIAS.bActions);
+  const shown = useMemo(() => (bActions === MAX_BIAS.bActions ? res : maxBiasExperiment({ ...MAX_BIAS, bActions })), [bActions, res]);
   const peakQ = Math.max(...res.leftQ);
   return (
     <div className="space-y-3" data-maxbias={`${pct(peakQ)}|${pct(Math.max(...res.leftDouble))}`}>
@@ -37,13 +40,27 @@ export function MaxBiasLab() {
         }}
         onReveal={() => setRevealed(true)}
       />
-      {revealed && <MaxBiasResults res={res} />}
+      {revealed && (
+        <>
+          <label className="flex items-center gap-2 text-sm">
+            {t("Actions at B", "B 的动作数")}
+            <select className={selectClass} value={bActions} onChange={(e) => setBActions(Number(e.target.value))}>
+              {MAX_BIAS_ACTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <MaxBiasResults res={shown} bActions={bActions} />
+        </>
+      )}
     </div>
   );
 }
 
 /** The chart and table of the maximisation-bias runs. */
-export function MaxBiasResults({ res }: { res: MaxBiasResult }) {
+export function MaxBiasResults({ res, bActions }: { res: MaxBiasResult; bActions: number }) {
   const { t } = useT();
   const data = res.leftQ.map((q, i) => ({ episode: i + 1, q: Math.round(q * 1000) / 10, double: Math.round(res.leftDouble[i] * 1000) / 10 }));
   const rows = [
@@ -51,7 +68,7 @@ export function MaxBiasResults({ res }: { res: MaxBiasResult }) {
     { key: "double", name: t("Double Q-learning", "双 Q 学习"), left: res.leftDouble, est: res.doubleALeft },
   ];
   return (
-    <div className="space-y-3" data-maxbias-results>
+    <div className="space-y-3" data-maxbias-results={bActions}>
       <div className="h-56 border border-line bg-surface/50 p-2">
         <ResponsiveContainer>
           <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 0 }} title={t("Share of runs going left from A", "从 A 向左的运行比例")} desc={t("Percentage of 1,000 runs that go left from A in each episode, for Q-learning and Double Q-learning; the dashed line is 5%, the least an ε-greedy policy with ε = 0.1 can go left." + CHART_KEYS.en, "每个回合中 1,000 次运行里从 A 向左的百分比，Q-learning 与双 Q 学习；虚线为 5%，即 ε = 0.1 的 ε-贪婪策略向左的最小比例。" + CHART_KEYS.zh)}>
@@ -89,8 +106,8 @@ export function MaxBiasResults({ res }: { res: MaxBiasResult }) {
       </table>
       <p className="text-sm text-muted">
         {t(
-          "The true value of going left is −0.1. Both final estimates of Q(A, left) are still above it after 300 episodes, partly because both start at 0 and late in training left is tried only by exploration; Q-learning's sits further above. The bias is not a bug in Q-learning: taking the max of noisy estimates is biased upward whenever the estimates are noisy, and Double Q-learning trades it for using each table's updates only half the time.",
-          "向左的真实价值是 −0.1。训练 300 个回合后，两者对 Q(A, 左) 的最终估计都仍高于它，部分原因是两者都从 0 开始，而在训练后期只有探索才会尝试向左；Q-learning 的估计偏离得更多。这一偏差并非 Q-learning 的错误：只要估计带有噪声，对它们取最大值就会向上偏；双 Q 学习消除了它，代价是每张表只有一半的更新。",
+          `With ${bActions} ${bActions === 1 ? "action" : "actions"} at B, the true value of going left is −0.1; after 300 episodes Q-learning estimates ${res.qALeft.toFixed(3)} and Double Q-learning ${res.doubleALeft.toFixed(3)}. Both start at 0, and late in training left is tried only by exploration, so neither estimate has settled. The bias is not a bug in Q-learning: the max of noisy estimates is biased upward, and the more actions B has, the further the largest estimate sits above their mean. Double Q-learning removes it at the cost of updating each table only half the time.`,
+          `B 有 ${bActions} 个动作时，向左的真实价值为 −0.1；训练 300 个回合后，Q-learning 的估计为 ${res.qALeft.toFixed(3)}，双 Q 学习为 ${res.doubleALeft.toFixed(3)}。两者都从 0 开始，而在训练后期只有探索才会尝试向左，所以两个估计都尚未稳定。这一偏差并非 Q-learning 的错误：对带噪声的估计取最大值会向上偏，B 的动作越多，最大的估计就越高于它们的均值。双 Q 学习消除了这一偏差，代价是每张表只有一半时间被更新。`,
         )}
       </p>
     </div>

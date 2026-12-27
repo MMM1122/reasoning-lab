@@ -15,6 +15,7 @@ import { download } from "@/lib/persistence/download";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 import { CliffLab } from "./CliffLab";
 import { MaxBiasLab } from "./MaxBiasLab";
+import { DynaLab } from "./DynaLab";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
   { id: "greedy", en: "Greedy", zh: "贪婪", color: "var(--error)" },
@@ -347,7 +348,7 @@ export function QLearningLab({ init }: { init?: QCfg } = {}) {
 
 export function RLTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"bandit" | "q" | "cliff" | "bias">("bandit");
+  const [tab, setTab] = useState<"bandit" | "q" | "cliff" | "bias" | "dyna">("bandit");
   const [init, setInit] = useState<{ k: number; b?: BanditCfg; q?: QCfg }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<BanditCfg & QCfg>("reinforcement");
@@ -374,8 +375,11 @@ export function RLTabs() {
         <button className={tab === "bias" ? btnActive : buttonClass} onClick={() => setTab("bias")}>
           {t("Maximisation bias: Double Q-learning", "最大化偏差：双 Q 学习")}
         </button>
+        <button className={tab === "dyna" ? btnActive : buttonClass} onClick={() => setTab("dyna")}>
+          {t("Planning with a model: Dyna-Q", "用模型规划：Dyna-Q")}
+        </button>
       </div>
-      <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : <MaxBiasLab />}</Fade>
+      <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : <DynaLab />}</Fade>
     </div>
   );
 }

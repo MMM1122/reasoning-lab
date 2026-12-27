@@ -3,7 +3,8 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CliffLab, CliffResults, CliffSweepView, EpisodeReplay, NStepBlock } from "@/labs/reinforcement/CliffLab";
 import { MaxBiasLab, MaxBiasResults } from "@/labs/reinforcement/MaxBiasLab";
-import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS } from "@/lib/algorithms/rl";
+import { DynaLab, ShortcutView } from "@/labs/reinforcement/DynaLab";
+import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -56,8 +57,21 @@ describe("the maximisation-bias example in Chinese mode", () => {
     const intro = visible(createElement(MaxBiasLab));
     expect(leftovers(intro, ALLOWED)).toEqual([]);
     expect(intro).toContain("均值 −0.1");
-    const results = visible(createElement(MaxBiasResults, { res: maxBiasExperiment({ ...MAX_BIAS, runs: 50 }) }));
+    const results = visible(createElement(MaxBiasResults, { res: maxBiasExperiment({ ...MAX_BIAS, runs: 50 }), bActions: 10 }));
     expect(leftovers(results, ALLOWED)).toEqual([]);
     expect(results).toContain("双 Q 学习");
+  });
+});
+
+describe("Dyna-Q in Chinese mode", () => {
+  it("the introduction, prediction and the shortcut maze leave no English outside the algorithm names", () => {
+    const intro = visible(createElement(DynaLab));
+    expect(leftovers(intro, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(intro).toContain("规划（planning）");
+    const { after, rows } = shortcutExperiment(1);
+    const maze = visible(createElement(ShortcutView, { after, rows }));
+    expect(leftovers(maze, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(maze).toContain("当世界改变时");
+    expect(maze).toContain("0（Q-learning）");
   });
 });

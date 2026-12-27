@@ -2912,4 +2912,24 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.getByText(/^Correct\./)).toBeVisible();
   await expect(mb.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Share of runs going left from A");
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", "94.7%|12.2%|-0.026;51.1%|7.1%|-0.039");
+
+  // with 50 actions at B the bias is stronger still
+  await mb.getByLabel("Actions at B").selectOption("50");
+  await expect(mb.locator("[data-maxbias-results]")).toHaveAttribute("data-maxbias-results", "50");
+  await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
+
+test("Dyna-Q plans with a learned model, and misses a shortcut that opens later", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Planning with a model: Dyna-Q" }).click();
+  const dy = page.locator("[data-dyna]");
+  await expect(dy.locator("[data-dyna-table]")).toHaveCount(0);
+  await dy.getByRole("button", { name: "5", exact: true }).click();
+  await dy.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(dy.getByText(/^Correct\./)).toBeVisible();
+  await expect(dy.locator("[data-dyna-table]")).toHaveAttribute("data-dyna-table", "0:-58.5|-27.3|9;5:-39.2|-21.2|9;20:-40.8|-24.4|9;50:-43.2|-28.1|9");
+  const sc = dy.locator("[data-dyna-shortcut]");
+  await expect(sc).toHaveAttribute("data-dyna-shortcut", /^0:\d+\|[\d.]+;10:16\|[\d.]+;50:16\|[\d.]+$/);
+  await expect(sc.getByRole("img", { name: /^Dyna-Q with 50 planning steps, after 300 more episodes: its greedy path is 16 steps$/ })).toBeVisible();
+});
+

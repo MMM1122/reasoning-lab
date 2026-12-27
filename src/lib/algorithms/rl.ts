@@ -461,3 +461,95 @@ export function maxBiasExperiment(cfg: MaxBiasConfig): MaxBiasResult {
 }
 
 export const MAX_BIAS: MaxBiasConfig = { bActions: 10, alpha: 0.1, epsilon: 0.1, episodes: 300, runs: 1000, seed: 1 };
+
+/**
+ * Dyna-Q: Q-learning that also remembers each observed transition (a deterministic model, the last outcome seen)
+ * and, after every real step, replays `planning` remembered transitions picked at random, updating Q from each.
+ * With planning = 0 it makes exactly the same choices and updates as qLearning(). If `changed` is given, the
+ * environment becomes `changed` from episode `changeAt` on, while Q and the model carry over.
+ */
+export function dynaQ(m: GridMDP, cfg: QLearningConfig, planning: number, change?: { changeAt: number; changed: GridMDP }): QLearningResult {
+  const rng = mulberry32(cfg.seed);
+  const Q = emptyQ(m);
+  // cells that open up when the environment changes need entries too
+  if (change) for (const [k, v] of Object.entries(emptyQ(change.changed))) if (!(k in Q)) Q[k] = v;
+  const episodes: Episode[] = [];
+  let lastTransitions: QTransition[] = [];
+  const model = new Map<string, { s: [number, number]; a: Action; r: number; s2: [number, number]; done: boolean }>();
+  const seen: string[] = [];
+  for (let ep = 0; ep < cfg.episodes; ep++) {
+    const env = change && ep >= change.changeAt ? change.changed : m;
+    const eps = epsilonAt(cfg, ep);
+    let [r, c] = cfg.start;
+    let total = 0,
+      steps = 0,
+      done = false;
+    const traj: [number, number][] = [[r, c]];
+    const trans: QTransition[] = [];
+    while (!done && steps < cfg.maxStepsPerEpisode) {
+      const a: Action = rng() < eps ? ACTIONS[Math.floor(rng() * 4)] : argmaxQ(Q[key(r, c)], rng);
+      const nx = sampleTransition(env, r, c, a, rng);
+      done = env.cells[nx.r][nx.c].terminal;
+      trans.push(qUpdate(Q, [r, c], a, nx.reward, [nx.r, nx.c], done, cfg.alpha, cfg.gamma));
+      const k = `${r},${c},${a}`;
+      if (!model.has(k)) seen.push(k);
+      model.set(k, { s: [r, c], a, r: nx.reward, s2: [nx.r, nx.c], done });
+      for (let p = 0; p < planning; p++) {
+        const t = model.get(seen[Math.floor(rng() * seen.length)])!;
+        qUpdate(Q, t.s, t.a, t.r, t.s2, t.done, cfg.alpha, cfg.gamma);
+      }
+      total += nx.reward * Math.pow(cfg.gamma, steps);
+      r = nx.r;
+      c = nx.c;
+      steps++;
+      traj.push([r, c]);
+    }
+    episodes.push({ index: ep, totalReward: total, steps, trajectory: traj, reachedTerminal: done });
+    lastTransitions = trans;
+  }
+  return { Q, episodes, snapshots: [{ episode: cfg.episodes - 1, Q: JSON.parse(JSON.stringify(Q)) }], lastTransitions };
+}
+
+export const DYNA_PLANNING = [0, 5, 20, 50] as const;
+
+/** Dyna-Q on the cliff for each number of planning steps, with the comparison's α, ε and seed. */
+export function cliffDyna(seed = 1, plans: readonly number[] = DYNA_PLANNING): { n: number; run: CliffRun }[] {
+  const m = cliffGrid();
+  const cfg = { alpha: 0.5, gamma: CLIFF.gamma, epsilon: 0.1, episodes: 500, maxStepsPerEpisode: 200, start: CLIFF.start, seed };
+  return plans.map((n) => ({ n, run: summariseCliff(m, dynaQ(m, cfg, n)) }));
+}
+
+/** A maze whose wall has one gap on the left; later a second gap opens on the right, making a shorter way to the goal. */
+export const SHORTCUT_MAZE = {
+  before: ["........G", ".........", ".........", ".########", ".........", "........."],
+  after: ["........G", ".........", ".........", ".#######.", ".........", "........."],
+  start: [5, 3] as [number, number],
+  changeAt: 100,
+  episodes: 400,
+};
+
+export interface ShortcutResult {
+  n: number;
+  /** the greedy path at the end, in the changed maze */
+  path: [number, number][];
+  /** mean steps per episode over the 10 episodes before the change and the last 50 */
+  stepsBefore: number;
+  stepsLast: number;
+}
+
+/** Q-learning and Dyna-Q in the shortcut maze: 100 episodes before the gap opens, 300 after (reward 1 at the goal, γ = 0.95, α = ε = 0.1). */
+export function shortcutExperiment(seed = 1, plans: readonly number[] = [0, 10, 50]): { before: GridMDP; after: GridMDP; rows: ShortcutResult[] } {
+  const opts = { gamma: 0.95, pIntended: 1, stepReward: 0 };
+  const before = parseGrid(SHORTCUT_MAZE.before, { G: 1 }, opts);
+  const after = parseGrid(SHORTCUT_MAZE.after, { G: 1 }, opts);
+  const cfg = { alpha: 0.1, gamma: 0.95, epsilon: 0.1, episodes: SHORTCUT_MAZE.episodes, maxStepsPerEpisode: 2000, start: SHORTCUT_MAZE.start, seed };
+  const rows = plans.map((n) => {
+    const res = dynaQ(before, cfg, n, { changeAt: SHORTCUT_MAZE.changeAt, changed: after });
+    const steps = res.episodes.map((e) => e.steps);
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    return { n, path: greedyPath(after, res.Q, SHORTCUT_MAZE.start), stepsBefore: mean(steps.slice(SHORTCUT_MAZE.changeAt - 10, SHORTCUT_MAZE.changeAt)), stepsLast: mean(steps.slice(-50)) };
+  });
+  return { before, after, rows };
+}
+
+export const MAX_BIAS_ACTIONS = [1, 2, 10, 50] as const;
