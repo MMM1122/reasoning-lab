@@ -3572,3 +3572,23 @@ test("the MDP Lab tracks a belief in the tiger problem and shows the optimal val
   await expect(lab.locator("[data-tiger-policy]")).toHaveAttribute("data-tiger-policy", "0.100,0.900,1.000|0.019,0.981,1.000|0.003,0.997,1.000");
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Optimal value against the belief");
 });
+
+test("the Reinforcement Learning Lab learns a softmax policy on the bandit: the baseline matters once rewards are shifted", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-gradient-lab]");
+  const run = lab.locator("[data-gradient]");
+  await expect(run).toHaveAttribute("data-gradient", /^0\|b\|0\.1\|1\|0\.\d{3}\|\d+$/);
+  await lab.getByRole("combobox", { name: /^shift every mean by/ }).selectOption("4");
+  await expect(run).toHaveAttribute("data-gradient", /^4\|b\|/);
+  await lab.getByLabel("baseline (average reward so far)").uncheck();
+  await expect(run).toHaveAttribute("data-gradient", /^4\|nob\|0\.1\|1\|/);
+  await expect(lab.locator("[data-gradient-chart]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "The gradient method without a baseline" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const chart = lab.locator("[data-gradient-chart]");
+  await expect(chart).toHaveAttribute("data-gradient-chart", "4|0.984,0.473,0.927,0.928");
+  await lab.getByRole("combobox", { name: /^chart: shift/ }).selectOption("0");
+  await expect(chart).toHaveAttribute("data-gradient-chart", "0|0.983,0.983,0.922,0.923");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Best-arm pulls over time");
+});

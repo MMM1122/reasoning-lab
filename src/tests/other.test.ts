@@ -5,6 +5,8 @@ import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winP
 import { legalMoves, minimaxValue, MCTS_BUDGETS, MCTS_POSITIONS, optimalMoves, optimalRateTable, uct, ucb1 } from "@/lib/algorithms/mcts";
 import { MCTS_RECORDED } from "@/labs/multi-agent/MctsLab";
 import { alphaValue, beliefTreeValue, beliefUpdate as tigerUpdate, bestAt, candidateCounts, observationProbability, policyRegions, qValues, tigerAlphas } from "@/lib/algorithms/pomdp";
+import { bestArmCurves, preferenceUpdate as gradUpdate, runGradientBandit, softmax } from "@/lib/algorithms/gradientBandit";
+import { GRADIENT_RECORDED } from "@/labs/reinforcement/GradientBandit";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1019,4 +1021,37 @@ describe("the tiger POMDP", () => {
     expect(q.openRight).toBeCloseTo(-6.5, 12);
     expect(qValues(tigerUpdate(0.85, "hearLeft"), 1).openRight).toBeGreaterThan(-1);
   });
+});
+
+describe("the gradient bandit", () => {
+  it("softmax and the preference update: probabilities sum to 1, preferences keep summing to 0, a reward at the baseline changes nothing", () => {
+    expect(softmax([0, 0, 0, 0])).toEqual([0.25, 0.25, 0.25, 0.25]);
+    expect(softmax([1000, 0])[0]).toBeCloseTo(1, 12);
+    let H = [0, 0, 0, 0];
+    for (const [a, r] of [[2, 1.5], [0, -0.3], [2, 0.9], [3, 2]] as [number, number][]) {
+      H = gradUpdate(H, a, r, 0.4, 0.2);
+      expect(H.reduce((x, y) => x + y, 0)).toBeCloseTo(0, 12);
+    }
+    expect(gradUpdate([0.3, -0.1, 0.5], 1, 0.7, 0.7, 0.1)).toEqual([0.3, -0.1, 0.5]);
+  });
+  it("the expected update equals α times the exact gradient of the expected reward, with or without a baseline", () => {
+    const means = [0.2, 0.5, 0.9, 0.4];
+    const H = [0.3, -0.2, 0.1, 0];
+    const pi = softmax(H);
+    const alpha = 0.1;
+    for (const b of [0, 0.7, 4]) {
+      // expected step: sum over arms of π(a) × the update with R replaced by its mean
+      const exp = H.map((_, i) => means.reduce((acc, m, a) => acc + pi[a] * (gradUpdate(H, a, m, b, alpha)[i] - H[i]), 0));
+      // exact gradient of Σ π(a) m(a): ∂/∂H(i) = π(i)(m(i) − Σ π m)
+      const avg = means.reduce((acc, m, a) => acc + pi[a] * m, 0);
+      exp.forEach((e, i) => expect(e).toBeCloseTo(alpha * pi[i] * (means[i] - avg), 12));
+    }
+  });
+  it("runs repeat by seed, and the recorded best-arm curves are what the methods produce", () => {
+    const cfg = { means: [0.2, 0.5, 0.9, 0.4], sd: 1, steps: 200, alpha: 0.1, baseline: true, seed: 3 };
+    expect(runGradientBandit(cfg)).toEqual(runGradientBandit(cfg));
+    expect(runGradientBandit(cfg).N.reduce((a, b) => a + b, 0)).toBe(200);
+    expect(bestArmCurves(0)).toEqual(GRADIENT_RECORDED[0]);
+    expect(bestArmCurves(4)).toEqual(GRADIENT_RECORDED[4]);
+  }, 120000);
 });

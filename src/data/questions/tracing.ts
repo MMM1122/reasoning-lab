@@ -1707,5 +1707,27 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The trace decays by γλ after every step, and the terminal state contributes no bootstrap value.", "迹在每一步之后按 γλ 衰减，终止状态不提供自举值。"),
     misconception: B("Traces change Q only when they are created. They change nothing until a nonzero TD error arrives, and then every pair with a trace moves at once.", "迹在产生时就改变 Q。其实在出现非零 TD 误差之前它们什么也不改变，而一旦出现，所有带迹的对会同时更新。"),
   },
+  {
+    id: "reinforcement-22",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A gradient bandit with three arms starts with all preferences H = 0, so each arm has softmax probability 1/3. It pulls arm 1 and receives reward R = 2; the baseline is b = 1 and the step size α = 0.1. The pulled arm's update is H(a) ← H(a) + α(R − b)(1 − π(a)). What is arm 1's new preference?",
+      "一个三臂梯度老虎机开始时所有偏好 H = 0，所以每个臂的 softmax 概率都是 1/3。它拉了臂 1，得到回报 R = 2；基线 b = 1，步长 α = 0.1。被拉臂的更新为 H(a) ← H(a) + α(R − b)(1 − π(a))。臂 1 的新偏好是多少？",
+    ),
+    answer: 0.0667,
+    why: B(
+      "H(1) = 0 + 0.1 × (2 − 1) × (1 − 1/3) = 0.1 × 1 × 2/3 ≈ 0.0667. The other two arms each fall by 0.1 × 1 × 1/3 ≈ 0.0333, so the preferences still sum to 0, and arm 1's probability rises from 0.333 to about 0.356.",
+      "H(1) = 0 + 0.1 × (2 − 1) × (1 − 1/3) = 0.1 × 1 × 2/3 ≈ 0.0667。另外两个臂各下降 0.1 × 1 × 1/3 ≈ 0.0333，所以偏好之和仍为 0，臂 1 的概率从 0.333 升到约 0.356。",
+    ),
+    whyNot: B(
+      "0.1 forgets the factor 1 − π(a). 0.2 uses the reward without subtracting the baseline. 0.0333 is the size of the decrease applied to each arm that was not pulled.",
+      "0.1 漏掉了因子 1 − π(a)。0.2 用了回报却没减去基线。0.0333 是施加在每个未被拉动的臂上的减少量。",
+    ),
+    assumption: B("The policy is a softmax over preferences, and the baseline does not depend on which arm was pulled.", "策略是偏好上的 softmax，且基线不依赖于拉了哪个臂。"),
+    misconception: B("A reward above zero always makes the pulled arm more likely. With a baseline, only a reward above the baseline does; a reward below it lowers the arm's preference.", "回报大于零总会让被拉的臂更可能被选。有基线时，只有高于基线的回报才会；低于基线的回报会降低该臂的偏好。"),
+  },
 
 ];

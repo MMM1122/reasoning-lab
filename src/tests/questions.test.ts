@@ -44,6 +44,7 @@ import { bestBid, expectedProfit, RIVAL_COUNTS, RIVAL_SHARES } from "@/lib/algor
 import { solveOrdered } from "@/lib/algorithms/backjump";
 import { ucb1 } from "@/lib/algorithms/mcts";
 import { beliefUpdate } from "@/lib/algorithms/pomdp";
+import { preferenceUpdate } from "@/lib/algorithms/gradientBandit";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -463,6 +464,12 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("reinforcement-22: one gradient-bandit preference update", () => {
+      const H = preferenceUpdate([0, 0, 0], 0, 2, 1, 0.1);
+      expect(Math.abs(H[0] - ans("reinforcement-22"))).toBeLessThan(0.001);
+      expect(H[1]).toBeCloseTo(-0.1 / 3, 12);
+      expect(H.reduce((a, b) => a + b, 0)).toBeCloseTo(0, 12);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

@@ -16,6 +16,7 @@ import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartToolti
 import { CliffLab } from "./CliffLab";
 import { MaxBiasLab } from "./MaxBiasLab";
 import { DynaLab } from "./DynaLab";
+import { GradientBandit } from "./GradientBandit";
 import { ThompsonPredict, ThompsonView } from "./ThompsonView";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
@@ -387,7 +388,12 @@ export function RLTabs() {
           {t("Planning with a model: Dyna-Q", "用模型规划：Dyna-Q")}
         </button>
       </div>
-      <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : <DynaLab />}</Fade>
+      <Fade k={tab}>{tab === "bandit" ? (
+          <div className="space-y-6">
+            <BanditLab key={init.k} init={init.b} />
+            <GradientBandit />
+          </div>
+        ) : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : <DynaLab />}</Fade>
     </div>
   );
 }

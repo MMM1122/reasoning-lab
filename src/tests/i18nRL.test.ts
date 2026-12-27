@@ -8,6 +8,7 @@ import { RLGuide } from "@/labs/reinforcement/RLLab";
 import { OptimisticBlock, OptimisticView, SlipperyCurveChart } from "@/labs/reinforcement/OptimisticBlock";
 import { ExploreBlock, ExploreTable } from "@/labs/reinforcement/ExploreBlock";
 import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView";
+import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement/GradientBandit";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
 
@@ -147,5 +148,17 @@ describe("SARSA(λ) in Chinese mode", () => {
       const view = visible(createElement(LambdaView, { rows: lambdaSweep(kind, 0.5, [0, 0.95], 2, 120), kind, alpha: 0.5 }));
       expect(leftovers(view, new Set(["SARSA"]))).toEqual([]);
     }
+  });
+});
+
+describe("the gradient bandit in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["REINFORCE", "UCB", "softmax"]);
+    const intro = visible(createElement(GradientBandit));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("策略梯度（policy gradient）");
+    for (const initialShift of [0, 4] as const) for (const initialBaseline of [true, false]) expect(leftovers(visible(createElement(GradientRun, { initialShift, initialBaseline })), keep)).toEqual([]);
+    for (const initialShift of [0, 4] as const) expect(leftovers(visible(createElement(GradientChart, { initialShift })), keep)).toEqual([]);
+    expect(visible(createElement(GradientChart))).toContain("梯度，无基线 47%");
   });
 });
