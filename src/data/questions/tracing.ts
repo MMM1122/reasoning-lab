@@ -230,6 +230,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("b* is defined from the nodes generated and the solution depth; it describes the effort as if the search had built a uniform tree.", "b* 由生成的节点数和解的深度定义；它把工作量描述成搜索仿佛构建了一棵均匀树。"),
     misconception: B("b* is the puzzle's real branching factor. The 8-puzzle offers 2 to 4 moves per board whatever the heuristic; b* measures how well the heuristic prunes them, and a b* near 1 means the search goes almost straight to the goal.", "b* 是谜题真实的分支因子。无论用哪个启发式，8 数码每个棋盘都有 2 到 4 步可走；b* 衡量的是启发式剪掉了多少，b* 接近 1 表示搜索几乎直奔目标。"),
   },
+  {
+    id: "search-20",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "LRTA* on a grid with unit step costs. The agent is in cell s with h(s) = 1. Its open neighbours have h = 2 (up), h = 4 (right) and h = 2 (left); the cell below is a wall. Ties are broken in the order up, right, down, left. What happens in this step?",
+      "单位步长代价网格上的 LRTA*。智能体在格子 s，h(s) = 1。它可走的邻居 h 分别为 2（上）、4（右）和 2（左）；下方是墙。平局按上、右、下、左的顺序打破。这一步发生什么？",
+    ),
+    options: [B("h(s) becomes 3 and the agent moves up", "h(s) 变为 3，智能体向上走"), B("h(s) becomes 3 and the agent moves left", "h(s) 变为 3，智能体向左走"), B("h(s) stays 1 and the agent moves up", "h(s) 保持 1，智能体向上走"), B("h(s) becomes 5 and the agent moves right", "h(s) 变为 5，智能体向右走")],
+    answer: 0,
+    why: B(
+      "Scores f = 1 + h(neighbour): up 3, right 5, left 3. The lowest is 3, which is above h(s) = 1, so h(s) rises to 3: from here the goal is at least 3 steps away, not 1. Up and left tie at 3 and up comes first in the tie order, so the agent moves up.",
+      "得分 f = 1 + h(邻居)：上 3、右 5、左 3。最低为 3，高于 h(s) = 1，所以 h(s) 升到 3：从这里到目标至少 3 步，而不是 1 步。上和左以 3 打平，平局顺序中上在前，所以智能体向上走。",
+    ),
+    whyNot: B(
+      "Moving left picks the right score but the wrong tie-break. Keeping h(s) = 1 skips the update that makes LRTA* learn; it happens on every step where the best score is higher. 5 is the worst score, not the best.",
+      "向左走选对了分数但平局打破错了。保持 h(s) = 1 漏掉了让 LRTA* 学习的更新；只要最佳得分更高，每一步都会更新。5 是最差得分，不是最佳。",
+    ),
+    assumption: B("Unit step costs, one-step lookahead, and h(s) raised to the best neighbour score whenever that is higher.", "单位步长代价、一步前瞻，并且只要最佳邻居得分更高就把 h(s) 提高到该得分。"),
+    misconception: B("A real-time agent changes its heuristic only when it is stuck. LRTA* updates h on every step where the one-step lookahead shows the estimate was too low.", "实时智能体只在卡住时才改变启发式。LRTA* 在一步前瞻显示估计过低的每一步都更新 h。"),
+  },
 
 
 

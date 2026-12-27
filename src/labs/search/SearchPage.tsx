@@ -13,6 +13,7 @@ import { FrontierGrowth } from "./FrontierGrowth";
 import { WeightedAstar } from "./WeightedAstar";
 import { BeamSearch } from "./BeamSearch";
 import { EightPuzzle } from "./EightPuzzle";
+import { LrtaLab } from "./LrtaLab";
 
 export function SearchPage() {
   const { t } = useT();
@@ -189,6 +190,7 @@ export function SearchPage() {
         <WeightedAstar />
         <BeamSearch />
         <EightPuzzle />
+        <LrtaLab />
       </Section>
 
       <Section id="predict">

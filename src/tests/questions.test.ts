@@ -45,6 +45,7 @@ import { solveOrdered } from "@/lib/algorithms/backjump";
 import { ucb1 } from "@/lib/algorithms/mcts";
 import { beliefUpdate } from "@/lib/algorithms/pomdp";
 import { preferenceUpdate } from "@/lib/algorithms/gradientBandit";
+import { lrtaStep } from "@/lib/algorithms/lrta";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -470,6 +471,14 @@ describe("question bank", () => {
       expect(Math.abs(H[0] - ans("reinforcement-22"))).toBeLessThan(0.001);
       expect(H[1]).toBeCloseTo(-0.1 / 3, 12);
       expect(H.reduce((a, b) => a + b, 0)).toBeCloseTo(0, 12);
+    });
+    it("search-20: one LRTA* step", () => {
+      const g = { rows: [".A.", "BSC", "###"] };
+      const h = [[0, 2, 0], [2, 1, 4], [Infinity, Infinity, Infinity]];
+      const st = lrtaStep(g, h, 1, 1);
+      expect(st.newH).toBe(3);
+      expect(st.next).toEqual([0, 1]);
+      expect(ans("search-20")).toBe(0);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

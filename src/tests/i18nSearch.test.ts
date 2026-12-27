@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { EightPuzzle, PuzzleRun, PuzzleTable } from "@/labs/search/EightPuzzle";
+import { LrtaChart, LrtaExplorer, LrtaLab } from "@/labs/search/LrtaLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { beamSearch } from "@/lib/algorithms/beam";
@@ -42,5 +43,17 @@ describe("8-puzzle heuristics in Chinese mode", () => {
     expect(intro).toContain("有效分支因子（effective branching factor）");
     expect(leftovers(visible(createElement(PuzzleTable)), new Set())).toEqual([]);
     expect(leftovers(visible(createElement(PuzzleRun)), new Set())).toEqual([]);
+  });
+});
+
+describe("LRTA* in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["LRTA"]);
+    const intro = visible(createElement(LrtaLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("学习实时 A*（LRTA*）");
+    for (const initial of ["open", "cup", "spiral"] as const) expect(leftovers(visible(createElement(LrtaExplorer, { initial })), keep)).toEqual([]);
+    expect(visible(createElement(LrtaExplorer, { initial: "cup" }))).toContain("从第 4 次试验起，每次都走最短路径");
+    expect(leftovers(visible(createElement(LrtaChart)), keep)).toEqual([]);
   });
 });

@@ -4,6 +4,7 @@ import { GRAPH_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
 import { astar8, effectiveBranching, GOAL8, manhattan, misplaced, neighbours8, PUZZLE8_HEURISTICS, puzzleSet, puzzleTable } from "@/lib/algorithms/puzzle8";
 import { PUZZLE8_RECORDED, PUZZLE8_SET } from "@/labs/search/EightPuzzle";
+import { initialH, LRTA_GRIDS, runLrta, shortestLength } from "@/lib/algorithms/lrta";
 
 const N = (id: string, x = 0, y = 0) => ({ id, x, y });
 // S—A—G costs 10+10 ; S—B—C—G costs 1+1+1
@@ -281,4 +282,37 @@ describe("the 8-puzzle", () => {
     expect(rows).toEqual(PUZZLE8_RECORDED);
     expect(effectiveBranching(560.2, 20)).toBeCloseTo(1.27, 2);
   }, 120000);
+});
+
+describe("LRTA*", () => {
+  it("h never falls, stays admissible, and repeated trials settle on a shortest path on every preset", () => {
+    for (const g of Object.values(LRTA_GRIDS)) {
+      const run = runLrta(g, 30);
+      expect(run.trials.every((t) => t.reachedGoal)).toBe(true);
+      expect(run.settledAt).not.toBeNull();
+      expect(run.trials.at(-1)!.path.length - 1).toBe(shortestLength(g));
+      const h0 = initialH(g);
+      run.h.forEach((row, r) =>
+        row.forEach((v, c) => {
+          if (!Number.isFinite(v)) return;
+          expect(v).toBeGreaterThanOrEqual(h0[r][c]);
+          // admissible: never above the true distance to the goal from that cell
+          const rows = g.rows.map((x) => x.replace(/[SG]/g, "."));
+          const gp = g.rows.findIndex((x) => x.includes("G"));
+          const gc = g.rows[gp].indexOf("G");
+          const asStart = { rows: rows.map((x, i) => (i === r ? x.slice(0, c) + "S" + x.slice(c + 1) : x)).map((x, i) => (i === gp ? x.slice(0, gc) + (r === gp && c === gc ? "S" : "G") + x.slice(gc + 1) : x)) };
+          if (!(r === gp && c === gc)) expect(v).toBeLessThanOrEqual(shortestLength(asStart));
+        }),
+      );
+      // every step moves to an open neighbour
+      for (const t of run.trials) for (let k = 1; k < t.path.length; k++) expect(Math.abs(t.path[k][0] - t.path[k - 1][0]) + Math.abs(t.path[k][1] - t.path[k - 1][1])).toBe(1);
+    }
+  });
+  it("the recorded lengths: optimal at once in the open room, 37 then settling at trial 4 in the cup, 91 then trial 6 in the spiral", () => {
+    const len = (k: keyof typeof LRTA_GRIDS) => runLrta(LRTA_GRIDS[k], 12).trials.map((t) => t.path.length - 1);
+    expect(len("open")).toEqual(Array(12).fill(7));
+    expect(len("cup").slice(0, 5)).toEqual([37, 25, 23, 11, 11]);
+    expect(len("spiral").slice(0, 7)).toEqual([91, 17, 25, 29, 17, 15, 15]);
+    expect([runLrta(LRTA_GRIDS.cup, 12).settledAt, runLrta(LRTA_GRIDS.spiral, 12).settledAt]).toEqual([4, 6]);
+  });
 });

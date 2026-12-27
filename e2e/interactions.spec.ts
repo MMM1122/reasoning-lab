@@ -3592,3 +3592,21 @@ test("the Reinforcement Learning Lab learns a softmax policy on the bandit: the 
   await expect(chart).toHaveAttribute("data-gradient-chart", "0|0.983,0.983,0.922,0.923");
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Best-arm pulls over time");
 });
+
+test("the Search Lab runs LRTA*: the cup misleads the first trial, and the raised h values fix it by trial 4", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-lrta-lab]");
+  const ex = lab.locator("[data-lrta]");
+  await expect(ex).toHaveAttribute("data-lrta", "open|1|7|7|1");
+  await lab.getByRole("combobox", { name: /^grid/ }).selectOption("cup");
+  await expect(ex).toHaveAttribute("data-lrta", "cup|1|37|11|4");
+  await lab.getByRole("slider", { name: "trial", exact: true }).fill("4");
+  await expect(ex).toHaveAttribute("data-lrta", "cup|4|11|11|4");
+  await expect(ex).toContainText("From trial 4 on, every trial takes a shortest path.");
+  await expect(lab.locator("[data-lrta-chart]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "No, it wanders first, but later trials find a shortest path" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lrta-chart]")).toHaveAttribute("data-lrta-chart", /^open:7(,7){11}\|cup:37,25,23,11(,11){8}\|spiral:91,17,25,29,17,15(,15){6}$/);
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Path length per trial");
+});
