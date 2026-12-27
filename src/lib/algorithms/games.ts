@@ -547,3 +547,88 @@ export function regretMatching(g: NormalFormGame, rounds: number): RegretRound[]
 export function averageRegret(r: RegretRound): [number, number] {
   return [Math.max(0, ...r.rowRegret) / r.round, Math.max(0, ...r.colRegret) / r.round];
 }
+
+/* ---------------- Replicator dynamics for the repeated Prisoner's Dilemma ---------------- */
+
+export const PD_STRATEGIES: PDStrategy[] = ["alwaysC", "alwaysD", "titForTat", "random"];
+export const REPLICATOR_ROUNDS = 10;
+
+/** P(cooperate) for a strategy given the opponent's previous move (null in round 1). */
+function pCooperate(s: PDStrategy, oppLast: Move | null): number {
+  switch (s) {
+    case "alwaysC":
+      return 1;
+    case "alwaysD":
+      return 0;
+    case "titForTat":
+      return oppLast === "D" ? 0 : 1;
+    case "random":
+      return 0.5;
+  }
+}
+
+/**
+ * Exact expected payoff per round of strategy a against b over `rounds` rounds. Each strategy looks only at the
+ * opponent's last move, so the pair of last moves is a Markov chain; its distribution is pushed forward round by round
+ * (Random's coin flips are averaged, not sampled).
+ */
+export function pdExpected(a: PDStrategy, b: PDStrategy, rounds = REPLICATOR_ROUNDS, g: NormalFormGame = GAMES.prisoners): [number, number] {
+  const moves: Move[] = ["C", "D"];
+  let dist = new Map<string, number>([["-", 1]]); // key: last moves "ab", or "-" before round 1
+  let sa = 0,
+    sb = 0;
+  for (let r = 0; r < rounds; r++) {
+    const next = new Map<string, number>();
+    for (const [k, p] of dist) {
+      const lastA = k === "-" ? null : (k[0] as Move),
+        lastB = k === "-" ? null : (k[1] as Move);
+      const ca = pCooperate(a, lastB),
+        cb = pCooperate(b, lastA);
+      for (const ma of moves)
+        for (const mb of moves) {
+          const q = p * (ma === "C" ? ca : 1 - ca) * (mb === "C" ? cb : 1 - cb);
+          if (q === 0) continue;
+          const [pa, pb] = g.payoffs[ma === "C" ? 0 : 1][mb === "C" ? 0 : 1];
+          sa += q * pa;
+          sb += q * pb;
+          next.set(ma + mb, (next.get(ma + mb) ?? 0) + q);
+        }
+    }
+    dist = next;
+  }
+  return [sa / rounds, sb / rounds];
+}
+
+/** M[i][j] = expected payoff per round of strategy i against strategy j. */
+export function pdPayoffMatrix(strategies: PDStrategy[] = PD_STRATEGIES, rounds = REPLICATOR_ROUNDS): number[][] {
+  return strategies.map((a) => strategies.map((b) => pdExpected(a, b, rounds)[0]));
+}
+
+/** One discrete replicator step: x_i ← x_i · f_i / f̄, with f_i = Σ_j M[i][j] x_j and f̄ = Σ_i x_i f_i. */
+export function replicatorStep(M: number[][], x: number[]): { next: number[]; fitness: number[]; mean: number } {
+  const fitness = x.map((_, i) => M[i].reduce((s, m, j) => s + m * x[j], 0));
+  const mean = x.reduce((s, xi, i) => s + xi * fitness[i], 0);
+  return { next: x.map((xi, i) => (xi * fitness[i]) / mean), fitness, mean };
+}
+
+/** Shares of each strategy for generations 0..`generations`. */
+export function replicator(M: number[][], x0: number[], generations: number): number[][] {
+  const out = [x0];
+  let x = x0;
+  for (let k = 0; k < generations; k++) {
+    x = replicatorStep(M, x).next;
+    out.push(x);
+  }
+  return out;
+}
+
+/**
+ * With only Tit for Tat (share e) and Always Defect, Tit for Tat does better exactly when
+ * e·M[T][T] + (1 − e)·M[T][D] > e·M[D][T] + (1 − e)·M[D][D]; this returns the e where the two are equal.
+ */
+export function invasionThreshold(rounds = REPLICATOR_ROUNDS): number {
+  const [tt] = pdExpected("titForTat", "titForTat", rounds),
+    [td, dt] = pdExpected("titForTat", "alwaysD", rounds),
+    [dd] = pdExpected("alwaysD", "alwaysD", rounds);
+  return (dd - td) / (tt - td - dt + dd);
+}

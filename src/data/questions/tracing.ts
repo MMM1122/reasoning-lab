@@ -447,7 +447,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("Regrets are measured with expected payoffs against the other player's mix, and are cumulative: they are never reset between rounds.", "遗憾用对另一方混合策略的期望收益来衡量，并且是累计的：各轮之间从不清零。"),
     misconception: B("Regret matching best-responds to the current round. It plays in proportion to positive cumulative regret, so a single round changes the mix only a little, and actions with negative regret are not played at all.", "遗憾匹配对当前一轮做最优回应。实际上它按正的累计遗憾成比例出招，所以单独一轮只会稍微改变混合策略，而遗憾为负的动作根本不会被选择。"),
+  },  {
+    id: "multi-agent-10",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Replicator dynamics with two strategies. Expected payoffs per round: Tit for Tat gets 3 against Tit for Tat and 0.9 against Always Defect; Always Defect gets 1.4 against Tit for Tat and 1 against Always Defect. The population is half and half. What is Tit for Tat's share after one replicator step, x ← x · f / f̄?",
+      "两种策略的复制者动态。每轮期望收益：以牙还牙对以牙还牙得 3，对总是背叛得 0.9；总是背叛对以牙还牙得 1.4，对总是背叛得 1。群体各占一半。经过一步复制者更新 x ← x · f / f̄ 后，以牙还牙的份额是多少？",
+    ),
+    answer: 0.619,
+    why: B(
+      "Fitness is the average payoff against the current population: f(TFT) = 0.5 · 3 + 0.5 · 0.9 = 1.95 and f(AllD) = 0.5 · 1.4 + 0.5 · 1 = 1.2. The mean fitness is f̄ = 0.5 · 1.95 + 0.5 · 1.2 = 1.575. So Tit for Tat's share becomes 0.5 · 1.95 / 1.575 ≈ 0.619, and Always Defect's 0.5 · 1.2 / 1.575 ≈ 0.381; the two still sum to 1.",
+      "适应度是面对当前群体的平均收益：f(以牙还牙) = 0.5 · 3 + 0.5 · 0.9 = 1.95，f(总是背叛) = 0.5 · 1.4 + 0.5 · 1 = 1.2。平均适应度 f̄ = 0.5 · 1.95 + 0.5 · 1.2 = 1.575。所以以牙还牙的份额变为 0.5 · 1.95 / 1.575 ≈ 0.619，总是背叛为 0.5 · 1.2 / 1.575 ≈ 0.381；两者之和仍为 1。",
+    ),
+    whyNot: B(
+      "0.682 compares the head-to-head payoffs only (3 against 1.4, normalised), ignoring that half of each strategy's meetings are with itself. 0.5 assumes nothing changes, which would need equal fitness. 0.975 is f(TFT) divided by 2, which is not a share at all.",
+      "0.682 只比较了正面交锋的收益（3 对 1.4 再归一化），忽略了每种策略有一半的相遇是和自己。0.5 假设什么都不变，那需要适应度相等。0.975 是 f(以牙还牙) 除以 2，根本不是份额。",
+    ),
+    assumption: B("The population is large and well mixed, so each strategy meets the others in proportion to their shares, and shares grow in proportion to relative fitness.", "群体很大且充分混合，所以每种策略按份额比例遇到其他策略，份额按相对适应度成比例增长。"),
+    misconception: B("A strategy that beats another head to head must spread. Always Defect beats Tit for Tat in every match (1.4 against 0.9), yet here Tit for Tat grows, because it does much better against itself than Always Defect does against itself.", "在正面交锋中击败另一策略的策略一定会扩散。总是背叛在每场对局中都胜过以牙还牙（1.4 对 0.9），但这里以牙还牙在增长，因为它和自己对局的收益远高于总是背叛和自己对局的收益。"),
   },
+
 
   /* ---------------- Logic ---------------- */
   {

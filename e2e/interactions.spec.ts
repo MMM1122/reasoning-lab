@@ -3105,6 +3105,23 @@ test("the Logic Lab proves a query top-down, step by step, and compares it with 
   await expect(cmp.locator("[data-chaining-table]")).toContainText("did not finish (stopped at 200)");
 });
 
+test("the Multi-Agent Lab runs replicator dynamics on the repeated Prisoner's Dilemma strategies", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Repeated Prisoner's Dilemma" }).click();
+  const rp = page.locator("[data-replicator]");
+  await rp.getByRole("button", { name: "No, Always Defect keeps the population" }).click();
+  await rp.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(rp.getByText(/^Correct\./)).toBeVisible();
+  const end = rp.locator("[data-replicator-end]");
+  await expect(end).toHaveAttribute("data-replicator-end", /^0\.000\|0\.99\d\|0\.00\d\|0\.000$/);
+  await rp.getByLabel("Tit for Tat share").fill("0.1");
+  await expect(end).toHaveAttribute("data-replicator-end", "0.000|0.000|1.000|0.000");
+  await rp.getByLabel("Starting population").selectOption("equal");
+  await expect(end).toHaveAttribute("data-replicator-end", "0.023|0.000|0.977|0.000");
+  await expect(rp.locator("[data-replicator-matrix]")).toHaveAttribute("data-replicator-matrix", "3.000,0.000,3.000,1.500|5.000,1.000,1.400,3.000|3.000,0.900,3.000,2.175|4.000,0.500,2.425,2.250");
+  await expect(rp.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Strategy shares over generations");
+});
+
 test("the Multi-Agent Lab eliminates dominated strategies step by step and runs fictitious play and regret matching", async ({ page }) => {
   await page.goto("/multi-agent");
   await page.getByRole("button", { name: "Dominance & fictitious play" }).click();

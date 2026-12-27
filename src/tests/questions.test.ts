@@ -8,7 +8,7 @@ import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
-import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES } from "@/lib/algorithms/games";
+import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
@@ -276,6 +276,18 @@ describe("question bank", () => {
       ]);
       expect([e.rows, e.cols]).toEqual([[0], [2]]);
       expect(ans("multi-agent-8")).toBe(0);
+    });
+    it("multi-agent-10: one replicator step with Tit for Tat and Always Defect", () => {
+      const M = [
+        [3, 0.9],
+        [1.4, 1],
+      ];
+      const step = replicatorStep(M, [0.5, 0.5]);
+      expect(step.fitness).toEqual([1.95, 1.2]);
+      expect(step.mean).toBeCloseTo(1.575, 12);
+      expect(step.next[0]).toBeCloseTo(ans("multi-agent-10"), 3);
+      // the payoffs in the prompt are the ten-round expectations the lab uses
+      expect(pdExpected("titForTat", "alwaysD", 10)).toEqual([0.9, 1.4]);
     });
     it("multi-agent-9: one regret-matching update in Matching Pennies", () => {
       const pay = GAMES.pennies.payoffs;

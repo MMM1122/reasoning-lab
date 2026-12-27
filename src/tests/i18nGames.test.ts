@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { DominanceLab, ElimView, FictitiousView, RegretView } from "@/labs/multi-agent/DominanceLab";
-import { GAMES_3X3, iteratedElimination } from "@/lib/algorithms/games";
+import { GAMES_3X3, iteratedElimination, pdPayoffMatrix, replicator } from "@/lib/algorithms/games";
+import { PayoffMatrixView, ReplicatorLab, ReplicatorView, startMix } from "@/labs/multi-agent/ReplicatorLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -26,5 +27,17 @@ describe("dominance and fictitious play in Chinese mode", () => {
     const rm = visible(createElement(RegretView, { id: "pennies" }));
     expect(leftovers(rm, new Set())).toEqual([]);
     expect(rm).toContain("行 正面（Heads）、反面（Tails）");
+  });
+  it("replicator dynamics: introduction, chart text and payoff matrix leave no English outside parentheses", () => {
+    const intro = visible(createElement(ReplicatorLab));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("复制者动态（replicator dynamics）");
+    const M = pdPayoffMatrix();
+    const v = visible(createElement(ReplicatorView, { traj: replicator(M, startMix("equal", 0), 60) }));
+    expect(leftovers(v, new Set())).toEqual([]);
+    expect(v).toContain("以牙还牙 0.977");
+    const m = visible(createElement(PayoffMatrixView, { M }));
+    expect(leftovers(m, new Set())).toEqual([]);
+    expect(m).toContain("2.175");
   });
 });

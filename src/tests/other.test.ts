@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold, outcomeLevels, linearShare, elicitedUtility, allaisChoices } from "@/lib/algorithms/decision";
-import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, type NormalFormGame } from "@/lib/algorithms/games";
+import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, pdExpected, pdPayoffMatrix, replicator, replicatorStep, invasionThreshold, PD_STRATEGIES, type NormalFormGame } from "@/lib/algorithms/games";
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary, particleFilter, particleError, PARTICLE_COUNTS } from "@/lib/algorithms/hmm";
 import { PARTICLE_ERROR_RECORDED, PF_SEEDS } from "@/labs/bayesian/ParticleFilter";
 import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
@@ -426,6 +426,35 @@ describe("games: dominance and fictitious play", () => {
       }
     }
     expect(Math.max(...averageRegret(regretMatching(GAMES_3X3.cyclic, 5000)[4999]))).toBeLessThan(0.002);
+  });
+});
+
+describe("replicator dynamics for the repeated Prisoner's Dilemma", () => {
+  it("exact expected payoffs match play, shares stay a distribution, and Tit for Tat invades Always Defect only above 1/17", () => {
+    // deterministic pairs: the expectation is the score of one match divided by the rounds
+    for (const a of ["alwaysC", "alwaysD", "titForTat"] as const)
+      for (const b of ["alwaysC", "alwaysD", "titForTat"] as const) {
+        const r = repeatedPD(a, b, 10, 1);
+        expect(pdExpected(a, b, 10)).toEqual([r.scoreA / 10, r.scoreB / 10]);
+      }
+    // with Random, the average over many seeded matches is close to the exact expectation
+    let sum = 0;
+    for (let s = 1; s <= 2000; s++) sum += repeatedPD("titForTat", "random", 10, s).scoreA / 10;
+    expect(sum / 2000).toBeCloseTo(pdExpected("titForTat", "random", 10)[0], 1);
+    expect(pdExpected("titForTat", "random", 10)[0]).toBeCloseTo((1.5 + 9 * 2.25) / 10, 12);
+    const M = pdPayoffMatrix();
+    expect(M.map((r) => r.map((x) => +x.toFixed(3)))).toEqual([[3, 0, 3, 1.5], [5, 1, 1.4, 3], [3, 0.9, 3, 2.175], [4, 0.5, 2.425, 2.25]]);
+    expect(invasionThreshold()).toBeCloseTo(1 / 17, 12);
+    const run = (x0: number[]) => replicator(M, x0, 60);
+    for (const x0 of [[0, 0.95, 0.05, 0], [0, 0.9, 0.1, 0], [0.25, 0.25, 0.25, 0.25], [0.1, 0.1, 0.1, 0.7]])
+      run(x0).forEach((x) => expect(x.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12));
+    const tft = PD_STRATEGIES.indexOf("titForTat");
+    expect(run([0, 0.95, 0.05, 0]).at(-1)![tft]).toBeLessThan(0.01);
+    expect(run([0, 0.9, 0.1, 0]).at(-1)![tft]).toBeGreaterThan(0.99);
+    // just either side of the threshold, the first step already points the right way
+    expect(replicatorStep(M, [0, 1 - 0.055, 0.055, 0]).next[tft]).toBeLessThan(0.055);
+    expect(replicatorStep(M, [0, 1 - 0.062, 0.062, 0]).next[tft]).toBeGreaterThan(0.062);
+    expect(run([0.25, 0.25, 0.25, 0.25]).at(-1)!.map((x) => x.toFixed(3))).toEqual(["0.023", "0.000", "0.977", "0.000"]);
   });
 });
 
