@@ -13,7 +13,7 @@ import { POWER_GAPS, POWER_SEED, POWER_SIMS, type HomogeneityPowerRow } from "@/
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { AgreePowerView, agreeInputs, type PowerPrediction, HETERO_GROUPS, HeteroCheckView, heteroCounts, type HeteroPrediction, WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { GapBoundView, plannedGapBound, type BoundPrediction, AgreePowerView, agreeInputs, type PowerPrediction, HETERO_GROUPS, HeteroCheckView, heteroCounts, type HeteroPrediction, WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -167,6 +167,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [growthPrediction, setGrowthPrediction] = useState<GrowthPrediction | "">("");
   const [growthFixed, setGrowthFixed] = useState(false);
   const [orderId, setOrderId] = useState("size10");
+  const [boundPrediction, setBoundPrediction] = useState<BoundPrediction | "">("");
+  const [boundRun, setBoundRun] = useState<{ g: ReturnType<typeof plannedGapBound>; prediction: BoundPrediction } | null>(null);
   const [powerGap, setPowerGap] = useState(0.1);
   const [powerPrediction, setPowerPrediction] = useState<PowerPrediction | "">("");
   const [powerRun, setPowerRun] = useState<{ rows: HomogeneityPowerRow[]; gap: number; prediction: PowerPrediction } | null>(null);
@@ -3564,6 +3566,30 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {powerRun && powerRun.gap === powerGap && <AgreePowerView rows={powerRun.rows} sizes={agreeInputs(RUNS_ROWS).sizes} prediction={powerRun.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-bound>
+            <p className="text-xs text-muted">
+              {t(
+                "Which gaps between the planned tests' settings do the data rule out? For true gaps from 0 to 0.4, simulate 1,000 sets of six tests at their sizes and see how often they look as close to agreement as the real ones. Runs in a moment.",
+                "数据排除了计划检验各设置之间的哪些差距？对 0 到 0.4 的真实差距，在各检验的规模上模拟 1,000 组六次检验，看它们多常像真实的检验那样接近一致。瞬间完成。",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("The largest gap the data cannot rule out is…", "数据无法排除的最大差距是……")}</span>
+              <select className={`${selectClass} max-w-full`} value={boundPrediction} onChange={(e) => setBoundPrediction(e.target.value as BoundPrediction | "")} aria-label={t("Bound prediction", "界限预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="small">{t("below 0.1", "低于 0.1")}</option>
+                <option value="mid">{t("0.1 up to 0.2", "0.1 到 0.2")}</option>
+                <option value="large">{t("0.2 or more", "0.2 或以上")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={() => boundPrediction !== "" && setBoundRun({ g: plannedGapBound(RUNS_ROWS), prediction: boundPrediction })} disabled={boundPrediction === ""}>
+                {t("▶ Find the bound", "▶ 求出界限")}
+              </button>
+            </div>
+            {boundRun && <GapBoundView bound={boundRun.g} prediction={boundRun.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-order>
             <p className="text-xs text-muted">

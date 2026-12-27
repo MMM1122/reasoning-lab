@@ -64,6 +64,16 @@ export interface Heterogeneity {
   pExact: number;
 }
 
+/** Pearson's χ² for "every group has the same share won", over the groups with at least one decisive tower (0 when every tower went one way). */
+export function pearsonChi2(rows: [number, number][]): number {
+  const used = rows.filter(([w, l]) => w + l > 0);
+  const won = used.reduce((a, [w]) => a + w, 0);
+  const total = used.reduce((a, [w, l]) => a + w + l, 0);
+  if (won === 0 || won === total) return 0;
+  const share = won / total;
+  return used.reduce((a, [w, l]) => a + (w - (w + l) * share) ** 2 / ((w + l) * share * (1 - share)), 0);
+}
+
 /**
  * Do several groups of decisive towers (won, lost) share one win rate? Pearson's χ² test of homogeneity, with the exact
  * conditional p-value found by listing every table with the same group sizes and the same total wins (each weighted by its
@@ -141,4 +151,45 @@ export function homogeneityPower(sizes: number[], base: number, gaps = POWER_GAP
     }
     return { gap, low, high, sims, detected, power: detected / sims };
   });
+}
+
+/** The gaps the bound scans (0 to 0.4 in steps of 0.02) and its seed. */
+export const BOUND_GAPS = Array.from({ length: 21 }, (_, i) => Math.round(2 * i) / 100);
+export const BOUND_SEED = 84;
+
+export interface GapBound {
+  /** per gap: simulated sets whose χ² came out no larger than the observed one */
+  rows: { gap: number; atMost: number; sims: number; share: number }[];
+  /** the smallest scanned gap at which fewer than 5% of sets came out as close to agreement as the data: that gap and larger ones are ruled out at 95% (under the assumed pattern) */
+  bound: number | null;
+}
+
+/**
+ * How large a gap between groups can the data rule out? Invert the agreement check: for each true gap (groups alternating
+ * between base − gap/2 and base + gap/2, as in homogeneityPower), simulate sets of groups of the given sizes and count how
+ * often their χ² is no larger than the observed one. Where that happens in under 5% of sets, data as close to agreement as
+ * ours would be rare, so the gap is ruled out.
+ */
+export function gapBound(sizes: number[], base: number, observed: number, gaps = BOUND_GAPS, sims = POWER_SIMS, seed = BOUND_SEED, onProgress?: (done: number, total: number) => void): GapBound {
+  const total = gaps.length * sims;
+  let done = 0;
+  const rows = gaps.map((gap) => {
+    const rng = mulberry32(seed);
+    const low = Math.max(0, base - gap / 2);
+    const high = Math.min(1, base + gap / 2);
+    let atMost = 0;
+    for (let s = 0; s < sims; s++) {
+      const rows: [number, number][] = sizes.map((n, i) => {
+        const p = i % 2 === 0 ? low : high;
+        let w = 0;
+        for (let k = 0; k < n; k++) if (rng() < p) w++;
+        return [w, n - w];
+      });
+      if (pearsonChi2(rows) <= observed + 1e-9) atMost++;
+      if (++done % 500 === 0 || done === total) onProgress?.(done, total);
+    }
+    return { gap, atMost, sims, share: atMost / sims };
+  });
+  const hit = rows.find((r) => r.share < 0.05);
+  return { rows, bound: hit ? hit.gap : null };
 }

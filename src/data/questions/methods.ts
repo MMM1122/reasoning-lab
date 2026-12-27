@@ -890,4 +890,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("What a non-significant result rules out depends on how likely the test was to detect each size of effect.", "不显著的结果能排除什么，取决于检验发现各种大小效应的可能性。"),
     misconception: B("A large p-value shows that there is no difference.", "大的 p 值表明没有差异。"),
   },
+  {
+    id: "meta-reasoning-36",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "concept"],
+    prompt: B(
+      "A report says: \"The six planned tests show the rule works equally well at every tower size and budget we tried (p = 0.69 for a difference).\" Inverting the agreement check shows that gaps of 0.14 or more between settings are ruled out at 95%, while gaps up to 0.12 are not. Which rewrite is accurate?",
+      "一份报告写道：“六次计划检验表明，规则在我们尝试过的每种塔大小和预算下效果都一样好（差异的 p = 0.69）。”把一致性检验反过来求解表明，各设置之间 0.14 及以上的差距在 95% 水平上被排除，而 0.12 以内的差距则不能。哪种改写是准确的？",
+    ),
+    options: [
+      B("The tests show no detectable difference between settings; they rule out gaps of about 0.14 or more, but differences of up to about 0.12 remain possible", "这些检验显示各设置之间没有可察觉的差异；它们排除了约 0.14 及以上的差距，但约 0.12 以内的差异仍有可能"),
+      B("The tests show the share won is the same at every setting to within 0.01", "这些检验表明，获胜比例在每种设置下都相同，误差在 0.01 以内"),
+      B("The tests show the settings differ by about 0.12", "这些检验表明各设置相差约 0.12"),
+      B("Since p is above 0.05 the settings are equivalent, and the bound adds nothing", "既然 p 高于 0.05，各设置就是等价的，界限没有增加任何信息"),
+    ],
+    answer: 0,
+    why: B(
+      "\"No significant difference\" only says the data fit equal shares. A claim of equivalence needs a margin and evidence that differences beyond it are unlikely. Here the inversion supplies that evidence for gaps of 0.14 and more, so the honest claim is bounded: large gaps are ruled out, modest ones are not.",
+      "“没有显著差异”只说明数据与相等的比例相符。等价的主张需要一个界限，并且需要证据表明超出界限的差异不太可能。这里反向求解为 0.14 及以上的差距提供了这样的证据，所以诚实的主张是有界的：大的差距被排除，适度的差距则没有。",
+    ),
+    whyNot: B(
+      "Nothing in six tests of 18 to 43 decisive towers could pin shares to within 0.01. The bound does not estimate a gap of 0.12; it says gaps that small cannot be excluded, which is different from finding one. And a p-value above 0.05 is not equivalence: the bound is exactly what turns \"not shown different\" into a statement about how different they could be.",
+      "六次各只有 18 到 43 座决定性的塔的检验不可能把比例确定到 0.01 以内。界限并不是在估计 0.12 的差距；它说的是这么小的差距无法排除，这与发现了这样的差距不同。而高于 0.05 的 p 值也不是等价：正是界限把“没有显示出不同”变成了关于它们可能有多不同的陈述。",
+    ),
+    assumption: B("Equivalence is a claim that differences beyond a stated margin are unlikely, and it needs its own evidence.", "等价是“超出某个声明界限的差异不太可能”的主张，它需要自己的证据。"),
+    misconception: B("A non-significant difference shows that the groups are the same.", "不显著的差异表明各组相同。"),
+  },
 ];

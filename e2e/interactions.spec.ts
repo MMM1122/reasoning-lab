@@ -1186,6 +1186,12 @@ test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs
   await expect(wd).toContainText("47943–48442");
   await wd.getByLabel("Window prediction").selectOption("win");
   await expect(wd.getByRole("button", { name: "▶ Score window 5" })).toBeEnabled();
+  const gbd = page.locator("[data-portfolio] [data-priorcv] [data-select-bound]");
+  await expect(gbd.getByRole("button", { name: "▶ Find the bound" })).toBeDisabled();
+  await gbd.getByLabel("Bound prediction").selectOption("mid");
+  await gbd.getByRole("button", { name: "▶ Find the bound" }).click();
+  await expect(gbd.locator("[data-gap-bound]")).toHaveAttribute("data-gap-bound", /^0\.14\|/);
+  await expect(gbd).toContainText("As you predicted.");
   const pw = page.locator("[data-portfolio] [data-priorcv] [data-select-power]");
   const runPw = pw.getByRole("button", { name: "▶ Simulate 1,000 sets" });
   await expect(runPw).toBeDisabled();
@@ -1263,6 +1269,7 @@ test("the study walkthrough: the story links to it, and it lays out ten decision
   await expect(s.locator("[data-window-hetero]")).toHaveAttribute("data-window-hetero-held", "0");
   await expect(s.locator("[data-planned-agree]")).toHaveAttribute("data-planned-agree", "3.15|0.69");
   await expect(s.locator("[data-agree-power]")).toHaveAttribute("data-agree-power", "0:45/1000|0.1:193/1000|0.2:736/1000|0.3:996/1000");
+  await expect(s.locator("[data-gap-bound]")).toHaveAttribute("data-gap-bound", /^0\.14\|/);
   await expect(s.locator("[data-window-intervals]")).toHaveAttribute("data-window-intervals", "own300:half|own400:above|own500:above|fitted300:below|fitted400:half|fitted500:above");
   await s.locator("[data-study-toc]").getByRole("link", { name: "Seed ledger" }).click();
   await expect(page).toHaveURL(/#ledger$/);
@@ -2051,10 +2058,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirty-five checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirty-six checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(35);
+  await expect(page.locator("fieldset")).toHaveCount(36);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2736,4 +2743,20 @@ test("the walkthrough page prints without the site chrome, with the ledger's ful
   expect(bg).toBe("rgb(255, 255, 255)");
   await page.emulateMedia({ media: "screen" });
   await expect(page.locator("[data-study-toc]")).toBeVisible();
+});
+
+test("the selection study on one page: the planned tests, the checks, and a link back to the walkthrough", async ({ page }) => {
+  await page.goto("/meta-reasoning/study");
+  await page.locator("[data-study-summary-link]").click();
+  await expect(page).toHaveURL(/\/meta-reasoning\/study\/summary$/);
+  const s = page.locator("[data-study-summary]");
+  await expect(s).toHaveAttribute("data-study-summary", "17|14|33|0");
+  await expect(s.locator("[data-summary-row]")).toHaveCount(17);
+  await expect(s.locator("[data-summary-alpha]")).toHaveAttribute("data-summary-alpha", "55|12|16");
+  await expect(s.locator("[data-summary-checks]")).toHaveAttribute("data-summary-checks", "0.6|0.69|0.14");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("[data-summary-print]")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("link", { name: "The full walkthrough →" }).click();
+  await expect(page.locator("[data-study-page]")).toBeVisible();
 });

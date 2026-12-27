@@ -18,7 +18,7 @@ import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
 import { runsTest } from "@/lib/statistics/runs";
-import { heterogeneity } from "@/lib/statistics/heterogeneity";
+import { gapBound, heterogeneity, pearsonChi2 } from "@/lib/statistics/heterogeneity";
 import { GROWTH_TEST, FITTED_LOOK_TEST, LOWTAIL_TEST, LOWTAIL_TEST_BUDGET, THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
 import { AGREE_POWER_DETECTED, RUNS_ROWS, WINDOW_ROWS, GROWTH_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, LOWTAIL_ROWS, SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
@@ -242,8 +242,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are thirty-five, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35].map((n) => `meta-reasoning-${n}`));
+  it("are thirty-six, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -386,6 +386,11 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     const plannedSizes = RUNS_ROWS.map((r) => r.won + r.lost);
     expect([Math.min(...plannedSizes), Math.max(...plannedSizes)]).toEqual([18, 43]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-35")!.answer).toBe(0);
+    // question 36: inverting the check rules out gaps from 0.14, not at 0.12
+    const gb = gapBound(plannedSizes, RUNS_ROWS.reduce((a, r) => a + r.won, 0) / plannedSizes.reduce((a, b) => a + b, 0), pearsonChi2(RUNS_ROWS.map((r): [number, number] => [r.won, r.lost])));
+    expect(gb.bound).toBe(0.14);
+    expect(gb.rows.find((r) => r.gap === 0.12)!.share).toBeGreaterThanOrEqual(0.05);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-36")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

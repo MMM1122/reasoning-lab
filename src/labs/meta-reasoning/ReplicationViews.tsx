@@ -7,7 +7,7 @@ import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudge
 import { holmAdjust, seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
 import { runsTest } from "@/lib/statistics/runs";
-import { heterogeneity, POWER_GAPS, POWER_SIMS, type Heterogeneity, type HomogeneityPowerRow } from "@/lib/statistics/heterogeneity";
+import { gapBound, heterogeneity, pearsonChi2, POWER_GAPS, POWER_SIMS, type GapBound, type Heterogeneity, type HomogeneityPowerRow } from "@/lib/statistics/heterogeneity";
 import { SEED_LEDGER, ledgerClashes, ledgerTotals, type LedgerEntry, type LedgerKind } from "@/data/seedLedger";
 import { FIXED_BYFF, SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
@@ -3030,6 +3030,41 @@ export function agreeInputs(rows: { won: number; lost: number }[]) {
 export function agreePowerRows(rows: { won: number; lost: number }[], detected: number[]): HomogeneityPowerRow[] {
   const { base } = agreeInputs(rows);
   return POWER_GAPS.map((gap, i) => ({ gap, low: Math.max(0, base - gap / 2), high: Math.min(1, base + gap / 2), sims: POWER_SIMS, detected: detected[i], power: detected[i] / POWER_SIMS }));
+}
+/** The agreement check inverted for the planned tests: which three-and-three gaps their χ² rules out. */
+export const plannedGapBound = (rows: { won: number; lost: number }[]): GapBound => {
+  const { sizes, base } = agreeInputs(rows);
+  return gapBound(sizes, base, pearsonChi2(rows.map((r) => [r.won, r.lost])));
+};
+export type BoundPrediction = "small" | "mid" | "large";
+/** The largest scanned gap not ruled out: below 0.1, 0.1 up to 0.2, or 0.2 and above. */
+export const boundBand = (g: GapBound): BoundPrediction => {
+  const open = g.bound === null ? Infinity : g.bound - 0.02;
+  return open < 0.1 ? "small" : open < 0.2 ? "mid" : "large";
+};
+export function GapBoundView({ bound: g, prediction }: { bound: GapBound; prediction?: BoundPrediction }) {
+  const { t } = useT();
+  const shown = g.rows.filter((r, i) => i === 0 || g.rows[i - 1].atMost > 0);
+  const open = g.bound === null ? null : round(g.bound - 0.02, 2);
+  const ok = prediction === undefined || boundBand(g) === prediction;
+  return (
+    <div className="space-y-1" data-gap-bound={`${g.bound ?? "—"}|${shown.map((r) => r.atMost).join(",")}`}>
+      <p className="font-mono text-[10px] uppercase tracking-widest text-muted">{t("True gap: share of sets with χ² ≤ ours", "真实差距：χ² ≤ 观测值的模拟组比例")}</p>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px]" data-gap-bound-list>
+        {shown.map((r) => (
+          <li key={r.gap} className="font-mono">
+            <span className="text-muted">{r.gap}:</span> <span className={r.share < 0.05 ? "text-solution" : ""}>{round(100 * r.share, 1)}%</span>
+          </li>
+        ))}
+      </ul>
+      <p className={ok ? "text-xs" : "text-xs text-warn"}>
+        {t(
+          `For each true gap (three tests half a gap below the pooled share, three half a gap above), the share of ${g.rows[0].sims.toLocaleString("en-US")} simulated sets whose χ² came out no larger than the planned tests' own. Where that share drops below 5%, results as close to agreement as ours would be rare, so the gap is ruled out at 95%. ${g.bound === null ? "No scanned gap is ruled out." : `That happens from a gap of ${g.bound}, so gaps up to about ${open} cannot be ruled out.`} The data are consistent with equal shares and with modest differences between settings; they do not show the settings are equivalent within 0.1.${prediction === undefined ? "" : ok ? " As you predicted." : " Not what you predicted."} The bound holds for this pattern of gaps only.`,
+          `对每个真实差距（三次检验比合并比例低半个差距，三次高半个差距），在 ${g.rows[0].sims.toLocaleString("en-US")} 组模拟中统计 χ² 不大于计划检验自身 χ² 的比例。当这个比例低于 5% 时，像我们这样接近一致的结果会很罕见，所以这个差距在 95% 水平上被排除。${g.bound === null ? "扫描的差距都无法排除。" : `这从 ${g.bound} 的差距开始发生，所以大约 ${open} 以内的差距无法排除。`}数据既与比例相等相符，也与各设置之间的适度差异相符；它们并不表明各设置在 0.1 之内等价。${prediction === undefined ? "" : ok ? "与你的预测一致。" : "与你的预测不同。"}这个界限只适用于这种差距模式。`,
+        )}
+      </p>
+    </div>
+  );
 }
 export type PowerPrediction = "low" | "mid" | "high";
 /** Below one half, one half to 80%, or at least 80%. */

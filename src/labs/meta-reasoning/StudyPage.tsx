@@ -6,7 +6,7 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { GapBoundView, plannedGapBound, AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
 import { runsTest } from "@/lib/statistics/runs";
 import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
 import { AGREE_POWER_DETECTED, WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
@@ -229,6 +229,8 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", tb(AGREE_TEXT), "", t(`Six planned tests: χ² = ${round(pa.chi2, 2)} on ${pa.df} df, exact p = ${round(pa.pExact, 2)}; pooled share won ${round(pa.share, 2)} (Wilson 95% interval ${round(pa.lo, 2)}–${round(pa.hi, 2)}).`, `六次计划检验：χ² = ${round(pa.chi2, 2)}，自由度 ${pa.df}，精确 p = ${round(pa.pExact, 2)}；合并获胜比例 ${round(pa.share, 2)}（Wilson 95% 区间 ${round(pa.lo, 2)}–${round(pa.hi, 2)}）。`));
   const ap = agreePowerRows(RUNS_ROWS, AGREE_POWER_DETECTED);
   out.push("", tb(AGREE_POWER_TEXT), "", `${t("Power of the agreement check by true gap, seeded simulation of 1,000 sets each", "一致性检验按真实差距的功效，每个差距模拟 1,000 组（带种子）")}: ${ap.map((r) => `${r.gap}: ${r.detected}/${r.sims}`).join(" · ")}`);
+  const gb = plannedGapBound(RUNS_ROWS);
+  out.push("", tb(BOUND_TEXT), "", t(`Gaps ruled out at 95% (three-and-three pattern, 1,000 sets per gap): from ${gb.bound ?? "—"}; smaller gaps cannot be ruled out.`, `在 95% 水平上排除的差距（三对三模式，每个差距 1,000 组）：从 ${gb.bound ?? "—"} 起；更小的差距无法排除。`));
   out.push("", `<a id="next"></a>`, t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", `<a id="habits"></a>`, t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
@@ -298,6 +300,11 @@ const HETERO_TEXT: Text = {
   zh: "各窗口的计数并不一致。它们的分歧是否超过同一种塔的六个随机样本会有的程度？对每个集合和预算做同质性检验 (homogeneity test)：",
 };
 
+const BOUND_TEXT: Text = {
+  en: "Turned around, the same simulation asks which gaps the data rule out: how close to agreement would the six tests have looked if the settings really differed?",
+  zh: "反过来，同样的模拟可以问数据排除了哪些差距：如果各设置真的不同，这六次检验看起来会有多接近一致？",
+};
+
 const AGREE_POWER_TEXT: Text = {
   en: "A large p-value means something only if the test could have found a difference. How often would this check notice a real gap between the settings, at the tests' own sizes?",
   zh: "只有当检验本可能发现差异时，大的 p 值才有意义。在这些检验自身的规模上，这个检验有多大机会发现各设置之间的真实差距？",
@@ -333,7 +340,7 @@ const NEXT_TEXT: Text = {
   zh: "上面每个开放问题都可以变成一次计划检验，但每次都要花新种子，而且小优势比大优势贵得多。用同样的方法为每个预实验确定规模，就能用数字来做选择。",
 };
 
-const HABITS: Text[] = [
+export const HABITS: Text[] = [
   { en: "Fix the rule before the seeds that test it, and never reuse those seeds for the same question.", zh: "在检验它的种子之前固定规则，并且永远不要为同一个问题重用这些种子。" },
   { en: "Decide how many tries a question gets, and split one α over them in advance.", zh: "事先决定一个问题有几次尝试，并把一个 α 预先分给它们。" },
   { en: "A failed try stays in the record, even after a later try passes.", zh: "失败的尝试会留在记录中，即使之后的尝试通过了。" },
@@ -409,7 +416,7 @@ export function AlphaChart() {
   );
 }
 
-const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
+export const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
   passes: { en: "passes", zh: "通过" },
   fails: { en: "fails", zh: "未通过" },
   stopped: { en: "stopped for an effect", zh: "因效应而停止" },
@@ -440,6 +447,9 @@ export function StudyPage() {
         <button className={buttonClass} data-study-md={lang} onClick={() => download(`selection-study${lang === "zh" ? ".zh" : ""}.md`, studyMarkdown(t), "text/markdown")}>
           ⤓ {t("Download this page as Markdown", "下载本页 (Markdown)")}
         </button>
+        <Link href="/meta-reasoning/study/summary" className="font-mono text-[11.5px] text-accent underline" data-study-summary-link>
+          {t("The study on one page →", "一页纸看这项研究 →")}
+        </Link>
       </div>
       <p className="max-w-3xl text-[14px] text-muted">
         {t(
@@ -582,6 +592,8 @@ export function StudyPage() {
         <PlannedAgreementView rows={RUNS_ROWS} />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="agree-power">{tb(AGREE_POWER_TEXT)}</p>
         <AgreePowerView rows={agreePowerRows(RUNS_ROWS, AGREE_POWER_DETECTED)} sizes={agreeInputs(RUNS_ROWS).sizes} />
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="gap-bound">{tb(BOUND_TEXT)}</p>
+        <GapBoundView bound={plannedGapBound(RUNS_ROWS)} />
       </section>
       <section className="scroll-mt-20 space-y-2" id="next" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>

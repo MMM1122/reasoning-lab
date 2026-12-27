@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chiSquareTail, heterogeneity, homogeneityPower } from "@/lib/statistics/heterogeneity";
+import { chiSquareTail, gapBound, heterogeneity, homogeneityPower, pearsonChi2 } from "@/lib/statistics/heterogeneity";
 import { AGREE_POWER_DETECTED, RUNS_ROWS, WINDOW_ROWS } from "@/data/findings";
 import { round } from "@/lib/statistics/stats";
 
@@ -74,4 +74,17 @@ describe("homogeneity of win shares across groups", () => {
     expect(rows.map((r) => r.detected)).toEqual(AGREE_POWER_DETECTED);
     expect(rows[0].power).toBeLessThanOrEqual(0.05);
   }, 1_200_000);
+
+  it("inverting the check: which three-and-three gaps the planned tests' χ² rules out", () => {
+    const obs = pearsonChi2(RUNS_ROWS.map((r): [number, number] => [r.won, r.lost]));
+    expect(obs).toBeCloseTo(heterogeneity(RUNS_ROWS.map((r) => [r.won, r.lost])).chi2, 12);
+    expect(pearsonChi2([[4, 0], [3, 0]])).toBe(0);
+    const g = gapBound(sizes, base, obs);
+    expect(g.rows.slice(0, 13).map((r) => r.atMost)).toEqual([317, 297, 278, 230, 181, 130, 88, 45, 21, 10, 3, 0, 0]);
+    expect(g.bound).toBe(0.14);
+    expect(g).toEqual(gapBound(sizes, base, obs));
+    // a perfectly even set of groups is never ruled out at gap 0, and an impossible χ² is ruled out everywhere
+    expect(gapBound([10, 10], 0.5, 1e9, [0, 0.2], 50).bound).toBeNull();
+    expect(gapBound([10, 10], 0.5, -1, [0, 0.2], 50).bound).toBe(0);
+  });
 });
