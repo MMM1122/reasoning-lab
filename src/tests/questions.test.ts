@@ -50,6 +50,7 @@ import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
+import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
 import { parseTerm, showSubst, showTerm, substitute, unify, type Term } from "@/lib/algorithms/fol";
@@ -314,6 +315,10 @@ describe("question bank", () => {
           expect(expectedProfit({ ...s, rule: "first" }, 70)).toBe(0);
         }
       expect(ans("multi-agent-12")).toBe(0);
+    });
+    it("decision-10: one additive utility", () => {
+      expect(Math.abs(utility({ id: "q", scores: [8, 4, 6] }, [0.5, 0.3, 0.2]) - ans("decision-10"))).toBeLessThan(0.001);
+      expect(utility({ id: "q", scores: [8, 4, 6] }, [0.3, 0.5, 0.2])).toBeCloseTo(5.6, 12);
     });
     it("decision-9: one policy's expected utility in the test-then-treat network", () => {
       const p = { ...TEST_TREAT, prior: 0.2, falsePositive: 0.1, testCost: 1 };

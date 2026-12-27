@@ -3770,3 +3770,22 @@ test("the CSP Lab finds the cheapest schedule by branch and bound", async ({ pag
   await expect(ex).toContainText("Algebra = Mon AM");
   await expect(lab.locator("[data-bnb-table]")).toHaveAttribute("data-bnb-table", "6:3209/476/241;8:24446/2558/1124;10:135418/9496/5063;12:1031056/90227/41550");
 });
+
+test("the Decision Lab weighs several attributes with an additive utility", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-maut-lab]");
+  const ex = lab.locator("[data-maut]");
+  await expect(ex).toHaveAttribute("data-maut", "5,5,5,5|theory|6.50,5.50,6.00,6.00,4.25");
+  await expect(async () => {
+    await lab.getByRole("slider", { name: "feasibility", exact: true }).fill("9");
+    await lab.getByRole("slider", { name: "feasibility", exact: true }).fill("10");
+    await expect(ex).toHaveAttribute("data-maut", /^5,10,5,5\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toHaveAttribute("data-maut", "5,10,5,5|replication|5.60,6.20,6.40,6.00,4.80");
+  await expect(ex).toContainText("U(replication) = 0.20·5 + 0.40·8 + 0.20·5 + 0.20·6 = 6.40");
+  await expect(lab.locator("[data-maut-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Never", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-maut-table]")).toHaveAttribute("data-maut-table", "theory:0.668;benchmark:0.122;replication:0.21;tool:0;survey:0");
+});

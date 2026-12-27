@@ -6,6 +6,7 @@ import { AllaisBlock, AllaisView, GambleView, StandardGamble, AVERSE_PS } from "
 import { DECISION_PRESETS, elicitedUtility, sampleInformation } from "@/lib/algorithms/decision";
 import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/DecisionNetwork";
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
+import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -60,5 +61,18 @@ describe("the decision network in Chinese mode", () => {
     const chart = visible(createElement(CostChart, { params: TEST_TREAT }));
     expect(leftovers(chart, keep)).toEqual([]);
     expect(chart).toContain("两条线在成本 4.50 处相交");
+  });
+});
+
+describe("multi-attribute utility in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(MautLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("多属性效用（multi-attribute utility）");
+    for (const initialWeights of [[5, 5, 5, 5], [0, 10, 0, 0], [10, 0, 0, 0]]) expect(leftovers(visible(createElement(MautExplorer, { initialWeights })), keep)).toEqual([]);
+    const table = visible(createElement(MautTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("它相对所有其他选项的最大优势为 0.00");
   });
 });

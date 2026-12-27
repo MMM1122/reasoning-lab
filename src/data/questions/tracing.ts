@@ -851,6 +851,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The treatment decision sees the test result (an information arc), and utility depends only on the disease, the treatment and the test's cost.", "治疗决策能看到检测结果（信息弧），效用只取决于是否患病、是否治疗和检测成本。"),
     misconception: B("A policy's value can be read off the best action for the most likely state. It is an expectation over every chance outcome, each scored with the action the policy takes after what it observes there.", "策略的价值可以从最可能状态下的最优动作读出。它是对每种机会结果的期望，每种结果都用策略在那里观察之后采取的动作来打分。"),
   },
+  {
+    id: "decision-10",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A project scores 8 on impact, 4 on feasibility and 6 on interest (each out of 10). The additive utility uses weights 0.5 for impact, 0.3 for feasibility and 0.2 for interest. What is the project's utility?",
+      "一个项目在影响上得 8 分、可行性 4 分、兴趣 6 分（满分均为 10）。加性效用对影响、可行性、兴趣分别使用权重 0.5、0.3、0.2。这个项目的效用是多少？",
+    ),
+    answer: 6.4,
+    why: B(
+      "U = 0.5 × 8 + 0.3 × 4 + 0.2 × 6 = 4 + 1.2 + 1.2 = 6.4. The weights sum to 1, so the utility stays on the same 0–10 scale as the scores.",
+      "U = 0.5 × 8 + 0.3 × 4 + 0.2 × 6 = 4 + 1.2 + 1.2 = 6.4。权重之和为 1，所以效用与打分处于同一个 0–10 的尺度上。",
+    ),
+    whyNot: B(
+      "6 is the unweighted average and 18 the unweighted sum. 5.6 swaps the impact and feasibility weights (0.3 × 8 + 0.5 × 4 + 0.2 × 6).",
+      "6 是不加权的平均，18 是不加权的总和。5.6 把影响和可行性的权重对调了（0.3 × 8 + 0.5 × 4 + 0.2 × 6）。",
+    ),
+    assumption: B("The attributes are preferentially independent, so their contributions simply add.", "各属性偏好独立，所以它们的贡献可以直接相加。"),
+    misconception: B("A weight says how important an attribute is on its own. It only has meaning together with the attribute's scale: stretching a score range changes how much the same weight matters.", "权重本身就说明一个属性有多重要。实际上它只有与该属性的尺度一起才有意义：拉伸打分范围会改变同一权重的作用。"),
+  },
 
   /* ---------------- Planning ---------------- */
   {

@@ -8,6 +8,7 @@ import { DecisionLab } from "./DecisionLab";
 import { InfoValue } from "./InfoValue";
 import { StandardGamble } from "./StandardGamble";
 import { DecisionNetwork } from "./DecisionNetwork";
+import { MautLab } from "./MautLab";
 import { DECISION_PRESETS, bestAction } from "@/lib/algorithms/decision";
 
 export function DecisionPage() {
@@ -67,6 +68,7 @@ export function DecisionPage() {
         <InfoValue />
         <StandardGamble />
         <DecisionNetwork />
+        <MautLab />
       </Section>
       <Section id="predict">
         <Predict

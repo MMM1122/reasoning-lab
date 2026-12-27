@@ -19,6 +19,7 @@ import { enumerationAsk as bnAsk, fullJoint } from "@/lib/algorithms/bayes";
 import { bordaScores as vBorda, condorcetLoser, condorcetWinner as vCondorcet, instantRunoff, majorityCycle, pairwise as vPairwise, parseProfile, pluralityWinner as vPlurality, bordaWinner as vBordaWinner, runoffWinner, randomProfile, randomTable, VOTE_PRESETS, voters as vVoters } from "@/lib/algorithms/voting";
 import { bnbTable, branchAndBound, consistent as softConsistent, examSchedule, randomSoftCsp, totalCost } from "@/lib/algorithms/softCsp";
 import { BNB_RECORDED } from "@/labs/constraints/SoftCspLab";
+import { best as mautBest, bestMargin, dominates, normalise as mautNorm, PROJECTS, randomWeights, utility as mautU, winTable } from "@/lib/algorithms/maut";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1333,4 +1334,31 @@ describe("soft constraints and branch and bound", () => {
   it("the recorded node table matches a fresh run", () => {
     expect(bnbTable()).toEqual(BNB_RECORDED);
   }, 180000);
+});
+
+describe("multi-attribute utility", () => {
+  it("dominance: only the survey is dominated, and a dominated option never beats its dominator under any non-negative weights", () => {
+    const dominated = PROJECTS.filter((o) => PROJECTS.some((p) => dominates(p, o))).map((o) => o.id);
+    expect(dominated).toEqual(["survey"]);
+    const rng = tdRng(9);
+    const survey = PROJECTS.find((o) => o.id === "survey")!;
+    for (let s = 0; s < 2000; s++) {
+      const w = randomWeights(4, rng);
+      for (const p of PROJECTS) if (dominates(p, survey)) expect(mautU(p, w)).toBeGreaterThan(mautU(survey, w));
+    }
+  });
+  it("the tool is undominated but never strictly best: on a 1/60 grid its best margin is 0, a tie at (2/3, 1/3, 0, 0)", () => {
+    const tool = PROJECTS.find((o) => o.id === "tool")!;
+    const m = bestMargin(tool);
+    expect(m.margin).toBeCloseTo(0, 9);
+    m.at.forEach((x, i) => expect(x).toBeCloseTo([2 / 3, 1 / 3, 0, 0][i], 9));
+    for (const id of ["theory", "benchmark", "replication"]) expect(bestMargin(PROJECTS.find((o) => o.id === id)!).margin).toBeGreaterThan(0);
+  });
+  it("the win table: shares sum to 1, the tool and the survey never win, and equal weights give the theory paper 6.5", () => {
+    const rows = winTable();
+    expect(rows.reduce((a, r) => a + r.wins, 0)).toBeCloseTo(1, 9);
+    expect(rows.map((r) => `${r.id}:${r.wins}`)).toEqual(["theory:0.668", "benchmark:0.122", "replication:0.21", "tool:0", "survey:0"]);
+    expect(rows.map((r) => r.equal)).toEqual([6.5, 5.5, 6, 6, 4.25]);
+    expect(mautBest(mautNorm([1, 1, 1, 1])).id).toBe("theory");
+  });
 });
