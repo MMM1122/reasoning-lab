@@ -28,6 +28,7 @@ export const METHOD_SOURCES: Record<string, string> = {
   "meta-reasoning-38": "agree",
   "meta-reasoning-39": "decision-1",
   "meta-reasoning-40": "alpha",
+  "meta-reasoning-41": "decision-2",
 };
 export const STUDY_PATH = "/meta-reasoning/study";
 /** The walkthrough-page link for a question, or null when its numbers do not come from the study. */
@@ -38,6 +39,8 @@ export const sectionQuestions = (section: string) => Object.keys(METHOD_SOURCES)
 export const practiceHref = (section: string) => `/exam?topic=meta-reasoning&section=${section}`;
 /** The questions drawn from the study, whichever section they quote. */
 export const STUDY_QUESTIONS = Object.keys(METHOD_SOURCES);
+/** The study questions whose latest saved answer was wrong, in question order. */
+export const missedStudyQuestions = (records: Record<string, Pick<QuestionRecord, "lastCorrect">>) => STUDY_QUESTIONS.filter((q) => records[q] && !records[q].lastCorrect);
 /** How a section's questions stand in saved progress: how many there are, how many were tried, and how many were right at their latest answer. */
 export function sectionScore(section: string, records: Record<string, Pick<QuestionRecord, "lastCorrect">>) {
   const qs = sectionQuestions(section);
@@ -48,6 +51,7 @@ export function sectionScore(section: string, records: Record<string, Pick<Quest
 /** The walkthrough sections that questions quote, in page order, with their titles (decision titles match the page's). */
 export const SECTION_LABEL: Record<string, { en: string; zh: string }> = {
   "decision-1": { en: "1. Fit a rule, then look at new seeds", zh: "1. 拟合一条规则，然后看新种子" },
+  "decision-2": { en: "2. Test it, one test at a time, each at 5%", zh: "2. 检验它，一次一个，每次 5%" },
   "decision-4": { en: "4. A new budget for the improved rule", zh: "4. 为改进规则开一份新预算" },
   "decision-5": { en: "5. Estimate first, then ask again", zh: "5. 先估计，再问一次" },
   "decision-6": { en: "6. A mechanism from one cell", zh: "6. 从一格里找到的机制" },

@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
 import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
-import { SECTION_LABEL, practiceHref, sectionScore } from "@/data/questions/sources";
+import { SECTION_LABEL, missedStudyQuestions, practiceHref, sectionScore } from "@/data/questions/sources";
 import { useProgress, type QuestionRecord } from "@/store/progress";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
@@ -493,6 +493,28 @@ export const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
   estimate: { en: "an estimate, not a test", zh: "估计，不是检验" },
 };
 
+/** A link to the study questions whose latest answer was wrong, read from saved progress. */
+export function ReviewMissed() {
+  const records = useProgress((s) => s.questions);
+  return <ReviewMissedView records={records} />;
+}
+
+export function ReviewMissedView({ records }: { records: Record<string, Pick<QuestionRecord, "lastCorrect">> }) {
+  const { t } = useT();
+  const n = missedStudyQuestions(records).length;
+  return (
+    <p className="text-[13px] print:hidden" data-study-missed={n}>
+      {n === 0 ? (
+        <span className="text-muted">{t("No study questions missed at your latest answers.", "在你最近的作答中，没有答错的研究题。")}</span>
+      ) : (
+        <Link href={practiceHref("missed")} className="text-accent hover:underline" data-study-missed-link>
+          {t(`Review the ${n} study question${n === 1 ? "" : "s"} you missed →`, `复习你答错的 ${n} 道研究题 →`)}
+        </Link>
+      )}
+    </p>
+  );
+}
+
 /** A link to the Exam Lab questions that quote one section, with how they stand in saved progress; nothing when no question does. */
 export function PracticeLink({ section }: { section: string }) {
   const records = useProgress((s) => s.questions);
@@ -575,6 +597,7 @@ export function StudyPage() {
           ))}
         </ol>
       </nav>
+      <ReviewMissed />
       <ol className="space-y-6">
         {decisions.map((d, i) => (
           <li key={d.id} id={`decision-${i + 1}`} className="scroll-mt-20 space-y-2 border-l border-line pl-4" data-study-decision={d.id}>

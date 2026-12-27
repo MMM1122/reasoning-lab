@@ -8,9 +8,9 @@ import { PatternBoundsView, plannedPatternBounds, patternBand, GapBoundView, pla
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { PATTERN_BOUNDS, AGREE_POWER_DETECTED, WINDOW_ROWS, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
-import { GLOSSARY, PracticeLinkView, StudyPage, studyDecisions, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
+import { GLOSSARY, PracticeLinkView, ReviewMissedView, StudyPage, studyDecisions, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 import { StudySummaryPage, studySummary, summaryMarkdown } from "@/labs/meta-reasoning/StudySummary";
-import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQuestions, sectionScore } from "@/data/questions/sources";
+import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQuestions, sectionScore, missedStudyQuestions } from "@/data/questions/sources";
 import { QUESTIONS } from "@/data/questions/bank";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -607,7 +607,7 @@ describe("the meta lab's replication in Chinese mode", () => {
     const html = renderToStaticMarkup(createElement(StudyPage));
     const linked = [...html.matchAll(/data-study-practice="([^"]+)"/g)].map((m) => m[1]);
     expect([...linked].sort()).toEqual([...new Set(Object.values(METHOD_SOURCES))].sort());
-    expect(linked).toHaveLength(21);
+    expect(linked).toHaveLength(22);
     // each link comes after the anchor of the section it practises
     for (const a of linked) expect(html.indexOf(`id="${a}"`)).toBeLessThan(html.indexOf(`data-study-practice="${a}"`));
     expect(html).toContain(`href="${practiceHref("windows").replace(/&/g, "&amp;")}"`);
@@ -627,6 +627,21 @@ describe("the meta lab's replication in Chinese mode", () => {
     for (const g of GLOSSARY) expect(page).toContain(`href="/meta-reasoning/study#term-${g.id}"`);
     expect(summaryMarkdown()).toContain("## Statistics used here\n\n- **Exact sign test**: ");
     expect(summaryMarkdown((_, z) => z)).toContain("## 这里用到的统计方法");
+  });
+
+  it("the link to the study questions missed at their latest answers", () => {
+    const rec = (ok: boolean) => ({ attempts: 1, correct: ok ? 1 : 0, lastCorrect: ok, confidence: 2, box: 1, due: 0 });
+    // a methods question not from the study does not count
+    const records = { "meta-reasoning-1": rec(false), "meta-reasoning-32": rec(false), "meta-reasoning-33": rec(true), "meta-reasoning-41": rec(false) };
+    expect(missedStudyQuestions(records)).toEqual(["meta-reasoning-32", "meta-reasoning-41"]);
+    const html = renderToStaticMarkup(createElement(ReviewMissedView, { records }));
+    expect(html).toContain('data-study-missed="2"');
+    expect(html).toContain('href="/exam?topic=meta-reasoning&amp;section=missed"');
+    expect(visible(createElement(ReviewMissedView, { records }))).toContain("复习你答错的 2 道研究题");
+    expect(renderToStaticMarkup(createElement(ReviewMissedView, { records: {} }))).not.toContain("<a ");
+    expect(visible(createElement(ReviewMissedView, { records: {} }))).toContain("没有答错的研究题");
+    expect(renderToStaticMarkup(createElement(StudyPage))).toContain('data-study-missed="0"');
+    for (const r of [records, {}]) expect(leftovers(visible(createElement(ReviewMissedView, { records: r })), new Set(ALLOWED))).toEqual([]);
   });
 
   it("bounds under three patterns of gaps, and the one-page summary in Markdown, in both languages", () => {

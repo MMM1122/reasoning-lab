@@ -2068,10 +2068,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: forty checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: forty-one checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(40);
+  await expect(page.locator("fieldset")).toHaveCount(41);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2089,7 +2089,7 @@ test("the Exam Lab's research-methods topic: forty checked questions on power, p
   await expect(page.locator("fieldset")).toHaveCount(17);
   await expect(page.locator("[data-exam-section-link]")).toHaveCount(0);
   await page.getByLabel("Walkthrough section").selectOption("all");
-  await expect(page.locator("fieldset")).toHaveCount(40);
+  await expect(page.locator("fieldset")).toHaveCount(41);
   const large = page.locator("fieldset", { hasText: "What does p = 0.69 support?" });
   await large.getByRole("button", { name: /probably do not differ by as much as 0\.3/ }).click();
   await large.getByRole("button", { name: "Check answer" }).click();
@@ -2098,7 +2098,8 @@ test("the Exam Lab's research-methods topic: forty checked questions on power, p
   await large.locator('[data-question-source="meta-reasoning-35"]').click();
   await expect(page).toHaveURL(/\/meta-reasoning\/study#agree-power$/);
   await expect(page.locator("#agree-power")).toBeInViewport();
-  await expect(page.locator("[data-study-practice]")).toHaveCount(21);
+  await expect(page.locator("[data-study-practice]")).toHaveCount(22);
+  await expect(page.locator("[data-study-missed]")).toHaveAttribute("data-study-missed", "0");
   // the question answered above is the agreement-power section's only one
   const score = page.locator('[data-study-practice="agree-power"] + [data-study-practice-score]');
   await expect(score).toHaveAttribute("data-study-practice-score", "1/1/1");
@@ -2115,6 +2116,20 @@ test("the Exam Lab's research-methods topic: forty checked questions on power, p
   await page.goto("/knowledge-map#paths");
   await page.getByRole("button", { name: /Research track: should the agent rethink its strategy\?/ }).click();
   await expect(page.locator('[data-step="meta-study"]')).toHaveAttribute("data-done", "0");
+  // a wrong answer on a study question shows up in the section menu and in the walkthrough's review link
+  await page.goto("/exam?topic=meta-reasoning&section=windows");
+  const windows = page.locator("fieldset", { hasText: "six disjoint windows" });
+  await windows.getByRole("button", { name: "That the rule must have been fitted badly on that window" }).click();
+  await windows.getByRole("button", { name: "Check answer" }).click();
+  await expect(windows).toContainText("Incorrect.");
+  await expect(page.locator('select[aria-label="Walkthrough section"] option[value="windows"]')).toHaveText("Six windows of fresh towers (2; 0 right)");
+  await page.goto("/meta-reasoning/study");
+  await expect(page.locator("[data-study-missed]")).toHaveAttribute("data-study-missed", "1");
+  await page.getByRole("link", { name: "Review the 1 study question you missed →" }).click();
+  await expect(page).toHaveURL(/\/exam\?topic=meta-reasoning&section=missed$/);
+  await expect(page.getByLabel("Walkthrough section")).toHaveValue("missed");
+  await expect(page.locator("fieldset")).toHaveCount(1);
+  await expect(page.locator("fieldset")).toContainText("six disjoint windows");
 });
 
 test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sample size, then one pre-registered test", async ({ page }) => {

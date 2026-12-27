@@ -1025,4 +1025,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("A record supports a claim only if it includes every test that was run for it.", "只有包含了为某个结论所做的全部检验，记录才能支持这个结论。"),
     misconception: B("Tests that did not pass can be left out because they found nothing.", "没通过的检验可以省略，因为它们什么也没发现。"),
   },
+  {
+    id: "meta-reasoning-41",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "calculation"],
+    prompt: B(
+      "In the first pre-registered test, on seeds 181–360, the rule's first planner and the prior's came out the same on every tower but 7 (both solved it or both missed it). Of those 7, the rule rescued 6 and lost 1, and the exact sign test used only them (two-sided p = 0.125). Why leave out all the towers where the two came out the same?",
+      "在第一次预注册检验（种子 181–360）中，规则选择的第一个规划器和先验选择的除 7 座之外的每座积木塔上结果都相同（都解出或都没解出）。在这 7 座中规则挽救了 6 座、损失了 1 座，精确符号检验只用了它们（双侧 p = 0.125）。为什么不计两者结果相同的那些塔？",
+    ),
+    options: [
+      B("A tower that both choices solve, or both miss, would look the same whichever choice is better, so it carries no evidence about the difference; if the choices are equally good, each of the 7 differing towers is a fair coin flip, and p comes from those 7 flips", "两种选择都解出或都没解出的塔，不论哪种选择更好看起来都一样，所以它不包含关于差异的证据；如果两种选择一样好，7 座结果不同的塔每座都是一次公平的抛硬币，p 就来自这 7 次抛硬币"),
+      B("Leaving them out throws away evidence; the test should treat the result as 6 successes among all the towers", "不计它们是在丢弃证据；检验应把结果当作所有塔中的 6 次成功"),
+      B("Only to make the computation faster; counting them would give the same p", "只是为了计算更快；把它们算进来会得到同样的 p"),
+      B("Because counting them would prove the rule better, since it solved most of them", "因为把它们算进来就能证明规则更好，因为它解出了其中大部分"),
+    ],
+    answer: 0,
+    why: B(
+      "The question is which first planner is better, and only towers where the two choices led to different outcomes can say anything about that. Under \"no difference\" each such tower is equally likely to favour either side, so the number of rescues out of 7 follows a binomial with p = 1/2, and the two-sided p for 6 against 1 is 16/128 = 0.125. The matching towers do matter elsewhere: they show how rarely the choice makes a difference, which is why later tests needed thousands of seeds to see enough differing towers.",
+      "问题是哪个第一规划器更好，只有两种选择导致不同结果的塔才能说明这一点。在“没有差异”时，每座这样的塔偏向任何一方的可能性相同，所以 7 座中挽救的数目服从 p = 1/2 的二项分布，6 对 1 的双侧 p 为 16/128 = 0.125。结果相同的塔在别处也有意义：它们说明这个选择很少带来差别，这就是为什么之后的检验需要几千个种子才能看到足够多结果不同的塔。",
+    ),
+    whyNot: B(
+      "Treating it as 6 successes among all the towers asks a different question (how often the rule rescues a tower), and it ignores the 1 tower lost. Counting the matching towers changes the test, not just its speed. And solving many of them says nothing about the rule, since the prior's choice solved or missed the very same ones.",
+      "把它当作所有塔中 6 次成功问的是另一个问题（规则多常挽救一座塔），而且忽略了损失的 1 座。把结果相同的塔算进来会改变检验本身，而不只是速度。而解出其中许多塔并不说明规则怎样，因为先验的选择解出或没解出的恰恰是同样的塔。",
+    ),
+    assumption: B("Under no difference, each tower where the choices differ is equally likely to favour either one.", "在没有差异时，每座两种选择结果不同的塔偏向任何一方的可能性相同。"),
+    misconception: B("Every tower should count in a paired comparison, including those where both choices did the same.", "在配对比较中每座塔都应计入，包括两种选择结果相同的塔。"),
+  },
 ];

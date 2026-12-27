@@ -17,7 +17,7 @@ import { downloadJSON } from "@/lib/persistence/download";
 import { useMastery, MASTERY_LABEL } from "@/labs/knowledge-map/KnowledgeMap";
 import { useMyQuestions } from "@/store/myQuestions";
 import Link from "next/link";
-import { METHOD_SOURCES, SECTION_LABEL, STUDY_PATH } from "@/data/questions/sources";
+import { METHOD_SOURCES, SECTION_LABEL, STUDY_PATH, missedStudyQuestions, sectionScore } from "@/data/questions/sources";
 
 type Mode = "topic" | "mixed" | "timed" | "failure" | "review" | "incorrect" | "adaptive" | "mine";
 const REASON_LABEL: Record<AdaptiveReason, { en: string; zh: string }> = {
@@ -69,12 +69,17 @@ export function ExamLab() {
     }
     if (params.get("mode") === "mine") setMode("mine");
     const sec = params.get("section");
-    if (sec && (sec === "none" || SECTION_LABEL[sec])) setSection(sec);
+    if (sec && (sec === "none" || sec === "missed" || SECTION_LABEL[sec])) setSection(sec);
     setSeed(Math.floor(Math.random() * 1e6));
   }, []);
 
   // snapshot the review / incorrect lists when the mode starts, so answering does not reshuffle the page
   const snapshot = useRef<Record<string, string[]>>({});
+  // a walkthrough section in the menu: its question count, and how many were right at the latest answers once any were tried
+  const sectionOption = (k: string) => {
+    const sc = sectionScore(k, records);
+    return `${tb(SECTION_LABEL[k])} (${sc.n}${sc.tried ? t(`; ${sc.right} right`, `；答对 ${sc.right}`) : ""})`;
+  };
   const reasons = useRef<Record<string, AdaptiveReason[]>>({});
   const list: Question[] = useMemo(() => {
     const rng = mulberry32(seed);
@@ -82,7 +87,13 @@ export function ExamLab() {
     switch (mode) {
       case "topic":
         qs = all.filter((q) => q.module === topic);
-        if (topic === "meta-reasoning" && section !== "all") qs = qs.filter((q) => (section === "none" ? !METHOD_SOURCES[q.id] : METHOD_SOURCES[q.id] === section));
+        if (topic === "meta-reasoning" && section === "missed") {
+          // snapshot the missed questions once saved progress has loaded, so answering one does not remove its card
+          const key = `missed-${session}`;
+          if (!snapshot.current[key] && useProgress.persist.hasHydrated()) snapshot.current[key] = missedStudyQuestions(records);
+          const ids = new Set(snapshot.current[key] ?? []);
+          qs = qs.filter((q) => ids.has(q.id));
+        } else if (topic === "meta-reasoning" && section !== "all") qs = qs.filter((q) => (section === "none" ? !METHOD_SOURCES[q.id] : METHOD_SOURCES[q.id] === section));
         break;
       case "mixed":
         qs = shuffle(rng, course.slice()).slice(0, 12);
@@ -121,7 +132,7 @@ export function ExamLab() {
       }
     }
     return tag === "all" ? qs : qs.filter((q) => q.tags.includes(tag));
-  }, [mode, topic, seed, session, tag, all, mine, section]);
+  }, [mode, topic, seed, session, tag, all, mine, section, records]);
 
   const start = (m: Mode) => {
     setMode(m);
@@ -183,15 +194,25 @@ export function ExamLab() {
           </select>
         )}
         {mode === "topic" && topic === "meta-reasoning" && (
-          <select className={`${selectClass} min-w-0 max-w-full`} value={section} onChange={(e) => setSection(e.target.value)} aria-label={t("Walkthrough section", "演练页章节")}>
+          <select className={`${selectClass} min-w-0 max-w-full`} value={section}
+            onChange={(e) => {
+              setSection(e.target.value);
+              // a fresh look at the missed questions each time it is chosen
+              if (e.target.value === "missed") setSession((s) => s + 1);
+            }}
+            aria-label={t("Walkthrough section", "演练页章节")}
+          >
             <option value="all">{t("every section", "所有章节")}</option>
             {Object.keys(SECTION_LABEL)
               .filter((k) => Object.values(METHOD_SOURCES).includes(k))
               .map((k) => (
               <option key={k} value={k}>
-                {tb(SECTION_LABEL[k])} ({Object.values(METHOD_SOURCES).filter((x) => x === k).length})
+                {sectionOption(k)}
               </option>
             ))}
+            <option value="missed">
+              {t("study questions you missed", "你答错的研究题")} ({missedStudyQuestions(records).length})
+            </option>
             <option value="none">
               {t("not from the study", "非来自这项研究")} ({all.filter((q) => q.module === "meta-reasoning" && !METHOD_SOURCES[q.id]).length})
             </option>

@@ -244,8 +244,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are forty, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40].map((n) => `meta-reasoning-${n}`));
+  it("are forty-one, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -414,6 +414,12 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect([sum.planned.length, sum.passed, round(100 * sum.spent, 2)]).toEqual([17, 14, 55]);
     expect(METHOD_SOURCES["meta-reasoning-40"]).toBe("alpha");
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-40")!.answer).toBe(0);
+    // question 41: 6 rescued and 1 lost on seeds 181–360, two-sided p = 16/128
+    const first = SELECTION_TESTS.find((r) => r.id === "prereg")!;
+    expect([first.rescued, first.lost, first.label.en]).toEqual([6, 1, "towers, seeds 181–360, pre-registered"]);
+    expect(signTestP(6, 1)).toBeCloseTo(16 / 128, 12);
+    expect(METHOD_SOURCES["meta-reasoning-41"]).toBe("decision-2");
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-41")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);
