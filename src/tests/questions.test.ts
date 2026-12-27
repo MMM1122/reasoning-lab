@@ -20,6 +20,7 @@ import { initialRelations, joinRelations, project } from "@/lib/algorithms/cspEl
 import { factsOf, tryHorizon } from "@/lib/algorithms/planCsp";
 import { actNow, oneTestValue } from "@/lib/algorithms/voiSequence";
 import { isRatio } from "@/lib/algorithms/offPolicy";
+import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
@@ -854,6 +855,13 @@ describe("question bank", () => {
       const r = responsibilities([{ x: 1, y: 0 }], comps)[0][0];
       expect(r).toBeCloseTo(1 / (1 + Math.exp(-1.5)), 12);
       expect(Math.abs(r - ans("bayesian-26"))).toBeLessThan(0.001);
+    });
+    it("search-23: leaves of the leap-first corridor plan", () => {
+      const p = parseNd("start c1\ngoal c6\nc1 leap -> c3 c2\nc1 step -> c2\nc2 leap -> c4 c3\nc2 step -> c3\nc3 leap -> c5 c4\nc3 step -> c4\nc4 leap -> c6 c5\nc4 step -> c5\nc5 step -> c6");
+      if ("error" in p) throw new Error(p.error);
+      const st = planStats(andOrSearch(p).plan!);
+      expect(st.leaves).toBe(ans("search-23"));
+      expect(st.worst).toBe(5);
     });
     it("search-22: an SMA* node backs up the lowest f, forgotten successors included", () => {
       expect(Math.min(7, 9, 6)).toBe(ans("search-22"));

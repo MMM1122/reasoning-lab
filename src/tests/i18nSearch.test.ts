@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { EightPuzzle, PuzzleRun, PuzzleTable } from "@/labs/search/EightPuzzle";
 import { LrtaChart, LrtaExplorer, LrtaLab } from "@/labs/search/LrtaLab";
+import { AndOrExplorer, AndOrLab, AndOrTable } from "@/labs/search/AndOrLab";
 import { MemoryTable, RbfsExplorer, RbfsLab } from "@/labs/search/RbfsLab";
 import { SmaExplorer, SmaStarLab, SmaTable } from "@/labs/search/SmaStarLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
@@ -84,5 +85,21 @@ describe("SMA* in Chinese mode", () => {
     const table = visible(createElement(SmaTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("生成 81,991.8 后失败");
+  });
+});
+
+describe("AND-OR search in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from the typed problem's own names", () => {
+    // state and action names are identifiers in the editable problem text
+    const names = "start goal S G c1 c2 c3 c4 c5 leap step shut open broken through kick push walk bank far river cross swim detour hill climb pass descend home shop pit shortcut road corner".split(" ");
+    const keep = new Set(["MDP", ...names]);
+    const intro = visible(createElement(AndOrLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("与或搜索（AND-OR search）");
+    for (const initialPreset of ["corridor", "door", "bridge", "trap"]) for (const initialStep of [3, undefined]) expect(leftovers(visible(createElement(AndOrExplorer, { initialPreset, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(AndOrExplorer, { initialPreset: "door" }))).toContain("不存在无环计划");
+    const table = visible(createElement(AndOrTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("卡住的门根本没有无环计划");
   });
 });

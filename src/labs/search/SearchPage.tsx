@@ -15,6 +15,7 @@ import { BeamSearch } from "./BeamSearch";
 import { EightPuzzle } from "./EightPuzzle";
 import { RbfsLab } from "./RbfsLab";
 import { SmaStarLab } from "./SmaStarLab";
+import { AndOrLab } from "./AndOrLab";
 import { LrtaLab } from "./LrtaLab";
 
 export function SearchPage() {
@@ -195,6 +196,7 @@ export function SearchPage() {
         <RbfsLab />
         <SmaStarLab />
         <LrtaLab />
+        <AndOrLab />
       </Section>
 
       <Section id="predict">

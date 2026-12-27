@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId, bfsGenerated, iddfsGenerated, frontierGrowth, uniformTree, pathCost } from "@/lib/algorithms/search";
 import { GRAPH_PRESETS } from "@/data/presets/search";
+import { andOrSearch, ND_PRESETS, optimisticLength, parseNd, planStats, policyReach, strongCyclic, strongLevels, type NdProblem, type Plan } from "@/lib/algorithms/andOr";
+import { ANDOR_RECORDED } from "@/labs/search/AndOrLab";
 import { mulberry32 } from "@/lib/random/rng";
 import { astar8, effectiveBranching, GOAL8, manhattan, misplaced, neighbours8, PUZZLE8_HEURISTICS, puzzleSet, puzzleTable } from "@/lib/algorithms/puzzle8";
 import { SMA_RECORDED, smaTable, smastar8 } from "@/lib/algorithms/smastar";
@@ -402,4 +404,81 @@ describe("SMA* on the 8-puzzle", () => {
   it("matches the recorded comparison with A* and RBFS", () => {
     expect(smaTable(puzzleSet(MEMORY_DEPTHS))).toEqual(SMA_RECORDED);
   }, 120000);
+});
+
+describe("AND-OR search for nondeterministic actions", () => {
+  const parse = (text: string) => {
+    const p = parseNd(text);
+    if ("error" in p) throw new Error(p.error);
+    return p;
+  };
+  /** every outcome sequence the plan allows ends at a goal, without repeating a state */
+  const handles = (p: NdProblem, plan: Plan, s: string, path: string[]): boolean => {
+    if (plan.kind === "goal") return p.goals.includes(s);
+    if (path.includes(s)) return false;
+    const a = p.actions[s].find((x) => x.name === plan.action)!;
+    return a.outcomes.length === plan.branches.length && plan.branches.every((b, i) => b.state === a.outcomes[i] && handles(p, b.plan, b.state, [...path, s]));
+  };
+  it("parses problems and reports bad lines", () => {
+    const p = parse("start a\ngoal z\na go -> b z b");
+    expect(p.actions.a).toEqual([{ name: "go", outcomes: ["b", "z"] }]);
+    expect(p.states).toEqual(["a", "z", "b"]);
+    expect(parseNd("start a\ngoal z\na go b")).toEqual({ error: "action", line: 3 });
+    expect(parseNd("goal z")).toEqual({ error: "nostart", line: 0 });
+    expect(parseNd("start a b")).toEqual({ error: "start", line: 1 });
+  });
+  it("returns plans that handle every outcome, and fails exactly when no acyclic plan exists", () => {
+    for (const q of ND_PRESETS) {
+      const p = parse(q.text);
+      const r = andOrSearch(p);
+      const best = strongLevels(p).get(p.start);
+      expect(r.plan === null, q.key).toBe(best === undefined);
+      if (r.plan) {
+        expect(handles(p, r.plan, p.start, [])).toBe(true);
+        expect(planStats(r.plan).worst).toBeGreaterThanOrEqual(best!.level);
+      }
+    }
+  });
+  it("the leap-first corridor plan branches like the Fibonacci numbers", () => {
+    const corridor = (n: number) => {
+      const lines = [`start c1`, `goal c${n}`];
+      for (let c = 1; c < n; c++) {
+        if (c + 2 <= n) lines.push(`c${c} leap -> c${c + 2} c${c + 1}`);
+        lines.push(`c${c} step -> c${c + 1}`);
+      }
+      return parse(lines.join("\n"));
+    };
+    const fib = [1, 1, 2, 3, 5, 8, 13, 21];
+    for (let n = 2; n <= 8; n++) {
+      const st = planStats(andOrSearch(corridor(n)).plan!);
+      expect(st.leaves).toBe(fib[n - 1]);
+      expect(st.worst).toBe(n - 1);
+      expect(optimisticLength(corridor(n))).toBe(Math.floor(n / 2));
+    }
+  });
+  it("the try-again policy stays inside states that can still reach the goal", () => {
+    for (const q of ND_PRESETS) {
+      const p = parse(q.text);
+      const c = strongCyclic(p);
+      expect(c).not.toBeNull();
+      for (const s of policyReach(p, c!.policy)) {
+        if (p.goals.includes(s)) continue;
+        const a = p.actions[s].find((x) => x.name === c!.policy.get(s))!;
+        expect(a.outcomes.some((o) => c!.distance.get(o)! < c!.distance.get(s)!)).toBe(true);
+        for (const o of a.outcomes) expect(c!.distance.has(o)).toBe(true);
+      }
+    }
+    // a dead end on every route: no policy at all
+    expect(strongCyclic(parse("start a\ngoal z\na go -> z pit"))).toBeNull();
+  });
+  it("the recorded table is what the searches produce", () => {
+    expect(
+      ND_PRESETS.map((q) => {
+        const p = parse(q.text);
+        const r = andOrSearch(p);
+        const st = r.plan ? planStats(r.plan) : null;
+        return [q.key, optimisticLength(p), strongLevels(p).get(p.start)?.level ?? null, st?.actions ?? null, st?.leaves ?? null, st?.worst ?? null, r.orNodes, strongCyclic(p)?.policy.get(p.start) ?? null];
+      }),
+    ).toEqual(ANDOR_RECORDED);
+  });
 });

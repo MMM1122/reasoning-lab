@@ -306,6 +306,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Deleting a node in SMA* throws away what was learned about it. The parent keeps its f, so the work is summarised rather than lost.", "SMA* 删除一个节点就丢掉了关于它的所有信息。实际上父节点保留了它的 f，所以这些工作被概括下来而不是丢失。"),
   },
   {
+    id: "search-23",
+    module: "search",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0,
+    prompt: B(
+      "A robot in a corridor of cells 1 to 6 must reach cell 6. From cells 1 to 4, \"leap\" moves it two cells forward or, if it slips, one; from any cell below 6, \"step\" moves it one cell. Depth-first AND-OR search tries leap before step. In the conditional plan it returns, how many branches end at the goal (leaves)?",
+      "机器人在 1 到 6 号格子的走廊里，要到达 6 号格。从 1 到 4 号格，“跳”（leap）让它前进两格，打滑时前进一格；在 6 号以下的任何格子，“走”（step）前进一格。深度优先与或搜索先试跳再试走。它返回的条件计划里有多少个分支到达目标（叶子）？",
+    ),
+    answer: 8,
+    why: B(
+      "Leap always works as a first choice, because both outcomes are cells that can still reach 6, so the plan leaps from cells 1 to 4 and steps from 5. Let f(c) be the number of leaves from cell c: f(6) = 1, f(5) = f(6) = 1 (one step), and for c ≤ 4 the AND node needs both outcomes, so f(c) = f(c + 2) + f(c + 1). That gives f(4) = 2, f(3) = 3, f(2) = 5, f(1) = 8.",
+      "跳作为第一选择总是可行，因为两个结果都是还能到达 6 的格子，所以计划在 1 到 4 号格跳，在 5 号格走。设 f(c) 为从格子 c 出发的叶子数：f(6) = 1，f(5) = f(6) = 1（走一步），而 c ≤ 4 时与节点需要两个结果，所以 f(c) = f(c + 2) + f(c + 1)。于是 f(4) = 2，f(3) = 3，f(2) = 5，f(1) = 8。",
+    ),
+    whyNot: B(
+      "5 is the answer for a corridor of cells 1 to 5, and also the worst-case number of actions here, not the number of leaves. 1 treats leap as always landing two cells, a sequence rather than a plan. 32 (2⁵) counts two branches at every one of five actions, but the step from cell 5 has a single outcome and the branches end at different depths.",
+      "5 是 1 到 5 号走廊的答案，也是这里最坏情况下的动作数，而不是叶子数。1 把跳当作总是前进两格，那是一个序列而不是计划。32（2⁵）在五个动作上每个都算两个分支，但从 5 号格走只有一个结果，而且分支在不同深度结束。",
+    ),
+    assumption: B("Every outcome of an action must be handled, the search keeps the first action that works, and no outcome repeats a state on the path.", "动作的每个结果都必须处理，搜索保留第一个可行的动作，并且没有结果会重复路径上的状态。"),
+    misconception: B("A plan for an uncertain world is a sequence of actions. It is a tree: each possible outcome gets its own continuation, so the plan grows with the number of ways things can go.", "不确定世界的计划是一个动作序列。实际上它是一棵树：每个可能的结果都有自己的后续，所以计划随事情可能发展的方式增多而增大。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

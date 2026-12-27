@@ -4721,3 +4721,25 @@ test("the Reinforcement Learning Lab estimates one policy from another with impo
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-off-table]")).toHaveAttribute("data-off-table", /^onpolicy10:0\.153\/0\.153\/0\/0 .* lean10:0\.339\/0\.072\/202\/0 .* always10:0\.836\/0\.000\/187\/128 .* heavy1000:0\.162\/0\.306\/11\/0$/);
 });
+
+test("the Search Lab builds conditional plans with AND-OR search", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-andor-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-andor]");
+  await expect(ex).toHaveAttribute("data-andor", "corridor|2|7/5/4|12|c1:leap,c3:leap,c2:leap,c4:step");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("door");
+  await expect(ex).toHaveAttribute("data-andor", "door|2|none|7|shut:push,open:walk");
+  await expect(ex.getByText("failure: no acyclic plan handles every outcome")).toBeVisible();
+  const box = ex.getByRole("textbox", { name: "problem description", exact: true });
+  await box.fill("start a\ngoal z\na go -> z pit");
+  await expect(ex).toHaveAttribute("data-andor", "custom|1|none|3|none");
+  await box.fill("start a\ngoal z\na go z");
+  await expect(ex).toHaveAttribute("data-andor", "error");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("bridge");
+  await expect(ex).toHaveAttribute("data-andor", "bridge|1|3/1/3|7|bank:cross,river:swim");
+  await lab.getByRole("button", { name: "The three-action detour", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-andor-table]")).toHaveAttribute("data-andor-table", "corridor:2/4/4/12/leap door:2/-/-/7/push bridge:1/3/3/7/cross trap:1/2/2/5/road");
+});
