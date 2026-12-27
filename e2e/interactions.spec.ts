@@ -4105,3 +4105,23 @@ test("the Constraint Satisfaction Lab steps through path consistency and compare
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-pc-table]")).toHaveAttribute("data-pc-table", "triangle:0/2/6/1/0;cycle5:0/6/10/1/0;chain:6/19/6/0/4;k4:0/0/0/0/0;queens4:0/32/8/0/2;australia:0/0/0/0/18;queens5:0/40/0/0/10");
 });
+
+test("the Multi-Agent Lab averages marginal contributions into the Shapley value and checks the core", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Cooperative games", exact: true }).click();
+  const lab = page.locator("[data-shapley-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-shapley]");
+  await expect(ex).toHaveAttribute("data-shapley", "glove|1/6|0,1,0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after order", exact: true }).fill("6");
+    await expect(ex).toHaveAttribute("data-shapley", "glove|6/6|2/3,1/6,1/6", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Not in the core: {L,R1} gets 5/6 but can make 1 on its own");
+  await ex.getByRole("combobox", { name: /^game/ }).selectOption("majority");
+  await expect(ex).toHaveAttribute("data-shapley", "majority|1/6|0,1,0");
+  await lab.getByRole("button", { name: "2/3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-shapley-table]")).toHaveAttribute("data-shapley-table", "glove:2/3, 1/6, 1/6|✗✗✗|core;airport:1/3, 5/6, 11/6|✓✓✓|core;voting:2/3, 1/6, 1/6|✗✗✗|core;majority:1/3, 1/3, 1/3|✗✗✗|empty;gloves4:1/2, 1/2, 1/2, 1/2|✓✓✓|core");
+});

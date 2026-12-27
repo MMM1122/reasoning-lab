@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
+import { balancedValue, COOP_GAMES, coopTable, coreEmpty, coreObjection, makeGame, orderRows, permutations, shapley, shapleyFormula } from "@/lib/algorithms/shapley";
 import { bestNashLeader, breakpoints, commitmentCurve, followerBest, optimalCommitment, respond, STACKELBERG_GAMES, stackelbergTable } from "@/lib/algorithms/stackelberg";
 import { brokenIn, compareTable, explain, explainBrute } from "@/lib/algorithms/abduction";
 import { bestMisreports, blockingPairs, deferredAcceptance, flip, formatMatching, MATCH_BATCH_RECORDED, MATCH_PRESETS, matchingBatch, parseMatching, proposerRank, randomInstance, receiverRank, stableMatchings, type MatchInstance } from "@/lib/algorithms/matching";
@@ -1732,5 +1733,57 @@ describe("Stackelberg commitment", () => {
     expect(curve.length).toBe(101);
     expect(curve.find((d) => d.p === 0.5)!.leader).toBe(2.5);
     expect(commitmentCurve(STACKELBERG_GAMES[1].game).some((d) => d.p === 0.6)).toBe(true);
+  });
+});
+
+describe("cooperative games: Shapley value and core", () => {
+  it("averages marginal contributions over every order, agrees with the subset formula and satisfies the axioms", () => {
+    expect(permutations(4)).toHaveLength(24);
+    for (const f of Object.values(COOP_GAMES)) {
+      const g = f();
+      const n = g.players.length;
+      const sh = shapley(g);
+      const total = g.v[(1 << n) - 1];
+      sh.forEach((x, i) => expect(x).toBeCloseTo(shapleyFormula(g)[i], 12));
+      expect(sh.reduce((a, b) => a + b, 0)).toBeCloseTo(total, 12); // efficiency
+      // in every order the marginals add up to the grand coalition's worth
+      for (const r of orderRows(g)) expect(r.marginal.reduce((a, b) => a + b, 0)).toBeCloseTo(total, 12);
+      // symmetric players get the same; a null player gets nothing
+      for (let i = 0; i < n; i++)
+        for (let j = i + 1; j < n; j++) {
+          let sym = true;
+          for (let m = 0; m < 1 << n; m++) if (!((m >> i) & 1) && !((m >> j) & 1) && g.v[m | (1 << i)] !== g.v[m | (1 << j)]) sym = false;
+          if (sym) expect(sh[i]).toBeCloseTo(sh[j], 12);
+        }
+    }
+    const withNull = makeGame(["A", "B", "N"], (s) => (s.includes(0) && s.includes(1) ? 6 : 0), "profit", [1, 1, 1]);
+    expect(shapley(withNull)).toEqual([3, 3, 0]);
+    // additivity: the value of a sum of games is the sum of the values
+    const a = COOP_GAMES.glove(), b = COOP_GAMES.majority();
+    const sum = { ...a, v: a.v.map((x, m) => x + b.v[m]) };
+    shapley(sum).forEach((x, i) => expect(x).toBeCloseTo(shapley(a)[i] + shapley(b)[i], 12));
+  });
+
+  it("finds the glove market's and vote's core outside the Shapley value, an empty core for majority, and the airport's Shapley value inside", () => {
+    const glove = COOP_GAMES.glove();
+    expect(shapley(glove).map((x) => Math.round(x * 6))).toEqual([4, 1, 1]);
+    expect(coreObjection(glove, [1, 0, 0])).toBeNull();
+    expect(coreObjection(glove, [0.9, 0.1, 0])).toEqual({ mask: 0b101, gets: 0.9, worth: 1 });
+    expect(shapley(COOP_GAMES.voting())).toEqual(shapley(glove));
+    expect(shapley(COOP_GAMES.airport()).map((x) => Math.round(x * 6))).toEqual([2, 5, 11]);
+    expect(balancedValue(COOP_GAMES.majority())).toEqual({ value: 1.5, grand: 1 });
+    expect(coreEmpty(COOP_GAMES.majority())).toBe(true);
+    expect(COOP_GAMES.majority().v.length).toBe(8);
+    // airport costs are submodular (concave), so its Shapley value is in the core
+    const ap = COOP_GAMES.airport();
+    for (let s = 0; s < 8; s++) for (let t = 0; t < 8; t++) expect(ap.v[s | t] + ap.v[s & t]).toBeLessThanOrEqual(ap.v[s] + ap.v[t]);
+    const fmt = (xs: number[]) => xs.map((x) => +x.toFixed(4)).join(",");
+    expect(coopTable().map((r) => `${r.key}:${fmt(r.shapley)}|${fmt(r.equal)}|${fmt(r.bySize)}|${+r.shapleyInCore}${+r.equalInCore}${+r.bySizeInCore}|${+r.coreEmpty}`)).toEqual([
+      "glove:0.6667,0.1667,0.1667|0.3333,0.3333,0.3333|0.3333,0.3333,0.3333|000|0",
+      "airport:0.3333,0.8333,1.8333|1,1,1|0.5,1,1.5|111|0",
+      "voting:0.6667,0.1667,0.1667|0.3333,0.3333,0.3333|0.5,0.49,0.01|000|0",
+      "majority:0.3333,0.3333,0.3333|0.3333,0.3333,0.3333|0.3333,0.3333,0.3333|000|1",
+      "gloves4:0.5,0.5,0.5,0.5|0.5,0.5,0.5,0.5|0.5,0.5,0.5,0.5|111|0",
+    ]);
   });
 });

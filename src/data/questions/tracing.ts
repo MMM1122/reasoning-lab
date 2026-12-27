@@ -1448,6 +1448,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Playing a strictly dominated action can never help. Committing to sometimes play it changes what the follower does, which is worth more than the payoff given up.", "选择严格劣势的动作永远没有好处。实际上，承诺有时选它会改变跟随者的行为，其价值超过放弃的收益。"),
   },
   {
+    id: "multi-agent-18",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.01,
+    prompt: B(
+      "Three planes share a runway. Plane A needs a runway costing 1, B one costing 4 and C one costing 5, and a runway long enough for the largest plane serves the others too, so a group's cost is the largest need in it. The cost is shared by the Shapley value. How much does C pay? (Two decimals.)",
+      "三架飞机共用一条跑道。飞机 A 需要造价 1 的跑道，B 需要造价 4 的，C 需要造价 5 的；对最大飞机足够长的跑道也能服务其他飞机，所以一组飞机的成本是其中最大的需求。成本按沙普利值分摊。C 付多少？（保留两位小数。）",
+    ),
+    answer: 2.83,
+    why: B(
+      "Split the runway into segments: the first, costing 1, is used by all three, so each pays 1/3; the second, costing 3, is used by B and C, 3/2 each; the last, costing 1, only by C. C pays 1/3 + 3/2 + 1 = 17/6 ≈ 2.83. Averaging C's extra cost over the 6 orders gives the same: 5 when first, 4 after A alone, 1 after B or after both.",
+      "把跑道分成几段：第一段造价 1，三架都用，各付 1/3；第二段造价 3，B 和 C 用，各付 3/2；最后一段造价 1，只有 C 用。C 付 1/3 + 3/2 + 1 = 17/6 ≈ 2.83。对 6 种顺序平均 C 带来的额外成本也得到同样结果：排第一时 5，只在 A 之后时 4，在 B 之后或两者之后时 1。",
+    ),
+    whyNot: B(
+      "Paying in proportion to need gives 5/10 × 5 = 2.5, and an equal split gives 5/3; neither averages marginal costs. C does not pay its full 5, because A and B also use the part of the runway C pays for.",
+      "按需求比例分摊得 5/10 × 5 = 2.5，平分得 5/3；两者都不是边际成本的平均。C 不付全部的 5，因为 A 和 B 也使用了 C 付费的那部分跑道。",
+    ),
+    assumption: B("Transferable cost: the planes can make side payments, and the Shapley value is the agreed rule.", "成本可转移：飞机之间可以相互支付，并约定按沙普利值分摊。"),
+    misconception: B("The player who needs the most should pay everything, or everyone should pay in proportion to need. The Shapley value charges each segment equally to the planes that use it.", "需求最大的参与者应付全部，或每人按需求比例付费。实际上沙普利值把每一段的成本平均摊给使用它的飞机。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

@@ -15,6 +15,8 @@ import { StackelbergExplorer, StackelbergLab, StackelbergTable } from "@/labs/mu
 import { STACKELBERG_GAMES } from "@/lib/algorithms/stackelberg";
 import { CeExplorer, CeTable, CorrelatedLab } from "@/labs/multi-agent/CorrelatedLab";
 import { CE_GAMES } from "@/lib/algorithms/correlated";
+import { ShapleyExplorer, ShapleyLab, ShapleyTable } from "@/labs/multi-agent/ShapleyLab";
+import { COOP_KEYS } from "@/lib/algorithms/shapley";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
 describe("dominance and fictitious play in Chinese mode", () => {
@@ -150,5 +152,19 @@ describe("Stackelberg commitment in Chinese mode", () => {
     const table = visible(createElement(StackelbergTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("−0.60 对纳什均衡的 −0.67");
+  });
+});
+
+describe("cooperative games in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(ShapleyLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("沙普利值（Shapley value）");
+    for (const initialGame of COOP_KEYS) for (const initialStep of [0, 1, 3, 999]) expect(leftovers(visible(createElement(ShapleyExplorer, { initialGame, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(ShapleyExplorer, { initialGame: "majority", initialStep: 999 }))).toContain("事实上核是空的");
+    const table = visible(createElement(ShapleyTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("邦达列娃–沙普利（Bondareva–Shapley）");
   });
 });

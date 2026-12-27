@@ -55,6 +55,7 @@ import { explain } from "@/lib/algorithms/abduction";
 import { COMMIT_GAME, optimalCommitment } from "@/lib/algorithms/stackelberg";
 import { RBFS_BOARDS, rbfs8 } from "@/lib/algorithms/rbfs";
 import { pathConsistency, PC_PROBLEMS } from "@/lib/algorithms/pathConsistency";
+import { makeGame, shapley } from "@/lib/algorithms/shapley";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -655,6 +656,11 @@ describe("question bank", () => {
       const r = run.revisions.find((v) => v.pair.join() === "X,Z" && v.via === "Y")!;
       expect(16 - r.removed.length).toBe(ans("constraints-14"));
       expect(run.relations["X|Z"]).toHaveLength(3);
+    });
+    it("multi-agent-18: the largest plane's Shapley share of the runway", () => {
+      const g = makeGame(["A", "B", "C"], (s) => (s.length ? Math.max(...s.map((i) => [1, 4, 5][i])) : 0), "cost", [1, 4, 5]);
+      expect(shapley(g)[2]).toBeCloseTo(17 / 6, 12);
+      expect(Math.abs(shapley(g)[2] - ans("multi-agent-18"))).toBeLessThan(0.01);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
