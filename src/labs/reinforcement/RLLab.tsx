@@ -1,5 +1,6 @@
 "use client";
 import { ShapingLab } from "./ShapingLab";
+import { ApproxQLab } from "./ApproxQLab";
 import { TdPrediction } from "./TdPrediction";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
@@ -402,6 +403,7 @@ export function RLTabs() {
           <div className="space-y-6">
             <QLearningLab key={init.k} init={init.q} />
             <ShapingLab />
+            <ApproxQLab />
           </div>
         ) : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : tab === "td" ? <TdPrediction /> : <DynaLab />}</Fade>
     </div>

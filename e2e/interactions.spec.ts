@@ -4481,3 +4481,25 @@ test("the Bayesian Universe learns a network's structure by scoring every graph"
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-structure-table]")).toHaveAttribute("data-structure-table", /^chain-20:0\/6\/6\/10\/1;.*collider-500:0\/20\/20\/0\/0;.*weak-5000:0\/16\/20\/0\/4$/);
 });
+
+test("the Reinforcement Learning Lab learns Q-values with linear features instead of a table", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "Gridworld Q-learning" });
+  await expect(async () => {
+    await tab.last().click();
+    await expect(page.locator("[data-approx-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-approx-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-approx]");
+  await expect(ex).toHaveAttribute("data-approx", "open|rowcol|25|1|-10|-9.82|S");
+  await ex.getByRole("combobox", { name: /^features/ }).selectOption("table");
+  await expect(ex).toHaveAttribute("data-approx", "open|table|25|1|-50|-5.63|E");
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("wall");
+  await ex.getByRole("combobox", { name: /^features/ }).selectOption("coords");
+  await expect(ex).toHaveAttribute("data-approx", "wall|coords|25|1|-50|-576.94|W");
+  await lab.getByRole("button", { name: "Much sooner, by 25: one step teaches every cell in the same row and column", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-approx-table]")).toHaveAttribute("data-approx-table", "open-table:0/1/1/8/10/10|499.8|0.2;open-rowcol:3/10/10/10/10/10|499.8|0.0;open-coords:0/0/0/0/0/0|0.0|0.0;wall-table:0/0/1/8/10/10|500.0|0.0;wall-rowcol:0/6/6/7/6/7|499.8|36.4;wall-coords:0/0/0/0/0/0|0.0|0.0");
+});

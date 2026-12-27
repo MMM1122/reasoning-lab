@@ -2667,6 +2667,28 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("The potential of the goal is 0, and the same γ is used in F as in the return.", "目标的势为 0，且 F 中的 γ 与回报中的相同。"),
     misconception: B("Any extra reward for good-looking moves is harmless. Only a difference of potentials is guaranteed to leave the optimal policy unchanged; a plain bonus for getting closer can be farmed by going back and forth.", "对看起来不错的移动给额外奖励都是无害的。只有势的差才能保证不改变最优策略；单纯的靠近奖励可以靠来回走动刷取。"),
+  },  {
+    id: "reinforcement-25",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Q-learning with row and column features: q̂(s, E) = u_E[row] + v_E[col]. In the cell at row 2, column 3, u_E[2] = −4 and v_E[3] = −3. Moving east gives reward −1 and a cell whose best q̂ is −8; γ = 1, α = 0.5, and the step size is divided by ‖φ‖² = 2 because two features are on. What is u_E[2] after the update?",
+      "用行和列特征的 Q-learning：q̂(s, E) = u_E[行] + v_E[列]。在第 2 行第 3 列的格中，u_E[2] = −4，v_E[3] = −3。向东移动得到奖励 −1，到达一个最好的 q̂ 为 −8 的格；γ = 1，α = 0.5，因为有两个特征为 1，步长除以 ‖φ‖² = 2。更新后 u_E[2] 是多少？",
+    ),
+    answer: -4.5,
+    why: B(
+      "q̂(s, E) = −4 + (−3) = −7. The target is −1 + 1 × (−8) = −9, so δ = −9 − (−7) = −2. Each active weight moves by (α/‖φ‖²) δ = (0.5/2) × (−2) = −0.5, so u_E[2] = −4.5 and v_E[3] = −3.5, and q̂(s, E) becomes −8: it moved by α δ = −1, as a table entry would. Every other cell in row 2 also has its east value lowered by 0.5, which is the generalisation that features buy.",
+      "q̂(s, E) = −4 + (−3) = −7。目标为 −1 + 1 × (−8) = −9，所以 δ = −9 − (−7) = −2。每个激活的权重移动 (α/‖φ‖²) δ = (0.5/2) × (−2) = −0.5，所以 u_E[2] = −4.5，v_E[3] = −3.5，q̂(s, E) 变为 −8：它移动了 α δ = −1，和表格条目一样。第 2 行的其他每个格向东的价值也降低 0.5，这就是特征带来的泛化。",
+    ),
+    whyNot: B(
+      "−5 moves the weight by the full α δ = −1, which would move q̂ by −2, twice the tabular step. −4.25 uses δ = −1, forgetting the step reward or using the target −8. −8 is the new q̂(s, E), not the row weight.",
+      "−5 让权重移动了完整的 α δ = −1，那会让 q̂ 移动 −2，是表格步长的两倍。−4.25 用了 δ = −1，忘了每步奖励或把目标当成 −8。−8 是新的 q̂(s, E)，不是行权重。",
+    ),
+    assumption: B("Each action has its own row and column weights, the target treats the next cell's q̂ as fixed (semi-gradient), and the step is normalised by the number of active features.", "每个动作有自己的行权重和列权重，目标把下一格的 q̂ 当作固定的（半梯度），步长按激活特征的个数归一化。"),
+    misconception: B("A function approximator updates only the state that was visited. Every state sharing a feature with it moves too, for better or worse.", "函数逼近器只更新被访问的状态。实际上与它共享特征的每个状态都会跟着动，可能变好也可能变坏。"),
   },
+
 
 ];

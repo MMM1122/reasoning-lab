@@ -13,6 +13,7 @@ import { bagTrees } from "@/lib/algorithms/bagging";
 import { mhLogDensity } from "@/lib/algorithms/metropolis";
 import { kalman } from "@/lib/algorithms/kalman";
 import { scoreAll, slCounts, slTruth } from "@/lib/algorithms/structure";
+import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -545,6 +546,23 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("reinforcement-25: one semi-gradient update with row and column features", () => {
+      const m = approxMdp(approxGrid("open"));
+      const w = zeroWeights(m, "rowcol");
+      const phi = approxFeatures(m, "rowcol", 2, 3);
+      expect(phi.idx).toEqual([2, m.rows + 3]);
+      w.E[2] = -4;
+      w.E[m.rows + 3] = -3;
+      // a next cell whose best value is −8: put all of it in one action's weights there
+      const next = approxFeatures(m, "rowcol", 2, 4);
+      w.N[next.idx[0]] = -4;
+      w.N[next.idx[1]] = -4;
+      for (const a of ["E", "S", "W"] as const) for (const i of next.idx) if (!(a === "E" && i === 2)) w[a][i] = w[a][i] || -100;
+      const st = semiGradientUpdate(w, phi, "E", -1, next, 0.5, 1);
+      expect([st.qBefore, st.target, st.delta, st.qAfter]).toEqual([-7, -9, -2, -8]);
+      expect(w.E[2]).toBeCloseTo(ans("reinforcement-25"), 12);
+      expect(w.E[m.rows + 3]).toBe(-3.5);
     });
     it("reinforcement-24: one potential-based shaping reward", () => {
       const g = shapeGrid(["...G"]);

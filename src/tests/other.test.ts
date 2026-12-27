@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
+import { approxGrid, approxMdp, approxQLearning, approxTable, features, qHat, semiGradientUpdate, zeroWeights, FEATURE_KEYS } from "@/lib/algorithms/approxQ";
+import { emptyQ, qUpdate, sampleTransition } from "@/lib/algorithms/rl";
+import { ACTIONS as GRID_ACTIONS } from "@/lib/algorithms/mdp";
+import { mulberry32 as approxRng } from "@/lib/random/rng";
 import { balancedValue, COOP_GAMES, coopTable, coreEmpty, coreObjection, makeGame, orderRows, permutations, shapley, shapleyFormula } from "@/lib/algorithms/shapley";
 import { bestNashLeader, breakpoints, commitmentCurve, followerBest, optimalCommitment, respond, STACKELBERG_GAMES, stackelbergTable } from "@/lib/algorithms/stackelberg";
 import { brokenIn, compareTable, explain, explainBrute } from "@/lib/algorithms/abduction";
@@ -1879,4 +1883,88 @@ describe("decisions without probabilities", () => {
       "threePlans:1,2,2,1,2|0.2500",
     ]);
   });
+});
+
+describe("Q-learning with linear features", () => {
+  it("indicator features per cell reproduce tabular Q-learning, and every update moves q̂(s, a) by exactly α δ", () => {
+    for (const key of ["open", "wall"] as const) {
+      const m = approxMdp(approxGrid(key));
+      const rng = approxRng(3);
+      const Q = emptyQ(m);
+      const ws = Object.fromEntries(FEATURE_KEYS.map((f) => [f, zeroWeights(m, f)]));
+      let [r, c] = [0, 0];
+      for (let k = 0; k < 3000; k++) {
+        const a = GRID_ACTIONS[Math.floor(rng() * 4)];
+        const o = sampleTransition(m, r, c, a, rng);
+        const done = m.cells[o.r][o.c].terminal;
+        const tab = qUpdate(Q, [r, c], a, o.reward, [o.r, o.c], done, 0.5, 1);
+        for (const f of FEATURE_KEYS) {
+          const st = semiGradientUpdate(ws[f], features(m, f, r, c), a, o.reward, done ? null : features(m, f, o.r, o.c), 0.5, 1);
+          expect(st.qAfter - st.qBefore).toBeCloseTo(0.5 * st.delta, 9);
+          if (f === "table") {
+            expect(st.qBefore).toBeCloseTo(tab.oldQ, 9);
+            expect(st.qAfter).toBeCloseTo(tab.newQ, 9);
+          }
+        }
+        [r, c] = done ? [0, 0] : [o.r, o.c];
+      }
+      // the table's weights equal the Q-table everywhere
+      for (const cell of Object.keys(Q)) {
+        const [rr, cc] = cell.split(",").map(Number);
+        for (const a of GRID_ACTIONS) expect(qHat(ws.table, features(m, "table", rr, cc), a)).toBeCloseTo(Q[cell][a], 9);
+      }
+    }
+  });
+  it("rows + columns can hold the open room's true values exactly, but not the wall room's", () => {
+    const qStar = (key: "open" | "wall") => {
+      const m = approxMdp(approxGrid(key));
+      // distances to the goal by breadth-first search backwards over the deterministic moves
+      const d: number[][] = m.cells.map((row) => row.map(() => Infinity));
+      const goal = m.cells.flatMap((row, r) => row.map((cell, c) => (cell.terminal ? [r, c] : null))).find((x) => x)!;
+      d[goal[0]][goal[1]] = 0;
+      for (let changed = true; changed; ) {
+        changed = false;
+        for (let r = 0; r < m.rows; r++)
+          for (let c = 0; c < m.cols; c++)
+            if (!m.cells[r][c].wall && !m.cells[r][c].terminal)
+              for (const a of GRID_ACTIONS) {
+                const o = sampleTransition(m, r, c, a, () => 0);
+                if (d[o.r][o.c] + 1 < d[r][c]) {
+                  d[r][c] = d[o.r][o.c] + 1;
+                  changed = true;
+                }
+              }
+      }
+      return { m, q: (r: number, c: number, a: (typeof GRID_ACTIONS)[number]) => {
+        const o = sampleTransition(m, r, c, a, () => 0);
+        return -1 - d[o.r][o.c];
+      } };
+    };
+    // a function of (row, col) is a row part plus a column part exactly when every 2×2 rectangle of cells satisfies f(r1,c1) + f(r2,c2) = f(r1,c2) + f(r2,c1)
+    const separable = (key: "open" | "wall") => {
+      const { m, q } = qStar(key);
+      const ok = (r: number, c: number) => !m.cells[r][c].wall && !m.cells[r][c].terminal;
+      for (const a of GRID_ACTIONS)
+        for (let r1 = 0; r1 < m.rows; r1++)
+          for (let r2 = r1 + 1; r2 < m.rows; r2++)
+            for (let c1 = 0; c1 < m.cols; c1++)
+              for (let c2 = c1 + 1; c2 < m.cols; c2++)
+                if (ok(r1, c1) && ok(r1, c2) && ok(r2, c1) && ok(r2, c2) && q(r1, c1, a) + q(r2, c2, a) !== q(r1, c2, a) + q(r2, c1, a)) return false;
+      return true;
+    };
+    expect(separable("open")).toBe(true);
+    expect(separable("wall")).toBe(false);
+  });
+  it("the recorded table", () => {
+    expect(approxTable().map((r) => `${r.grid}-${r.features}:${r.weights}|${r.optimal.join("/")}|${r.meanReturn.map((x) => x.toFixed(1)).join("/")}|${r.arrivals.toFixed(1)}|${r.flips.toFixed(1)}`)).toEqual([
+      "open-table:140|0/1/1/8/10/10|-50.0/-46.0/-42.2/-18.0/-10.0/-10.0|499.8|0.2",
+      "open-rowcol:48|3/10/10/10/10/10|-38.0/-10.0/-10.0/-10.0/-10.0/-10.0|499.8|0.0",
+      "open-coords:12|0/0/0/0/0/0|-50.0/-50.0/-50.0/-50.0/-50.0/-50.0|0.0|0.0",
+      "wall-table:140|0/0/1/8/10/10|-50.0/-50.0/-46.4/-21.2/-14.0/-14.0|500.0|0.0",
+      "wall-rowcol:48|0/6/6/7/6/7|-50.0/-28.4/-28.4/-24.8/-28.4/-24.8|499.8|36.4",
+      "wall-coords:12|0/0/0/0/0/0|-50.0/-50.0/-50.0/-50.0/-50.0/-50.0|0.0|0.0",
+    ]);
+    const coords = approxQLearning(approxGrid("open"), "coords", 500, 1);
+    expect(coords.steps.every((k) => k === 200)).toBe(true);
+  }, 60000);
 });

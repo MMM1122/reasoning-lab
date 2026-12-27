@@ -12,6 +12,7 @@ import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
 import { ShapingExplorer, ShapingLab, ShapingTable } from "@/labs/reinforcement/ShapingLab";
+import { ApproxExplorer, ApproxQLab, ApproxTable } from "@/labs/reinforcement/ApproxQLab";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -187,4 +188,18 @@ describe("reward shaping in Chinese mode", () => {
     expect(leftovers(table, ALLOWED)).toEqual([]);
     expect(table).toContain("50 次运行中有 11 次");
   });
+});
+
+describe("Q-learning with features in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set([...ALLOWED, "w", "s", "a", "r", "G", "E", "u_a", "v_a", "φ", "q̂"]);
+    const intro = visible(createElement(ApproxQLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("半梯度（semi-gradient）");
+    for (const initialGrid of ["open", "wall"] as const) for (const initialFeatures of ["table", "rowcol", "coords"] as const) expect(leftovers(visible(createElement(ApproxExplorer, { initialGrid, initialFeatures, initialEpisodes: 200 })), keep)).toEqual([]);
+    expect(visible(createElement(ApproxExplorer, { initialFeatures: "coords" }))).toContain("步内未到达");
+    const table = visible(createElement(ApproxTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("致命三元组");
+  }, 60000);
 });
