@@ -4838,3 +4838,24 @@ test("the Decision Lab shows which scoring rules reward honest forecasts", async
   await expect(lab.locator("[data-scoring-table]")).toHaveAttribute("data-scoring-table", /^0\.5log:0\.5-0\.5\/0 .* 0\.7linear:1-1\/0\.12 .* 0\.95spherical:0\.95-0\.95\/0$/);
   await expect(lab.locator("[data-scoring-wins]")).toHaveAttribute("data-scoring-wins", /^log20:173\/199\/159 .* quadratic20:155\/186\/155 .* linear500:0\/0\/200 .* spherical500:200\/200\/200$/);
 });
+
+test("the Search Lab shows the linear-conflict heuristic on a board you can slide", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-lc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lc]");
+  await expect(ex).toHaveAttribute("data-lc", "321465780|4|6|12|14|22");
+  await ex.getByRole("combobox", { name: /^board/ }).selectOption("087654321");
+  await expect(ex).toHaveAttribute("data-lc", "087654321|7|20|28|32|28");
+  await expect(ex.getByText("(more than the true distance)")).toBeVisible();
+  await ex.getByRole("combobox", { name: /^board/ }).selectOption("132465780");
+  await ex.getByRole("button", { name: "tile 8, slide into the blank" }).click();
+  await expect(ex).toHaveAttribute("data-lc", /^132465708\|/);
+  await ex.getByRole("button", { name: "Run A* with each heuristic" }).click();
+  await expect(ex.locator("[data-lc-runs]")).toHaveAttribute("data-lc-runs", /^\d+\|\d+\|\d+\|\d+$/);
+  await lab.getByRole("button", { name: "4", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lc-table]")).toHaveAttribute("data-lc-table", "8:14.2/9.8/9.8/9.8 12:66/17.7/15.5/15.5 16:459.1/123.9/78.2/77.1 20:2646.8/345.4/170.5/168.7 24:12228.2/791.8/398/387.2");
+  await expect(lab.locator("[data-lc-stats]")).toHaveAttribute("data-lc-stats", "misplaced:0/0/0.3311/79 manhattan:0/0/0.642/2351 linear:0/0/0.6924/2914 pairwise:7/1800/0.6945/2989");
+});

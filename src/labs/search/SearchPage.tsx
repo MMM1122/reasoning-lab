@@ -13,6 +13,7 @@ import { FrontierGrowth } from "./FrontierGrowth";
 import { WeightedAstar } from "./WeightedAstar";
 import { BeamSearch } from "./BeamSearch";
 import { EightPuzzle } from "./EightPuzzle";
+import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
 import { SmaStarLab } from "./SmaStarLab";
 import { AndOrLab } from "./AndOrLab";
@@ -193,6 +194,7 @@ export function SearchPage() {
         <WeightedAstar />
         <BeamSearch />
         <EightPuzzle />
+        <LinearConflictLab />
         <RbfsLab />
         <SmaStarLab />
         <LrtaLab />

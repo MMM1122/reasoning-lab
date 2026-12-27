@@ -9,6 +9,7 @@ import { SmaExplorer, SmaStarLab, SmaTable } from "@/labs/search/SmaStarLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { beamSearch } from "@/lib/algorithms/beam";
+import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
@@ -102,4 +103,16 @@ describe("AND-OR search in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("卡住的门根本没有无环计划");
   });
+});
+
+describe("linear conflict in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from formal names", () => {
+    const keep = new Set(["A", "h", "f"]);
+    const intro = visible(createElement(LinearConflictLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("线性冲突（linear conflict）");
+    for (const { board } of LC_BOARDS) expect(leftovers(visible(createElement(ConflictExplorer, { initialBoard: board })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(ConflictExplorer, { initialBoard: "123456708" })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(ConflictTable)), keep)).toEqual([]);
+  }, 60000);
 });

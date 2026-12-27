@@ -328,6 +328,27 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A plan for an uncertain world is a sequence of actions. It is a tree: each possible outcome gets its own continuation, so the plan grows with the number of ways things can go.", "不确定世界的计划是一个动作序列。实际上它是一棵树：每个可能的结果都有自己的后续，所以计划随事情可能发展的方式增多而增大。"),
   },
   {
+    id: "search-24",
+    module: "search",
+    kind: "numeric",
+    tags: ["calculation"],
+    prompt: B(
+      "8-puzzle with goal 1 2 3 / 4 5 6 / 7 8 _. The board is 1 3 2 / 4 6 5 / 7 8 _. What is its linear-conflict heuristic value (Manhattan distance plus 2 for every tile that must leave its goal row or column)?",
+      "8 数码，目标为 1 2 3 / 4 5 6 / 7 8 _。棋盘为 1 3 2 / 4 6 5 / 7 8 _。它的线性冲突启发式值（曼哈顿距离加上每个必须离开其目标行或列的棋子各 2）是多少？",
+    ),
+    answer: 8,
+    why: B(
+      "Manhattan distance: tiles 3, 2, 6 and 5 are each one column away from home, so 4. Row 1 holds 1, 3, 2, all in their goal row, with 3 and 2 in the wrong order: one tile must leave, +2. Row 2 holds 4, 6, 5 with 6 and 5 reversed: +2. No column has two tiles whose goal is that column in the wrong order. Total 4 + 2 + 2 = 8.",
+      "曼哈顿距离：棋子 3、2、6、5 各离目标一列，所以是 4。第 1 行是 1、3、2，都在目标行中，3 和 2 顺序相反：一个棋子必须离开，+2。第 2 行是 4、6、5，6 和 5 反了：+2。没有哪一列中有两个以该列为目标的棋子顺序相反。合计 4 + 2 + 2 = 8。",
+    ),
+    whyNot: B(
+      "4 is Manhattan distance alone. 6 counts only one of the two reversed rows. 10 or 12 adds conflicts for columns, but tiles 3 and 6 share a column that is not their goal column, so they do not conflict there.",
+      "4 只是曼哈顿距离。6 只算了两行中的一行。10 或 12 给列也加了冲突，但棋子 3 和 6 所在的列不是它们的目标列，所以在那里不算冲突。",
+    ),
+    assumption: B("Every slide costs 1, and a conflict only counts between tiles that are both in their own goal row (or both in their goal column).", "每次滑动代价为 1，只有两个都在自己目标行（或都在目标列）中的棋子之间才算冲突。"),
+    misconception: B("Two tiles in the wrong order anywhere on the board add 2. They only force extra moves when both are already in their goal line: then one must step out and back, which Manhattan distance never counts.", "棋盘上任意两个顺序错误的棋子都要加 2。只有当两者都已在目标行或列中时才会迫使额外移动：其中一个必须离开再回来，而曼哈顿距离从不计入这两步。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

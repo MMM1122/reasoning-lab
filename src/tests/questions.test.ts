@@ -25,6 +25,7 @@ import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
 import { countColourings } from "@/lib/algorithms/symmetry";
 import { posteriorAt, sensitivity } from "@/lib/algorithms/cptSensitivity";
 import { solveMdpLp } from "@/lib/algorithms/mdpLp";
+import { exactDistances, linearConflict } from "@/lib/algorithms/linearConflict";
 import { bestReport, expectedScore as scoreExpected } from "@/lib/algorithms/scoringRules";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
@@ -929,6 +930,10 @@ describe("question bank", () => {
       expect(1 - scoreExpected("quadratic", 0.7, 0.7)).toBeCloseTo(ans("decision-16"), 12);
       expect(1 - scoreExpected("quadratic", 0.7, 1)).toBeCloseTo(0.3, 12);
       expect(bestReport("quadratic", 0.7).first).toBeCloseTo(0.7, 12);
+    });
+    it("search-24: a linear-conflict value", () => {
+      expect(linearConflict("132465780")).toBe(ans("search-24"));
+      expect(exactDistances().get("132465780")!).toBeGreaterThanOrEqual(ans("search-24"));
     });
     it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
       const r = solveMdpLp(presetMDP("discount"));
