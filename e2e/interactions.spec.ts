@@ -2872,4 +2872,20 @@ test("the cliff walk compares SARSA with Q-learning after a prediction", async (
   await expect(res).toHaveAttribute("data-cliff-results", "0.1|1");
   await expect(rows.nth(1)).toHaveText(/SARSA\s*-13\.2\s*25\s*13 steps/);
   await expect(res.locator("[data-cliff-decay-note]")).toContainText("SARSA's greedy path is still 13 steps after 500 episodes");
+
+  // the value grids: Q-learning's values along the edge count the steps left
+  await cliff.getByLabel("ε falls to 0 over the episodes").uncheck();
+  await res.getByRole("button", { name: "Values max Q(s, a)" }).click();
+  await expect(res.getByRole("button", { name: "Values max Q(s, a)" })).toHaveAttribute("aria-pressed", "true");
+  const values = res.locator("[data-cliff-valueview]");
+  await expect(values.getByRole("img", { name: "Q-learning: the best action value in each cell" })).toHaveAttribute("data-cliff-values", "-8,-7,-6,-5,-4,-3,-2,-1");
+  await expect(values.getByRole("img", { name: "SARSA: the best action value in each cell", exact: true })).toBeVisible();
+
+  // n-step SARSA, behind its own prediction
+  const ns = cliff.locator("[data-cliff-nstep]");
+  await expect(ns.locator("[data-cliff-nstep-table]")).toHaveCount(0);
+  await ns.getByRole("button", { name: "n = 2", exact: true }).click();
+  await ns.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ns.getByText(/^Correct\./)).toBeVisible();
+  await expect(ns.locator("[data-cliff-nstep-table]")).toHaveAttribute("data-cliff-nstep-table", "1:-55.0|-17.3|31;2:-46.3|-21.9|38;4:-60.9|-41.4|51;8:-106.8|-20.8|52");
 });

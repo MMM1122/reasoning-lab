@@ -3,10 +3,10 @@ import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
-import { CLIFF_EPSILONS, cliffComparison, cliffSweep, type CliffRun } from "@/lib/algorithms/rl";
+import { CLIFF_EPSILONS, cliffComparison, cliffNStep, cliffSweep, type CliffRun, type QTable } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
-import { selectClass } from "@/components/simulation/Controls";
+import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
 
 const fmt1 = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
 
@@ -74,6 +74,7 @@ export function CliffLab() {
           </div>
           <CliffResults m={run.m} q={run.q} sarsa={run.sarsa} expected={run.expected} epsilon={epsilon} decay={decay} />
           <CliffSweepView rows={sweep} />
+          <NStepBlock />
         </>
       )}
     </div>
@@ -83,8 +84,45 @@ export function CliffLab() {
 /** Whether a greedy path keeps to the row next to the cliff (it never climbs above it). */
 const alongEdge = (m: GridMDP, run: CliffRun) => run.path.every(([r]) => r >= m.rows - 2);
 
+/** Whether a greedy path ends on the goal (it can also loop, or end in the cliff). */
+const reachesGoal = (m: GridMDP, run: CliffRun) => {
+  const [r, c] = run.path.at(-1)!;
+  return m.cells[r][c].terminal && m.cells[r][c].reward >= 0;
+};
+
+/** The highest action value of each cell, max_a Q(s, a). */
+const stateValue = (Q: QTable, r: number, c: number) => Math.max(...Object.values(Q[`${r},${c}`]));
+
+/** max_a Q(s, a) per cell as a one-hue scale: the lower the value, the stronger the colour. */
+export function ValueGrid({ m, run, label, low }: { m: GridMDP; run: CliffRun; label: string; low: number }) {
+  const S = 30;
+  return (
+    <figure className="space-y-1">
+      <svg width={m.cols * S} height={m.rows * S} role="img" aria-label={label} className="max-w-full" data-cliff-values={m.cells[m.rows - 2].map((_, c) => Math.round(stateValue(run.Q, m.rows - 2, c))).join(",")}>
+        {m.cells.map((row, r) =>
+          row.map((cell, c) => {
+            const v = stateValue(run.Q, r, c);
+            const share = cell.terminal ? 0 : Math.min(1, v / low);
+            return (
+              <g key={`${r},${c}`}>
+                <rect x={c * S + 1} y={r * S + 1} width={S - 2} height={S - 2} rx={2} fill={cell.terminal && cell.reward < 0 ? "color-mix(in srgb, var(--error) 45%, var(--surface))" : cell.terminal ? "var(--solution)" : `color-mix(in srgb, var(--series-1) ${Math.round(10 + 70 * share)}%, var(--surface))`} stroke="var(--border)" />
+                {!cell.terminal && (
+                  <text x={c * S + S / 2} y={r * S + S / 2 + 3.5} textAnchor="middle" fontSize={10} fill="var(--text)" className="font-mono">
+                    {Math.round(v)}
+                  </text>
+                )}
+              </g>
+            );
+          }),
+        )}
+      </svg>
+      <figcaption className="text-[12px] text-muted">{label}</figcaption>
+    </figure>
+  );
+}
+
 /** The paths, chart and table of the comparison, shown after the prediction. */
-export function CliffResults({ m, q, sarsa, expected, epsilon, decay }: { m: GridMDP; q: CliffRun; sarsa: CliffRun; expected: CliffRun; epsilon: number; decay: boolean }) {
+export function CliffResults({ m, q, sarsa, expected, epsilon, decay, initialView = "paths" }: { m: GridMDP; q: CliffRun; sarsa: CliffRun; expected: CliffRun; epsilon: number; decay: boolean; initialView?: "paths" | "values" }) {
   const { t } = useT();
   const data = q.curve.map((v, i) => ({ episode: i + 1, q: Math.round(v * 10) / 10, sarsa: Math.round(sarsa.curve[i] * 10) / 10, expected: Math.round(expected.curve[i] * 10) / 10 })).filter((_, i) => i % 5 === 4);
   // the axis runs from 0 down to the lowest point, in whole steps of 25
@@ -95,17 +133,43 @@ export function CliffResults({ m, q, sarsa, expected, epsilon, decay }: { m: Gri
     { key: "sarsa", name: t("SARSA", "SARSA"), run: sarsa, color: "var(--series-2)" },
     { key: "expected", name: t("Expected SARSA", "期望 SARSA"), run: expected, color: "var(--series-3)" },
   ] as const;
+  const [view, setView] = useState<"paths" | "values">(initialView);
+  // one colour scale for all three value grids, so they can be compared
+  const lowValue = Math.min(...runs.flatMap((r) => m.cells.flatMap((row, i) => row.map((cell, c) => (cell.terminal ? 0 : stateValue(r.run.Q, i, c))))));
   const setting = decay ? t(`ε falling from ${epsilon} to 0`, `ε 从 ${epsilon} 降到 0`) : `ε = ${epsilon}`;
   return (
     <div className="space-y-3" data-cliff-results={`${epsilon}|${decay ? 1 : 0}`}>
-      <div className="flex flex-wrap gap-6">
+      <div className="flex gap-2" role="group" aria-label={t("What the grids show", "网格显示的内容")}>
+        <button className={view === "paths" ? btnActive : buttonClass} aria-pressed={view === "paths"} onClick={() => setView("paths")}>
+          {t("Greedy paths", "贪婪路径")}
+        </button>
+        <button className={view === "values" ? btnActive : buttonClass} aria-pressed={view === "values"} onClick={() => setView("values")}>
+          {t("Values max Q(s, a)", "值 max Q(s, a)")}
+        </button>
+      </div>
+      {view === "values" && (
+        <div className="space-y-2" data-cliff-valueview>
+          <div className="flex flex-wrap gap-6">
+            {runs.map((r) => (
+              <ValueGrid key={r.key} m={m} run={r.run} low={lowValue} label={t(`${r.name}: the best action value in each cell`, `${r.name}：每个格子中最好的动作值`)} />
+            ))}
+          </div>
+          <p className="text-[12px] text-muted">
+            {t(
+              "Each number is max_a Q(s, a), the learned value of the best move from that cell; the stronger the blue, the lower the value. In the row next to the cliff, Q-learning's values count the steps left on the shortest path (−1 next to the goal, −8 at the far end), because its target ignores exploration. SARSA's and Expected SARSA's values are lower over most of that row: they include the chance of a random step into the cliff, and that is why they choose to walk higher up.",
+              "每个数字是 max_a Q(s, a)，即从该格子出发最好一步的学习值；蓝色越浓，值越低。在紧挨悬崖的一行，Q-learning 的值等于最短路径上剩余的步数（目标旁为 −1，最远端为 −8），因为它的目标忽略了探索。SARSA 与期望 SARSA 在这一行的大部分格子里值更低：它们包含了随机一步跌入悬崖的可能，这就是它们选择走得更高的原因。",
+            )}
+          </p>
+        </div>
+      )}
+      <div className={view === "paths" ? "flex flex-wrap gap-6" : "hidden"}>
         {runs.map((r) => (
           <PathGrid
             key={r.key}
             m={m}
             run={r.run}
             color={r.color}
-            label={alongEdge(m, r.run) ? t(`${r.name}'s greedy path: ${r.run.path.length - 1} steps, along the edge`, `${r.name} 的贪婪路径：${r.run.path.length - 1} 步，沿着悬崖边`) : t(`${r.name}'s greedy path: ${r.run.path.length - 1} steps, away from the edge`, `${r.name} 的贪婪路径：${r.run.path.length - 1} 步，远离悬崖边`)}
+            label={!reachesGoal(m, r.run) ? t(`${r.name}'s greedy path: loops after ${r.run.path.length - 1} steps without reaching the goal`, `${r.name} 的贪婪路径：走 ${r.run.path.length - 1} 步后陷入循环，没有到达目标`) : alongEdge(m, r.run) ? t(`${r.name}'s greedy path: ${r.run.path.length - 1} steps, along the edge`, `${r.name} 的贪婪路径：${r.run.path.length - 1} 步，沿着悬崖边`) : t(`${r.name}'s greedy path: ${r.run.path.length - 1} steps, away from the edge`, `${r.name} 的贪婪路径：${r.run.path.length - 1} 步，远离悬崖边`)}
           />
         ))}
       </div>
@@ -199,5 +263,56 @@ export function CliffSweepView({ rows }: { rows: { epsilon: number; q: number; s
       </table>
       <p className="text-[12px] text-muted">{t("At ε = 0 nothing random remains to plan around: Q-learning and Expected SARSA make exactly the same updates, and all three end on the same 9-step path along the edge. As ε grows, Q-learning loses most, because its path along the edge turns every random move there into a possible fall.", "在 ε = 0 时没有需要考虑的随机性：Q-learning 与期望 SARSA 的更新完全相同，三者最终都走同一条沿悬崖边的 9 步路径。随着 ε 增大，Q-learning 损失最大，因为它沿悬崖边的路径使那里的每个随机动作都可能导致掉落。")}</p>
     </figure>
+  );
+}
+
+/** n-step SARSA on the cliff for n = 1, 2, 4, 8, behind a prediction. */
+export function NStepBlock() {
+  const { t } = useT();
+  const rows = useMemo(() => cliffNStep(1), []);
+  const [revealed, setRevealed] = useState(false);
+  const best = rows.reduce((a, b) => (b.run.avgFirst > a.run.avgFirst ? b : a));
+  return (
+    <div className="space-y-2 border-t border-line pt-3" data-cliff-nstep>
+      <h3 className="font-medium">{t("Looking further ahead: n-step SARSA", "看得更远：n 步 SARSA（n-step SARSA）")}</h3>
+      <p className="text-sm">
+        {t(
+          "One-step SARSA moves a fall's penalty back one cell per visit. n-step SARSA waits n steps and uses all n rewards before bootstrapping, G = R₁ + γR₂ + … + γⁿ⁻¹Rₙ + γⁿ Q(Sₙ, Aₙ), so a penalty can travel n cells in one update. Same cliff, α = 0.5, ε = 0.1, seed 1.",
+          "一步 SARSA 每次访问只把掉落的惩罚向后传一格。n 步 SARSA 等待 n 步，用全部 n 个奖励之后再自举，G = R₁ + γR₂ + … + γⁿ⁻¹Rₙ + γⁿ Q(Sₙ, Aₙ)，因此一次更新就能把惩罚传回 n 格。同一个悬崖，α = 0.5，ε = 0.1，种子 1。",
+        )}
+      </p>
+      <Predict
+        question={{ en: "Which n collects the most reward per episode over the first 50 episodes?", zh: "在前 50 个回合中，哪个 n 每回合得到的奖励最多？" }}
+        options={rows.map((r) => ({ en: `n = ${r.n}`, zh: `n = ${r.n}` }))}
+        answer={rows.indexOf(best)}
+        explanation={{
+          en: `n = ${best.n} (${fmt1(best.run.avgFirst)} per episode against ${fmt1(rows[0].run.avgFirst)} for n = 1). A little lookahead spreads penalties and the goal's pull back faster, so early episodes go better. Longer lookahead is not better here: with ε = 0.1 an n-step return sums n rewards that each depend on random moves, so its targets are noisier, and with α = 0.5 that noise moves the values a lot.`,
+          zh: `n = ${best.n}（每回合 ${fmt1(best.run.avgFirst)}，n = 1 为 ${fmt1(rows[0].run.avgFirst)}）。稍微向前看，能更快地把惩罚和目标的吸引向后传播，因此早期回合表现更好。在这里看得更远并不更好：在 ε = 0.1 时，n 步回报把 n 个都受随机动作影响的奖励加在一起，目标噪声更大；α = 0.5 时，这些噪声会让值大幅波动。`,
+        }}
+        onReveal={() => setRevealed(true)}
+      />
+      {revealed && (
+        <table className="w-full max-w-lg border border-line font-mono text-[11.5px]" data-cliff-nstep-table={rows.map((r) => `${r.n}:${fmt1(r.run.avgFirst)}|${fmt1(r.run.avgLast)}|${r.run.falls}`).join(";")}>
+          <thead className="bg-surface text-muted">
+            <tr>
+              <th className="px-2 py-1 text-left font-normal">n</th>
+              <th className="px-2 py-1 text-right font-normal">{t("reward, first 50", "前 50 回合奖励")}</th>
+              <th className="px-2 py-1 text-right font-normal">{t("reward, last 100", "最后 100 回合奖励")}</th>
+              <th className="px-2 py-1 text-right font-normal">{t("falls", "掉落")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.n} className="border-t border-line">
+                <td className="px-2 py-0.5">{r.n}</td>
+                <td className="px-2 py-0.5 text-right">{fmt1(r.run.avgFirst)}</td>
+                <td className="px-2 py-0.5 text-right">{fmt1(r.run.avgLast)}</td>
+                <td className="px-2 py-0.5 text-right">{r.run.falls}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }

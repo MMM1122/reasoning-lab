@@ -848,4 +848,31 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The expectation is over the policy the agent follows, ε-greedy here, with the random move uniform over all four actions.", "期望是对智能体所执行的策略取的，这里是 ε-贪婪，随机动作在全部四个动作上均匀分布。"),
     misconception: B("Expected SARSA is just SARSA with a different step size. It replaces the one sampled next action with the average over all of them, which removes that source of noise.", "期望 SARSA 只是换了步长的 SARSA。它用所有下一动作的平均值取代了一个抽样的下一动作，从而去掉了这一噪声来源。"),
   },
+  {
+    id: "reinforcement-12",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["failure", "comparison"],
+    prompt: B(
+      "On the cliff walk with ε fixed at 0.1, Q-learning learns the shortest path along the edge, which is the optimal policy, yet the reward it collects per episode while training stays well below SARSA's, even after 2,000 episodes. Why?",
+      "在悬崖行走中，ε 固定为 0.1，Q-learning 学到了沿悬崖边的最短路径，也就是最优策略；但它在训练中每回合得到的奖励一直明显低于 SARSA，即使训练 2,000 个回合也是如此。为什么？",
+    ),
+    options: [
+      B("Q-learning learns the values of the greedy policy but keeps acting ε-greedily; on the edge path every random move can be a fall, so the policy it learns is the best one only once exploration stops", "Q-learning 学的是贪婪策略的值，却一直按 ε-贪婪行动；在悬崖边的路径上，每个随机动作都可能导致掉落，所以它学到的策略只有在停止探索后才是最好的"),
+      B("It has not converged yet; with enough episodes its training reward would overtake SARSA's", "它还没有收敛；训练足够多的回合后，它的训练奖励就会超过 SARSA"),
+      B("Its update bootstraps past terminal states, so the cliff's −100 never reaches its values", "它的更新在终止状态之后仍然自举，所以悬崖的 −100 从未进入它的值"),
+      B("The step size α is too large for Q-learning but not for SARSA", "步长 α 对 Q-learning 太大，对 SARSA 却不大"),
+    ],
+    answer: 0,
+    why: B(
+      "Q-learning is off-policy: its target r + γ max Q(s′, ·) describes what happens if every later move is greedy, so it correctly finds the edge path. But it is evaluated while it still explores, and on the edge one random step down ends the episode at −100. SARSA's target includes its own random moves, so it learns a path that is safer under ε = 0.1. With α = 0.1 and 2,000 episodes Q-learning still collects about −26 per episode against SARSA's −14 to −16 on seeds 1 to 3; only stopping exploration removes the gap.",
+      "Q-learning 是离策略（off-policy）的：它的目标 r + γ max Q(s′, ·) 描述的是之后每一步都贪婪时的情况，因此它正确地找到了悬崖边的路径。但它是在仍在探索时被评估的，而在悬崖边，向下的一步随机移动就会以 −100 结束回合。SARSA 的目标包含了它自己的随机动作，所以它学到的是在 ε = 0.1 下更安全的路径。在 α = 0.1、训练 2,000 个回合时，种子 1 到 3 上 Q-learning 每回合仍约为 −26，SARSA 为 −14 到 −16；只有停止探索才能消除这个差距。",
+    ),
+    whyNot: B(
+      "More episodes do not help: the learned path is already the shortest one, and the falls come from exploration, which stays at 10%. Q-learning does not bootstrap past terminal states; the −100 is in its values, which is why the edge cells' values reflect the shortest path and not a fall. The gap is the same at α = 0.1 and α = 0.5, so the step size is not the cause.",
+      "更多回合无济于事：学到的路径已经是最短的，掉落来自探索，而探索一直保持在 10%。Q-learning 不会在终止状态之后自举；−100 已经在它的值里，所以悬崖边格子的值反映的是最短路径而不是掉落。在 α = 0.1 和 α = 0.5 时差距都存在，所以原因不在步长。",
+    ),
+    assumption: B("Performance is measured while the agent still explores with a fixed ε; with ε falling to 0, Q-learning's path pays off.", "表现是在智能体仍以固定 ε 探索时测得的；如果 ε 降到 0，Q-learning 的路径就会得益。"),
+    misconception: B("An algorithm that learns the optimal policy also behaves best while it learns. Off-policy learning separates the policy it evaluates from the one it follows.", "学到最优策略的算法在学习过程中也表现最好。离策略学习把它评估的策略和它执行的策略分开了。"),
+  },
 ];

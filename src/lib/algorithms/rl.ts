@@ -212,25 +212,34 @@ export interface CliffRun {
   path: [number, number][];
   /** reward per episode, moving average over 20 episodes */
   curve: number[];
+  /** the learned action values */
+  Q: QTable;
+  /** mean reward per episode over the first 50 episodes */
+  avgFirst: number;
 }
+
+/** Summarise a run on the cliff grid m. */
+export function summariseCliff(m: GridMDP, res: QLearningResult): CliffRun {
+  const rewards = res.episodes.map((e) => e.totalReward);
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  return {
+    avgLast: mean(rewards.slice(-100)),
+    avgFirst: mean(rewards.slice(0, 50)),
+    falls: res.episodes.filter((e) => e.reachedTerminal && m.cells[e.trajectory.at(-1)![0]][e.trajectory.at(-1)![1]].reward < 0).length,
+    path: greedyPath(m, res.Q, CLIFF.start),
+    curve: rewards.map((_, i) => mean(rewards.slice(Math.max(0, i - 19), i + 1))),
+    Q: res.Q,
+  };
+}
+
+/** The cliff grid itself. */
+export const cliffGrid = (): GridMDP => parseGrid(CLIFF.layout, CLIFF.rewards, { gamma: CLIFF.gamma, pIntended: CLIFF.pIntended, stepReward: CLIFF.stepReward });
 
 /** Q-learning and SARSA on the same cliff with the same settings and seed. */
 export function cliffComparison(seed = 1, episodes = 500, epsilon = 0.1, alpha = 0.5, epsilonDecay = false): { m: GridMDP; q: CliffRun; sarsa: CliffRun; expected: CliffRun } {
-  const m = parseGrid(CLIFF.layout, CLIFF.rewards, { gamma: CLIFF.gamma, pIntended: CLIFF.pIntended, stepReward: CLIFF.stepReward });
+  const m = cliffGrid();
   const cfg = { alpha, gamma: CLIFF.gamma, epsilon, episodes, maxStepsPerEpisode: 200, start: CLIFF.start, seed, epsilonDecay };
-  const summarise = (res: QLearningResult): CliffRun => {
-    const rewards = res.episodes.map((e) => e.totalReward);
-    const tail = rewards.slice(-100);
-    return {
-      avgLast: tail.reduce((a, b) => a + b, 0) / tail.length,
-      falls: res.episodes.filter((e) => e.reachedTerminal && m.cells[e.trajectory.at(-1)![0]][e.trajectory.at(-1)![1]].reward < 0).length,
-      path: greedyPath(m, res.Q, CLIFF.start),
-      curve: rewards.map((_, i) => {
-        const w = rewards.slice(Math.max(0, i - 19), i + 1);
-        return w.reduce((a, b) => a + b, 0) / w.length;
-      }),
-    };
-  };
+  const summarise = (res: QLearningResult) => summariseCliff(m, res);
   return { m, q: summarise(qLearning(m, cfg)), sarsa: summarise(sarsa(m, cfg)), expected: summarise(expectedSarsa(m, cfg)) };
 }
 
@@ -256,6 +265,64 @@ export function sarsa(m: GridMDP, cfg: QLearningConfig): QLearningResult {
 /** Expected SARSA: the target averages over the ε-greedy policy at the next state, so no single random next action moves it. */
 export function expectedSarsa(m: GridMDP, cfg: QLearningConfig): QLearningResult {
   return tdControl(m, cfg, "expected");
+}
+
+/**
+ * n-step SARSA: each update looks n rewards ahead before bootstrapping from Q(S_{τ+n}, A_{τ+n}),
+ * G = R_{τ+1} + γR_{τ+2} + … + γ^{n−1}R_{τ+n} + γ^n Q(S_{τ+n}, A_{τ+n}), with no bootstrap past a terminal state.
+ * With n = 1 it makes exactly the same choices and updates as sarsa().
+ */
+export function nStepSarsa(m: GridMDP, cfg: QLearningConfig, n: number): QLearningResult {
+  const rng = mulberry32(cfg.seed);
+  const Q = emptyQ(m);
+  const episodes: Episode[] = [];
+  let lastTransitions: QTransition[] = [];
+  for (let ep = 0; ep < cfg.episodes; ep++) {
+    const eps = epsilonAt(cfg, ep);
+    const choose = (r: number, c: number): Action => (rng() < eps ? ACTIONS[Math.floor(rng() * 4)] : argmaxQ(Q[key(r, c)], rng));
+    const S: [number, number][] = [cfg.start];
+    const A: Action[] = [choose(...cfg.start)];
+    const R: number[] = [0];
+    const trans: QTransition[] = [];
+    let t = 0,
+      total = 0,
+      done = false;
+    // update Q(S_τ, A_τ) from the rewards up to time `upto`, bootstrapping there unless the episode ended
+    const update = (tau: number, upto: number, bootstrap: boolean) => {
+      let G = 0;
+      for (let i = tau + 1; i <= upto; i++) G += Math.pow(cfg.gamma, i - tau - 1) * R[i];
+      if (bootstrap) G += Math.pow(cfg.gamma, upto - tau) * Q[key(...S[upto])][A[upto]];
+      const cell = Q[key(...S[tau])];
+      const oldQ = cell[A[tau]];
+      const newQ = oldQ + cfg.alpha * (G - oldQ);
+      cell[A[tau]] = newQ;
+      trans.push({ s: S[tau], a: A[tau], r: R[tau + 1], s2: S[tau + 1], terminal: !bootstrap && upto === tau + 1, target: G, oldQ, newQ });
+    };
+    while (!done && t < cfg.maxStepsPerEpisode) {
+      const nx = sampleTransition(m, S[t][0], S[t][1], A[t], rng);
+      done = m.cells[nx.r][nx.c].terminal;
+      total += nx.reward * Math.pow(cfg.gamma, t);
+      R.push(nx.reward);
+      S.push([nx.r, nx.c]);
+      A.push(done ? A[t] : choose(nx.r, nx.c));
+      t++;
+      if (t - n >= 0) update(t - n, t, !done);
+    }
+    // the last n − 1 updates of the episode (or of a cut-off run, which still bootstraps)
+    for (let tau = Math.max(0, t - n + 1); tau < t; tau++) update(tau, t, !done);
+    episodes.push({ index: ep, totalReward: total, steps: t, trajectory: S, reachedTerminal: done });
+    lastTransitions = trans;
+  }
+  return { Q, episodes, snapshots: [{ episode: cfg.episodes - 1, Q: JSON.parse(JSON.stringify(Q)) }], lastTransitions };
+}
+
+export const CLIFF_NSTEPS = [1, 2, 4, 8] as const;
+
+/** n-step SARSA on the cliff for each n, with the same α, ε and seed as the comparison. */
+export function cliffNStep(seed = 1, ns: readonly number[] = CLIFF_NSTEPS, epsilon = 0.1, alpha = 0.5, episodes = 500): { n: number; run: CliffRun }[] {
+  const m = cliffGrid();
+  const cfg = { alpha, gamma: CLIFF.gamma, epsilon, episodes, maxStepsPerEpisode: 200, start: CLIFF.start, seed };
+  return ns.map((n) => ({ n, run: summariseCliff(m, nStepSarsa(m, cfg, n)) }));
 }
 
 function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa" | "expected"): QLearningResult {

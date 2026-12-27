@@ -7,7 +7,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
 import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison } from "@/lib/algorithms/rl";
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
@@ -256,6 +256,17 @@ describe("question bank", () => {
       expect(sarsaUpdate(mk(), [0, 0], "E", -1, [0, 1], "N", false, 0.5, 1).newQ).toBeCloseTo(ans("reinforcement-10"), 12);
       expect(qUpdate(mk(), [0, 0], "E", -1, [0, 1], false, 0.5, 1).newQ).toBeCloseTo(-4, 12);
     });
+    it("reinforcement-12: with ε fixed, Q-learning's training reward stays below SARSA's after 2,000 episodes, at α = 0.1 and 0.5", () => {
+      expect(ans("reinforcement-12")).toBe(0);
+      for (const seed of [1, 2, 3]) {
+        const slow = cliffComparison(seed, 2000, 0.1, 0.1);
+        expect(slow.q.path.length - 1).toBe(9);
+        expect(slow.q.avgLast).toBeLessThan(-26);
+        expect(slow.sarsa.avgLast).toBeGreaterThan(-16.1);
+        expect(slow.sarsa.avgLast).toBeLessThan(-14);
+        expect(cliffComparison(seed, 2000, 0.1, 0.5).q.avgLast).toBeLessThan(cliffComparison(seed, 2000, 0.1, 0.5).sarsa.avgLast);
+      }
+    }, 60000);
     it("reinforcement-11: one Expected SARSA update with ε = 0.2", () => {
       const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
       const Q = emptyQ(m);

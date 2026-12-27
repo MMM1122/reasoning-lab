@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -125,6 +125,44 @@ describe("Reinforcement learning", () => {
       [-13.2, 25, 13],
       [-11.2, 16, 11],
     ]);
+  });
+  it("n-step SARSA sums n rewards before bootstrapping, matches SARSA at n = 1, and stops at a terminal state", () => {
+    // a corridor with a reward of 10 at the end: one episode of n = 3 reaches back three cells at once
+    const m = parseGrid(["...G"], { G: 10 }, { gamma: 0.5, pIntended: 1, stepReward: 0 });
+    const cfg = { alpha: 1, gamma: 0.5, epsilon: 0, episodes: 1, maxStepsPerEpisode: 20, start: [0, 0] as [number, number], seed: 1 };
+    const one = nStepSarsa(m, cfg, 3);
+    expect(one.episodes[0].reachedTerminal).toBe(true);
+    // updates come in time order; the last three see the +10 within their 3 steps, and none bootstraps past the terminal:
+    // 0 + 0.5·0 + 0.25·10, then 0 + 0.5·10, then 10
+    expect(one.lastTransitions.slice(-3).map((t) => t.target)).toEqual([2.5, 5, 10]);
+    expect(one.lastTransitions).toHaveLength(one.episodes[0].steps);
+    // with n = 1 it is SARSA, update for update
+    const g = cliffGrid();
+    const c = { alpha: 0.5, gamma: 1, epsilon: 0.1, episodes: 300, maxStepsPerEpisode: 200, start: CLIFF.start, seed: 4 };
+    expect(nStepSarsa(g, c, 1).Q).toEqual(sarsa(g, c).Q);
+    expect(nStepSarsa(g, c, 1).episodes.map((e) => e.totalReward)).toEqual(sarsa(g, c).episodes.map((e) => e.totalReward));
+  });
+  it("on the cliff, two-step SARSA learns fastest early on three seeds, and longer lookahead is not better", () => {
+    const f = (x: number) => Math.round(x * 10) / 10;
+    expect(cliffNStep(1).map(({ n, run }) => [n, f(run.avgFirst), f(run.avgLast), run.falls])).toEqual([
+      [1, -55, -17.3, 31],
+      [2, -46.3, -21.9, 38],
+      [4, -60.9, -41.4, 51],
+      [8, -106.8, -20.8, 52],
+    ]);
+    for (const seed of [1, 2, 3]) {
+      const rows = cliffNStep(seed);
+      const best = rows.reduce((a, b) => (b.run.avgFirst > a.run.avgFirst ? b : a));
+      expect(best.n).toBe(2);
+      expect(rows[3].run.avgFirst).toBeLessThan(rows[0].run.avgFirst);
+    }
+  });
+  it("the value grids: Q-learning's values along the edge count the steps left, SARSA's are lower over most of that row", () => {
+    const { q, sarsa: s } = cliffComparison(1, 500, 0.1, 0.5);
+    const best = (Q: Record<string, Record<string, number>>, c: number) => Math.round(Math.max(...Object.values(Q[`2,${c}`])));
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((c) => best(q.Q, c))).toEqual([-8, -7, -6, -5, -4, -3, -2, -1]);
+    const lower = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => best(s.Q, c) < best(q.Q, c)).length;
+    expect(lower).toBe(6);
   });
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };
