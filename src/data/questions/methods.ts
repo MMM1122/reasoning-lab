@@ -809,4 +809,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("A count based on few decisive cases varies a great deal from sample to sample.", "依据很少决定性情况的计数在样本之间变化很大。"),
     misconception: B("A large loss in one small sample is strong evidence of harm.", "一个小样本中的大损失是有害的有力证据。"),
   },
+  {
+    id: "meta-reasoning-33",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "comparison"],
+    prompt: B(
+      "The tested deferral set was scored at budget 300 on six windows of 500 fresh towers. A reader who wants to argue it helps at 300 reports only the window where it went 3 to 0. Another reader pools all six windows, 19 to 19. Why is the pooled count the one to report?",
+      "已检验的让步集合在预算 300 下，在六个各含 500 座新塔的窗口上打分。一位想论证它在 300 下有帮助的读者只报告它 3 对 0 的那个窗口。另一位读者合并全部六个窗口，结果是 19 对 19。为什么应当报告合并后的计数？",
+    ),
+    options: [
+      B("Choosing the most favourable window after seeing all six makes a good-looking result likely even with no effect, while the pooled count uses every tower the same way", "在看过全部六个窗口之后挑最有利的一个，即使没有效应也很可能得到好看的结果，而合并计数以同样的方式使用每一座塔"),
+      B("The 3 to 0 window is wrong, because its towers were generated differently", "3 对 0 的窗口是错的，因为它的塔生成方式不同"),
+      B("Pooled counts are always closer to one half, so they are more conservative", "合并计数总是更接近一半，所以更保守"),
+      B("A window must contain at least 1,000 towers before it can be reported", "一个窗口至少要有 1,000 座塔才能被报告"),
+    ],
+    answer: 0,
+    why: B(
+      "Every window was drawn the same way, so they are all equally valid samples. Picking the best of six after looking is a selection: with no true effect, the best of six small samples will often look like a win. Pooling treats all 3,000 towers alike and does not depend on which result the reader hoped for; it is also more precise.",
+      "每个窗口都以同样的方式抽取，所以它们都是同样有效的样本。看过之后从六个中挑最好的一个是一种选择：即使没有真实效应，六个小样本中最好的那个也常常看起来像是赢了。合并对全部 3,000 座塔一视同仁，不取决于读者希望得到哪个结果；而且它也更精确。",
+    ),
+    whyNot: B(
+      "The towers in every window come from the same generator with different seeds; none is wrong. Pooling does not pull counts toward one half in general: at budget 500 the pooled count was 36 to 8. And there is no minimum window size for reporting; what matters is reporting every window that was looked at.",
+      "每个窗口中的塔都来自同一个生成器，只是种子不同；没有哪个是错的。合并一般并不会把计数拉向一半：在预算 500 下合并计数是 36 对 8。报告也没有最小窗口规模的要求；重要的是报告看过的每一个窗口。",
+    ),
+    assumption: B("A reported result should not depend on choosing among results after seeing them.", "报告的结果不应取决于看过结果之后在其中做出的选择。"),
+    misconception: B("Reporting the best of several honest samples is honest.", "从几个诚实的样本中报告最好的一个也是诚实的。"),
+  },
 ];

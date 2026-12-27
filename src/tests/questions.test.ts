@@ -241,8 +241,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are thirty-two, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].map((n) => `meta-reasoning-${n}`));
+  it("are thirty-three, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -366,6 +366,11 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect([Math.min(...decisive), Math.max(...decisive)]).toEqual([3, 11]);
     expect(WINDOW_ROWS.some((w) => w.own.rows[0][0] === 1 && w.own.rows[0][1] === 8)).toBe(true);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-32")!.answer).toBe(0);
+    // question 33: one window went 3 to 0 at 300 (the largest net, shared with a 7 to 4 window), while the six pooled went 19 to 19
+    const nets300 = WINDOW_ROWS.map((w) => w.own.rows[0][0] - w.own.rows[0][1]);
+    expect(WINDOW_ROWS.find((w) => w.own.rows[0][0] === 3 && w.own.rows[0][1] === 0)).toBeDefined();
+    expect(Math.max(...nets300)).toBe(3);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-33")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

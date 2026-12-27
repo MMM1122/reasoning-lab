@@ -2539,6 +2539,32 @@ export function SeedLedgerView({ ledger = SEED_LEDGER }: { ledger?: LedgerEntry[
   const max = Math.max(...ledger.map((x) => x.seeds[1]));
   const ticks = Array.from({ length: Math.floor(max / 10000) + 1 }, (_, i) => i * 10000);
   const kinds: LedgerKind[] = ["train", "look", "test"];
+  const ledgerTable = (printed: boolean) => (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse" data-ledger-table={printed ? "print" : "screen"}>
+        <thead>
+          <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+            <th className="py-1 pr-2 font-normal">{t("Seeds", "种子")}</th>
+            <th className="py-1 pr-2 font-normal">{t("Blocks", "块数")}</th>
+            <th className="py-1 font-normal">{t("Use", "用途")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ledger.map((x) => (
+            <tr key={x.id} className="border-b border-line/50 align-baseline" data-ledger-row={printed ? undefined : x.id}>
+              <td className="whitespace-nowrap py-1 pr-2 font-mono">
+                {x.seeds[0]}–{x.seeds[1]}
+              </td>
+              <td className="py-1 pr-2 font-mono">{x.blocks.length === 4 ? "7–10" : x.blocks.join(", ")}</td>
+              <td className="py-1">
+                {tb(x.label)} <span className="text-muted">· {tb(LEDGER_KIND[x.kind])}</span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
   return (
     <figure className="space-y-2" data-seed-ledger={`${ledger.length}|${clashes.length}`} data-ledger-totals={totals.map((x) => `${x.blocks}:${x.train}/${x.look}/${x.test}`).join("|")}>
       <ul className="space-y-2">
@@ -2594,33 +2620,14 @@ export function SeedLedgerView({ ledger = SEED_LEDGER }: { ledger?: LedgerEntry[
               `没有任何计划检验重复使用同一尺寸上早先用过的种子。每个尺寸上下一段新种子从 ${max + 1} 开始。`,
             )}
       </p>
-      <details className="text-[12.5px]">
+      <details className="text-[12.5px] print:hidden">
         <summary className="cursor-pointer text-muted">{t(`All ${ledger.length} ranges`, `全部 ${ledger.length} 段`)}</summary>
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse" data-ledger-table>
-            <thead>
-              <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
-                <th className="py-1 pr-2 font-normal">{t("Seeds", "种子")}</th>
-                <th className="py-1 pr-2 font-normal">{t("Blocks", "块数")}</th>
-                <th className="py-1 font-normal">{t("Use", "用途")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ledger.map((x) => (
-                <tr key={x.id} className="border-b border-line/50 align-baseline" data-ledger-row={x.id}>
-                  <td className="whitespace-nowrap py-1 pr-2 font-mono">
-                    {x.seeds[0]}–{x.seeds[1]}
-                  </td>
-                  <td className="py-1 pr-2 font-mono">{x.blocks.length === 4 ? "7–10" : x.blocks.join(", ")}</td>
-                  <td className="py-1">
-                    {tb(x.label)} <span className="text-muted">· {tb(LEDGER_KIND[x.kind])}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {ledgerTable(false)}
       </details>
+      {/* a printed page cannot open a disclosure, so print gets its own copy of the table */}
+      <div className="hidden text-[12.5px] print:block" data-ledger-print>
+        {ledgerTable(true)}
+      </div>
     </figure>
   );
 }
@@ -2836,6 +2843,67 @@ export function WindowSpreadView({ rows, prediction }: { rows: WindowRow[]; pred
               `The same two sets, the same rule, ${rows.length} windows of ${rows[0].seeds[1] - rows[0].seeds[0] + 1} fresh towers. At ${own[0].budget} the tested set's net ranged from ${signed(own[0].min)} to ${signed(own[0].max)} and it lost on ${own[0].losing} of ${rows.length} windows; pooled it went ${own[0].won}/${own[0].lost}. At ${own[2].budget}, the budget it was tested at, it ranged from ${signed(own[2].min)} to ${signed(own[2].max)} and pooled ${own[2].won}/${own[2].lost}. The 180-seed fitted set ranged from ${signed(fit[0].min)} to ${signed(fit[0].max)} at ${fit[0].budget}, beat the rule on ${rows.length - fit[0].losing - rows.filter((w) => w.fitted.rows[0][0] === w.fitted.rows[0][1]).length} of ${rows.length} windows there, and pooled ${fit[0].won}/${fit[0].lost}. One window of 500 towers can point either way; the earlier looks that rested on one window are suggestions, not findings. Exploratory.`,
               `同样的两个集合、同样的规则，${rows.length} 个各含 ${rows[0].seeds[1] - rows[0].seeds[0] + 1} 座新塔的窗口。在 ${own[0].budget} 下，已检验集合的净胜从 ${signed(own[0].min)} 到 ${signed(own[0].max)} 不等，在 ${rows.length} 个窗口中输了 ${own[0].losing} 个；合计为 ${own[0].won}/${own[0].lost}。在它被检验时的预算 ${own[2].budget} 下，从 ${signed(own[2].min)} 到 ${signed(own[2].max)}，合计 ${own[2].won}/${own[2].lost}。180 种子拟合的集合在 ${fit[0].budget} 下从 ${signed(fit[0].min)} 到 ${signed(fit[0].max)}，在 ${rows.length} 个窗口中胜过规则 ${rows.length - fit[0].losing - rows.filter((w) => w.fitted.rows[0][0] === w.fitted.rows[0][1]).length} 个，合计 ${fit[0].won}/${fit[0].lost}。一个 500 座塔的窗口可能指向任一方向；此前只依据一个窗口的观察是提示，而不是发现。探索性。`,
             )}
+      </p>
+    </div>
+  );
+}
+
+/** Pooled over the windows: the share of decisive towers each set won, with a Wilson 95% interval, per budget. */
+export function windowIntervals(rows: WindowRow[]) {
+  return (["own", "fitted"] as const).flatMap((key) =>
+    windowSpread(rows, key).map((x) => {
+      const n = x.won + x.lost;
+      const ci = wilson(x.won, n)!;
+      return { key, budget: x.budget, won: x.won, lost: x.lost, share: x.won / n, lo: ci.lo, hi: ci.hi, side: (ci.lo > 0.5 ? "above" : ci.hi < 0.5 ? "below" : "half") as "above" | "below" | "half" };
+    }),
+  );
+}
+const SIDE: Record<"above" | "below" | "half", { en: string; zh: string }> = {
+  above: { en: "above ½: the set wins more", zh: "高于 ½：集合赢得更多" },
+  below: { en: "below ½: the rule wins more", zh: "低于 ½：规则赢得更多" },
+  half: { en: "includes ½", zh: "包含 ½" },
+};
+export function WindowIntervalsView({ rows }: { rows: WindowRow[] }) {
+  const { t, tb } = useT();
+  const xs = windowIntervals(rows);
+  const total = (rows[0].seeds[1] - rows[0].seeds[0] + 1) * rows.length;
+  const pick = (key: "own" | "fitted", side: "above" | "below" | "half") => xs.filter((x) => x.key === key && x.side === side).map((x) => x.budget);
+  const list = (key: "own" | "fitted", side: "above" | "below" | "half") => (pick(key, side).length ? pick(key, side).join(" and ") : "no budget");
+  const listZh = (key: "own" | "fitted", side: "above" | "below" | "half") => (pick(key, side).length ? pick(key, side).join(" 和 ") : "（无）");
+  return (
+    <div className="space-y-1" data-window-intervals={xs.map((x) => `${x.key}${x.budget}:${x.side}`).join("|")}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[24rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Defer at h_FF · budget", "让步的 h_FF · 预算")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Won / lost", "胜 / 负")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Share (95% interval)", "比例（95% 区间）")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {xs.map((x) => (
+              <tr key={`${x.key}${x.budget}`} className="border-b border-line/50 align-baseline" data-window-interval={`${x.key}${x.budget}`}>
+                <td className="py-1 pr-2">
+                  <span className="font-mono">{x.key === "own" ? "7" : "6–8"}</span> <span className="text-muted">· {x.budget}</span>
+                </td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                  {x.won} / {x.lost}
+                </td>
+                <td className={`py-1 pr-2 text-right font-mono ${x.side === "above" ? "text-solution" : x.side === "below" ? "text-warn" : ""}`}>
+                  {round(x.share, 2)} <span className="text-muted">({round(x.lo, 2)}–{round(x.hi, 2)})</span>
+                  <span className="block font-sans text-[11px] text-muted">{tb(SIDE[x.side])}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `Pooling the ${rows.length} windows gives ${total.toLocaleString("en-US")} fresh towers. The share is the deferring set's wins among the towers only one choice solved; an interval that excludes ½ says which choice wins more there. Deferring at h_FF = 7 alone comes out above ½ at ${list("own", "above")}, and its interval includes ½ at ${list("own", "half")}. The 180-seed fitted set comes out below ½ at ${list("fitted", "below")} and above it at ${list("fitted", "above")}. These are estimates from an exploratory look, not planned tests.`,
+          `把 ${rows.length} 个窗口合并，共 ${total.toLocaleString("en-US")} 座新塔。比例是只有一种选择能解出的塔中让步集合获胜的比例；不包含 ½ 的区间说明在那里哪种选择赢得更多。只在 h_FF = 7 让步在 ${listZh("own", "above")} 下高于 ½，在 ${listZh("own", "half")} 下区间包含 ½。180 种子拟合的集合在 ${listZh("fitted", "below")} 下低于 ½，在 ${listZh("fitted", "above")} 下高于 ½。这些是探索性观察中的估计，而不是计划检验。`,
+        )}
       </p>
     </div>
   );

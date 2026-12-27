@@ -6,7 +6,7 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
 import { runsTest } from "@/lib/statistics/runs";
 import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
 import { WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
@@ -210,6 +210,7 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", tb(WINDOW_TEXT), "", `| ${t("Seeds", "种子")} | ${t("h_FF 7 at 300, 400, 500", "h_FF 7，300、400、500")} | ${t("h_FF 6–8 at 300, 400, 500", "h_FF 6–8，300、400、500")} |`, "|---|---|---|");
   for (const w of WINDOW_ROWS) out.push(`| ${w.seeds[0]}–${w.seeds[1]} | ${w.own.rows.map((r) => r.join("/")).join(", ")} | ${w.fitted.rows.map((r) => r.join("/")).join(", ")} |`);
   out.push(`| ${t("All", "合计")} | ${wo.map((x) => `${x.won}/${x.lost}`).join(", ")} | ${wf.map((x) => `${x.won}/${x.lost}`).join(", ")} |`);
+  out.push("", `${t("Pooled share won, with Wilson 95% intervals (estimates)", "合并后的获胜比例，带 Wilson 95% 区间（估计）")}: ${windowIntervals(WINDOW_ROWS).map((x) => `h_FF ${x.key === "own" ? "7" : "6–8"} ${t("at", "在")} ${x.budget}: ${round(x.share, 2)} (${round(x.lo, 2)}–${round(x.hi, 2)})`).join(" · ")}`);
   out.push("", `<a id="sizes"></a>`, t("## What the size results support", "## 尺寸结果支持什么"), "", `| ${t("Blocks", "块数")} | ${t("Refitted rule", "重新拟合的规则")} | ${t("Deferral", "让步")} | ${t("Planned tests", "计划检验")} | ${t("Bottom fifth at 500", "最低五分之一，500 下")} | ${t("Fitted at 500", "拟合，500 下")} |`, "|---|---|---|---|---|---|");
   for (const r of sizeSummary()) out.push(`| ${r.blocks} | ${cell(tb(ruleLabel(r.rule)))} | h_FF ${ffSetLabel(r.tested)} | ${r.tests.map((x) => `${x.budget}: ${x.won}/${x.lost}`).join(", ")} | ${r.bottom.row.threeOnly}/${r.bottom.row.ruleOnly} (${r.bottom.own.threeOnly}/${r.bottom.own.ruleOnly}) | ${r.fitted.row.threeOnly}/${r.fitted.row.ruleOnly} (${r.fitted.own.threeOnly}/${r.fitted.own.ruleOnly}) |`);
   out.push("", tb(SIZES_TEXT));
@@ -414,7 +415,7 @@ export function StudyPage() {
           `下面每个数字都由元推理实验室中的浏览器模拟计算，并由单元测试固定。积木塔、规划器和预算都是实验室自己的构造，所以结果描述的是这个沙盒，而不是一般的规划。这里的 ${planned.length} 次计划检验中，有 ${passed} 次通过了自己的规则。`,
         )}
       </Callout>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
         <button className={buttonClass} data-study-md={lang} onClick={() => download(`selection-study${lang === "zh" ? ".zh" : ""}.md`, studyMarkdown(t), "text/markdown")}>
           ⤓ {t("Download this page as Markdown", "下载本页 (Markdown)")}
         </button>
@@ -425,7 +426,7 @@ export function StudyPage() {
           "每张表中，挽救 (rescued) 计的是规则的选择在预算内解出、而先验的选择没有解出的积木塔；损失 (lost) 计的是相反的情况。两者都解出或都没解出的塔不能说明哪个选择更好，所以精确符号检验 (exact sign test) 只用这两个计数。标为探索性或估计的行不是检验：它们为之后的检验确定规模或提出想法。",
         )}
       </p>
-      <nav className="rounded-[3px] border border-line p-3" aria-label={t("Contents", "目录")} data-study-toc={decisions.length + STUDY_SECTIONS.length}>
+      <nav className="rounded-[3px] border border-line p-3 print:hidden" aria-label={t("Contents", "目录")} data-study-toc={decisions.length + STUDY_SECTIONS.length}>
         <p className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Contents", "目录")}</p>
         <ol className="mt-1 grid gap-x-6 gap-y-0.5 text-[13px] sm:grid-cols-2">
           {decisions.map((d, i) => (
@@ -542,6 +543,7 @@ export function StudyPage() {
         <LowEndSplitView />
         <p className="max-w-3xl text-[13.5px]">{tb(WINDOW_TEXT)}</p>
         <WindowSpreadView rows={WINDOW_ROWS} />
+        <WindowIntervalsView rows={WINDOW_ROWS} />
       </section>
       <section className="scroll-mt-20 space-y-2" id="sizes" data-study-sizes>
         <h2 className="font-serif text-xl text-fg">{t("What the size results support", "尺寸结果支持什么")}</h2>

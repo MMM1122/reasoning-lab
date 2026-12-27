@@ -157,3 +157,34 @@ input[type="range"] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Printing: always the light palette on white, no grid, and tables kept whole where they fit on a page. */
+@media print {
+  :root,
+  .light {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f2f4f2;
+    --border: #c9d2cb;
+    --accent: #2f6b4a;
+    --accent-2: #5d7d69;
+    --text: #111814;
+    --muted: #4f5d55;
+    --warning: #8a5e0c;
+    --error: #a3443a;
+    --solution: #157a40;
+    --grid-line: transparent;
+    color-scheme: light;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  table,
+  figure {
+    break-inside: avoid;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+}

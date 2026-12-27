@@ -1242,6 +1242,7 @@ test("the study walkthrough: the story links to it, and it lays out ten decision
   await expect(s.locator("[data-lowend-split]")).toHaveAttribute("data-lowend-n", "14600|no");
   await expect(s.locator("[data-windows]")).toHaveAttribute("data-windows-pooled", "19/19,28/10,36/8|36/65,61/53,75/38");
   await expect(s.locator("[data-study-toc]")).toHaveAttribute("data-study-toc", "17");
+  await expect(s.locator("[data-window-intervals]")).toHaveAttribute("data-window-intervals", "own300:half|own400:above|own500:above|fitted300:below|fitted400:half|fitted500:above");
   await s.locator("[data-study-toc]").getByRole("link", { name: "Seed ledger" }).click();
   await expect(page).toHaveURL(/#ledger$/);
   await expect(page.locator("#ledger")).toBeInViewport();
@@ -2029,10 +2030,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirty-two checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirty-three checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(32);
+  await expect(page.locator("fieldset")).toHaveCount(33);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2688,4 +2689,21 @@ test("the planning lab's SVG charts fit a phone screen and keep their lines apar
   expect(ticks.length).toBeLessThan(7);
   for (let i = 1; i < ticks.length; i++) expect(ticks[i][0]).toBeGreaterThan(ticks[i - 1][1]);
   for (const t of ticks) expect(t[2]).toBeGreaterThanOrEqual(12.5);
+});
+
+test("the walkthrough page prints without the site chrome, with the ledger's full table and the light palette", async ({ page }) => {
+  await page.goto("/meta-reasoning/study");
+  await expect(page.locator("[data-study-page]")).toBeVisible();
+  await expect(page.locator("[data-ledger-print]")).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("header").first()).toBeHidden();
+  await expect(page.locator("aside").first()).toBeHidden();
+  await expect(page.locator("[data-study-toc]")).toBeHidden();
+  await expect(page.locator("[data-study-md]").first()).toBeHidden();
+  await expect(page.locator("[data-ledger-print]")).toBeVisible();
+  await expect(page.locator('[data-ledger-table="print"] tbody tr')).toHaveCount(33);
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe("rgb(255, 255, 255)");
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.locator("[data-study-toc]")).toBeVisible();
 });
