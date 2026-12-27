@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
 import { SensorlessPanel, SensorlessRun, SensorlessTable } from "@/labs/planning/SensorlessPanel";
+import { RegressionPrunePanel, RegressionStepper, RegressionTable } from "@/labs/planning/RegressionPrunePanel";
+import { REGRESSION_PRESETS } from "@/lib/algorithms/regressionPrune";
 import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
 import { pilotSizeCurves, reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
@@ -74,5 +76,25 @@ describe("sensorless planning in Chinese mode", () => {
     const table = visible(createElement(SensorlessTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("2,678 对 160");
+  });
+});
+
+describe("regression pruning in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // predicate and action names, and add/pre in the regression formula, are formal identifiers and stay as written
+    const keep = new Set(["Sussman", "add", "pre", "On", "Clear", "Move", "At", "Go", "KeyAt", "HasKey", "DoorOpen", "PickUpKey", "Unlock", "DropKeyInWell", "KeyLost", "Truck", "Pkg", "InTruck", "Load", "Unload", "Drive"]);
+    const intro = visible(createElement(RegressionPrunePanel));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("不变式（invariant）");
+    for (const p of REGRESSION_PRESETS) expect(leftovers(visible(createElement(RegressionStepper, { initialPreset: p.id })), keep)).toEqual([]);
+    const acts = REGRESSION_PRESETS[0].make().actions;
+    for (const name of ["Move(B, Table, C)", "Move(A, Table, B)"]) {
+      const deep = visible(createElement(RegressionStepper, { initialPreset: "sussman", initialPath: [acts.findIndex((a) => a.name === name)] }));
+      expect(leftovers(deep, keep)).toEqual([]);
+      expect(deep).toContain("回归 1 步后的子目标");
+    }
+    const table = visible(createElement(RegressionTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("33 对 32");
   });
 });

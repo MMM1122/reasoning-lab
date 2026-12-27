@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { graphPlan, mutexLevel, pairKey } from "@/lib/algorithms/graphplan";
 import { validLinearization } from "@/lib/algorithms/pop";
-import { blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
+import { applicable, apply, blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, regressionPlan, relaxedPlanningGraph, robotNavigation, satisfiesGoal, simulatePlan, stateKey, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
+import { directionTable, impossible, invariantsOf, REG_RECORDED, REGRESSION_PRESETS, regressionSearch, regressStep } from "@/lib/algorithms/regressionPrune";
 
 const perms = <T,>(xs: T[]): T[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])));
 /** Every way of ordering the actions inside each parallel step must be a valid sequential plan. */
@@ -107,4 +108,62 @@ describe("A* with the GraphPlan level heuristic", () => {
       expect(lvl.expanded).toBeLessThanOrEqual(hm.expanded);
     }
   });
+});
+
+describe("regression with invariant pruning", () => {
+  it("regresses through relevant actions and flags subgoals no reachable state satisfies", () => {
+    const p = sussmanAnomaly();
+    const inv = invariantsOf(p);
+    const act = (name: string) => p.actions.find((a) => a.name === name)!;
+    const goal = ["On(A,B)", "On(B,C)"];
+    expect(regressStep(goal, act("Move(C, A, B)"))).toEqual({ kind: "irrelevant" });
+    expect(regressStep(["On(A,B)", "Clear(C)"], act("Move(B, Table, C)"))).toEqual({ kind: "irrelevant" });
+    expect(regressStep(["On(B,C)", "Clear(C)"], act("Move(B, Table, C)"))).toEqual({ kind: "destroys", atoms: ["Clear(C)"] });
+    const r = regressStep(goal, act("Move(B, Table, C)"));
+    expect(r).toEqual({ kind: "ok", removed: ["On(B,C)"], added: ["On(B,Table)", "Clear(B)", "Clear(C)"], result: ["Clear(B)", "Clear(C)", "On(A,B)", "On(B,Table)"] });
+    expect(impossible(r.kind === "ok" ? r.result : [], inv)).toEqual({ kind: "mutex", pair: ["Clear(B)", "On(A,B)"] });
+    const good = regressStep(goal, act("Move(A, Table, B)"));
+    expect(good.kind === "ok" && impossible(good.result, inv)).toBe(null);
+    const two = regressStep(goal, act("Move(A, C, B)"));
+    expect(two.kind === "ok" && impossible(two.result, inv)).toEqual({ kind: "mutex", pair: ["On(A,C)", "On(B,C)"] });
+    expect(impossible(["KeyLost", "At(Treasure)"], invariantsOf(keyAndDoor()))).toBe(null);
+    expect(impossible(["Ghost"], inv)).toEqual({ kind: "unreachable", fact: "Ghost" });
+    expect(inv.factMutex.size).toBe(21);
+  });
+
+  it("prunes only impossible subgoals, keeps shortest plans, and matches the recorded table", () => {
+    const table = directionTable();
+    for (const row of table) {
+      const preset = REGRESSION_PRESETS.find((x) => x.id === row.id)!;
+      const p = preset.make();
+      expect([row.planLength, row.forwardGenerated, row.regression.generated, row.regression.impossibleKept, row.pruned.generated, row.pruned.pruned, row.invariantPairs]).toEqual(REG_RECORDED[row.id]);
+      expect(row.regression.plan!.length).toBe(row.planLength);
+      expect(row.pruned.plan!.length).toBe(row.planLength);
+      expect(satisfiesGoal(new Set(simulatePlan(p.init, row.pruned.plan!).at(-1)!), p.goal)).toBe(true);
+      // the plain search's expanded count matches the lab's existing regression planner
+      const old = regressionPlan(p);
+      expect([row.regression.expanded, row.regression.generated]).toEqual([old.expanded, old.generated]);
+      // every reachable state, by breadth-first search forwards
+      const states = [new Set(p.init)];
+      const seen = new Set([stateKey(p.init)]);
+      for (let h = 0; h < states.length; h++)
+        for (const a of p.actions)
+          if (applicable(states[h], a)) {
+            const s = apply(states[h], a);
+            if (!seen.has(stateKey(s))) (seen.add(stateKey(s)), states.push(s));
+          }
+      const inv = invariantsOf(p);
+      const kept: string[][] = [];
+      regressionSearch(p, false, 20000, inv, kept);
+      let flagged = 0;
+      for (const g of kept) {
+        const real = states.some((s) => g.every((x) => s.has(x)));
+        const bad = impossible(g, inv) !== null;
+        if (bad) expect(real).toBe(false); // sound: a flagged subgoal is satisfied by no reachable state
+        expect(bad).toBe(!real); // and on these problems nothing impossible slips through
+        if (bad) flagged++;
+      }
+      expect(flagged).toBe(row.regression.impossibleKept);
+    }
+  }, 120000);
 });

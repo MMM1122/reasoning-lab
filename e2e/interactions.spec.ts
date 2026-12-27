@@ -3950,3 +3950,24 @@ test("the Decision Lab finds which inputs a decision is sensitive to and where i
   await expect(ex).toHaveAttribute("data-sens", "medical|o01|-20.00|Don't treat|27.00");
   await expect(lab.locator("[data-sens-table]")).toHaveAttribute("data-sens-table", /^p2:24\.94\/0\.269;p0:22\.57\/0\.217;o01:18\.50\/13\.00;o00:12\.00\/91\.67;/);
 });
+
+test("the Planning Lab regresses a goal by hand and prunes subgoals no reachable state satisfies", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-reg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const step = lab.locator("[data-reg-step]");
+  await expect(step).toHaveAttribute("data-reg-step", "sussman|0|On(A,B),On(B,C)|4/0|3");
+  await expect(lab.locator("[data-reg-table]")).toHaveCount(0);
+  await expect(async () => {
+    await step.getByRole("button", { name: "Move(A, Table, B)", exact: true }).click();
+    await expect(step).toHaveAttribute("data-reg-step", /^sussman\|1\|Clear\(A\),Clear\(B\),On\(A,Table\),On\(B,C\)\|/, { timeout: 1000 });
+  }).toPass();
+  await step.getByRole("button", { name: "Back to the goal" }).click();
+  await step.getByRole("button", { name: "Move(B, Table, C)", exact: true }).click();
+  await expect(step).toContainText("never hold together");
+  await expect(step).toContainText("No reachable state satisfies this subgoal");
+  await lab.getByRole("button", { name: "13", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-reg-table]")).toHaveAttribute("data-reg-table", "sussman:13/225/13;tower4:32/21547/33;onegoal5:47/1628/253;robot:5/5/5;keydoor:14/16/9;delivery:45/113/49");
+});

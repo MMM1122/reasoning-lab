@@ -1284,6 +1284,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Without sensors an agent can never reduce its uncertainty. Actions whose outcome is the same from many states, like moving into a wall, shrink the belief state.", "没有传感器，智能体就永远无法减少不确定性。实际上，从许多状态出发结果相同的动作（例如撞墙）会缩小信念状态。"),
   },
   {
+    id: "planning-24",
+    module: "planning",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Sussman anomaly: C is on A, and A and B are on the table. Regression starts from the goal {On(A,B), On(B,C)}. Move(B, Table, C) has preconditions On(B,Table), Clear(B), Clear(C); it adds On(B,C) and deletes On(B,Table), Clear(C). What does regressing the goal through it give?",
+      "Sussman 异常：C 在 A 上，A 和 B 在桌上。回归从目标 {On(A,B), On(B,C)} 开始。Move(B, Table, C) 的前提条件是 On(B,Table)、Clear(B)、Clear(C)；它添加 On(B,C)，删除 On(B,Table)、Clear(C)。经由它回归目标得到什么？",
+    ),
+    options: [
+      B("{On(A,B), On(B,Table), Clear(B), Clear(C)}, which no reachable state satisfies", "{On(A,B), On(B,Table), Clear(B), Clear(C)}，没有可达状态满足它"),
+      B("{On(A,B), On(B,Table), Clear(B), Clear(C)}, a sound subgoal to keep searching from", "{On(A,B), On(B,Table), Clear(B), Clear(C)}，一个可以继续搜索的合理子目标"),
+      B("{On(A,B), On(B,C), On(B,Table), Clear(B), Clear(C)}: the achieved atom stays", "{On(A,B), On(B,C), On(B,Table), Clear(B), Clear(C)}：已达成的原子保留"),
+      B("Nothing: the action deletes Clear(C), so it is not relevant", "什么也得不到：该动作删除 Clear(C)，所以不相关"),
+    ],
+    answer: 0,
+    why: B(
+      "The action adds On(B,C) and deletes neither goal atom, so it is relevant. Remove what it adds (On(B,C)) and add its preconditions: {On(A,B), On(B,Table), Clear(B), Clear(C)}. But that subgoal asks for A to be on B while B is clear, which never happens; the planning graph from the initial state keeps On(A,B) and Clear(B) mutex after it levels off, so the subgoal can be pruned.",
+      "该动作添加 On(B,C)，且不删除任何目标原子，所以它是相关的。去掉它添加的 On(B,C)，加入其前提条件：{On(A,B), On(B,Table), Clear(B), Clear(C)}。但这个子目标要求 A 在 B 上同时 B 是空的，这永远不会发生；从初始状态出发的规划图在趋于稳定后仍让 On(A,B) 与 Clear(B) 互斥，所以这个子目标可以剪掉。",
+    ),
+    whyNot: B(
+      "The second option computes the set correctly but misses that it is impossible: relevance only checks the action's effects against the subgoal, not whether its preconditions fit with the rest. The third keeps the atom the action achieves, which the action takes care of. The fourth confuses deleting a precondition with deleting a goal atom: Clear(C) is not in the goal.",
+      "第二项正确算出了集合，但没看出它不可能：相关性只拿动作的效果与子目标对照，不检查其前提条件与其余原子是否相容。第三项保留了动作达成的原子，而这正由该动作负责。第四项把删除前提条件和删除目标原子混为一谈：Clear(C) 不在目标中。",
+    ),
+    assumption: B("Regression treats a subgoal as a set of atoms that must hold together; mutexes that survive in the levelled-off planning graph hold in no reachable state.", "回归把子目标看作必须同时成立的一组原子；在稳定后的规划图中仍然存在的互斥在任何可达状态中都不成立。"),
+    misconception: B("Every subgoal regression produces is a real state to aim for. Most regressed subgoals in Blocks World describe states that cannot occur.", "回归产生的每个子目标都是值得追求的真实状态。实际上，积木世界中大多数回归得到的子目标描述的都是不可能出现的状态。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

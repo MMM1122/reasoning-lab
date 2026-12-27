@@ -48,6 +48,7 @@ import { preferenceUpdate } from "@/lib/algorithms/gradientBandit";
 import { lrtaStep } from "@/lib/algorithms/lrta";
 import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
+import { impossible, invariantsOf, regressStep } from "@/lib/algorithms/regressionPrune";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -605,6 +606,13 @@ describe("question bank", () => {
       const b1 = beliefResult(2, b0, "Right");
       expect(b1.length).toBe(4);
       expect([8, 4, 2, 1][ans("planning-23")]).toBe(beliefResult(2, b1, "Suck").length);
+    });
+    it("planning-24: regressing the Sussman goal through Move(B, Table, C)", () => {
+      const p = sussmanAnomaly();
+      const r = regressStep(["On(A,B)", "On(B,C)"], p.actions.find((a) => a.name === "Move(B, Table, C)")!);
+      expect(r.kind === "ok" && r.result).toEqual(["Clear(B)", "Clear(C)", "On(A,B)", "On(B,Table)"]);
+      expect(r.kind === "ok" && impossible(r.result, invariantsOf(p))).toEqual({ kind: "mutex", pair: ["Clear(B)", "On(A,B)"] });
+      expect(ans("planning-24")).toBe(0);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
