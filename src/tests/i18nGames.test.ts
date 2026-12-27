@@ -19,6 +19,7 @@ import { CeExplorer, CeTable, CorrelatedLab } from "@/labs/multi-agent/Correlate
 import { CE_GAMES } from "@/lib/algorithms/correlated";
 import { ShapleyExplorer, ShapleyLab, ShapleyTable } from "@/labs/multi-agent/ShapleyLab";
 import { VcgExplorer, VcgLab, VcgTable } from "@/labs/multi-agent/VcgLab";
+import { PursuitExplorer, StochasticGameLab, StochasticGameTable } from "@/labs/multi-agent/StochasticGameLab";
 import { COOP_KEYS } from "@/lib/algorithms/shapley";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
@@ -209,5 +210,18 @@ describe("the VCG mechanism in Chinese mode", () => {
     const table = visible(createElement(VcgTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("90 次中有 89 次");
+  }, 120000);
+});
+
+describe("zero-sum stochastic games in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["V", "R", "C", "p", "q", "k", "LP", "Shapley", "MDP", "max", "min", "s", "a", "b", "A", "B", "Q", "P", "e", "in", "Delta", "sum", "Big", "gamma", "mid"]);
+    const intro = visible(createElement(StochasticGameLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("零和随机博弈（zero-sum stochastic games）");
+    for (const initialLayout of ["open3", "open4", "pillar"]) expect(leftovers(visible(createElement(PursuitExplorer, { initialLayout })), keep)).toEqual([]);
+    const table = visible(createElement(StochasticGameTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("谨慎的代价");
   }, 120000);
 });

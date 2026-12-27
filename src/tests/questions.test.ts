@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
+import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
 import { prospectValue } from "@/lib/algorithms/prospect";
 import { temperatureAt } from "@/lib/algorithms/localSearch";
 import { rankCandidates } from "@/lib/algorithms/beam";
@@ -959,6 +960,15 @@ describe("question bank", () => {
       const o = vcg([[0, 0, 100], [60, 0, 60], [0, 60, 60]]);
       expect(o.bundles).toEqual([null, "A", "B"]);
       expect(o.payments[1]).toBe(ans("multi-agent-21"));
+    });
+    it("multi-agent-22: the value of a 2 × 2 zero-sum game", () => {
+      const g = solveMatrixGame([
+        [5, -1],
+        [-2, 2],
+      ]);
+      expect(g.value).toBeCloseTo(ans("multi-agent-22"), 9);
+      expect(g.p[0]).toBeCloseTo(0.4, 9);
+      expect(g.q[0]).toBeCloseTo(0.3, 9);
     });
     it("reinforcement-28: EXP3's probability of pulling an arm", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);

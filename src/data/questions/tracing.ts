@@ -1868,6 +1868,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A VCG winner pays the highest losing bid for its item. It pays the loss its presence causes to everyone else, which with bundles depends on how the others could have rearranged the items without it.", "VCG 的赢家支付其物品的最高落败出价。实际上它支付的是它的在场给其他所有人造成的损失；有组合估值时，这取决于没有它时其他人能如何重新分配物品。"),
   },
   {
+    id: "multi-agent-22",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    prompt: B(
+      "A zero-sum game pays the row player 5 for (Up, Left), −1 for (Up, Right), −2 for (Down, Left) and 2 for (Down, Right); the column player pays what the row player gets. Neither has a pure strategy that is safe. What is the value of the game to the row player (the expected payoff when both play optimal mixed strategies)?",
+      "一个零和博弈中，行玩家在（上，左）得 5，（上，右）得 −1，（下，左）得 −2，（下，右）得 2；列玩家付出行玩家所得。双方都没有安全的纯策略。这个博弈对行玩家的值（双方都采用最优混合策略时的期望收益）是多少？",
+    ),
+    answer: 0.8,
+    tolerance: 0.001,
+    why: B(
+      "No saddle point: the row player's best pure guarantee is max(−1, −2) = −1, the column player's is min(5, 2) = 2. So the row player mixes Up with probability p to make the column player indifferent: 5p − 2(1 − p) = −p + 2(1 − p), so 7p − 2 = 2 − 3p and p = 0.4. Either column then gives 7 × 0.4 − 2 = 0.8. The column player's Left probability q solves 5q − (1 − q) = −2q + 2(1 − q), so q = 0.3, and either row gives 0.8 too.",
+      "没有鞍点：行玩家最好的纯策略保证是 max(−1, −2) = −1，列玩家的是 min(5, 2) = 2。所以行玩家以概率 p 选上，使列玩家无差异：5p − 2(1 − p) = −p + 2(1 − p)，即 7p − 2 = 2 − 3p，p = 0.4。此时任一列都给出 7 × 0.4 − 2 = 0.8。列玩家选左的概率 q 满足 5q − (1 − q) = −2q + 2(1 − q)，得 q = 0.3，任一行也给出 0.8。",
+    ),
+    whyNot: B(
+      "−1 is the row player's best pure guarantee (maximin over pure strategies), which mixing improves. 2 is the column player's pure minimax, which mixing lowers. 1 is the average of the four entries, what uniform play by both would give, but uniform play is not optimal for either player here.",
+      "−1 是行玩家最好的纯策略保证（纯策略上的 maximin），混合能改进它。2 是列玩家的纯策略 minimax，混合能降低它。1 是四个元素的平均值，即双方都均匀随机时的结果，但这里均匀随机对任一方都不是最优的。",
+    ),
+    assumption: B("Both players choose at the same time, may randomise, and the row player maximises expected payoff while the column player minimises it.", "双方同时选择，可以随机化，行玩家最大化期望收益，列玩家最小化它。"),
+    misconception: B("The value of a zero-sum game is the best pure-strategy guarantee. With no saddle point, mixing lifts the row player's guarantee above its pure maximin and pushes the column player's below its pure minimax until they meet.", "零和博弈的值就是最好的纯策略保证。没有鞍点时，混合会把行玩家的保证提高到纯 maximin 之上，把列玩家的压到纯 minimax 之下，直到两者相等。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

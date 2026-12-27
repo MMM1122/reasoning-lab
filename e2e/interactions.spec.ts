@@ -5081,3 +5081,30 @@ test("the Decision Lab fits prospect theory to the Allais, framing and coin-flip
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-pt-table]")).toHaveAttribute("data-pt-table", "16|67|72|39|54");
 });
+
+test("the Multi-Agent Lab solves a pursuit game by Shapley's value iteration", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Stochastic games", exact: true }).click();
+  const lab = page.locator("[data-sg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sg]");
+  await expect(ex).toHaveAttribute("data-sg", "open3|26/26|1|0.703|0.431,0.285,0.285|0.431,0.285,0.000,0.000,0.285");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("2");
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-sg", "open3|1/26|1|0.333|0.333,0.333,0.333|0.333,0.333,0.000,0.000,0.333", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("25");
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("26");
+    await expect(ex).toHaveAttribute("data-sg", /^open3\|26\/26\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("button", { name: "click places the chaser (C)", exact: true }).click();
+  await ex.getByRole("button", { name: /^row 3, column 3/ }).click();
+  await expect(ex).toHaveAttribute("data-sg", "open3|26/26|5|2.469|1.000,0.000,0.000|0.000,1.000,0.000");
+  await expect(ex.getByText("The runner's best strategy is pure: stay 1.000.", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "Worse: below Shapley's value, and far below its own forecast", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sg-table]")).toHaveAttribute("data-sg-table", "open3:1.974/1.367 open4:3.546/2.54 pillar:8.898/8.774 random-5x2:-0.325/-1.523 random-5x3:-0.193/-2.525 random-10x3:-0.663/-3.08");
+});
