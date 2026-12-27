@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
+import { vcg } from "@/lib/algorithms/vcg";
 import { temperatureAt } from "@/lib/algorithms/localSearch";
 import { rankCandidates } from "@/lib/algorithms/beam";
 import { QUESTIONS } from "@/data/questions/bank";
@@ -949,6 +950,11 @@ describe("question bank", () => {
     it("search-24: a linear-conflict value", () => {
       expect(linearConflict("132465780")).toBe(ans("search-24"));
       expect(exactDistances().get("132465780")!).toBeGreaterThanOrEqual(ans("search-24"));
+    });
+    it("multi-agent-21: a VCG payment with a bundle bidder", () => {
+      const o = vcg([[0, 0, 100], [60, 0, 60], [0, 60, 60]]);
+      expect(o.bundles).toEqual([null, "A", "B"]);
+      expect(o.payments[1]).toBe(ans("multi-agent-21"));
     });
     it("reinforcement-28: EXP3's probability of pulling an arm", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);

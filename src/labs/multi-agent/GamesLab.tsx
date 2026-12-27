@@ -16,6 +16,7 @@ import { TeX } from "@/components/mathematics/TeX";
 import { DominanceLab } from "./DominanceLab";
 import { ReplicatorLab } from "./ReplicatorLab";
 import { Auctions } from "./Auctions";
+import { VcgLab } from "./VcgLab";
 import { Expectimax } from "./Expectimax";
 import { MctsLab } from "./MctsLab";
 import { DepthLimitedLab } from "./DepthLimitedLab";
@@ -412,7 +413,12 @@ export function GamesTabs() {
             <RepeatedPDLab />
             <ReplicatorLab />
           </div>
-        ) : tab === "ce" ? <CorrelatedLab /> : tab === "auction" ? <Auctions /> : tab === "vote" ? <VotingLab /> : tab === "match" ? <MatchingLab /> : tab === "commit" ? <StackelbergLab /> : tab === "coop" ? <ShapleyLab /> : <DominanceLab />}</Fade>
+        ) : tab === "ce" ? <CorrelatedLab /> : tab === "auction" ? (
+          <div className="space-y-8">
+            <Auctions />
+            <VcgLab />
+          </div>
+        ) : tab === "vote" ? <VotingLab /> : tab === "match" ? <MatchingLab /> : tab === "commit" ? <StackelbergLab /> : tab === "coop" ? <ShapleyLab /> : <DominanceLab />}</Fade>
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { STACKELBERG_GAMES } from "@/lib/algorithms/stackelberg";
 import { CeExplorer, CeTable, CorrelatedLab } from "@/labs/multi-agent/CorrelatedLab";
 import { CE_GAMES } from "@/lib/algorithms/correlated";
 import { ShapleyExplorer, ShapleyLab, ShapleyTable } from "@/labs/multi-agent/ShapleyLab";
+import { VcgExplorer, VcgLab, VcgTable } from "@/labs/multi-agent/VcgLab";
 import { COOP_KEYS } from "@/lib/algorithms/shapley";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
@@ -196,4 +197,17 @@ describe("cooperative games in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("邦达列娃–沙普利（Bondareva–Shapley）");
   });
+});
+
+describe("the VCG mechanism in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["VCG", "Clarke", "A", "B", "AB", "max"]);
+    const intro = visible(createElement(VcgLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("VCG 机制（Vickrey–Clarke–Groves mechanism）");
+    for (const initialPreset of ["complements", "zeroRevenue", "substitutes"]) for (const initialSearch of [false, true]) expect(leftovers(visible(createElement(VcgExplorer, { initialPreset, initialSearch })), keep)).toEqual([]);
+    const table = visible(createElement(VcgTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("90 次中有 89 次");
+  }, 120000);
 });

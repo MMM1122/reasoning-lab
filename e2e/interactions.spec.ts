@@ -5040,3 +5040,24 @@ test("the Reinforcement Learning Lab runs EXP3 against an adversary that beats d
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-adv-table]")).toHaveAttribute("data-adv-table", "greedy:999 epsilon:467.2 ucb:500 thompson:11.7 exp3:16 exp3-0.1:25.3");
 });
+
+test("the Multi-Agent Lab runs the VCG mechanism on bundles and finds no profitable lie", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Auctions", exact: true }).click();
+  const lab = page.locator("[data-vcg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-vcg]");
+  await expect(ex).toHaveAttribute("data-vcg", "complements|120|-,A,B|0,40,40|0,60,60");
+  await ex.getByRole("button", { name: /^Search every report/ }).click();
+  await expect(ex).toHaveAttribute("data-vcg", "complements|120|-,A,B|0,40,40|0,60,60|0/0,0/15,0/15");
+  await expect(ex.getByText("bidder 2: VCG best gain 0 (truth is a best report); pay-your-bid best gain 15 by reporting 45/0/0")).toBeVisible();
+  await ex.getByRole("spinbutton", { name: "bidder 1, value of AB", exact: true }).fill("130");
+  await expect(ex).toHaveAttribute("data-vcg", "custom|130|AB,-,-|120,0,0|130,0,0");
+  await expect(ex.getByText("bidder 1 pays 120 − 0 = 120", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("zeroRevenue");
+  await expect(ex).toHaveAttribute("data-vcg", "zeroRevenue|200|-,A,B|0,0,0|0,100,100");
+  await lab.getByRole("button", { name: "Nothing", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-vcg-table]")).toHaveAttribute("data-vcg-table", "additive:102.7/33/30 complements:126.7/38.7/29 substitutes:92.3/40.8/30");
+});

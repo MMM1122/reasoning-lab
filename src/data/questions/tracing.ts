@@ -1825,6 +1825,27 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Alpha-beta always prunes a fixed share of the tree. How much it prunes depends on the order: with the strongest move first it can cut a lot, with the weakest first it may cut nothing.", "alpha-beta 总是剪掉树的固定比例。实际上它剪掉多少取决于顺序：最强的着法先出现时可以剪很多，最弱的先出现时可能什么也剪不掉。"),
   },
   {
+    id: "multi-agent-21",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    prompt: B(
+      "Two items, A and B, under the VCG mechanism. Bidder 1 values only the pair AB, at 100. Bidder 2 values A at 60 (and AB at 60). Bidder 3 values B at 60 (and AB at 60). The welfare-maximising allocation gives A to bidder 2 and B to bidder 3. What does bidder 2 pay?",
+      "两件物品 A 和 B，采用 VCG 机制。竞拍者 1 只看重整对 AB，估值 100。竞拍者 2 对 A 估值 60（对 AB 也是 60）。竞拍者 3 对 B 估值 60（对 AB 也是 60）。使福利最大的分配把 A 给竞拍者 2、B 给竞拍者 3。竞拍者 2 支付多少？",
+    ),
+    answer: 40,
+    why: B(
+      "Clarke payment = the others' best total without bidder 2 − the others' total in the chosen allocation. Without bidder 2 the best is 100 (the pair to bidder 1, beating bidder 3's 60). In the chosen allocation the others get 60 (bidder 3's B). So bidder 2 pays 100 − 60 = 40, and bidder 3 pays 40 by the same reasoning.",
+      "Clarke 支付 = 没有竞拍者 2 时其他人的最大合计 − 所选分配中其他人的合计。没有竞拍者 2 时最大为 100（整对给竞拍者 1，胜过竞拍者 3 的 60）。所选分配中其他人得到 60（竞拍者 3 的 B）。所以竞拍者 2 支付 100 − 60 = 40，竞拍者 3 同理也支付 40。",
+    ),
+    whyNot: B(
+      "60 is pay-your-bid: bidder 2's own value. 0 treats A as a single-item auction with no rival bid for A alone, missing that bidder 1's bid for the pair competes for A. 50 splits bidder 1's 100 evenly between the two items, which no rule here does.",
+      "60 是按出价支付：竞拍者 2 自己的估值。0 把 A 当成没有人单独竞拍 A 的单件拍卖，忽略了竞拍者 1 对整对的出价也在争夺 A。50 把竞拍者 1 的 100 平分给两件物品，这里没有哪条规则这样做。",
+    ),
+    assumption: B("Each bidder wins at most one bundle, the allocation maximises total reported value, and payments are the Clarke payments.", "每个竞拍者至多赢得一个组合，分配使报告估值总和最大，支付为 Clarke 支付。"),
+    misconception: B("A VCG winner pays the highest losing bid for its item. It pays the loss its presence causes to everyone else, which with bundles depends on how the others could have rearranged the items without it.", "VCG 的赢家支付其物品的最高落败出价。实际上它支付的是它的在场给其他所有人造成的损失；有组合估值时，这取决于没有它时其他人能如何重新分配物品。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",
