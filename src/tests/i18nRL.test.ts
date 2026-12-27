@@ -11,6 +11,7 @@ import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView
 import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement/GradientBandit";
 import { AdvExplorer, AdversarialBandit, AdvTable } from "@/labs/reinforcement/AdversarialBandit";
 import { ContextualBandit, ContextualExplorer, ContextualTable } from "@/labs/reinforcement/ContextualBandit";
+import { PolicyGradientExplorer, PolicyGradientLab, PolicyGradientTable } from "@/labs/reinforcement/PolicyGradientLab";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
 import { BatchExplorer, BatchTable, BatchTdLab } from "@/labs/reinforcement/BatchTdLab";
@@ -259,5 +260,18 @@ describe("contextual bandits in Chinese mode", () => {
     const table = visible(createElement(ContextualTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("跨情境泛化是对模型下的赌注");
+  }, 120000);
+});
+
+describe("policy gradient in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["REINFORCE", "J", "p", "G", "t", "h", "L", "R", "b", "A", "pi", "right", "other", "text", "frac", "e", "qquad", "leftarrow", "alpha", "big", "quad", "softmax", "ln"]);
+    const intro = visible(createElement(PolicyGradientLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("策略梯度（policy gradient）");
+    for (const initialMethod of ["reinforce", "baseline", "egreedy"] as const) expect(leftovers(visible(createElement(PolicyGradientExplorer, { initialMethod })), keep)).toEqual([]);
+    const table = visible(createElement(PolicyGradientTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("16 倍大的步长");
   }, 120000);
 });

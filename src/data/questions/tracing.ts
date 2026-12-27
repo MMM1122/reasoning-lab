@@ -3242,6 +3242,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The confidence bonus depends only on how often the arm was played. In LinUCB it depends on the direction of the current context: an arm played often in other contexts can still have a large bonus in a new direction.", "置信奖励项只取决于该臂被选了多少次。在 LinUCB 中它取决于当前情境的方向：在其他情境中经常被选的臂，在一个新方向上仍可能有很大的奖励项。"),
   },
   {
+    id: "reinforcement-30",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    prompt: B(
+      "A two-action softmax policy has preferences h_left = h_right = 0, so π(right) = 0.5. In one REINFORCE update (no baseline) the agent took right and the return that followed was G = −10, with step size α = 0.1. What is π(right) after the update? Give three decimals.",
+      "一个两动作 softmax 策略的偏好为 h_left = h_right = 0，所以 π(right) = 0.5。在一次 REINFORCE 更新（无基线）中，智能体选了右，之后的回报 G = −10，步长 α = 0.1。更新后 π(right) 是多少？保留三位小数。",
+    ),
+    answer: 0.269,
+    tolerance: 0.001,
+    why: B(
+      "The gradient of ln π(right) is 1 − π(right) = 0.5 for h_right and −π(left) = −0.5 for h_left. So h_right ← 0 + 0.1 × (−10) × 0.5 = −0.5 and h_left ← 0 + 0.1 × (−10) × (−0.5) = +0.5. Then π(right) = e^(−0.5) / (e^(0.5) + e^(−0.5)) = 1 / (1 + e) = 0.269.",
+      "ln π(right) 对 h_right 的梯度是 1 − π(right) = 0.5，对 h_left 的梯度是 −π(left) = −0.5。所以 h_right ← 0 + 0.1 × (−10) × 0.5 = −0.5，h_left ← 0 + 0.1 × (−10) × (−0.5) = +0.5。于是 π(right) = e^(−0.5) / (e^(0.5) + e^(−0.5)) = 1 / (1 + e) = 0.269。",
+    ),
+    whyNot: B(
+      "0.378 moves only h_right (to −0.5) and forgets that the other preference moves the opposite way. 0.731 flips the sign, as if a return of −10 encouraged the action. 0.5 assumes negative returns are ignored or that softmax preferences need a positive reward to change.",
+      "0.378 只移动了 h_right（到 −0.5），忘了另一个偏好朝相反方向移动。0.731 弄反了符号，好像 −10 的回报会鼓励这个动作。0.5 以为负回报会被忽略，或者 softmax 偏好需要正奖励才会变化。",
+    ),
+    assumption: B("REINFORCE without a baseline: every preference moves by α G times the gradient of ln π(A) with respect to it.", "无基线的 REINFORCE：每个偏好都移动 α G 乘以 ln π(A) 对它的梯度。"),
+    misconception: B("A policy-gradient update only changes the parameter of the action taken. With a softmax, raising or lowering one action's probability necessarily moves every other action's preference too, through the normaliser.", "策略梯度更新只改变所选动作的参数。在 softmax 下，提高或降低一个动作的概率必然通过归一化项同时移动其他所有动作的偏好。"),
+  },
+  {
     id: "reinforcement-28",
     module: "reinforcement",
     kind: "numeric",

@@ -24,6 +24,7 @@ import { DynaLab } from "./DynaLab";
 import { GradientBandit } from "./GradientBandit";
 import { AdversarialBandit } from "./AdversarialBandit";
 import { ContextualBandit } from "./ContextualBandit";
+import { PolicyGradientLab } from "./PolicyGradientLab";
 import { ThompsonPredict, ThompsonView } from "./ThompsonView";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
@@ -397,6 +398,9 @@ export function RLTabs() {
         <button className={tab === "dyna" ? btnActive : buttonClass} onClick={() => setTab("dyna")}>
           {t("Planning with a model: Dyna-Q", "用模型规划：Dyna-Q")}
         </button>
+        <button className={tab === "pg" ? btnActive : buttonClass} onClick={() => setTab("pg")}>
+          {t("Policy gradient", "策略梯度")}
+        </button>
       </div>
       <Fade k={tab}>{tab === "bandit" ? (
           <div className="space-y-6">
@@ -417,12 +421,12 @@ export function RLTabs() {
             <BatchTdLab />
             <OffPolicyLab />
           </div>
-        ) : <DynaLab />}</Fade>
+        ) : tab === "pg" ? <PolicyGradientLab /> : <DynaLab />}</Fade>
     </div>
   );
 }
 
-export type RLTab = "bandit" | "q" | "td" | "cliff" | "bias" | "dyna";
+export type RLTab = "bandit" | "q" | "td" | "cliff" | "bias" | "dyna" | "pg";
 
 /** A reading order for the six tabs, with what each adds to the one before. */
 export function RLGuide({ onPick }: { onPick: (tab: RLTab) => void }) {

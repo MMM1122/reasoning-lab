@@ -990,6 +990,12 @@ describe("question bank", () => {
       );
       expect(Math.abs(sc.score - ans("reinforcement-29"))).toBeLessThan(0.001);
     });
+    it("reinforcement-30: one REINFORCE update of a softmax preference", () => {
+      const hR = 0 + 0.1 * -10 * (1 - 0.5),
+        hL = 0 + 0.1 * -10 * -0.5;
+      const p = Math.exp(hR) / (Math.exp(hL) + Math.exp(hR));
+      expect(Math.abs(p - ans("reinforcement-30"))).toBeLessThan(0.001);
+    });
     it("reinforcement-28: EXP3's probability of pulling an arm", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);

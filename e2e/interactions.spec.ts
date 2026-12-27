@@ -5148,3 +5148,25 @@ test("the Reinforcement Learning Lab steps through LinUCB on a contextual bandit
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-cb-table]")).toHaveAttribute("data-cb-table", "linear:32.2/949.6/349.7 xor:671.5/1246.9/392");
 });
+
+test("the Reinforcement Learning Lab trains REINFORCE on the aliased corridor", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Policy gradient", exact: true }).click();
+  const lab = page.locator("[data-pg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pg]");
+  await expect(ex).toHaveAttribute("data-pg", "baseline|32001|1|69|0.051|0.486,0.579,0.950");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("499");
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("500");
+    await expect(ex).toHaveAttribute("data-pg", "baseline|32001|500|3|0.714|0.486,0.579,0.950", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("leaving π(right) = 0.714, worth J = -12.59", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "inspect learner" }).selectOption("egreedy");
+  await expect(ex).toHaveAttribute("data-pg", "egreedy|32001|500|19|0.950|0.486,0.579,0.950");
+  await expect(ex.getByText("With ε = 0.1 the policy can only be 0.05 or 0.95.", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "A little above one half, about 0.59", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pg-table]")).toHaveAttribute("data-pg-table", "reinforce:-12.26 baseline:-11.82 egreedy:-44.21");
+});
