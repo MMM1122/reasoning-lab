@@ -29,7 +29,7 @@ function bfsPathLength(m: GridMDP, start: [number, number]): number {
 }
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
-import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
+import { parse, truthTable, parseHornKB, forwardChain, topDownProve } from "@/lib/algorithms/logic";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
 import { graphPlan, pairKey } from "@/lib/algorithms/graphplan";
 import { partialOrderPlan } from "@/lib/algorithms/pop";
@@ -196,6 +196,15 @@ describe("question bank", () => {
       const kb = parseHornKB("A\nB\nA & B -> C\nC -> D\nE -> F\nD & F -> G");
       expect(kb.errors).toEqual([]);
       expect(forwardChain(kb.facts, kb.rules).inferred.size).toBe(ans("logic-9"));
+    });
+    it("logic-10: a top-down proof with one dead end and one loop", () => {
+      const kb = parseHornKB("P\nT -> S\nQ -> S\nR -> Q\nQ -> R\nP -> R");
+      expect(kb.errors).toEqual([]);
+      const r = topDownProve(kb.facts, kb.rules, ["S"], { loopCheck: true });
+      expect(r.proved).toBe(true);
+      expect(r.steps.map((s) => (s.kind === "resolve" ? s.clause : s.kind))).toEqual(["r1", "fail", "r2", "r3", "r4", "loop", "r5", "fact", "proved"]);
+      expect(r.resolutions).toBe(ans("logic-10"));
+      expect(topDownProve(kb.facts, kb.rules, ["S"], { loopCheck: false })).toMatchObject({ proved: false, cutoff: true });
     });
     it("multi-agent-8: iterated elimination leaves T, R", () => {
       const pay: [number, number][][] = [

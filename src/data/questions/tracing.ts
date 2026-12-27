@@ -367,6 +367,27 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Definite Horn clauses with forward chaining are sound and complete for atoms entailed by the KB.", "对确定子句（Horn 子句）而言，前向链接对知识库蕴含的原子既可靠又完备。"),
     misconception: B("G is false. Forward chaining only shows G is not entailed; the KB does not say G is false.", "G 为假。前向链接只表明 G 不被蕴含；知识库并没有说 G 为假。"),
   },
+  {
+    id: "logic-10",
+    module: "logic",
+    kind: "numeric",
+    tags: ["tracing"],
+    prompt: B(
+      "Fact: P. Rules, in this order: r1 T → S, r2 Q → S, r3 R → Q, r4 Q → R, r5 P → R. The top-down procedure proves S depth-first: it always selects the leftmost atom, tries a fact first and then the rules in order, and uses a loop check (a branch is abandoned when its selected atom is already being proved higher up the same branch). How many clause uses, counting the fact and any use later undone by backtracking, does it make before the answer clause is empty?",
+      "事实：P。规则依次为：r1 T → S、r2 Q → S、r3 R → Q、r4 Q → R、r5 P → R。自顶向下过程以深度优先方式证明 S：总是选择最左边的原子，先试事实再按顺序试规则，并使用环路检查（loop check：若所选原子已在同一分支更上层被证明中，就放弃该分支）。在回答子句变空之前，它一共使用了多少次子句（事实和后来因回溯而撤销的使用都算）？",
+    ),
+    answer: 6,
+    why: B(
+      "1: S with r1 gives yes ← T; no clause has head T, so back up. 2: S with r2 gives yes ← Q. 3: Q with r3 gives yes ← R. 4: R with r4 gives yes ← Q, but Q is already being proved above it, so the loop check abandons this branch. 5: R with r5 gives yes ← P. 6: P is a fact, giving yes ← □. Six clause uses.",
+      "1：S 用 r1 得 yes ← T；没有以 T 为头的子句，退回。2：S 用 r2 得 yes ← Q。3：Q 用 r3 得 yes ← R。4：R 用 r4 得 yes ← Q，但 Q 已在上层被证明中，环路检查放弃这个分支。5：R 用 r5 得 yes ← P。6：P 是事实，得 yes ← □。共使用子句六次。",
+    ),
+    whyNot: B(
+      "4 counts only the uses on the final proof (r2, r3, r5 and the fact P) and forgets the two dead ends. 5 forgets one of them, either the failed try with r1 or the use of r4 that the loop check undid. Without the loop check the answer would not be a number at all: after r4 the search would select Q again, use r3, then r4, and so on forever.",
+      "4 只数了最终证明里的使用（r2、r3、r5 和事实 P），漏掉了两个死胡同。5 漏掉了其中一个：要么是用 r1 的失败尝试，要么是被环路检查撤销的那次 r4。若不带环路检查，答案根本不是一个数：用过 r4 后搜索会再次选择 Q，用 r3，再用 r4，如此永远循环。",
+    ),
+    assumption: B("Depth-first search with a fixed clause order; the loop check looks only at the atoms being proved higher up the same branch, not at other branches.", "深度优先搜索，子句顺序固定；环路检查只看同一分支更上层正在证明的原子，不看其他分支。"),
+    misconception: B("The top-down procedure goes straight to the proof. It searches: dead ends and abandoned loops cost clause uses too, and without a loop check a true query can make it run forever.", "自顶向下过程会直接走到证明。实际上它是在搜索：死胡同和被放弃的环路同样消耗子句使用次数，而没有环路检查时，一个为真的查询也可能让它永远运行下去。"),
+  },
 
   /* ---------------- Decision ---------------- */
   {

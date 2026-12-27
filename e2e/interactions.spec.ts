@@ -2919,6 +2919,30 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the Logic Lab proves a query top-down, step by step, and compares it with forward chaining", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Horn KB: forward and top-down" }).click();
+  const td = page.locator("[data-topdown]");
+  await td.getByLabel("top-down steps shown").fill("4");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-result", "proved");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-count", "3|3");
+  await expect(td.locator("[data-topdown-trace]")).toContainText("yes ← WetGround · select WetGround · use r1: Rain → WetGround ⟶ yes ← Rain");
+  await td.getByLabel("Query").selectOption("Accident");
+  await expect(td.locator("[data-topdown-result]")).toHaveCount(0);
+  await td.getByLabel("top-down steps shown").fill("7");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-result", "failed");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-count", "5|6");
+  await expect(td.locator("[data-topdown-trace]")).toContainText("no clause has Sprinkler as its head");
+  await expect(td.locator("[data-topdown-vs]")).toHaveAttribute("data-topdown-vs", "3|6");
+
+  const cmp = page.locator("[data-chaining]");
+  await cmp.getByRole("button", { name: "It never finishes" }).click();
+  await cmp.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(cmp.getByText(/^Correct\./)).toBeVisible();
+  await expect(cmp.locator("[data-chaining-table]")).toHaveAttribute("data-chaining-table", "3:3/3:3|3:5/6:5|11:4/4:4|4:5/4:x");
+  await expect(cmp.locator("[data-chaining-table]")).toContainText("did not finish (stopped at 200)");
+});
+
 test("the Multi-Agent Lab eliminates dominated strategies step by step and runs fictitious play", async ({ page }) => {
   await page.goto("/multi-agent");
   await page.getByRole("button", { name: "Dominance & fictitious play" }).click();

@@ -10,6 +10,7 @@ import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, sho
 import { SimControls, buttonClass, btnActive } from "@/components/simulation/Controls";
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { DpllLab } from "./DpllLab";
+import { ChainingCompare, TopDownBlock } from "./TopDownLab";
 
 function tryParse(s: string): { e: Expr | null; err: string | null } {
   try {
@@ -282,6 +283,8 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
           <div className="mt-2 text-[12px] text-muted">{t("Not derived ≠ false: Sprinkler is simply unknown. WetGround does not let us conclude Rain or Sprinkler (implication is not reversible).", "未推出 ≠ 假：Sprinkler 只是未知。WetGround 不能推出 Rain 或 Sprinkler（蕴含不可逆）。")}</div>
         </Panel>
       </div>
+      <TopDownBlock text={text} facts={kb.facts} rules={kb.rules} atoms={atoms} />
+      <ChainingCompare />
     </div>
   );
 }
@@ -310,7 +313,7 @@ export function LogicTabs() {
           {t("DPLL on clauses (CNF)", "子句上的 DPLL（CNF）")}
         </button>
         <button className={tab === "fc" ? btnActive : buttonClass} onClick={() => setTab("fc")}>
-          {t("Horn KB forward chaining", "Horn 知识库前向链接")}
+          {t("Horn KB: forward and top-down", "Horn 知识库：前向与自顶向下")}
         </button>
       </div>
       <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? <DpllLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>

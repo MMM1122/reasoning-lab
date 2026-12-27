@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, type NormalFormGame } from "@/lib/algorithms/games";
-import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
+import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
@@ -48,6 +48,44 @@ describe("decision theory", () => {
     // a test that cannot change the decision is worth nothing
     expect(evsiThreshold({ actions: ["A", "B"], states: ["s", "t"], probs: [0.5, 0.5], outcomes: [[10, 10], [0, 0]] })).toBeNull();
     expect(() => sampleInformation(DECISION_PRESETS.investment, 0.9, 0.9)).toThrow();
+  });
+});
+
+describe("logic: the top-down proof procedure", () => {
+  it("agrees with forward chaining on every atom of the example knowledge bases when it uses the loop check", () => {
+    for (const ex of Object.values(HORN_EXAMPLES)) {
+      const kb = parseHornKB(ex.text);
+      const fc = forwardChain(kb.facts, kb.rules);
+      const atoms = [...new Set([...kb.facts, ...kb.rules.flatMap((r) => [...r.body, r.head])])];
+      for (const a of atoms) {
+        const r = topDownProve(kb.facts, kb.rules, [a], { loopCheck: true });
+        expect(r.cutoff).toBe(false);
+        expect(r.proved).toBe(fc.inferred.has(a));
+      }
+    }
+    // a conjunctive query needs every conjunct
+    const kb = parseHornKB(HORN_EXAMPLES.rain.text);
+    expect(topDownProve(kb.facts, kb.rules, ["SlipperyRoad", "WetGround"]).proved).toBe(true);
+    expect(topDownProve(kb.facts, kb.rules, ["SlipperyRoad", "Night"]).proved).toBe(false);
+  });
+  it("traces the rain and rooms examples step by step, and runs forever on the cyclic rules without the loop check", () => {
+    const rain = parseHornKB(HORN_EXAMPLES.rain.text);
+    const ok = topDownProve(rain.facts, rain.rules, ["SlipperyRoad"]);
+    expect(ok.steps.map((s) => `${s.kind}:${s.clause ?? ""}:${(s.after ?? []).join(",")}`)).toEqual(["resolve:r2:WetGround", "resolve:r1:Rain", "resolve:fact:", "proved::"]);
+    const fail = topDownProve(rain.facts, rain.rules, ["Accident"]);
+    expect(fail.steps.map((s) => (s.kind === "resolve" ? s.clause : `${s.kind}:${s.selected}`))).toEqual(["r4", "r2", "r1", "fact", "fail:Night", "r3", "fail:Sprinkler"]);
+    expect(fail).toMatchObject({ proved: false, cutoff: false, resolutions: 5 });
+    const rows = chainingComparison();
+    expect(rows.map((r) => [r.id, r.forwardAtoms, r.entailed, r.withCheck.resolutions, r.withCheck.selected.length, r.withoutCheck.cutoff ? "x" : r.withoutCheck.resolutions])).toEqual([
+      ["rain", 3, true, 3, 3, 3],
+      ["rainFail", 3, false, 5, 6, 5],
+      ["many", 11, true, 4, 4, 4],
+      ["rooms", 4, true, 5, 4, "x"],
+    ]);
+    const rooms = rows[3];
+    expect(rooms.withCheck.steps.map((s) => s.kind)).toEqual(["resolve", "resolve", "resolve", "loop", "resolve", "resolve", "proved"]);
+    expect(rooms.withoutCheck.resolutions).toBe(200);
+    expect(rooms.withoutCheck.steps.at(-1)!.kind).toBe("cutoff");
   });
 });
 

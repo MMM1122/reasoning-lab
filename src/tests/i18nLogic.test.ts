@@ -1,0 +1,38 @@
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { leftovers, visible } from "./zhRender";
+import { ChainingCompare, ChainingTable, TopDownBlock, TopDownView } from "@/labs/logic/TopDownLab";
+import { chainingComparison, HORN_EXAMPLES, parseHornKB } from "@/lib/algorithms/logic";
+
+// render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
+vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
+
+// atom names and rule ids are the knowledge base's own identifiers; "yes" is the answer clause's head
+const ATOMS = new Set(["yes", "Rain", "WetGround", "SlipperyRoad", "Sprinkler", "Night", "Accident", "Cold", "Ice", "Sun", "Warm", "Picnic", "Happy", "InStudy", "InKitchen", "InHall", "InGarden"]);
+
+describe("the top-down proof procedure in Chinese mode", () => {
+  it("the block, traces, prediction and comparison table leave no English outside the atom names", () => {
+    const rain = parseHornKB(HORN_EXAMPLES.rain.text);
+    const atoms = [...new Set([...rain.facts, ...rain.rules.flatMap((r) => [...r.body, r.head])])];
+    const block = visible(createElement(TopDownBlock, { text: HORN_EXAMPLES.rain.text, facts: rain.facts, rules: rain.rules, atoms }));
+    expect(leftovers(block, ATOMS)).toEqual([]);
+    expect(block).toContain("自顶向下证明（backward chaining，反向链接）");
+    const rows = chainingComparison();
+    for (const r of rows) {
+      const kb = parseHornKB(HORN_EXAMPLES[r.id].text);
+      for (const res of [r.withCheck, r.withoutCheck]) {
+        const tr = visible(createElement(TopDownView, { res, rules: kb.rules, shown: res.steps.length }));
+        expect(leftovers(tr, ATOMS)).toEqual([]);
+      }
+    }
+    const fail = visible(createElement(TopDownView, { res: rows[1].withCheck, rules: rain.rules, shown: rows[1].withCheck.steps.length }));
+    expect(fail).toContain("没有以 Night 为头的子句");
+    expect(fail).toContain("所以该查询不能由知识库推出");
+    const loop = visible(createElement(TopDownView, { res: rows[3].withCheck, rules: parseHornKB(HORN_EXAMPLES.rooms.text).rules, shown: 7 }));
+    expect(loop).toContain("InKitchen 已在此分支更上层被证明中");
+    expect(leftovers(visible(createElement(ChainingCompare)), ATOMS)).toEqual([]);
+    const table = visible(createElement(ChainingTable, { rows }));
+    expect(leftovers(table, ATOMS)).toEqual([]);
+    expect(table).toContain("未结束（在 200 处停止）");
+  });
+});

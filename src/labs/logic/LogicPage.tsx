@@ -52,7 +52,7 @@ export function LogicPage() {
         <p>
           <strong>{t("Example", "示例")}</strong> {t("KB = {P → Q, Q}. Models of KB over (P, Q): (T, T) and (F, T). α = P is false in (F, T), so KB ⊭ P. With KB = {P → Q, P}, the only model is (T, T), where Q is true, so KB ⊨ Q.", "KB = {P → Q, Q}。KB 在 (P, Q) 上的模型：(T, T) 与 (F, T)。α = P 在 (F, T) 中为假，所以 KB ⊭ P。若 KB = {P → Q, P}，唯一模型为 (T, T)，Q 为真，所以 KB ⊨ Q。")}
         </p>
-        <Callout kind="established">{t("Forward chaining is sound and complete for definite Horn clauses, and runs in time linear in the size of the KB. Full propositional entailment is co-NP-complete; truth tables take 2ⁿ rows.", "前向链接对确定 Horn 子句可靠且完备，运行时间与 KB 大小成线性。一般命题蕴涵是 co-NP 完全的；真值表需要 2ⁿ 行。")}</Callout>
+        <Callout kind="established">{t("Forward chaining is sound and complete for definite Horn clauses, and runs in time linear in the size of the KB. The top-down procedure (backward chaining) is also sound and complete for definite clauses over finitely many atoms, provided depth-first search uses a loop check; without one it can run forever on cyclic rules. Full propositional entailment is co-NP-complete; truth tables take 2ⁿ rows.", "前向链接对确定 Horn 子句可靠且完备，运行时间与 KB 大小成线性。自顶向下过程（反向链接）对有限个原子上的确定子句同样可靠且完备，前提是深度优先搜索带有环路检查；没有环路检查时，遇到有环的规则可能永远运行下去。一般命题蕴涵是 co-NP 完全的；真值表需要 2ⁿ 行。")}</Callout>
       </Section>
       <Section id="experiment" title={t("D–E · Logic Workbench", "D–E · 逻辑工作台")}>
         <LogicTabs />

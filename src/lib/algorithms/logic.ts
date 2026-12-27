@@ -303,6 +303,118 @@ export function forwardChain(facts: string[], rules: HornRule[]): { steps: FCSte
   return { steps, inferred, justification };
 }
 
+/* ---------------- Top-down proof (backward chaining) ---------------- */
+
+export interface TopDownStep {
+  /** resolve: a clause replaced the selected atom; fail: no clause has it as head; loop: the atom is one of its own ancestors; proved: the answer clause is empty; cutoff: the step budget ran out */
+  kind: "resolve" | "fail" | "loop" | "proved" | "cutoff";
+  /** the answer clause's body before this step (yes ← goals) */
+  goals: string[];
+  selected?: string;
+  /** "fact" or the rule's id */
+  clause?: string;
+  /** the answer clause's body after a resolve step */
+  after?: string[];
+  /** depth of the choice in the search tree */
+  depth: number;
+}
+
+export interface TopDownResult {
+  proved: boolean;
+  /** true when the step budget ran out before the search finished */
+  cutoff: boolean;
+  steps: TopDownStep[];
+  /** number of clause uses (resolve steps), including those later undone by backtracking */
+  resolutions: number;
+  /** distinct atoms the procedure selected */
+  selected: string[];
+}
+
+/**
+ * The top-down proof procedure for definite clauses (SLD resolution), searched depth-first. The answer clause starts as
+ * yes ← query; each step selects the leftmost atom and replaces it by the body of a clause with that atom as head
+ * (a fact has an empty body). Clauses are tried facts first, then rules in the order given; when a choice leads nowhere
+ * the search backtracks to the next clause. With `loopCheck`, a branch is abandoned when the selected atom is already
+ * being proved further up the same branch (one of its ancestors). `maxResolutions` caps the work, since without the
+ * loop check a cyclic rule set can make the search run forever.
+ */
+export function topDownProve(facts: string[], rules: HornRule[], query: string[], opts: { loopCheck?: boolean; maxResolutions?: number } = {}): TopDownResult {
+  const loopCheck = opts.loopCheck ?? true;
+  const max = opts.maxResolutions ?? 200;
+  const factSet = new Set(facts);
+  const steps: TopDownStep[] = [];
+  const selected = new Set<string>();
+  let resolutions = 0;
+  let cutoff = false;
+  type Goal = { atom: string; anc: string[] };
+  const solve = (goals: Goal[], depth: number): boolean => {
+    const names = goals.map((g) => g.atom);
+    if (!goals.length) {
+      steps.push({ kind: "proved", goals: [], depth });
+      return true;
+    }
+    const [g, ...rest] = goals;
+    selected.add(g.atom);
+    if (loopCheck && g.anc.includes(g.atom)) {
+      steps.push({ kind: "loop", goals: names, selected: g.atom, depth });
+      return false;
+    }
+    const choices: { id: string; body: string[] }[] = [...(factSet.has(g.atom) ? [{ id: "fact", body: [] }] : []), ...rules.filter((r) => r.head === g.atom).map((r) => ({ id: r.id, body: r.body }))];
+    if (!choices.length) {
+      steps.push({ kind: "fail", goals: names, selected: g.atom, depth });
+      return false;
+    }
+    for (const c of choices) {
+      if (resolutions >= max) {
+        if (!cutoff) steps.push({ kind: "cutoff", goals: names, selected: g.atom, depth });
+        cutoff = true;
+        return false;
+      }
+      const next = [...c.body.map((b) => ({ atom: b, anc: [...g.anc, g.atom] })), ...rest];
+      resolutions++;
+      steps.push({ kind: "resolve", goals: names, selected: g.atom, clause: c.id, after: next.map((x) => x.atom), depth });
+      if (solve(next, depth + 1)) return true;
+      if (cutoff) return false;
+    }
+    return false;
+  };
+  const proved = solve(query.map((q) => ({ atom: q, anc: [] })), 0);
+  return { proved, cutoff, steps, resolutions, selected: [...selected] };
+}
+
+/** Example knowledge bases for comparing forward chaining with the top-down procedure. */
+export const HORN_EXAMPLES: Record<string, { text: string; query: string }> = {
+  rain: { text: "Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice", query: "SlipperyRoad" },
+  rainFail: { text: "Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice", query: "Accident" },
+  many: { text: "Rain\nNight\nCold\nSun\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice\nSun -> Warm\nWarm & Sun -> Picnic\nPicnic -> Happy", query: "Ice" },
+  rooms: { text: "InStudy\nInKitchen -> InHall\nInStudy -> InHall\nInHall -> InKitchen\nInKitchen -> InGarden", query: "InGarden" },
+};
+
+export interface ChainingComparison {
+  id: string;
+  query: string;
+  /** atoms forward chaining derives (it derives everything it can, whatever the query) */
+  forwardAtoms: number;
+  entailed: boolean;
+  withCheck: TopDownResult;
+  withoutCheck: TopDownResult;
+}
+
+export function chainingComparison(maxResolutions = 200): ChainingComparison[] {
+  return Object.entries(HORN_EXAMPLES).map(([id, ex]) => {
+    const kb = parseHornKB(ex.text);
+    const fc = forwardChain(kb.facts, kb.rules);
+    return {
+      id,
+      query: ex.query,
+      forwardAtoms: fc.inferred.size,
+      entailed: fc.inferred.has(ex.query),
+      withCheck: topDownProve(kb.facts, kb.rules, [ex.query], { loopCheck: true, maxResolutions }),
+      withoutCheck: topDownProve(kb.facts, kb.rules, [ex.query], { loopCheck: false, maxResolutions }),
+    };
+  });
+}
+
 /** A CNF literal over named variables. */
 export interface CnfResult {
   vars: string[];
