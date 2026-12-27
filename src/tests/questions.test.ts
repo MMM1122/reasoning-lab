@@ -40,6 +40,7 @@ import { phaseCell } from "@/lib/algorithms/satPhase";
 import { effectiveBranching } from "@/lib/algorithms/puzzle8";
 import { senseUpdate } from "@/lib/algorithms/localize";
 import { policyEU, TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
+import { bestBid, expectedProfit, RIVAL_COUNTS, RIVAL_SHARES } from "@/lib/algorithms/auctions";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -261,6 +262,17 @@ describe("question bank", () => {
       expect(cells[1]).toBeGreaterThan(cells[0]);
       expect(cells[1]).toBeGreaterThan(cells[2]);
       expect(ans("logic-12")).toBe(0);
+    });
+    it("multi-agent-12: bidding 70 is best in every second-price setting the lab offers", () => {
+      for (const rivals of RIVAL_COUNTS)
+        for (const share of RIVAL_SHARES) {
+          const s = { rule: "second" as const, rivals, share, value: 70 };
+          expect(bestBid(s)).toBe(70);
+          for (let b = 0; b <= 100; b += 0.5) expect(expectedProfit(s, b)).toBeLessThanOrEqual(expectedProfit(s, 70) + 1e-12);
+          // first-price: bidding the value earns nothing
+          expect(expectedProfit({ ...s, rule: "first" }, 70)).toBe(0);
+        }
+      expect(ans("multi-agent-12")).toBe(0);
     });
     it("decision-9: one policy's expected utility in the test-then-treat network", () => {
       const p = { ...TEST_TREAT, prior: 0.2, falsePositive: 0.1, testCost: 1 };

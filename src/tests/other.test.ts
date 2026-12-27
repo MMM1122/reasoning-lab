@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
 import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
+import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winProbability } from "@/lib/algorithms/auctions";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { PREDICT_RATIOS } from "@/labs/logic/PhaseTransition";
@@ -879,5 +880,48 @@ describe("the test-then-treat decision network", () => {
     expect(costSweep(TEST_TREAT).map((c) => c.key)).toEqual([...Array(5).fill("test, treat if positive"), ...Array(4).fill("no test, don't treat")]);
     // a test whose result never changes the decision is worth nothing
     expect(testWorth({ ...TEST_TREAT, prior: 0.01, sensitivity: 0.6, falsePositive: 0.4 })).toBeCloseTo(0, 9);
+  });
+});
+
+describe("sealed-bid auctions", () => {
+  it("the exact second-price profit matches a numerical integral, and the CDF is that of the top rival bid", () => {
+    for (const [rivals, share] of [[1, 1], [3, 0.75], [9, 1.25]]) {
+      const c = 100 * share;
+      expect(rivalCdf(c, rivals, share)).toBe(1);
+      expect(rivalCdf(c / 2, rivals, share)).toBeCloseTo(0.5 ** rivals, 12);
+      for (const bid of [30, 70, 95]) {
+        // ∫ (70 − x) dF(x) over [0, min(bid, c)] by the midpoint rule
+        const top = Math.min(bid, c);
+        const n = 20000;
+        let sum = 0;
+        for (let i = 0; i < n; i++) {
+          const a = (i * top) / n;
+          const b = ((i + 1) * top) / n;
+          sum += (70 - (a + b) / 2) * (rivalCdf(b, rivals, share) - rivalCdf(a, rivals, share));
+        }
+        expect(expectedProfit({ rule: "second", rivals, share, value: 70 }, bid)).toBeCloseTo(sum, 4);
+      }
+    }
+  });
+  it("seeded auctions agree with the exact profits and win probabilities", () => {
+    for (const rule of ["first", "second"] as const)
+      for (const [rivals, share, bid] of [[3, 1, 70], [1, 0.75, 40], [9, 1.25, 90]]) {
+        const s = { rule, rivals, share, value: 70 };
+        const sim = simulateAuctions(s, bid, 20000, 3);
+        expect(Math.abs(sim.profit - expectedProfit(s, bid))).toBeLessThan(0.35);
+        expect(Math.abs(sim.winShare - winProbability(s, bid))).toBeLessThan(0.012);
+      }
+    expect(simulateAuctions({ rule: "second", rivals: 3, share: 1, value: 70 }, 70)).toEqual(simulateAuctions({ rule: "second", rivals: 3, share: 1, value: 70 }, 70));
+  });
+  it("first-price best bids shade by m/(m + 1) and beat every grid bid; second-price best bids stay at the value", () => {
+    expect(bestBidTable(1).map((r) => `${r.rivals}:${r.first}|${r.second}`)).toEqual(["1:35|70", "3:52.5|70", "9:63|70"]);
+    for (const share of [0.75, 1, 1.25]) {
+      const s = { rule: "first" as const, rivals: 3, share, value: 70 };
+      for (let b = 0; b <= 100; b += 0.5) expect(expectedProfit(s, b)).toBeLessThanOrEqual(expectedProfit(s, bestBid(s)) + 1e-12);
+    }
+    // rivals who bid at most 30 leave a first-price bidder winning for sure at 30
+    expect(bestBid({ rule: "first", rivals: 3, share: 0.3, value: 70 })).toBe(30);
+    // revenue equivalence in this instance: 6.00 both ways
+    expect(expectedProfit({ rule: "first", rivals: 3, share: 0.75, value: 70 }, 52.5)).toBeCloseTo(expectedProfit({ rule: "second", rivals: 3, share: 1, value: 70 }, 70), 9);
   });
 });

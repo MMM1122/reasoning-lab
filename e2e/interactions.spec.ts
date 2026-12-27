@@ -3486,3 +3486,26 @@ test("the Decision Theory Lab solves a test-then-treat decision network by check
   await expect(dn.locator("[data-dn-backward]")).toHaveAttribute("data-dn-backward", /\|no$/);
   await expect(dn.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Best expected utility against the test's cost");
 });
+
+test("the Multi-Agent Lab compares first-price and second-price auctions: bidding your value is dominant only under Vickrey", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Auctions", exact: true }).click();
+  const au = page.locator("[data-auctions]");
+  await expect(au.locator("[data-auction-bid]")).toHaveCount(0);
+  await au.getByRole("button", { name: "Exactly 70, your value" }).click();
+  await au.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(au.getByText(/^Correct\./)).toBeVisible();
+  const bid = au.locator("[data-auction-bid]");
+  await expect(bid).toHaveAttribute("data-auction-bid", /^second\|3\|1\|70\|6\.00\|\d+\.\d\d$/);
+  await expect(au.locator("[data-auction-best]")).toHaveAttribute("data-auction-best", "1:35.00|70.00;3:52.50|70.00;9:63.00|70.00");
+  await au.getByLabel("rule").selectOption("first");
+  await expect(bid).toHaveAttribute("data-auction-bid", /^first\|3\|1\|70\|0\.00\|0\.00$/);
+  await expect(bid).toContainText("The best bid here is 52.50");
+  await au.getByRole("slider", { name: "your bid", exact: true }).fill("53");
+  await expect(bid).toHaveAttribute("data-auction-bid", /^first\|3\|1\|53\|2\.53\|/);
+  await au.getByRole("combobox", { name: /^rivals(?! bid)/ }).selectOption("9");
+  await expect(bid).toContainText("The best bid here is 63.00");
+  await au.getByLabel("rivals bid").selectOption("0.75");
+  await expect(au.locator("[data-auction-best]")).toHaveAttribute("data-auction-best", "1:35.00|70.00;3:52.50|70.00;9:63.00|70.00");
+  await expect(au.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Expected profit against the bid");
+});

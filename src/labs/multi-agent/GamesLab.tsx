@@ -10,6 +10,7 @@ import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minima
 import { TeX } from "@/components/mathematics/TeX";
 import { DominanceLab } from "./DominanceLab";
 import { ReplicatorLab } from "./ReplicatorLab";
+import { Auctions } from "./Auctions";
 import { Expectimax } from "./Expectimax";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
@@ -347,7 +348,7 @@ export function RepeatedPDLab() {
 
 export function GamesTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn">("nf");
+  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "auction">("nf");
   const [init, setInit] = useState<{ k: number; g?: NormalFormGame }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<NormalFormGame>("multi-agent");
@@ -371,6 +372,9 @@ export function GamesTabs() {
         <button className={tab === "dyn" ? btnActive : buttonClass} onClick={() => setTab("dyn")}>
           {t("Dominance & fictitious play", "占优与虚拟博弈")}
         </button>
+        <button className={tab === "auction" ? btnActive : buttonClass} onClick={() => setTab("auction")}>
+          {t("Auctions", "拍卖")}
+        </button>
       </div>
       <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? (
           <div className="space-y-6">
@@ -382,7 +386,7 @@ export function GamesTabs() {
             <RepeatedPDLab />
             <ReplicatorLab />
           </div>
-        ) : <DominanceLab />}</Fade>
+        ) : tab === "auction" ? <Auctions /> : <DominanceLab />}</Fade>
     </div>
   );
 }

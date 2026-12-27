@@ -5,6 +5,7 @@ import { DominanceLab, ElimView, FictitiousView, RegretView } from "@/labs/multi
 import { buildTree, EXPECTIMAX_TREES, expectimaxReport, GAMES_3X3, iteratedElimination, pdPayoffMatrix, replicator } from "@/lib/algorithms/games";
 import { PayoffMatrixView, ReplicatorLab, ReplicatorView, startMix } from "@/labs/multi-agent/ReplicatorLab";
 import { Expectimax, ExpectimaxView } from "@/labs/multi-agent/Expectimax";
+import { AuctionExplorer, Auctions, BestBidTable, ProfitChart } from "@/labs/multi-agent/Auctions";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -56,5 +57,21 @@ describe("expectimax in Chinese mode", () => {
     }
     const g = buildTree([...EXPECTIMAX_TREES.gamble.leaves], 3);
     expect(visible(createElement(ExpectimaxView, { tree: g, rep: expectimaxReport(g) }))).toContain("Minimax 走左边，expectimax 走中间");
+  });
+});
+
+describe("auctions in Chinese mode", () => {
+  it("leave no English outside parentheses", () => {
+    const intro = visible(createElement(Auctions));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("维克里，Vickrey");
+    const explorer = visible(createElement(AuctionExplorer));
+    expect(leftovers(explorer, new Set())).toEqual([]);
+    expect(explorer).toContain("第二价格拍卖，出价 70：你获胜的概率为 0.34，期望利润为 6.00");
+    const table = visible(createElement(BestBidTable, { share: 1 }));
+    expect(leftovers(table, new Set())).toEqual([]);
+    expect(table).toContain("6.00 对 6.00");
+    const chart = visible(createElement(ProfitChart, { rivals: 3, share: 1, bid: 70 }));
+    expect(leftovers(chart, new Set())).toEqual([]);
   });
 });

@@ -512,6 +512,33 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The opponent really moves at random with the stated (uniform) probabilities; against an adversary the expectimax choice B can score 0.", "对手确实按给定的（均匀）概率随机走子；面对对抗者，expectimax 所选的 B 可能只得 0。"),
     misconception: B("Expectimax is a safer minimax. It is more optimistic: it maximises the average outcome and gives up the worst-case guarantee.", "Expectimax 是更稳妥的 minimax。其实它更乐观：它最大化平均结果，放弃了最坏情况的保证。"),
   },
+  {
+    id: "multi-agent-12",
+    module: "multi-agent",
+    kind: "mcq",
+    tags: ["concept"],
+    prompt: B(
+      "In a sealed-bid second-price (Vickrey) auction your value for the item is 70. Why is bidding exactly 70 a dominant strategy?",
+      "在密封出价的第二价格（维克里）拍卖中，你对物品的估值为 70。为什么恰好出价 70 是占优策略？",
+    ),
+    options: [
+      B("Whatever the highest other bid M is, bidding 70 wins exactly when M < 70, which is exactly when winning is profitable, and the price M does not depend on your bid", "无论其他出价中的最高者 M 是多少，出价 70 恰好在 M < 70 时获胜，而这正是获胜有利可图的时候，价格 M 也不取决于你的出价"),
+      B("Because the other bidders also bid their values, so matching them is a best response", "因为其他竞拍者也按估值出价，所以跟他们一样是最佳回应"),
+      B("Because bidding 70 gives the highest chance of winning", "因为出价 70 获胜的机会最大"),
+      B("Because the winner pays its own bid, so bidding 70 means paying 70", "因为获胜者支付自己的出价，所以出价 70 就意味着支付 70"),
+    ],
+    answer: 0,
+    why: B(
+      "Your bid only decides whether you win; the price is the highest other bid M. Bidding lower than 70 loses auctions with M between your bid and 70, each of which would have paid 70 − M > 0. Bidding higher wins extra auctions only when M is above 70, each at a loss. Neither depends on what the others bid, so no other bid ever does better. In the Multi-Agent Lab's auction tab the best second-price bid is 70 for 1, 3 and 9 rivals bidding 75%, 100% or 125% of their values.",
+      "你的出价只决定你是否获胜；价格是其他出价中的最高者 M。低于 70 出价会输掉 M 介于你的出价与 70 之间的拍卖，而每一场本可赚到 70 − M > 0。高于 70 出价只在 M 超过 70 时多赢，每一场都亏钱。这两点都不取决于别人怎么出价，所以没有任何别的出价会更好。在多智能体实验室的拍卖标签页中，面对 1、3 或 9 个按估值 75%、100% 或 125% 出价的对手，第二价格的最佳出价都是 70。",
+    ),
+    whyNot: B(
+      "A dominant strategy is best whatever the others do, so it cannot rest on their bidding truthfully. A higher bid wins more often than 70, but those extra wins lose money. Paying your own bid is the first-price rule, where bidding your value guarantees zero profit and the best bid is shaded below it.",
+      "占优策略无论别人怎么做都是最好的，所以它不能依赖别人如实出价。更高的出价比 70 赢得更多，但多赢的那些会亏钱。支付自己的出价是第一价格规则，那里按估值出价保证零利润，最佳出价要压低到估值以下。",
+    ),
+    assumption: B("Private values: what the item is worth to you does not depend on what others think it is worth, and there is one item.", "私人估值：物品对你的价值不取决于别人认为它值多少，且只有一件物品。"),
+    misconception: B("Bidding below your value is always smart because it keeps a margin. In a second-price auction the margin comes from the rule (you pay the next bid), so shading only loses profitable auctions.", "低于估值出价总是明智的，因为能留出利润空间。在第二价格拍卖中，利润空间来自规则（你支付下一个出价），所以压价只会输掉有利可图的拍卖。"),
+  },
 
 
 
