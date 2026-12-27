@@ -1013,4 +1013,31 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The model's probabilities are the observed shares of its counts, with no prior added for unseen outcomes.", "模型的概率就是计数中观察到的占比，不为没见过的结果加任何先验。"),
     misconception: B("A model that counts outcomes is unbiased from the start. It is only as good as its counts, and a count of one is as noisy as a single remembered outcome.", "记录结果次数的模型从一开始就没有偏差。它的好坏取决于次数，而次数为 1 时和只记住一个结果一样带噪声。"),
   },
+  {
+    id: "reinforcement-19",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["failure", "assumption"],
+    prompt: B(
+      "To make a Dyna-Q agent explore, every Q value starts at 0.5 instead of 0. The world pays +1 at the goal and −0.02 per step, and the true values along the best route run from 0.59 to 0.91. On one seed the agent hardly ever takes that route and its start value ends far below the truth, though every move it met was tried. What went wrong?",
+      "为了让 Dyna-Q 智能体探索，每个 Q 值从 0.5 而不是 0 开始。这个世界在目标处给 +1，每步 −0.02，最佳路线上的真实值从 0.59 到 0.91。在某个种子上，智能体几乎从不走这条路线，起点值最终远低于真实值，尽管它遇到的每个动作都试过了。哪里出了问题？",
+    ),
+    options: [
+      B("0.5 is below the true values on the best route, so it is not optimistic there: moves on that route tried once or twice can look worse than they are, and nothing draws the agent back to try them again", "0.5 低于最佳路线上的真实值，所以在那里并不乐观：那条路线上只试过一两次的动作可能看起来比实际更差，也没有什么能把智能体拉回去再试"),
+      B("Optimistic starting values must equal the largest reward exactly", "乐观初始值必须恰好等于最大奖励"),
+      B("Starting values have no effect once every move has been tried once", "一旦每个动作都试过一次，初始值就不再有任何作用"),
+      B("Stochastic transitions make optimistic starting values useless", "随机转移让乐观初始值毫无用处"),
+    ],
+    answer: 0,
+    why: B(
+      "Optimism works when untried and rarely tried moves look at least as good as the best they could really be. A starting value of 0.5 is above the values of the worse route but below those of the best one, so moves on the best route are not flattered by it. In the Reinforcement Learning Lab's slippery world, the counted Dyna-Q model started at 0.5 ends seed 3 at 0.215 against a true 0.420, with no move left untried but only 7 visits to the top route's second cell; started at 1, above every true value, it visits that cell 522 times and lands at 0.421.",
+      "当没试过和很少试的动作看起来至少和它们真实可能的最好值一样好时，乐观才起作用。初始值 0.5 高于较差路线的值，却低于最佳路线的值，所以最佳路线上的动作没有被它抬高。在强化学习实验室的打滑世界里，从 0.5 开始的计数 Dyna-Q 模型在种子 3 上最终为 0.215，真实值为 0.420，没有动作未被尝试，但上方路线的第二个格子只被访问了 7 次；从高于所有真实值的 1 开始，它访问那个格子 522 次，最终为 0.421。",
+    ),
+    whyNot: B(
+      "Any starting value at or above every true value is optimistic; it need not equal the largest reward (here 1 happens to be both). A move tried once keeps part of its starting value, since α = 0.1 moves it only a tenth of the way per update, so starting values still matter after one try. And in the same stochastic world, starting at 1 fixes the run, so stochastic transitions do not make optimism useless.",
+      "任何不低于所有真实值的初始值都是乐观的，不必恰好等于最大奖励（这里 1 碰巧两者都是）。只试过一次的动作还保留部分初始值，因为 α = 0.1 每次更新只移动十分之一，所以试过一次后初始值仍有影响。而在同一个随机世界里，从 1 开始就能修好这次运行，所以随机转移并没有让乐观变得无用。",
+    ),
+    assumption: B("Optimism needs a starting value at least as large as every true value; the largest possible return bounds them.", "乐观需要一个不小于所有真实值的初始值；最大可能回报是它们的上界。"),
+    misconception: B("Any starting value above 0 is optimistic. It is optimistic only where it is above the true value, and here that excludes the route that matters.", "任何大于 0 的初始值都是乐观的。只有在高于真实值的地方它才是乐观的，而这里恰恰不包括关键的那条路线。"),
+  },
 ];

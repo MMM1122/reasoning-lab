@@ -7,7 +7,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
 /** fewest moves from start to a terminal cell, by breadth-first search over open cells */
@@ -333,6 +333,17 @@ describe("question bank", () => {
         expect(dyna).toBeLessThan(0.215);
         expect(Math.abs(start(qLearning(m, cfg).Q) - V)).toBeLessThan(0.08);
       }
+    }, 60000);
+    it("reinforcement-19: optimism set below the true values does not fix the run", () => {
+      expect(ans("reinforcement-19")).toBe(0);
+      const { truth, topRange, rows } = optimisticModels([3]);
+      expect(topRange[0]).toBeGreaterThan(0.5);
+      expect(topRange.map((v) => v.toFixed(2))).toEqual(["0.59", "0.91"]);
+      const [r] = rows;
+      expect(r.values[1].toFixed(3)).toBe("0.215");
+      expect(r.untried[1]).toBe(0);
+      expect(r.topVisits.slice(1)).toEqual([7, 522]);
+      expect(Math.abs(r.values[2] - truth)).toBeLessThan(0.02);
     }, 60000);
     it("reinforcement-18: a counted model with one sample makes the last-outcome update", () => {
       expect(ans("reinforcement-18")).toBe(0);

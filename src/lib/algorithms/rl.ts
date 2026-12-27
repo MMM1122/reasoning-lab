@@ -2,7 +2,7 @@
  * Reinforcement learning: multi-armed bandits (greedy, ε-greedy, UCB1) and tabular Q-learning.
  */
 import { gaussian, mulberry32, type RNG } from "@/lib/random/rng";
-import { ACTIONS, MDP_PRESETS, parseGrid, transitions, valueIteration, type Action, type GridMDP } from "./mdp";
+import { ACTIONS, MDP_PRESETS, parseGrid, policyEvaluation, transitions, valueIteration, type Action, type GridMDP, type Policy } from "./mdp";
 
 /* ---------------- Bandits ---------------- */
 
@@ -477,7 +477,7 @@ export function dynaQ(
   change?: { changeAt: number; changed: GridMDP },
   kappa = 0,
   counted = false,
-  extra: { q0?: number; trace?: boolean } = {},
+  extra: { q0?: number; trace?: boolean; beta?: number } = {},
 ): QLearningResult {
   const rng = mulberry32(cfg.seed);
   const Q = emptyQ(m);
@@ -541,7 +541,10 @@ export function dynaQ(
         // the bonus κ√τ grows with the real steps τ since the move was last made
         const bonus = kappa > 0 ? kappa * Math.sqrt(clock - lastTried.get(pk)!) : 0;
         const outcomes = counted ? counts.get(pk) : undefined;
-        if (outcomes) expectedModelUpdate(Q, t.s, t.a, [...outcomes.values()], cfg.alpha, cfg.gamma, bonus);
+        // count-based bonus β/√n: the fewer real tries of the move, the larger the bonus its planning updates get
+        const tries = outcomes && extra.beta ? [...outcomes.values()].reduce((n, o) => n + o.n, 0) : 0;
+        const countBonus = tries > 0 ? extra.beta! / Math.sqrt(tries) : 0;
+        if (outcomes) expectedModelUpdate(Q, t.s, t.a, [...outcomes.values()], cfg.alpha, cfg.gamma, bonus + countBonus);
         else qUpdate(Q, t.s, t.a, t.r + bonus, t.s2, t.done, cfg.alpha, cfg.gamma);
       }
       total += nx.reward * Math.pow(cfg.gamma, steps);
@@ -856,4 +859,46 @@ export function slipperyCurves(seeds: readonly number[] = [1, 2, 3, 4, 5], every
 export function slipperyStart(seed: number, planning: number, q0 = 0): number {
   const { m, cfg } = slipperySetup();
   return dynaQ(m, cfg(seed), planning, undefined, 0, true, { q0, trace: true }).startValues!.at(-1)!;
+}
+
+export type ExploreKey = "counted" | "optimistic" | "bonus05" | "bonus10";
+export const EXPLORE_METHODS: { key: ExploreKey; q0?: number; beta?: number }[] = [{ key: "counted" }, { key: "optimistic", q0: 1 }, { key: "bonus05", beta: 0.05 }, { key: "bonus10", beta: 0.1 }];
+
+export interface ExploreCell {
+  /** the learned start value, max Q at the start */
+  value: number;
+  /** the true value at the start of the learned greedy policy, from policy evaluation */
+  policyValue: number;
+}
+
+export interface ExploreRow {
+  seed: number;
+  cells: Record<ExploreKey, ExploreCell>;
+}
+
+/** The true start value in the stochastic preset (value iteration). */
+export function slipperyTruth(): number {
+  return slipperySetup().truth;
+}
+
+/** The greedy policy of a Q table (ties go to the first action in N, E, S, W order). */
+export function qGreedyPolicy(m: GridMDP, Q: QTable): Policy {
+  return m.cells.map((row, r) => row.map((cell, c) => (cell.wall || cell.terminal ? null : ACTIONS.reduce((b, a) => (Q[key(r, c)][a] > Q[key(r, c)][b] ? a : b), ACTIONS[0]))));
+}
+
+/** One seed of the exploration comparison: the counted Dyna-Q model as it is, started at 1, and with a count-based bonus β/√n in planning. */
+export function exploreRow(seed: number): ExploreRow {
+  const { m, cfg } = slipperySetup();
+  const start = MDP_PRESETS.stochastic.start;
+  const cells = {} as Record<ExploreKey, ExploreCell>;
+  for (const meth of EXPLORE_METHODS) {
+    const r = dynaQ(m, cfg(seed), 20, undefined, 0, true, { q0: meth.q0, beta: meth.beta, trace: true });
+    cells[meth.key] = { value: r.startValues!.at(-1)!, policyValue: policyEvaluation(m, qGreedyPolicy(m, r.Q), 1e-10, 5000).V[start[0]][start[1]] };
+  }
+  return { seed, cells };
+}
+
+/** How many rows put each method's value within 0.02 of the truth, and how many give a greedy policy whose true value is within 0.001 of the best. */
+export function exploreSummary(truth: number, rows: ExploreRow[]): Record<ExploreKey, { close: number; best: number }> {
+  return Object.fromEntries(EXPLORE_METHODS.map(({ key: k }) => [k, { close: rows.filter((r) => Math.abs(r.cells[k].value - truth) < 0.02).length, best: rows.filter((r) => Math.abs(r.cells[k].policyValue - truth) < 0.001).length }])) as Record<ExploreKey, { close: number; best: number }>;
 }

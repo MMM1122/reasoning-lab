@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart } from "@/lib/algorithms/rl";
+import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart, exploreRow, exploreSummary, slipperyTruth, qGreedyPolicy } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -332,6 +332,28 @@ describe("Reinforcement learning", () => {
     expect([Math.min(...later), Math.max(...later)].map((v) => v.toFixed(2))).toEqual(["0.11", "0.18"]);
     expect(c.find((r) => r.episode === 50)!.q.toFixed(2)).toBe("0.44");
   }, 60000);
+  it("a count-based bonus against optimistic starting values: optimism gives the best greedy policy on all 20 seeds, the bonus inflates the learned values", () => {
+    const truth = slipperyTruth();
+    const rows = Array.from({ length: 20 }, (_, i) => exploreRow(i + 1));
+    const s = (n: number) => Object.fromEntries(Object.entries(exploreSummary(truth, rows.slice(0, n))).map(([k, v]) => [k, `${v.close}|${v.best}`]));
+    expect(s(5)).toEqual({ counted: "4|2", optimistic: "5|5", bonus05: "5|4", bonus10: "1|3" });
+    expect(s(10)).toEqual({ counted: "7|7", optimistic: "9|10", bonus05: "7|6", bonus10: "3|7" });
+    expect(s(20)).toEqual({ counted: "14|13", optimistic: "16|20", bonus05: "10|15", bonus10: "4|14" });
+    // the β = 0.1 bonus is in the values: every learned start value is above the truth
+    expect(rows.every((r) => r.cells.bonus10.value > truth)).toBe(true);
+    // the counted model as it is matches the earlier rows, and its policy value comes from policy evaluation of its greedy policy
+    expect(rows.slice(0, 5).map((r) => r.cells.counted.value)).toEqual(slipperyModels().rows.map((r) => r.counted));
+    expect(rows[2].cells.counted.policyValue.toFixed(3)).toBe("0.084");
+    // with β = 0 the bonus run is the counted run
+    const p = MDP_PRESETS.stochastic;
+    const m = parseGrid(p.layout, p.rewards, { gamma: p.gamma, pIntended: p.pIntended, stepReward: p.stepReward });
+    const cfg = { alpha: 0.1, gamma: p.gamma, epsilon: 0.1, episodes: 300, maxStepsPerEpisode: 200, start: p.start, seed: 2 };
+    expect(dynaQ(m, cfg, 20, undefined, 0, true, { beta: 0 }).Q).toEqual(dynaQ(m, cfg, 20, undefined, 0, true).Q);
+    // the greedy policy of an optimal Q table is optimal
+    const vi = valueIteration(m, 1e-10, 5000).at(-1)!;
+    expect(qGreedyPolicy(m, emptyQ(m)).flat().filter(Boolean).every((a) => a === "N")).toBe(true);
+    expect(vi.V[2][0]).toBeCloseTo(truth, 12);
+  }, 120000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };
     const greedy = runBandit({ ...cfg, strategy: "greedy" }).at(-1)!.cumulativeRegret;

@@ -5,6 +5,7 @@ import { Predict } from "@/components/learning/Predict";
 import { DYNA_PLUS_KAPPA, blockingExperiment, cliffDyna, kappaSweep, shortcutExperiment, slipperyModels, sweepingComparison, type BlockingResult, type ShortcutResult, type SlipperyRow, type SweepRow } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 import { OptimisticBlock } from "./OptimisticBlock";
+import { ExploreBlock } from "./ExploreBlock";
 
 const fmt1 = (x: number) => (Math.round(x * 10) / 10).toFixed(1);
 
@@ -60,6 +61,7 @@ export function DynaLab() {
           <SweepingBlock />
           <SlipperyBlock />
           <OptimisticBlock />
+          <ExploreBlock />
         </>
       )}
     </div>

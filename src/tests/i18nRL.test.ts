@@ -6,7 +6,8 @@ import { MaxBiasLab, MaxBiasResults } from "@/labs/reinforcement/MaxBiasLab";
 import { BlockingView, DynaLab, ShortcutView, SlipperyBlock, SlipperyTable, SweepingBlock, SweepTable } from "@/labs/reinforcement/DynaLab";
 import { RLGuide } from "@/labs/reinforcement/RLLab";
 import { OptimisticBlock, OptimisticView, SlipperyCurveChart } from "@/labs/reinforcement/OptimisticBlock";
-import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels } from "@/lib/algorithms/rl";
+import { ExploreBlock, ExploreTable } from "@/labs/reinforcement/ExploreBlock";
+import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -115,5 +116,14 @@ describe("Dyna-Q in Chinese mode", () => {
     const curve = visible(createElement(SlipperyCurveChart));
     expect(leftovers(curve, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
     expect(curve).toContain("q₀ = 1 的计数模型 0.006");
+    const exTruth = slipperyTruth();
+    const exRows = [1, 2, 3, 4, 5].map((s) => exploreRow(s));
+    const exView = visible(createElement(ExploreTable, { truth: exTruth, rows: exRows, want: 5 }));
+    expect(leftovers(exView, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(exView).toContain("加成 β = 0.05");
+    expect(exView).toContain("表中有 4 次运行的起点值很接近");
+    const exIntro = visible(createElement(ExploreBlock));
+    expect(leftovers(exIntro, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(exIntro).toContain("基于次数的加成（exploration bonus）");
   }, 60000);
 });

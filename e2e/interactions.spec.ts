@@ -2973,5 +2973,15 @@ test("Dyna-Q plans with a learned model, and misses a shortcut that opens later"
   await expect(op.locator("[data-dyna-optimistic-path]")).toContainText("lands at 0.432 with q₀ = 0");
   await expect(op.locator("[data-dyna-curve]")).toHaveAttribute("data-dyna-curve", "0.040|0.172|0.050|0.006");
   await expect(op.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Error in the start state's value");
+
+  // a count-based bonus against optimism, run one seed at a time, with a choice of seeds
+  const ex = dy.locator("[data-dyna-explore]");
+  await ex.getByRole("button", { name: "counted, q₀ = 1", exact: true }).click({ timeout: 20000 });
+  await ex.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ex.getByText(/^Correct\./)).toBeVisible();
+  await expect(ex.locator("[data-dyna-explore-table]")).toHaveAttribute("data-dyna-explore-table", "counted:4|2;optimistic:5|5;bonus05:5|4;bonus10:1|3");
+  await ex.getByLabel("Seeds").selectOption("10");
+  await expect(ex.locator("[data-dyna-explore-table]")).toHaveAttribute("data-dyna-explore-table", "counted:7|7;optimistic:9|10;bonus05:7|6;bonus10:3|7", { timeout: 20000 });
+  await expect(ex.locator("[data-dyna-explore-note]")).toContainText("above the true 0.420 on 7 (β = 0.05) and 10 (β = 0.1) of them");
 });
 
