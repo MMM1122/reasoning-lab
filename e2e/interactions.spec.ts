@@ -2881,6 +2881,17 @@ test("the cliff walk compares SARSA with Q-learning after a prediction", async (
   await expect(values.getByRole("img", { name: "Q-learning: the best action value in each cell" })).toHaveAttribute("data-cliff-values", "-8,-7,-6,-5,-4,-3,-2,-1");
   await expect(values.getByRole("img", { name: "SARSA: the best action value in each cell", exact: true })).toBeVisible();
 
+  // the replay steps through the last training episode, update by update
+  const replay = res.locator("[data-cliff-replay]");
+  await expect(replay).toHaveAttribute("data-cliff-replay", /^q\|1\|\d+$/);
+  await replay.getByRole("button", { name: "SARSA", exact: true }).click();
+  await expect(replay).toHaveAttribute("data-cliff-replay", /^sarsa\|1\|\d+$/);
+  await replay.getByRole("button", { name: "Next update ▶" }).click();
+  await expect(replay).toHaveAttribute("data-cliff-replay", /^sarsa\|2\|\d+$/);
+  const total = Number((await replay.getAttribute("data-cliff-replay"))!.split("|")[2]);
+  await replay.getByLabel("Update number").fill(String(total));
+  await expect(replay.getByText("(terminal: r alone)")).toBeVisible();
+
   // n-step SARSA, behind its own prediction
   const ns = cliff.locator("[data-cliff-nstep]");
   await expect(ns.locator("[data-cliff-nstep-table]")).toHaveCount(0);
@@ -2888,4 +2899,17 @@ test("the cliff walk compares SARSA with Q-learning after a prediction", async (
   await ns.getByRole("button", { name: "Commit & reveal" }).click();
   await expect(ns.getByText(/^Correct\./)).toBeVisible();
   await expect(ns.locator("[data-cliff-nstep-table]")).toHaveAttribute("data-cliff-nstep-table", "1:-55.0|-17.3|31;2:-46.3|-21.9|38;4:-60.9|-41.4|51;8:-106.8|-20.8|52");
+});
+
+test("the maximisation-bias example compares Q-learning with Double Q-learning after a prediction", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Maximisation bias: Double Q-learning" }).click();
+  const mb = page.locator("[data-maxbias]");
+  await expect(mb).toHaveAttribute("data-maxbias", "94.7%|51.1%");
+  await expect(mb.locator("[data-maxbias-results]")).toHaveCount(0);
+  await mb.getByRole("button", { name: "Most of the time" }).click();
+  await mb.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(mb.getByText(/^Correct\./)).toBeVisible();
+  await expect(mb.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Share of runs going left from A");
+  await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", "94.7%|12.2%|-0.026;51.1%|7.1%|-0.039");
 });

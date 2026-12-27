@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
-import { CliffLab, CliffResults, CliffSweepView, NStepBlock } from "@/labs/reinforcement/CliffLab";
-import { cliffComparison, cliffSweep } from "@/lib/algorithms/rl";
+import { CliffLab, CliffResults, CliffSweepView, EpisodeReplay, NStepBlock } from "@/labs/reinforcement/CliffLab";
+import { MaxBiasLab, MaxBiasResults } from "@/labs/reinforcement/MaxBiasLab";
+import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -39,5 +40,24 @@ describe("the cliff comparison in Chinese mode", () => {
     const nstep = visible(createElement(NStepBlock));
     expect(leftovers(nstep, ALLOWED)).toEqual([]);
     expect(nstep).toContain("看得更远");
+    // the replay, at its first and last update
+    const runs = [{ key: "sarsa", name: "SARSA", steps: sarsa.last }];
+    for (const initial of [0, sarsa.last.length - 1]) {
+      const replay = visible(createElement(EpisodeReplay, { m, runs, initial }));
+      expect(leftovers(replay, ALLOWED)).toEqual([]);
+      expect(replay).toContain("回放最后一个训练回合");
+    }
+    expect(visible(createElement(EpisodeReplay, { m, runs, initial: sarsa.last.length - 1 }))).toContain("（终止：只有 r）");
+  });
+});
+
+describe("the maximisation-bias example in Chinese mode", () => {
+  it("leaves no English outside the algorithm names", () => {
+    const intro = visible(createElement(MaxBiasLab));
+    expect(leftovers(intro, ALLOWED)).toEqual([]);
+    expect(intro).toContain("均值 −0.1");
+    const results = visible(createElement(MaxBiasResults, { res: maxBiasExperiment({ ...MAX_BIAS, runs: 50 }) }));
+    expect(leftovers(results, ALLOWED)).toEqual([]);
+    expect(results).toContain("双 Q 学习");
   });
 });

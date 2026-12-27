@@ -216,6 +216,8 @@ export interface CliffRun {
   Q: QTable;
   /** mean reward per episode over the first 50 episodes */
   avgFirst: number;
+  /** every update of the last training episode, in order */
+  last: QTransition[];
 }
 
 /** Summarise a run on the cliff grid m. */
@@ -229,6 +231,7 @@ export function summariseCliff(m: GridMDP, res: QLearningResult): CliffRun {
     path: greedyPath(m, res.Q, CLIFF.start),
     curve: rewards.map((_, i) => mean(rewards.slice(Math.max(0, i - 19), i + 1))),
     Q: res.Q,
+    last: res.lastTransitions,
   };
 }
 
@@ -289,9 +292,7 @@ export function nStepSarsa(m: GridMDP, cfg: QLearningConfig, n: number): QLearni
       done = false;
     // update Q(S_τ, A_τ) from the rewards up to time `upto`, bootstrapping there unless the episode ended
     const update = (tau: number, upto: number, bootstrap: boolean) => {
-      let G = 0;
-      for (let i = tau + 1; i <= upto; i++) G += Math.pow(cfg.gamma, i - tau - 1) * R[i];
-      if (bootstrap) G += Math.pow(cfg.gamma, upto - tau) * Q[key(...S[upto])][A[upto]];
+      const G = nStepReturn(R.slice(tau + 1, upto + 1), cfg.gamma, bootstrap ? Q[key(...S[upto])][A[upto]] : null);
       const cell = Q[key(...S[tau])];
       const oldQ = cell[A[tau]];
       const newQ = oldQ + cfg.alpha * (G - oldQ);
@@ -314,6 +315,12 @@ export function nStepSarsa(m: GridMDP, cfg: QLearningConfig, n: number): QLearni
     lastTransitions = trans;
   }
   return { Q, episodes, snapshots: [{ episode: cfg.episodes - 1, Q: JSON.parse(JSON.stringify(Q)) }], lastTransitions };
+}
+
+/** The n-step return R₁ + γR₂ + … + γⁿ⁻¹Rₙ, plus γⁿ·bootstrap unless the episode ended (bootstrap null). */
+export function nStepReturn(rewards: number[], gamma: number, bootstrap: number | null): number {
+  const sum = rewards.reduce((g, r, i) => g + Math.pow(gamma, i) * r, 0);
+  return bootstrap === null ? sum : sum + Math.pow(gamma, rewards.length) * bootstrap;
 }
 
 export const CLIFF_NSTEPS = [1, 2, 4, 8] as const;
@@ -367,3 +374,90 @@ function tdControl(m: GridMDP, cfg: QLearningConfig, rule: "q" | "sarsa" | "expe
   }
   return { Q, episodes, snapshots, lastTransitions };
 }
+
+/**
+ * The maximisation-bias example: from A, "right" ends the episode with reward 0; "left" moves to B with reward 0,
+ * and each of B's actions ends the episode with a reward drawn from N(−0.1, 1). Going left is worth −0.1, so the
+ * best policy goes right, yet max over B's noisy estimates is usually above −0.1, which lures Q-learning left.
+ */
+export interface MaxBiasConfig {
+  /** number of actions at B */
+  bActions: number;
+  alpha: number;
+  epsilon: number;
+  episodes: number;
+  runs: number;
+  seed: number;
+}
+
+export interface MaxBiasResult {
+  /** share of runs that went left in each episode, for Q-learning and Double Q-learning */
+  leftQ: number[];
+  leftDouble: number[];
+  /** mean over runs of the final estimate of Q(A, left); its true value is −0.1 */
+  qALeft: number;
+  doubleALeft: number;
+}
+
+/** Q-learning and Double Q-learning on the maximisation-bias example, each run with its own seeded stream. */
+export function maxBiasExperiment(cfg: MaxBiasConfig): MaxBiasResult {
+  const leftQ = new Array(cfg.episodes).fill(0);
+  const leftDouble = new Array(cfg.episodes).fill(0);
+  let qALeft = 0,
+    doubleALeft = 0;
+  const greedy = (vals: number[], rng: RNG) => {
+    const m = Math.max(...vals);
+    const best = vals.map((v, i) => [v, i]).filter(([v]) => Math.abs(v - m) < 1e-12);
+    return best[Math.floor(rng() * best.length)][1];
+  };
+  const pick = (vals: number[], rng: RNG) => (rng() < cfg.epsilon ? Math.floor(rng() * vals.length) : greedy(vals, rng));
+  for (let run = 0; run < cfg.runs; run++) {
+    // Q-learning: one table; A has [right, left]
+    {
+      const rng = mulberry32(cfg.seed * 100003 + run);
+      const A = [0, 0];
+      const B = new Array(cfg.bActions).fill(0);
+      for (let ep = 0; ep < cfg.episodes; ep++) {
+        const a = pick(A, rng);
+        if (a === 0) {
+          A[0] += cfg.alpha * (0 - A[0]);
+          continue;
+        }
+        leftQ[ep]++;
+        A[1] += cfg.alpha * (0 + Math.max(...B) - A[1]);
+        const b = pick(B, rng);
+        B[b] += cfg.alpha * (gaussian(rng, -0.1, 1) - B[b]);
+      }
+      qALeft += A[1];
+    }
+    // Double Q-learning: two tables; act on their sum, update one at random using the other's value of its own best action
+    {
+      const rng = mulberry32(cfg.seed * 100003 + run);
+      const A1 = [0, 0],
+        A2 = [0, 0];
+      const B1 = new Array(cfg.bActions).fill(0),
+        B2 = new Array(cfg.bActions).fill(0);
+      const sum = (x: number[], y: number[]) => x.map((v, i) => v + y[i]);
+      for (let ep = 0; ep < cfg.episodes; ep++) {
+        const a = pick(sum(A1, A2), rng);
+        const first = rng() < 0.5;
+        const [Au, Ao, Bu, Bo] = first ? [A1, A2, B1, B2] : [A2, A1, B2, B1];
+        if (a === 0) {
+          Au[0] += cfg.alpha * (0 - Au[0]);
+          continue;
+        }
+        leftDouble[ep]++;
+        const star = greedy(Bu, rng);
+        Au[1] += cfg.alpha * (0 + Bo[star] - Au[1]);
+        const b = pick(sum(B1, B2), rng);
+        const second = rng() < 0.5;
+        const [Bu2] = second ? [B1] : [B2];
+        Bu2[b] += cfg.alpha * (gaussian(rng, -0.1, 1) - Bu2[b]);
+      }
+      doubleALeft += (A1[1] + A2[1]) / 2;
+    }
+  }
+  return { leftQ: leftQ.map((n) => n / cfg.runs), leftDouble: leftDouble.map((n) => n / cfg.runs), qALeft: qALeft / cfg.runs, doubleALeft: doubleALeft / cfg.runs };
+}
+
+export const MAX_BIAS: MaxBiasConfig = { bActions: 10, alpha: 0.1, epsilon: 0.1, episodes: 300, runs: 1000, seed: 1 };

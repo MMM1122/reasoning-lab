@@ -7,7 +7,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
 import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn } from "@/lib/algorithms/rl";
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain } from "@/lib/algorithms/logic";
@@ -267,6 +267,14 @@ describe("question bank", () => {
         expect(cliffComparison(seed, 2000, 0.1, 0.5).q.avgLast).toBeLessThan(cliffComparison(seed, 2000, 0.1, 0.5).sarsa.avgLast);
       }
     }, 60000);
+    it("reinforcement-13: one two-step SARSA return and update", () => {
+      const G = nStepReturn([-1, -1], 0.9, -6);
+      expect(G).toBeCloseTo(-6.76, 12);
+      expect(-8 + 0.5 * (G + 8)).toBeCloseTo(ans("reinforcement-13"), 12);
+      // the distractors: γ in place of γ², and no discounting
+      expect(-8 + 0.5 * (-1 - 0.9 - 0.9 * 6 + 8)).toBeCloseTo(-7.65, 12);
+      expect(nStepReturn([-1, -1], 1, -6)).toBe(-8);
+    });
     it("reinforcement-11: one Expected SARSA update with ε = 0.2", () => {
       const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
       const Q = emptyQ(m);

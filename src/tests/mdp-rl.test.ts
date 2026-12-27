@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -164,6 +164,34 @@ describe("Reinforcement learning", () => {
     const lower = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => best(s.Q, c) < best(q.Q, c)).length;
     expect(lower).toBe(6);
   });
+  it("the replay holds every update of the last episode, in order, each one chaining into the next state", () => {
+    const { m, q, sarsa: s, expected } = cliffComparison(1, 500, 0.1, 0.5);
+    for (const run of [q, s, expected]) {
+      expect(run.last.length).toBeGreaterThan(0);
+      expect(run.last[0].s).toEqual(CLIFF.start);
+      for (let i = 1; i < run.last.length; i++) expect(run.last[i].s).toEqual(run.last[i - 1].s2);
+      // each update moves halfway to its target (α = 0.5); the last one ends the episode with r alone
+      for (const u of run.last) expect(u.newQ).toBeCloseTo(u.oldQ + 0.5 * (u.target - u.oldQ), 12);
+      const end = run.last.at(-1)!;
+      expect(end.terminal).toBe(true);
+      expect(end.target).toBe(end.r);
+      expect(m.cells[end.s2[0]][end.s2[1]].terminal).toBe(true);
+    }
+  });
+  it("maximisation bias: Q-learning goes left from A far more often than Double Q-learning, and its estimate of A-left sits higher", () => {
+    const pct = (x: number) => Math.round(x * 1000) / 10;
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const r = maxBiasExperiment(MAX_BIAS);
+    expect([pct(Math.max(...r.leftQ)), pct(Math.max(...r.leftDouble))]).toEqual([94.7, 51.1]);
+    expect([pct(mean(r.leftQ.slice(-50))), pct(mean(r.leftDouble.slice(-50)))]).toEqual([12.2, 7.1]);
+    expect([r.qALeft.toFixed(3), r.doubleALeft.toFixed(3)]).toEqual(["-0.026", "-0.039"]);
+    // both start from the same coin flip in episode 1, then split; the pattern holds on another seed
+    expect(r.leftQ[0]).toBe(r.leftDouble[0]);
+    const r2 = maxBiasExperiment({ ...MAX_BIAS, seed: 2 });
+    expect(Math.max(...r2.leftQ)).toBeGreaterThan(0.9);
+    expect(Math.max(...r2.leftDouble)).toBeLessThan(0.55);
+    expect(r2.qALeft).toBeGreaterThan(r2.doubleALeft);
+  }, 30000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };
     const greedy = runBandit({ ...cfg, strategy: "greedy" }).at(-1)!.cumulativeRegret;

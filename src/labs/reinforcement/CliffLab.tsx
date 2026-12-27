@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useT } from "@/hooks/useT";
 import { Predict } from "@/components/learning/Predict";
-import { CLIFF_EPSILONS, cliffComparison, cliffNStep, cliffSweep, type CliffRun, type QTable } from "@/lib/algorithms/rl";
+import { CLIFF_EPSILONS, cliffComparison, cliffNStep, cliffSweep, type CliffRun, type QTable, type QTransition } from "@/lib/algorithms/rl";
+import type { Action } from "@/lib/algorithms/mdp";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
 import { btnActive, buttonClass, selectClass } from "@/components/simulation/Controls";
@@ -209,6 +210,7 @@ export function CliffResults({ m, q, sarsa, expected, epsilon, decay, initialVie
           ))}
         </tbody>
       </table>
+      <EpisodeReplay m={m} runs={runs.map((r) => ({ key: r.key, name: r.name, steps: r.run.last }))} />
       <p className="text-sm text-muted">
         {t(
           "Neither is simply better. Q-learning's values describe the shortest path, the best policy once exploration stops; SARSA's describe the policy it is really following, exploration included, so with ε fixed it is the safer learner. Expected SARSA averages its target over every next action the ε-greedy policy might take instead of the one it happened to pick, so a single random move no longer shakes its values.",
@@ -313,6 +315,90 @@ export function NStepBlock() {
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+const ACTION_NAME: Record<Action, [string, string]> = { N: ["North", "北"], E: ["East", "东"], S: ["South", "南"], W: ["West", "西"] };
+
+/** Step through every update of the last training episode, one method at a time. */
+export function EpisodeReplay({ m, runs, initial = 0 }: { m: GridMDP; runs: { key: string; name: string; steps: QTransition[] }[]; initial?: number }) {
+  const { t } = useT();
+  const [which, setWhich] = useState(0);
+  const [k, setK] = useState(initial);
+  const steps = runs[which].steps;
+  const step = steps[Math.min(k, steps.length - 1)];
+  const S = 22;
+  const f2 = (x: number) => (Math.round(x * 100) / 100).toFixed(2);
+  const rule =
+    runs[which].key === "q"
+      ? t("target = r + max Q(s′, ·)", "目标 = r + max Q(s′, ·)")
+      : runs[which].key === "sarsa"
+        ? t("target = r + Q(s′, a′), a′ the next action taken", "目标 = r + Q(s′, a′)，a′ 为下一步真正采取的动作")
+        : t("target = r + the ε-greedy average of Q(s′, ·)", "目标 = r + Q(s′, ·) 的 ε-贪婪平均");
+  const at = (p: [number, number], q: [number, number]) => p[0] === q[0] && p[1] === q[1];
+  return (
+    <div className="space-y-2 border-t border-line pt-3" data-cliff-replay={`${runs[which].key}|${Math.min(k, steps.length - 1) + 1}|${steps.length}`}>
+      <h3 className="font-medium">{t("Replay the last training episode", "回放最后一个训练回合")}</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        {runs.map((r, i) => (
+          <button key={r.key} className={i === which ? btnActive : buttonClass} aria-pressed={i === which} onClick={() => (setWhich(i), setK(0))}>
+            {r.name}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <button className={buttonClass} onClick={() => setK((x) => Math.max(0, x - 1))} disabled={k === 0}>
+          {t("◀ Previous update", "◀ 上一次更新")}
+        </button>
+        <button className={buttonClass} onClick={() => setK((x) => Math.min(steps.length - 1, x + 1))} disabled={k >= steps.length - 1}>
+          {t("Next update ▶", "下一次更新 ▶")}
+        </button>
+        <label className="flex min-w-0 items-center gap-2">
+          {t("Update", "更新")}
+          <input type="range" min={1} max={steps.length} value={Math.min(k, steps.length - 1) + 1} onChange={(e) => setK(Number(e.target.value) - 1)} className="w-40 max-w-full" aria-label={t("Update number", "更新序号")} />
+          <span className="font-mono text-[12px]">
+            {Math.min(k, steps.length - 1) + 1} / {steps.length}
+          </span>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-start gap-4">
+        <svg width={m.cols * S} height={m.rows * S} role="img" aria-label={t(`Update ${k + 1}: from row ${step.s[0] + 1}, column ${step.s[1] + 1} to row ${step.s2[0] + 1}, column ${step.s2[1] + 1}`, `第 ${k + 1} 次更新：从第 ${step.s[0] + 1} 行第 ${step.s[1] + 1} 列到第 ${step.s2[0] + 1} 行第 ${step.s2[1] + 1} 列`)} className="max-w-full">
+          {m.cells.map((row, r) =>
+            row.map((cell, c) => (
+              <rect
+                key={`${r},${c}`}
+                x={c * S + 1}
+                y={r * S + 1}
+                width={S - 2}
+                height={S - 2}
+                rx={2}
+                fill={at(step.s, [r, c]) ? "var(--current)" : at(step.s2, [r, c]) ? "var(--frontier)" : cell.terminal && cell.reward < 0 ? "color-mix(in srgb, var(--error) 45%, var(--surface))" : cell.terminal ? "var(--solution)" : "var(--surface)"}
+                stroke="var(--border)"
+              />
+            )),
+          )}
+        </svg>
+        <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 font-mono text-[12px]" data-cliff-replay-step={`${step.a}|${step.r}|${f2(step.target)}|${f2(step.oldQ)}|${f2(step.newQ)}`}>
+          <dt className="text-muted">{t("action", "动作")}</dt>
+          <dd>{t(ACTION_NAME[step.a][0], ACTION_NAME[step.a][1])}</dd>
+          <dt className="text-muted">{t("reward r", "奖励 r")}</dt>
+          <dd>{step.r}</dd>
+          <dt className="text-muted">{t("target", "目标")}</dt>
+          <dd>
+            {f2(step.target)}
+            {step.terminal ? t(" (terminal: r alone)", "（终止：只有 r）") : ""}
+          </dd>
+          <dt className="text-muted">Q(s, a)</dt>
+          <dd>
+            {f2(step.oldQ)} → {f2(step.newQ)}
+          </dd>
+        </dl>
+      </div>
+      <p className="text-[12px] text-muted">
+        {rule}
+        {t(". Amber is the cell being updated, blue the cell it moved to. With α = 0.5 each update moves Q(s, a) halfway to the target.", "。琥珀色是正在更新的格子，蓝色是它移动到的格子。α = 0.5 时，每次更新把 Q(s, a) 向目标移动一半。")}
+      </p>
     </div>
   );
 }

@@ -875,4 +875,23 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Performance is measured while the agent still explores with a fixed ε; with ε falling to 0, Q-learning's path pays off.", "表现是在智能体仍以固定 ε 探索时测得的；如果 ε 降到 0，Q-learning 的路径就会得益。"),
     misconception: B("An algorithm that learns the optimal policy also behaves best while it learns. Off-policy learning separates the policy it evaluates from the one it follows.", "学到最优策略的算法在学习过程中也表现最好。离策略学习把它评估的策略和它执行的策略分开了。"),
   },
+  {
+    id: "reinforcement-13",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Two-step SARSA with α = 0.5 and γ = 0.9. From S₀ the agent takes A₀ and gets reward −1, then takes A₁ and gets reward −1, and arrives in S₂, where it will take A₂ with Q(S₂, A₂) = −6. Neither step ends the episode, and Q(S₀, A₀) = −8. What does two-step SARSA set Q(S₀, A₀) to?",
+      "两步 SARSA（n = 2），α = 0.5，γ = 0.9。智能体从 S₀ 采取 A₀ 获得奖励 −1，再采取 A₁ 获得奖励 −1，到达 S₂，并将在那里采取 A₂，Q(S₂, A₂) = −6。两步都没有结束回合，Q(S₀, A₀) = −8。两步 SARSA 把 Q(S₀, A₀) 设为多少？",
+    ),
+    answer: -7.38,
+    why: B(
+      "The two-step return is G = R₁ + γR₂ + γ² Q(S₂, A₂) = −1 + 0.9 · (−1) + 0.81 · (−6) = −1 − 0.9 − 4.86 = −6.76. The update is −8 + 0.5 · (−6.76 − (−8)) = −8 + 0.62 = −7.38.",
+      "两步回报为 G = R₁ + γR₂ + γ² Q(S₂, A₂) = −1 + 0.9 · (−1) + 0.81 · (−6) = −1 − 0.9 − 4.86 = −6.76。更新为 −8 + 0.5 · (−6.76 − (−8)) = −8 + 0.62 = −7.38。",
+    ),
+    whyNot: B("−7.65 discounts the bootstrap by γ instead of γ² (G = −1 − 0.9 − 5.4 = −7.3). −8 drops the discounting altogether (G = −1 − 1 − 6 = −8, so nothing moves). −6.76 is the return itself, not the updated value.", "−7.65 用 γ 而不是 γ² 折扣自举项（G = −1 − 0.9 − 5.4 = −7.3）。−8 完全不折扣（G = −1 − 1 − 6 = −8，所以值不变）。−6.76 是回报本身，不是更新后的值。"),
+    assumption: B("The update for time 0 happens once R₂ and A₂ are known, two steps later; earlier updates in the same episode do not change Q(S₂, A₂) here.", "时刻 0 的更新在 R₂ 和 A₂ 已知时进行，也就是两步之后；同一回合中更早的更新在这里不会改变 Q(S₂, A₂)。"),
+    misconception: B("The bootstrap term is discounted once, like in one-step methods. After n rewards it is discounted by γⁿ.", "自举项只折扣一次，和一步方法一样。经过 n 个奖励之后，它要乘以 γⁿ。"),
+  },
 ];
