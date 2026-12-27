@@ -24,6 +24,7 @@ import { isRatio } from "@/lib/algorithms/offPolicy";
 import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
 import { countColourings } from "@/lib/algorithms/symmetry";
 import { posteriorAt, sensitivity } from "@/lib/algorithms/cptSensitivity";
+import { solveMdpLp } from "@/lib/algorithms/mdpLp";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
@@ -922,6 +923,14 @@ describe("question bank", () => {
       expect(ve.steps[0].multiplied).toEqual(["f(B)", "f(B,A)", "f(B,C,D)", "f(B,E)"]);
       expect([...ve.steps[0].result.vars].sort()).toEqual(["A", "C", "D", "E"]);
       expect(ve.steps[0].result.values.length).toBe(ans("bayesian-34"));
+    });
+    it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
+      const r = solveMdpLp(presetMDP("discount"));
+      const i = r.states.findIndex((s) => s.r === 0 && s.c === 1);
+      expect(r.V[0][2]).toBeCloseTo(2.5, 10);
+      expect(r.V[0][1]).toBeCloseTo(1.25, 10);
+      expect(r.tight[i]).toEqual(["E"]);
+      expect(r.slack[i][3]).toBeCloseTo(ans("mdp-16"), 10);
     });
     it("bayesian-35: a posterior with a different false-positive rate", () => {
       const bn: BayesNet = { nodes: [makeNode("D", [], [0.01], 0, 0), makeNode("T", ["D"], [0.05, 0.9], 0, 0)] };

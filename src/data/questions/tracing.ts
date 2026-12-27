@@ -2578,6 +2578,29 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("An RTDP backup is the same full Bellman backup as in value iteration: it uses the model's probabilities for every outcome, not just the outcome the trial will sample next.", "RTDP 的备份与值迭代中的完整 Bellman 备份相同：它对每个结果都使用模型给出的概率，而不只是试验接下来会采样到的那个结果。"),
     misconception: B("Because RTDP samples its path, its backups are sample updates like Q-learning's. Only the choice of which state to back up is sampled; the backup itself averages over all successors.", "因为 RTDP 对路径采样，它的备份就像 Q 学习那样是样本更新。实际上只有“备份哪个状态”是采样决定的；备份本身对所有后继状态求平均。"),
   },
+  {
+    id: "mdp-16",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A deterministic corridor A, 1, 2, 3, 4, B with terminal A (+1 on entering) and terminal B (+10 on entering), γ = 0.5, no step reward. In the value LP, state 1 has the constraints V(1) ≥ 1 (West, into A) and V(1) ≥ 0.5 · V(2) (East). At the optimum V(2) = 2.5. How much slack does the West constraint of state 1 have?",
+      "确定性走廊 A、1、2、3、4、B，A 为终止格（进入时 +1），B 为终止格（进入时 +10），γ = 0.5，没有步奖励。在价值线性规划中，状态 1 的约束有 V(1) ≥ 1（向西进入 A）和 V(1) ≥ 0.5 · V(2)（向东）。最优时 V(2) = 2.5。状态 1 向西那条约束的松弛是多少？",
+    ),
+    answer: 0.25,
+    why: B(
+      "The LP pushes V(1) down until some constraint stops it. East requires V(1) ≥ 0.5 × 2.5 = 1.25 and West requires V(1) ≥ 1, so V(1) = 1.25: the East constraint is tight (that is the optimal action) and the West constraint has slack 1.25 − 1 = 0.25.",
+      "线性规划把 V(1) 往下压，直到某条约束挡住它。向东要求 V(1) ≥ 0.5 × 2.5 = 1.25，向西要求 V(1) ≥ 1，所以 V(1) = 1.25：向东的约束是紧的（那就是最优动作），向西的约束松弛为 1.25 − 1 = 0.25。",
+    ),
+    whyNot: B(
+      "0 would mean West is optimal, but East is worth more. 1.25 is V(1) itself, not the gap. 1.5 subtracts 1 from V(2) = 2.5 instead of from V(1).",
+      "0 意味着向西是最优的，但向东更值。1.25 是 V(1) 本身，不是差距。1.5 是用 V(2) = 2.5 减去 1，而不是用 V(1) 去减。",
+    ),
+    assumption: B("Every state has positive weight in the objective, so the LP's solution is V*, and a state's value equals its largest Q(s, a).", "目标函数中每个状态的权重都为正，所以线性规划的解就是 V*，每个状态的值等于它最大的 Q(s, a)。"),
+    misconception: B("The LP maximises the values. It minimises them subject to V(s) ≥ Q(s, a) for every action, which leaves each V(s) on its largest Q(s, a); the tight constraints mark the optimal actions.", "线性规划是在最大化值。实际上它在 V(s) ≥ Q(s, a)（对每个动作）的约束下最小化值，这让每个 V(s) 落在它最大的 Q(s, a) 上；紧约束标出了最优动作。"),
+  },
+
 
   {
     id: "reinforcement-9",

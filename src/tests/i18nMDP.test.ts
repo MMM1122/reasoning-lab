@@ -5,6 +5,7 @@ import { SweepCostView, SweepCosts } from "@/labs/mdp/SweepCosts";
 import { finiteHorizon, presetMDP, sweepCosts } from "@/lib/algorithms/mdp";
 import { FiniteHorizon, HorizonChart, HorizonGrid } from "@/labs/mdp/FiniteHorizon";
 import { RtdpExplorer, RtdpLab, RtdpTable } from "@/labs/mdp/RtdpLab";
+import { LP_PRESETS, MdpLpExplorer, MdpLpLab, MdpLpTable } from "@/labs/mdp/MdpLpLab";
 import { BeliefTracker, TigerPolicyTable, TigerPomdp, TigerValueChart } from "@/labs/mdp/TigerPomdp";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -71,5 +72,17 @@ describe("real-time dynamic programming in Chinese mode", () => {
     const table = visible(createElement(RtdpTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("5,455 (5,309–5,577)");
+  }, 60000);
+});
+
+describe("MDPs as linear programs in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from formal names", () => {
+    const keep = new Set(["V", "Q", "S", "P", "R", "s", "a", "x", "r", "Bland"]);
+    const intro = visible(createElement(MdpLpLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("对偶问题（dual）");
+    for (const initialPreset of LP_PRESETS) for (const initialStart of ["all", "start"] as const) expect(leftovers(visible(createElement(MdpLpExplorer, { initialPreset, initialStart, initialCell: 3 })), keep)).toEqual([]);
+    expect(visible(createElement(MdpLpExplorer, { initialPreset: "shortVsLong", initialStart: "start" }))).toContain("有 11 个值偏高");
+    expect(leftovers(visible(createElement(MdpLpTable)), keep)).toEqual([]);
   }, 60000);
 });

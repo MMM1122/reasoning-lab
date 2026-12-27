@@ -8,6 +8,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { MDPLab } from "./MDPLab";
 import { SweepCosts } from "./SweepCosts";
 import { RtdpLab } from "./RtdpLab";
+import { MdpLpLab } from "./MdpLpLab";
 import { FiniteHorizon } from "./FiniteHorizon";
 import { TigerPomdp } from "./TigerPomdp";
 import { presetMDP, valueIteration } from "@/lib/algorithms/mdp";
@@ -95,6 +96,7 @@ export function MDPPage() {
         <MDPLab />
         <SweepCosts />
         <RtdpLab />
+        <MdpLpLab />
         <FiniteHorizon />
         <TigerPomdp />
       </Section>

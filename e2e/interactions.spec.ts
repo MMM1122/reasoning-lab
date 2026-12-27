@@ -4800,3 +4800,24 @@ test("the Bayesian Lab shows how a posterior depends on one CPT entry", async ({
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-cptsens-table]")).toHaveAttribute("data-cptsens-table", /^burglary:P\(Burglary\):203\.622;.*medical:P\(Test2 \| Disease\):0\.000;.*credit:P\(RiskAlert \| Default\):0\.323$/);
 });
+
+test("the MDP Lab solves a grid as a linear program", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-mdplp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mdplp]");
+  await expect(ex).toHaveAttribute("data-mdplp", "classic|0.9|all|(1, 1)|0.5811|E|70|23|0|0");
+  await ex.getByRole("combobox", { name: /^state/ }).selectOption({ label: "(1, 3)" });
+  await expect(ex).toHaveAttribute("data-mdplp", "classic|0.9|all|(1, 3)|0.8896|E|70|23|0|0");
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("shortVsLong");
+  await ex.getByRole("combobox", { name: /^weights/ }).selectOption("start");
+  await expect(ex).toHaveAttribute("data-mdplp", "shortVsLong|0.9|start|(1, 2)|6.5610||276|39|11|18");
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("discount");
+  await ex.getByRole("combobox", { name: /^weights/ }).selectOption("all");
+  await ex.getByRole("combobox", { name: /^discount/ }).selectOption("0.99");
+  await expect(ex).toHaveAttribute("data-mdplp", "discount|0.99|all|(1, 2)|9.7030|E|19|11|0|0");
+  await lab.getByRole("button", { name: "They stay about the same", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mdplp-table]")).toHaveAttribute("data-mdplp-table", /^classic0\.5:65\/22\/14 .* riskyShortcut0\.99:152\/55\/146 .* discount0\.99:19\/11\/5$/);
+});
