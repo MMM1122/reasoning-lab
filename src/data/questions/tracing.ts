@@ -485,6 +485,29 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A test that is right 90% of the time is worth 90% of perfect information. Its value depends on how often its result changes the decision and by how much.", "90% 的时候说对的检测值完美信息的 90%。它的价值取决于它的结果多常改变决策、改变多少。"),
   },
 
+  {
+    id: "decision-8",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Outcomes run from −80 (utility 0) to 120 (utility 1). By standard gambles, you are indifferent between a sure 10 and a lottery giving 120 with probability 0.6 (else −80), and between a sure 30 and the same lottery with probability 0.7. What is the expected utility of a 50/50 gamble between 10 and 120? (Compare it with the utility of a sure 30.)",
+      "结果从 −80（效用 0）到 120（效用 1）。通过标准博彩，你觉得“确定得到 10”与“以 0.6 的概率得 120、否则得 −80”的彩票一样好，“确定得到 30”与同一彩票在概率 0.7 时一样好。在 10 和 120 之间各半的赌局，期望效用是多少？（与确定得到 30 的效用比较。）",
+    ),
+    answer: 0.8,
+    why: B(
+      "Each standard gamble gives a utility directly: U(10) = 0.6 · 1 + 0.4 · 0 = 0.6 and U(30) = 0.7. The gamble's expected utility is 0.5 · U(10) + 0.5 · U(120) = 0.5 · 0.6 + 0.5 · 1 = 0.8, more than U(30) = 0.7, so this person prefers the gamble to a sure 30, though its expected money, 65, is what matters only for a risk-neutral person.",
+      "每个标准博彩直接给出一个效用：U(10) = 0.6 · 1 + 0.4 · 0 = 0.6，U(30) = 0.7。赌局的期望效用为 0.5 · U(10) + 0.5 · U(120) = 0.5 · 0.6 + 0.5 · 1 = 0.8，大于 U(30) = 0.7，所以这个人更喜欢赌局而不是确定的 30；赌局的期望金额 65 只对风险中性的人才是关键。",
+    ),
+    whyNot: B(
+      "0.65 is the average of the two indifference probabilities, which mixes up the questions with the gamble. 0.725 converts the gamble's expected money, 65, to the straight-line share (65 + 80) / 200, which is the risk-neutral utility, not this person's. 0.7 is U(30), the sure option being compared.",
+      "0.65 是两个无差异概率的平均，把提问和赌局混为一谈。0.725 是把赌局的期望金额 65 换成直线份额 (65 + 80) / 200，那是风险中性的效用，不是这个人的。0.7 是 U(30)，即被比较的确定选项。",
+    ),
+    assumption: B("The person's preferences satisfy the von Neumann–Morgenstern axioms, so utilities measured by standard gambles combine linearly in probabilities.", "这个人的偏好满足冯·诺依曼–摩根斯坦公理，所以用标准博彩测得的效用对概率是线性组合的。"),
+    misconception: B("A utility is a feeling that cannot be measured. Under the axioms it is exactly the indifference probability in a standard gamble, once the worst and best outcomes are fixed at 0 and 1.", "效用是一种无法测量的感觉。在公理成立时，一旦最差和最好结果固定为 0 和 1，效用恰好就是标准博彩中的无差异概率。"),
+  },
+
   /* ---------------- Planning ---------------- */
   {
     id: "planning-6",

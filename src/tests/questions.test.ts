@@ -4,7 +4,7 @@ import { enumerationAsk, makeNode, type BayesNet } from "@/lib/algorithms/bayes"
 import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
-import { evpi, DECISION_PRESETS, sampleInformation } from "@/lib/algorithms/decision";
+import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
@@ -268,6 +268,16 @@ describe("question bank", () => {
       expect(s.withTest).toBeCloseTo(44.6, 9);
       expect(s.evpi).toBeCloseTo(32, 9);
       expect(s.branches.map((b) => b.best)).toEqual([0, 1]);
+    });
+    it("decision-8: a gamble valued with standard-gamble utilities", () => {
+      const p = { actions: ["Gamble", "Sure 30"], states: ["Heads", "Tails"], probs: [0.5, 0.5], outcomes: [[10, 120], [30, 30]] };
+      // levels −80 (a placeholder action reaches it), 10, 30, 120
+      const withWorst = { ...p, actions: [...p.actions, "Worst"], outcomes: [...p.outcomes, [-80, -80]] };
+      const e = elicitedUtility(withWorst, [0.6, 0.7]);
+      expect(e.levels).toEqual([-80, 10, 30, 120]);
+      expect(e.eu[0]).toBeCloseTo(ans("decision-8"), 12);
+      expect(e.eu[1]).toBeCloseTo(0.7, 12);
+      expect(e.best).toBe(0);
     });
     it("decision-6: EVPI", () => {
       expect(evpi({ actions: ["Invest", "Safe"], states: ["Up", "Down"], probs: [0.4, 0.6], outcomes: [[100, -50], [20, 20]] }).evpi).toBeCloseTo(ans("decision-6"));

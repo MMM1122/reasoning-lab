@@ -189,3 +189,86 @@ export function evsiCurve(p: DecisionProblem, points = 51): { accuracy: number; 
     return { accuracy: Math.round(a * 1000) / 1000, evsi: s.evsi, evpi: s.evpi };
   });
 }
+
+/* ---------------- Utility from standard gambles ---------------- */
+
+/** The distinct outcomes of a problem, smallest first. */
+export function outcomeLevels(p: DecisionProblem): number[] {
+  return [...new Set(p.outcomes.flat())].sort((a, b) => a - b);
+}
+
+/** The risk-neutral answer to a standard gamble for x: the share of the way from the worst outcome to the best. */
+export const linearShare = (x: number, worst: number, best: number) => (best === worst ? 1 : (x - worst) / (best - worst));
+
+export type RiskShape = "neutral" | "averse" | "seeking" | "mixed";
+
+export interface ElicitedUtility {
+  levels: number[];
+  /** U at each level: 0 for the worst, 1 for the best, and the stated indifference probability in between */
+  u: number[];
+  eu: number[];
+  best: number;
+  /** concave-looking (every U at or above the straight line), convex-looking, on the line, or neither */
+  shape: RiskShape;
+  /** true when some larger outcome got a smaller U, so the answers prefer less money to more somewhere */
+  nonMonotone: boolean;
+}
+
+/**
+ * Standard gamble: U(worst) = 0 and U(best) = 1; for each outcome x in between, the person states the probability p at which
+ * a sure x is exactly as good as a lottery giving the best outcome with probability p and the worst otherwise. Then
+ * U(x) = p·U(best) + (1 − p)·U(worst) = p. `ps` holds p for each in-between level, in order. Expected utility then uses
+ * these U values directly, so no curve has to be assumed between them.
+ */
+export function elicitedUtility(p: DecisionProblem, ps: number[]): ElicitedUtility {
+  const levels = outcomeLevels(p);
+  const u = levels.map((_, i) => (i === 0 ? 0 : i === levels.length - 1 ? 1 : ps[i - 1]));
+  const U = (x: number) => u[levels.indexOf(x)];
+  const P = normalise(p.probs);
+  const eu = p.actions.map((_, a) => P.reduce((s, ps_, st) => s + ps_ * U(p.outcomes[a][st]), 0));
+  let best = 0;
+  for (let i = 1; i < eu.length; i++) if (eu[i] > eu[best] + 1e-12) best = i;
+  const worst = levels[0],
+    top = levels[levels.length - 1];
+  const gaps = levels.map((x, i) => u[i] - linearShare(x, worst, top));
+  const above = gaps.some((g) => g > 1e-9),
+    below = gaps.some((g) => g < -1e-9);
+  const shape: RiskShape = above && below ? "mixed" : above ? "averse" : below ? "seeking" : "neutral";
+  const nonMonotone = u.some((x, i) => i > 0 && x < u[i - 1] - 1e-12);
+  return { levels, u, eu, best, shape, nonMonotone };
+}
+
+/* ---------------- The Allais choices ---------------- */
+
+/** Prizes in millions, and the four lotteries as [probability, prize] pairs. */
+export const ALLAIS = {
+  "1A": [[1, 1]],
+  "1B": [
+    [0.89, 1],
+    [0.1, 5],
+    [0.01, 0],
+  ],
+  "2A": [
+    [0.11, 1],
+    [0.89, 0],
+  ],
+  "2B": [
+    [0.1, 5],
+    [0.9, 0],
+  ],
+} as const satisfies Record<string, readonly (readonly [number, number])[]>;
+export type AllaisLottery = keyof typeof ALLAIS;
+
+/**
+ * Expected utilities of the four lotteries with U(0) = 0, U(5M) = 1 and U(1M) = u1 (any utility function can be rescaled
+ * to this). EU(1A) − EU(1B) and EU(2A) − EU(2B) both equal 0.11·u1 − 0.10, so an expected-utility maximiser picks A in both
+ * pairs or B in both: never 1A with 2B.
+ */
+export function allaisChoices(u1: number): { eu: Record<AllaisLottery, number>; diff1: number; diff2: number; first: "1A" | "1B" | "tie"; second: "2A" | "2B" | "tie" } {
+  const U = (m: number) => (m === 0 ? 0 : m === 5 ? 1 : u1);
+  const eu = Object.fromEntries(Object.entries(ALLAIS).map(([k, l]) => [k, l.reduce((s, [p, m]) => s + p * U(m), 0)])) as Record<AllaisLottery, number>;
+  const diff1 = eu["1A"] - eu["1B"],
+    diff2 = eu["2A"] - eu["2B"];
+  const pick = <A extends string, B extends string>(d: number, a: A, b: B) => (Math.abs(d) < 1e-12 ? "tie" : d > 0 ? a : b);
+  return { eu, diff1, diff2, first: pick(diff1, "1A", "1B"), second: pick(diff2, "2A", "2B") };
+}

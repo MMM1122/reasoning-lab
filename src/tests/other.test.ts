@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold } from "@/lib/algorithms/decision";
+import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold, outcomeLevels, linearShare, elicitedUtility, allaisChoices } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, type NormalFormGame } from "@/lib/algorithms/games";
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary } from "@/lib/algorithms/hmm";
 import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
@@ -14,6 +14,36 @@ import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam
 import { defaultAgentEnv, runAgent, randomAgentEnv, agentBatch, slipSweep, AGENT_TYPES, BATCH_RECORDED, BATCH_SEEDS, BATCH_SETTINGS } from "@/lib/algorithms/agents";
 
 describe("decision theory", () => {
+  it("standard gambles: straight-line answers reproduce the risk-neutral choice; square-root answers are risk-averse and pick Bonds", () => {
+    const p = DECISION_PRESETS.investment;
+    const lv = outcomeLevels(p);
+    expect(lv).toEqual([-80, 10, 25, 30, 40, 120]);
+    const lin = lv.slice(1, -1).map((x) => linearShare(x, -80, 120));
+    const n = elicitedUtility(p, lin);
+    expect(n.shape).toBe("neutral");
+    // with U a linear rescaling of money, EU = (EMV + 80) / 200, so the ranking is the risk-neutral one
+    p.actions.forEach((_, a) => expect(n.eu[a]).toBeCloseTo((expectedValue(p, a) + 80) / 200, 12));
+    expect(n.best).toBe(bestAction(p, "neutral").index);
+    const sq = elicitedUtility(p, [0.67, 0.725, 0.74, 0.775]);
+    expect(sq.shape).toBe("averse");
+    expect(sq.eu.map((x) => x.toFixed(3))).toEqual(["0.670", "0.729", "0.670"]);
+    expect(p.actions[sq.best]).toBe("Bonds");
+    const conv = elicitedUtility(p, [0.2, 0.3, 0.3, 0.4]);
+    expect([conv.shape, conv.nonMonotone]).toEqual(["seeking", false]);
+    expect(elicitedUtility(p, [0.5, 0.4, 0.55, 0.6])).toMatchObject({ shape: "mixed", nonMonotone: true });
+  });
+  it("the Allais choices: both differences are 0.11u − 0.10, so 1A never goes with 2B", () => {
+    for (let u = 0; u <= 1.0001; u += 0.01) {
+      const c = allaisChoices(u);
+      expect(c.diff1).toBeCloseTo(0.11 * u - 0.1, 12);
+      expect(c.diff2).toBeCloseTo(c.diff1, 12);
+      expect([c.first, c.second]).not.toEqual(["1A", "2B"]);
+      expect([c.first, c.second]).not.toEqual(["1B", "2A"]);
+    }
+    expect(allaisChoices(0.95)).toMatchObject({ first: "1A", second: "2A" });
+    expect(allaisChoices(0.5)).toMatchObject({ first: "1B", second: "2B" });
+    expect(allaisChoices(10 / 11)).toMatchObject({ first: "tie", second: "tie" });
+  });
   it("expected utility is computed correctly", () => {
     const p = DECISION_PRESETS.investment;
     expect(expectedValue(p, 0)).toBeCloseTo(0.3 * 120 + 0.5 * 30 + 0.2 * -80);

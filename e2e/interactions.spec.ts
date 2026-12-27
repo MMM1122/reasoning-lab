@@ -3068,6 +3068,34 @@ test("the Multi-Agent Lab eliminates dominated strategies step by step and runs 
   await expect(rm.locator("[data-rm-steps] tbody tr").nth(1)).toContainText("(0.50, 0.50)(0.00, 1.00)(-1.00, -1.00)(0.00, 2.00)");
 });
 
+test("the Decision Theory Lab builds a utility function from standard gambles and shows the Allais choices", async ({ page }) => {
+  await page.goto("/decision");
+  const sg = page.locator("[data-decision-gamble]");
+  await sg.getByRole("button", { name: "Bonds", exact: true }).click();
+  await sg.getByRole("button", { name: "Commit & reveal" }).first().click();
+  await expect(sg.getByText(/^Correct\./).first()).toBeVisible();
+  const view = sg.locator("[data-gamble-eu]");
+  await expect(view).toHaveAttribute("data-gamble-shape", "neutral");
+  await expect(view).toHaveAttribute("data-gamble-best", "Stocks");
+  await expect(view).toHaveAttribute("data-gamble-eu", "0.575|0.532|0.450");
+  await sg.getByRole("button", { name: "Square-root answers" }).click();
+  await expect(view).toHaveAttribute("data-gamble-eu", "0.670|0.729|0.670");
+  await expect(view).toHaveAttribute("data-gamble-best", "Bonds");
+  await expect(view).toHaveAttribute("data-gamble-shape", "averse");
+  await sg.getByLabel("p for a sure 25").fill("0.3");
+  await expect(view.locator("[data-gamble-nonmonotone]")).toBeVisible();
+  await expect(sg.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Utility from the standard gambles");
+
+  const al = sg.locator("[data-decision-allais]");
+  await al.getByRole("button", { name: "No, none at all" }).click();
+  await al.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(al.getByText(/^Correct\./)).toBeVisible();
+  await expect(al.locator("[data-allais]")).toHaveAttribute("data-allais", "1B|2B");
+  await al.getByLabel("u = U($1M)").fill("0.95");
+  await expect(al.locator("[data-allais]")).toHaveAttribute("data-allais", "1A|2A");
+  await expect(al.locator("[data-allais]")).toContainText("EU(1A) − EU(1B) = 0.0045 and EU(2A) − EU(2B) = 0.0045");
+});
+
 test("the Decision Theory Lab prices an imperfect test next to perfect information", async ({ page }) => {
   await page.goto("/decision");
   const ev = page.locator("[data-decision-evsi]");
