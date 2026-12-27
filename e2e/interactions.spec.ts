@@ -4859,3 +4859,20 @@ test("the Search Lab shows the linear-conflict heuristic on a board you can slid
   await expect(lab.locator("[data-lc-table]")).toHaveAttribute("data-lc-table", "8:14.2/9.8/9.8/9.8 12:66/17.7/15.5/15.5 16:459.1/123.9/78.2/77.1 20:2646.8/345.4/170.5/168.7 24:12228.2/791.8/398/387.2");
   await expect(lab.locator("[data-lc-stats]")).toHaveAttribute("data-lc-stats", "misplaced:0/0/0.3311/79 manhattan:0/0/0.642/2351 linear:0/0/0.6924/2914 pairwise:7/1800/0.6945/2989");
 });
+
+test("the Bayesian Lab learns the machine's HMM with Baum–Welch", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bw-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bw]");
+  await expect(ex).toHaveAttribute("data-bw", "200|near|79|79|-103.025|0.968|0.489");
+  await ex.getByRole("combobox", { name: /^starting guess/ }).selectOption("identical");
+  await expect(ex).toHaveAttribute("data-bw", "200|identical|2|2|-109.050|0.500|0.235");
+  await ex.getByRole("combobox", { name: /^checks observed/ }).selectOption("1000");
+  await ex.getByRole("combobox", { name: /^starting guess/ }).selectOption("swapped");
+  await expect(ex).toHaveAttribute("data-bw", "1000|swapped|124|124|-581.850|0.826|0.140");
+  await lab.getByRole("button", { name: "The states stay identical for ever", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bw-table]")).toHaveAttribute("data-bw-table", /^50near:158\/-27\.058 .* 200identical:2\/-109\.05 .* 1000random1:1000\/-612\.529 .* 1000identical:2\/-612\.549$/);
+});

@@ -2477,6 +2477,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Only θ changes: the prior and the sensitivity stay at 0.01 and 0.9, and one positive test is the only evidence.", "只有 θ 改变：先验和灵敏度仍为 0.01 和 0.9，唯一的证据是一次阳性检测。"),
     misconception: B("A posterior responds to a CPT entry in proportion to how far the entry moves. It is a ratio of two linear functions of the entry, so the same change of 0.03 matters far more for a small false-positive rate than for a large sensitivity.", "后验对条件概率表项的反应与该表项变动的幅度成正比。实际上后验是该表项的两个线性函数之比，所以同样 0.03 的变化，对小的假阳性率比对大的灵敏度重要得多。"),
   },
+  {
+    id: "bayesian-36",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "An E step of Baum–Welch on the machine's checks gives, under the current guess, an expected 40.0 hours in the Faulty state, during which an expected 25.0 checks failed. What does the M step set P(check fails | Faulty) to?",
+      "在机器的检查数据上做 Baum–Welch 的 E 步，在当前猜测下得到：在故障状态的期望小时数为 40.0，其间检查未通过的期望次数为 25.0。M 步把 P(检查未通过 | 故障) 设为多少？",
+    ),
+    answer: 0.625,
+    why: B(
+      "The M step treats expected counts as if they had been observed: P(fail | Faulty) = expected failed checks while Faulty ÷ expected hours Faulty = 25.0 / 40.0 = 0.625. The expected counts are sums over hours of the smoothed probability of being Faulty, so they need not be whole numbers.",
+      "M 步把期望计数当作观察到的计数：P(未通过 | 故障) = 故障时未通过检查的期望次数 ÷ 故障的期望小时数 = 25.0 / 40.0 = 0.625。期望计数是各小时处于故障状态的平滑概率之和，所以不必是整数。",
+    ),
+    whyNot: B(
+      "0.375 is P(pass | Faulty). 1.6 divides the wrong way round. 0.6 is the true value, which Baum–Welch does not know; it only sees the counts its current guess implies.",
+      "0.375 是 P(通过 | 故障)。1.6 是除反了。0.6 是真实值，Baum–Welch 并不知道它；它只看到当前猜测所蕴含的计数。",
+    ),
+    assumption: B("The counts come from forward–backward under the current parameters, and the M step is maximum likelihood with no prior.", "这些计数来自当前参数下的前向–后向算法，M 步是不带先验的最大似然。"),
+    misconception: B("EM needs the hidden states to count with. It never sees them: it counts with each state's probability at each hour and re-estimates from those soft counts, which is why it can settle on a wrong local optimum.", "EM 需要隐藏状态才能计数。它从来看不到隐藏状态：它用每个小时每个状态的概率来计数，再从这些软计数重新估计，这也是它可能停在错误的局部最优的原因。"),
+  },
 
 
 

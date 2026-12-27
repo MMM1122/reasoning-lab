@@ -11,6 +11,7 @@ import { HmmLab } from "./HmmLab";
 import { ParticleFilter } from "./ParticleFilter";
 import { KalmanLab } from "./KalmanLab";
 import { SmoothingLab } from "./SmoothingLab";
+import { BaumWelchLab } from "./BaumWelchLab";
 import { LearnCpt } from "./LearnCpt";
 import { StructureLab } from "./StructureLab";
 import { CptSensitivityLab } from "./CptSensitivityLab";
@@ -128,6 +129,7 @@ export function BayesPage() {
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Reasoning over time: filtering in a hidden Markov model", "随时间推理：隐马尔可夫模型中的滤波")}</h3>
         <HmmLab />
         <SmoothingLab />
+        <BaumWelchLab />
         <ParticleFilter />
         <KalmanLab />
         <LearnCpt />

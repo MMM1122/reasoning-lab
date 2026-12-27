@@ -25,6 +25,7 @@ import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
 import { countColourings } from "@/lib/algorithms/symmetry";
 import { posteriorAt, sensitivity } from "@/lib/algorithms/cptSensitivity";
 import { solveMdpLp } from "@/lib/algorithms/mdpLp";
+import { mStep, TRUE_HMM } from "@/lib/algorithms/baumWelch";
 import { exactDistances, linearConflict } from "@/lib/algorithms/linearConflict";
 import { bestReport, expectedScore as scoreExpected } from "@/lib/algorithms/scoringRules";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
@@ -934,6 +935,11 @@ describe("question bank", () => {
     it("search-24: a linear-conflict value", () => {
       expect(linearConflict("132465780")).toBe(ans("search-24"));
       expect(exactDistances().get("132465780")!).toBeGreaterThanOrEqual(ans("search-24"));
+    });
+    it("bayesian-36: one M-step re-estimate from expected counts", () => {
+      const h = mStep(TRUE_HMM, { logLik: 0, gamma: [[0.5, 0.5]], transCounts: [[30, 3], [3, 34]], emitCounts: [[27, 3], [15, 25]] });
+      expect(h.emit[1][1]).toBeCloseTo(ans("bayesian-36"), 12);
+      expect(h.emit[1][0]).toBeCloseTo(0.375, 12);
     });
     it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
       const r = solveMdpLp(presetMDP("discount"));

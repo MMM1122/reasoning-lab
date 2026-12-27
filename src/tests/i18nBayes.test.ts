@@ -4,6 +4,7 @@ import { leftovers, visible } from "./zhRender";
 import { HmmDriftChart, HmmLab, HmmStepView } from "@/labs/bayesian/HmmLab";
 import { ParticleErrorChart, ParticleFilter, ParticleRun } from "@/labs/bayesian/ParticleFilter";
 import { SmoothExplorer, SmoothingLab } from "@/labs/bayesian/SmoothingLab";
+import { BaumWelchLab, BwExplorer, BwTable } from "@/labs/bayesian/BaumWelchLab";
 import { filter, machineHMM, MACHINE_SEQUENCE } from "@/lib/algorithms/hmm";
 import { CountTable, LearnCpt, LearnCurveView } from "@/labs/bayesian/LearnCpt";
 import { NoisyOrExplorer, NoisyOrLab, NoisyOrTable } from "@/labs/bayesian/NoisyOrLab";
@@ -339,5 +340,16 @@ describe("CPT sensitivity in Chinese mode", () => {
     expect(intro).toContain("敏感性（sensitivity analysis）");
     for (const initialPreset of SENS_PRESETS) for (const initialEntry of [0, 1, 2, 3, 4]) expect(leftovers(visible(createElement(CptSensExplorer, { initialPreset, initialEntry })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(CptSensTable)), keep)).toEqual([]);
+  }, 60000);
+});
+
+describe("Baum–Welch in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from formal names", () => {
+    const keep = new Set(["Baum", "Welch", "EM", "E", "M", "P", "ln", "A", "B"]);
+    const intro = visible(createElement(BaumWelchLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("期望最大化（expectation–maximisation，EM）");
+    for (const initialT of [50, 1000]) for (const initialStart of ["near", "identical", "random1"] as const) expect(leftovers(visible(createElement(BwExplorer, { initialT, initialStart, initialIter: 1 })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(BwTable)), keep)).toEqual([]);
   }, 60000);
 });
