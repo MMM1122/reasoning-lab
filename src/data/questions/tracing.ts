@@ -1124,6 +1124,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The intervention is free and always works, and both values are measured against the best policy of the original network.", "干预免费且总能奏效，两个价值都以原网络中最好的策略为基准来衡量。"),
     misconception: B("Knowing a variable's value is as good as being able to choose it. Knowing lets you respond to the value; choosing lets you pick the best one.", "知道一个变量的值和能够选择它一样好。知道只能让你对这个值作出反应；选择则能让你挑最好的那个。"),
   },
+  {
+    id: "decision-14",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "Treating costs 10 whatever happens; not treating costs 100 if the patient is sick and 0 if not. P(sick) = 0.04. A test is right with probability 0.8 for sick and healthy patients alike. What is the value of information of one test, the expected utility of deciding after its result minus that of deciding now, before paying for the test? (Two decimals.)",
+      "无论如何治疗都花费 10；不治疗时，病人患病花费 100，否则为 0。P(患病) = 0.04。测试对患病和健康的病人都以概率 0.8 给出正确结果。一次测试的信息价值是多少，即看到结果后再决定的期望效用减去现在就决定的期望效用，不计测试费用？（保留两位小数。）",
+    ),
+    answer: 0.96,
+    why: B(
+      "Now: EU(treat) = −10 and EU(wait) = −100 × 0.04 = −4, so wait, −4. P(positive) = 0.04 × 0.8 + 0.96 × 0.2 = 0.224. After a positive, P(sick) = 0.032 / 0.224 ≈ 0.143, so waiting costs 14.3 and treating (−10) is better. After a negative, P(sick) = 0.008 / 0.776 ≈ 0.0103, so wait, −1.03. Deciding after the result: 0.224 × (−10) + 0.776 × (−1.03) = −2.24 − 0.80 = −3.04. The value is −3.04 − (−4) = 0.96.",
+      "现在：EU(治疗) = −10，EU(等待) = −100 × 0.04 = −4，所以等待，−4。P(阳性) = 0.04 × 0.8 + 0.96 × 0.2 = 0.224。阳性后 P(患病) = 0.032 / 0.224 ≈ 0.143，等待花费 14.3，治疗（−10）更好。阴性后 P(患病) = 0.008 / 0.776 ≈ 0.0103，所以等待，−1.03。看到结果后再决定：0.224 × (−10) + 0.776 × (−1.03) = −2.24 − 0.80 = −3.04。价值为 −3.04 − (−4) = 0.96。",
+    ),
+    whyNot: B(
+      "Any answer above 3.6 is impossible: with perfect information you would treat only the sick, EU = −0.04 × 10 = −0.4, so even a perfect test is worth only 3.6. 0 would be right if no result could change the decision, as at P(sick) = 0.02, where a positive only raises it to 7.5%; 0 is also what you get by forgetting to switch to treatment after a positive: 0.224 × (−14.3) + 0.776 × (−1.03) = −4.",
+      "任何超过 3.6 的答案都不可能：有完全信息时只治疗患病者，EU = −0.04 × 10 = −0.4，所以即使完美的测试也只值 3.6。如果没有结果能改变决定，答案才是 0，就像 P(患病) = 0.02 时，阳性只把它升到 7.5%；阳性后忘了改为治疗也会得到 0：0.224 × (−14.3) + 0.776 × (−1.03) = −4。",
+    ),
+    assumption: B("Risk-neutral utilities, and the decision after each result is the best one for the updated probability.", "效用为风险中性，每个结果之后的决定都是对更新后概率的最佳决定。"),
+    misconception: B("A test is worth something whenever it is informative. It is worth something only if some result would change what you do; here a positive result switches the decision to treatment.", "只要测试有信息量就有价值。实际上只有当某个结果会改变你的行动时它才有价值；这里阳性结果把决定改为治疗。"),
+  },
 
 
   /* ---------------- Planning ---------------- */

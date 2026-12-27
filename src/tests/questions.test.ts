@@ -18,6 +18,7 @@ import { dlChoose, openLines } from "@/lib/algorithms/depthLimited";
 import { isTabu, type TabuEntry } from "@/lib/algorithms/tabu";
 import { initialRelations, joinRelations, project } from "@/lib/algorithms/cspElim";
 import { factsOf, tryHorizon } from "@/lib/algorithms/planCsp";
+import { actNow, oneTestValue } from "@/lib/algorithms/voiSequence";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
@@ -756,6 +757,12 @@ describe("question bank", () => {
       const g = makeGame(["A", "B", "C"], (s) => (s.length ? Math.max(...s.map((i) => [1, 4, 5][i])) : 0), "cost", [1, 4, 5]);
       expect(shapley(g)[2]).toBeCloseTo(17 / 6, 12);
       expect(Math.abs(shapley(g)[2] - ans("multi-agent-18"))).toBeLessThan(0.01);
+    });
+    it("decision-14: the value of one test at P(sick) = 0.04", () => {
+      expect(actNow(0.04)).toBeCloseTo(-4, 12);
+      expect(oneTestValue(0.04, 0.8)).toBeCloseTo(ans("decision-14"), 9);
+      // the perfect-information bound: knowing the disease costs 10 only when sick
+      expect(-0.04 * 10 - actNow(0.04)).toBeCloseTo(3.6, 12);
     });
     it("decision-13: one value of control", () => {
       const p = { ...TEST_TREAT, prior: 0.2 };

@@ -6,6 +6,7 @@ import { AllaisBlock, AllaisView, GambleView, StandardGamble, AVERSE_PS } from "
 import { DECISION_PRESETS, elicitedUtility, sampleInformation } from "@/lib/algorithms/decision";
 import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/DecisionNetwork";
 import { ControlExplorer, ControlLab, ControlTable } from "@/labs/decision/ControlLab";
+import { VoiExplorer, VoiSequenceLab, VoiTable } from "@/labs/decision/VoiSequenceLab";
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
 import { SensExplorer, SensitivityLab, SensTable } from "@/labs/decision/SensitivityLab";
@@ -121,5 +122,19 @@ describe("value of control in Chinese mode", () => {
     const table = visible(createElement(ControlTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("两者之差总是 30 × P(患病)");
+  });
+});
+
+describe("myopic value of information in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["P", "EU", "E", "N", "c", "a"]);
+    const intro = visible(createElement(VoiSequenceLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("信息价值（value of information）");
+    for (const [initialPrior, initialCost] of [[0.04, 1], [0.3, 1], [0.08, 0.5], [0.01, 2]]) expect(leftovers(visible(createElement(VoiExplorer, { initialPrior, initialCost })), keep)).toEqual([]);
+    expect(visible(createElement(VoiExplorer))).toContain("所以短视的智能体立即停下");
+    const table = visible(createElement(VoiTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("多得 1.78");
   });
 });

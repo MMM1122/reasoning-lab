@@ -44,6 +44,8 @@ import { hurwiczCurve, hurwiczSegments, IGNORANCE_PROBLEMS, IGNORANCE_RULES, ign
 import { best as bestOf, inputRange, sensitivityRows, sensProblem, sweep as sensSweep, threshold as sensTh, values as evs, withInput } from "@/lib/algorithms/oneWay";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
+import { actNow, expectedTests, myopicPolicy, oneTestValue, optimalPolicy, testOutcome, voiTable } from "@/lib/algorithms/voiSequence";
+import { VOI_RECORDED } from "@/labs/decision/VoiSequenceLab";
 import { allPolicies, backward, controlEU, controlTable, costSweep, outcomes, perfectInfoEU, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { PREDICT_RATIOS } from "@/labs/logic/PhaseTransition";
@@ -1133,6 +1135,51 @@ describe("move ordering for alpha-beta on tic-tac-toe", () => {
   it("the recorded totals are what the searches produce", () => {
     expect(orderTable()).toEqual(ORDER_RECORDED);
   }, 120000);
+});
+
+describe("myopic and non-myopic value of information", () => {
+  it("test results update by Bayes' rule and average back to the prior", () => {
+    for (const b of [0.02, 0.3, 0.7]) {
+      const o = testOutcome(b, 0.8);
+      expect(o.pPos * o.pos + (1 - o.pPos) * o.neg).toBeCloseTo(b, 12);
+    }
+    expect(testOutcome(0.04, 0.8)).toMatchObject({ pPos: expect.closeTo(0.224, 12), pos: expect.closeTo(0.032 / 0.224, 12) });
+    expect(oneTestValue(0.04, 0.8)).toBeCloseTo(0.96, 12);
+    // a single test from 2% cannot change the decision, so it is worth nothing
+    expect(oneTestValue(0.02, 0.8)).toBeCloseTo(0, 12);
+  });
+  it("the optimal plan is never worse than myopic or no tests, and equals the best over all plans for two tests", () => {
+    for (const p of [0.01, 0.04, 0.1, 0.3, 0.6]) for (const c of [0.2, 1, 3]) for (const n of [1, 2, 3]) {
+      const o = optimalPolicy(p, n, 0.8, c).value;
+      expect(o).toBeGreaterThanOrEqual(myopicPolicy(p, n, 0.8, c).value - 1e-12);
+      expect(o).toBeGreaterThanOrEqual(actNow(p) - 1e-12);
+    }
+    // brute force over every plan with at most two tests: test or not, then for each result test or not, then act best
+    const p = 0.04, c = 1, a = 0.8;
+    const act = (b: number) => actNow(b);
+    const after = (b: number, more: boolean) => {
+      if (!more) return act(b);
+      const o = testOutcome(b, a);
+      return -c + o.pPos * act(o.pos) + (1 - o.pPos) * act(o.neg);
+    };
+    const o = testOutcome(p, a);
+    let best = act(p);
+    for (const morePos of [false, true]) for (const moreNeg of [false, true]) best = Math.max(best, -c + o.pPos * after(o.pos, morePos) + (1 - o.pPos) * after(o.neg, moreNeg));
+    expect(optimalPolicy(p, 2, a, c).value).toBeCloseTo(best, 12);
+  });
+  it("at 4% with tests costing 1 the myopic agent does not test while the optimal plan tests, and again after a positive", () => {
+    const m = myopicPolicy(0.04, 3, 0.8, 1);
+    expect(m.choice).toBe("wait");
+    const o = optimalPolicy(0.04, 3, 0.8, 1);
+    expect(o.choice).toBe("test");
+    expect(o.pos!.choice).toBe("test");
+    expect(o.neg!.choice).toBe("wait");
+    expect(expectedTests(o)).toBeCloseTo(1.224, 12);
+  });
+  it("the recorded table is what the policies produce", () => {
+    const r3 = (x: number) => Math.round(x * 1000) / 1000 + 0;
+    expect(voiTable().map((r) => [r.prior, r.cost, r3(r.none), r3(r.myopic), r3(r.optimal), r3(r.myopicTests), r3(r.optimalTests)])).toEqual(VOI_RECORDED);
+  });
 });
 
 describe("the tiger POMDP", () => {

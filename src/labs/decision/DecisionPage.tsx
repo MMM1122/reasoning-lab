@@ -12,6 +12,7 @@ import { ControlLab } from "./ControlLab";
 import { MautLab } from "./MautLab";
 import { SensitivityLab } from "./SensitivityLab";
 import { IgnoranceLab } from "./IgnoranceLab";
+import { VoiSequenceLab } from "./VoiSequenceLab";
 import { DECISION_PRESETS, bestAction } from "@/lib/algorithms/decision";
 
 export function DecisionPage() {
@@ -72,6 +73,7 @@ export function DecisionPage() {
         <StandardGamble />
         <DecisionNetwork />
         <ControlLab />
+        <VoiSequenceLab />
         <MautLab />
         <SensitivityLab />
         <IgnoranceLab />

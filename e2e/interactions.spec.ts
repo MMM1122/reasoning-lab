@@ -4649,3 +4649,20 @@ test("the Planning Lab plans by solving a CSP for each horizon", async ({ page }
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-plancsp-table]")).toHaveAttribute("data-plancsp-table", "sussman:3/51/86/126/49 robot:2/17/26/23/6 key:6/62/93/159/292 delivery:6/83/145/1475/1238");
 });
+
+test("the Decision Lab compares myopic and planned sequences of tests", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-voiseq-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-voiseq]");
+  await expect(ex).toHaveAttribute("data-voiseq", "0.04|0.80|1.0|3|-4.000|-4.000|-3.304|1.224");
+  const slider = ex.getByRole("slider", { name: "P(sick)", exact: true });
+  await expect(async () => {
+    await slider.fill("0.3");
+    await expect(ex).toHaveAttribute("data-voiseq", "0.30|0.80|1.0|3|-10.000|-10.000|-8.220|1.620", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Yes: a planned sequence is worth more than it costs", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-voiseq-table]")).toHaveAttribute("data-voiseq-table", "0.02@0.5 0.08@0.5 0.15@0.5 0.3@0.5 0.04@1 0.15@1 0.3@1 0.08@2 0.3@2");
+});
