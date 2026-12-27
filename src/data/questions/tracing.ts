@@ -349,6 +349,27 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Two tiles in the wrong order anywhere on the board add 2. They only force extra moves when both are already in their goal line: then one must step out and back, which Manhattan distance never counts.", "棋盘上任意两个顺序错误的棋子都要加 2。只有当两者都已在目标行或列中时才会迫使额外移动：其中一个必须离开再回来，而曼哈顿距离从不计入这两步。"),
   },
   {
+    id: "search-25",
+    module: "search",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    prompt: B(
+      "Depth-first branch and bound has already found a solution of cost 12, so its bound is 12. Its stack holds six paths that do not end at a goal, given as (g, h) with an admissible h: (4, 7), (6, 6), (9, 2), (2, 12), (8, 5) and (5, 6). Checked against the current bound, how many of the six are pruned?",
+      "深度优先分支定界已经找到一个代价为 12 的解，所以它的界是 12。它的栈中有六条不以目标结尾的路径，以 (g, h) 给出，h 可采纳：(4, 7)、(6, 6)、(9, 2)、(2, 12)、(8, 5) 和 (5, 6)。用当前的界检查，六条中有几条被剪掉？",
+    ),
+    answer: 3,
+    why: B(
+      "A path is pruned when f = g + h is not below the bound. The f values are 11, 12, 11, 14, 13 and 11. Three of them, 12, 14 and 13, are at or above 12, so (6, 6), (2, 12) and (8, 5) are pruned. The other three, with f = 11, are expanded; if one of them leads to a solution cheaper than 12, the bound drops and paths still waiting may be pruned too.",
+      "当 f = g + h 不小于界时剪掉路径。f 值依次是 11、12、11、14、13、11。其中 12、14、13 三个不小于 12，所以剪掉 (6, 6)、(2, 12) 和 (8, 5)。另外三条 f = 11，会被扩展；如果其中一条通向比 12 便宜的解，界就会下降，仍在等待的路径也可能被剪掉。",
+    ),
+    whyNot: B(
+      "2 prunes only f above 12 and keeps (6, 6), but with an admissible h its solutions cost at least 12 and cannot beat the one already held. 0 compares g alone with the bound, which prunes nothing here and loses the point of the heuristic. 1 compares h alone with the bound. 6 prunes everything once a solution exists, but a path with f = 11 may still lead to a solution of cost 11.",
+      "2 只剪掉 f 大于 12 的路径而保留了 (6, 6)，但 h 可采纳时它下面的解代价至少为 12，不可能胜过已有的解。0 只拿 g 和界比较，这里什么也剪不掉，也失去了启发式的作用。1 只拿 h 和界比较。6 认为一旦有了解就全部剪掉，但 f = 11 的路径仍可能通向代价 11 的解。",
+    ),
+    assumption: B("h never overestimates, so f is a lower bound on the cost of every solution below a path, and only a strictly cheaper solution is worth finding.", "h 从不高估，所以 f 是一条路径下面任何解代价的下界，而只有严格更便宜的解才值得寻找。"),
+    misconception: B("A path is only hopeless once its cost so far reaches the bound. With an admissible heuristic it is hopeless as soon as g + h reaches the bound, long before g does; that is what makes the heuristic prune.", "一条路径只有在已花代价达到界时才没有希望。启发式可采纳时，只要 g + h 达到界它就没有希望了，远在 g 达到之前；正是这一点让启发式能够剪枝。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

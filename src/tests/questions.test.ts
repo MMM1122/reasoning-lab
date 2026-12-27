@@ -937,6 +937,13 @@ describe("question bank", () => {
       expect(1 - scoreExpected("quadratic", 0.7, 1)).toBeCloseTo(0.3, 12);
       expect(bestReport("quadratic", 0.7).first).toBeCloseTo(0.7, 12);
     });
+    it("search-25: the paths a bound of 12 prunes", () => {
+      // (g, h) of the six paths in the prompt; depth-first branch and bound drops a path when g + h is not below the bound
+      const paths = [[4, 7], [6, 6], [9, 2], [2, 12], [8, 5], [5, 6]];
+      expect(paths.filter(([g, h]) => g + h >= 12).length).toBe(ans("search-25"));
+      // the bound is the cost of a solution already found, so a path whose f equals it cannot improve on it
+      expect(paths.filter(([g, h]) => g + h > 12).length).not.toBe(ans("search-25"));
+    });
     it("search-24: a linear-conflict value", () => {
       expect(linearConflict("132465780")).toBe(ans("search-24"));
       expect(exactDistances().get("132465780")!).toBeGreaterThanOrEqual(ans("search-24"));

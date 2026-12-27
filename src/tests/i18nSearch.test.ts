@@ -6,6 +6,7 @@ import { LrtaChart, LrtaExplorer, LrtaLab } from "@/labs/search/LrtaLab";
 import { AndOrExplorer, AndOrLab, AndOrTable } from "@/labs/search/AndOrLab";
 import { MemoryTable, RbfsExplorer, RbfsLab } from "@/labs/search/RbfsLab";
 import { SmaExplorer, SmaStarLab, SmaTable } from "@/labs/search/SmaStarLab";
+import { BnbExplorer, BnbLab, BnbTable } from "@/labs/search/BnbLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { beamSearch } from "@/lib/algorithms/beam";
@@ -115,4 +116,17 @@ describe("linear conflict in Chinese mode", () => {
     expect(leftovers(visible(createElement(ConflictExplorer, { initialBoard: "123456708" })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(ConflictTable)), keep)).toEqual([]);
   }, 60000);
+});
+
+describe("depth-first branch and bound in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["DFBnB", "IDA", "A"]);
+    const intro = visible(createElement(BnbLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("深度优先分支定界（depth-first branch and bound）");
+    for (const initialSeed of [1, 3, 5]) for (const initialStep of [0, 1, 2, 5, 12, 999]) expect(leftovers(visible(createElement(BnbExplorer, { initialSeed, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(BnbTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("它平均找到 17.5 个解");
+  });
 });

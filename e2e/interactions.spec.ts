@@ -4975,3 +4975,25 @@ test("the Logic Lab eliminates variables with Davis–Putnam and compares it wit
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-dp-table]")).toHaveAttribute("data-dp-table", "random-2:311.3/30.1/7.3 random-4.26:9287.6/1782.4/10.8 random-6:21991.7/8165.3/10.2 php-4-3:177/55/10 php-5-4:7338/510/70 php-6-5:71765/6885/518 chain-30:29/29/0");
 });
+
+test("the Search Lab runs depth-first branch and bound and compares it with A* and IDA*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-bnb-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bnb]");
+  await expect(ex).toHaveAttribute("data-bnb", "1|natural|h|1/21|inf|8|10|6");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("4");
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("5");
+    await expect(ex).toHaveAttribute("data-bnb", "1|natural|h|5/21|20|8|10|6", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Solution 0→1→3→7→15 with cost 20", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^children tried/ }).selectOption("cheapest");
+  await expect(ex).toHaveAttribute("data-bnb", "1|cheapest|h|1/9|inf|8|4|4");
+  await ex.getByRole("checkbox", { name: "heuristic h = remaining depth" }).uncheck();
+  await expect(ex).toHaveAttribute("data-bnb", "1|cheapest|0|1/11|inf|8|5|5");
+  await lab.getByRole("button", { name: "Within about 1.5 times A*'s count, while holding far fewer nodes", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bnb-table]")).toHaveAttribute("data-bnb-table", "dfbnb-h0:533.6/31 dfbnb:228.3/31 dfbnb-cheapest:102.4/31 astar:79.2/238.6 ida:216.7/10");
+});

@@ -16,6 +16,7 @@ import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
 import { SmaStarLab } from "./SmaStarLab";
+import { BnbLab } from "./BnbLab";
 import { AndOrLab } from "./AndOrLab";
 import { LrtaLab } from "./LrtaLab";
 
@@ -197,6 +198,7 @@ export function SearchPage() {
         <LinearConflictLab />
         <RbfsLab />
         <SmaStarLab />
+        <BnbLab />
         <LrtaLab />
         <AndOrLab />
       </Section>
