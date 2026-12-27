@@ -3242,6 +3242,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The confidence bonus depends only on how often the arm was played. In LinUCB it depends on the direction of the current context: an arm played often in other contexts can still have a large bonus in a new direction.", "置信奖励项只取决于该臂被选了多少次。在 LinUCB 中它取决于当前情境的方向：在其他情境中经常被选的臂，在一个新方向上仍可能有很大的奖励项。"),
   },
   {
+    id: "reinforcement-31",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    prompt: B(
+      "One-step actor-critic on the switched corridor, γ = 1, reward −1 per step. The actor is π(right) = σ(z) with a single parameter z, currently z = 0. The critic's values are V(start) = −12, V(reversed) = −10, V(last) = −6. In the reversed cell the agent moves left, which takes it to the last cell. With actor step size α = 0.1, what is π(right) after the actor's update? Give three decimals.",
+      "在动作颠倒的走廊上做一步演员-评论者（actor-critic），γ = 1，每步奖励 −1。行动者为 π(right) = σ(z)，只有一个参数 z，目前 z = 0。评论者的价值为 V(start) = −12、V(reversed) = −10、V(last) = −6。智能体在反向格子里向左移动，因而到达最后一格。行动者步长 α = 0.1，行动者更新后 π(right) 是多少？保留三位小数。",
+    ),
+    answer: 0.463,
+    tolerance: 0.001,
+    why: B(
+      "The TD error is δ = r + V(s′) − V(s) = −1 + (−6) − (−10) = 3: the move did better than the critic expected. The action was left, and ∂ ln π(left)/∂z = −π(right) = −0.5. So z ← 0 + 0.1 × 3 × (−0.5) = −0.15, and π(right) = σ(−0.15) = 1 / (1 + e^0.15) = 0.463. Left became more likely, as a positive δ should make it.",
+      "TD 误差为 δ = r + V(s′) − V(s) = −1 + (−6) − (−10) = 3：这一步比评论者预期的好。动作是向左，而 ∂ ln π(left)/∂z = −π(right) = −0.5。所以 z ← 0 + 0.1 × 3 × (−0.5) = −0.15，π(right) = σ(−0.15) = 1 / (1 + e^0.15) = 0.463。向左变得更可能，这正是正的 δ 应有的效果。",
+    ),
+    whyNot: B(
+      "0.537 gets the sign of the gradient wrong and makes right more likely after a good move left. 0.587 uses r + V(s′) = −7 without subtracting V(s), so a good move looks bad. 0.426 moves two separate preferences by ±0.15 each, which is the two-parameter softmax, not this one-parameter policy. 0.5 assumes the actor waits for the end of the episode, as REINFORCE does.",
+      "0.537 弄错了梯度的符号，在向左的好移动之后反而让向右更可能。0.587 用了 r + V(s′) = −7 而没有减去 V(s)，于是好的移动看起来是坏的。0.426 把两个独立的偏好各移动 ±0.15，那是两参数的 softmax，不是这个单参数策略。0.5 以为行动者像 REINFORCE 一样要等到回合结束。",
+    ),
+    assumption: B("The critic's values are taken as given for this step; the actor's update uses the TD error computed before the critic's own update.", "这一步把评论者的价值视为已知；行动者的更新使用评论者自身更新之前算出的 TD 误差。"),
+    misconception: B("A negative reward always makes the action less likely. In actor-critic what matters is the TD error, the reward relative to what the critic expected: a step that costs 1 but lands somewhere much better than expected is reinforced.", "负奖励总会让动作变得更不可能。在演员-评论者中，起作用的是 TD 误差，即相对于评论者预期的奖励：一步代价为 1，但落到比预期好得多的地方，就会被强化。"),
+  },
+  {
     id: "reinforcement-30",
     module: "reinforcement",
     kind: "numeric",

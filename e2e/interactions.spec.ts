@@ -5238,3 +5238,24 @@ test("the Logic Lab rewrites the program with magic sets and derives only releva
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-magic-table]")).toHaveAttribute("data-magic-table", "l4:9/2/0/32 l8:35/9/0/268 l16:135/35/0/2024 l32:527/135/0/15376 d4:9/2/1/26 d8:35/9/1/200 d16:135/35/1/2272 d32:527/135/1/33024");
 });
+
+test("the Reinforcement Lab runs actor-critic and shows an aliased critic going wrong", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Policy gradient", exact: true }).click();
+  const lab = page.locator("[data-ac-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ac]");
+  await expect(ex).toHaveAttribute("data-ac", "cells|33001|1|94|0.051|0.574,0.999");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("499");
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("500");
+    await expect(ex).toHaveAttribute("data-ac", "cells|33001|500|19|0.574|0.574,0.999", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: "inspect critic" }).selectOption("aliased");
+  await expect(ex).toHaveAttribute("data-ac", "aliased|33001|500|1985|0.999|0.574,0.999");
+  await expect(ex.getByText("so right keeps being reinforced", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "It drifts towards always moving right and gets stuck", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ac-table]")).toHaveAttribute("data-ac-table", "reinforce:-43.82/-19.55/-12.26 baseline:-13.85/-11.79/-11.82 cells:-11.69/-11.67/-11.67 aliased:-22.65/-2130.79/-152122.95");
+});

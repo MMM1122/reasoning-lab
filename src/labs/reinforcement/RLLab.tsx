@@ -25,6 +25,7 @@ import { GradientBandit } from "./GradientBandit";
 import { AdversarialBandit } from "./AdversarialBandit";
 import { ContextualBandit } from "./ContextualBandit";
 import { PolicyGradientLab } from "./PolicyGradientLab";
+import { ActorCriticLab } from "./ActorCriticLab";
 import { ThompsonPredict, ThompsonView } from "./ThompsonView";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
@@ -421,7 +422,12 @@ export function RLTabs() {
             <BatchTdLab />
             <OffPolicyLab />
           </div>
-        ) : tab === "pg" ? <PolicyGradientLab /> : <DynaLab />}</Fade>
+        ) : tab === "pg" ? (
+          <div className="space-y-4">
+            <PolicyGradientLab />
+            <ActorCriticLab />
+          </div>
+        ) : <DynaLab />}</Fade>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement
 import { AdvExplorer, AdversarialBandit, AdvTable } from "@/labs/reinforcement/AdversarialBandit";
 import { ContextualBandit, ContextualExplorer, ContextualTable } from "@/labs/reinforcement/ContextualBandit";
 import { PolicyGradientExplorer, PolicyGradientLab, PolicyGradientTable } from "@/labs/reinforcement/PolicyGradientLab";
+import { ActorCriticExplorer, ActorCriticLab, ActorCriticTable } from "@/labs/reinforcement/ActorCriticLab";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
 import { BatchExplorer, BatchTable, BatchTdLab } from "@/labs/reinforcement/BatchTdLab";
@@ -273,5 +274,18 @@ describe("policy gradient in Chinese mode", () => {
     const table = visible(createElement(PolicyGradientTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("16 倍大的步长");
+  }, 120000);
+});
+
+describe("actor-critic in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["REINFORCE", "J", "p", "V", "r", "s", "z", "A", "TD", "pi", "right", "left", "goal", "delta", "alpha", "qquad", "leftarrow", "frac", "partial", "ln", "actor", "critic"]);
+    const intro = visible(createElement(ActorCriticLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("演员-评论者（actor-critic）");
+    for (const initialCritic of ["cells", "aliased"] as const) for (const initialEpisode of [1, 50, 500]) expect(leftovers(visible(createElement(ActorCriticExplorer, { initialCritic, initialEpisode })), keep)).toEqual([]);
+    const table = visible(createElement(ActorCriticTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("代价是偏差");
   }, 120000);
 });

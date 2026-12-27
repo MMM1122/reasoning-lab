@@ -994,6 +994,12 @@ describe("question bank", () => {
       );
       expect(Math.abs(sc.score - ans("reinforcement-29"))).toBeLessThan(0.001);
     });
+    it("reinforcement-31: one actor-critic update", () => {
+      const delta = -1 + -6 - -10;
+      const z = 0 + 0.1 * delta * -0.5;
+      expect(delta).toBe(3);
+      expect(Math.abs(1 / (1 + Math.exp(-z)) - ans("reinforcement-31"))).toBeLessThan(0.001);
+    });
     it("reinforcement-30: one REINFORCE update of a softmax preference", () => {
       const hR = 0 + 0.1 * -10 * (1 - 0.5),
         hL = 0 + 0.1 * -10 * -0.5;
