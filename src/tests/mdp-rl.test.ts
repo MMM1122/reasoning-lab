@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy, valueIterationInPlace, modifiedPolicyIteration, sweepCosts, bellmanResidual, prioritizedValueIteration, finiteHorizon } from "@/lib/algorithms/mdp";
 import { cheapestKind } from "@/labs/mdp/SweepCosts";
+import { rtdp, rtdpGrid, rtdpInitValues, rtdpOptimal, rtdpStates, rtdpSummary, rtdpTable, settledIndex, RTDP_KEYS, RTDP_STEP_CAP } from "@/lib/algorithms/rtdp";
 import { armPosterior, selectArm, THOMPSON_PRIOR_SD } from "@/lib/algorithms/rl";
 import { averageRegret, THOMPSON_RECORDED } from "@/labs/reinforcement/ThompsonView";
 import { LAMBDA_COLLAPSE_RECORDED } from "@/labs/reinforcement/TraceLab";
@@ -459,6 +460,50 @@ describe("Reinforcement learning", () => {
     expect(Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, Number(v.toFixed(1))]))).toEqual(THOMPSON_RECORDED);
     // the other strategies' runs are unchanged by the new strategy (same seed, same draws)
     expect(averageRegret("epsilon", 1).toFixed(1)).toBe("87.4");
+  });
+  it("RTDP: both starting bounds are upper bounds on V*, trials back up only the states they visit, and the recorded table", () => {
+    for (const k of RTDP_KEYS) {
+      const { m, start } = rtdpGrid(k);
+      const vs = rtdpOptimal(m);
+      for (const init of ["distance", "loose"] as const) {
+        const h = rtdpInitValues(m, init);
+        for (const [r, c] of rtdpStates(m)) expect(h[r][c]).toBeGreaterThanOrEqual(vs[r][c] - 1e-9);
+        const run = rtdp({ m, start }, init, 3, 30);
+        // an upper bound stays an upper bound under backups
+        const last = run.trials[29];
+        for (const [r, c] of rtdpStates(m)) expect(last.V[r][c]).toBeGreaterThanOrEqual(vs[r][c] - 1e-9);
+        // backups counted per visit: the trial paths, minus their final cells, add up to the visit counts
+        let total = 0;
+        for (const tr of run.trials) {
+          expect(tr.path[0]).toEqual(start);
+          const [er, ec] = tr.path[tr.path.length - 1];
+          expect(m.cells[er][ec].terminal || tr.path.length - 1 === RTDP_STEP_CAP).toBe(true);
+          total += tr.path.length - 1;
+        }
+        expect(last.backups).toBe(total);
+        expect(rtdpStates(m).reduce((s, [r, c]) => s + last.visits[r][c], 0)).toBe(total);
+        expect(run.startTrace).toHaveLength(total + 1);
+      }
+    }
+    expect(settledIndex([5, 1, 0.995, 1.02, 1.005, 1.001], 1)).toBe(4);
+    expect(settledIndex([5, 1, 2], 1)).toBeNull();
+    const rows = rtdpTable().map((r) => `${r.key}:${r.init}:${r.states}|${r.viZero}|${r.viBound}|${JSON.stringify(rtdpSummary(r))}`);
+    expect(rows).toEqual([
+      'classic:distance:9|90|72|{"median":65.5,"min":56,"max":83,"settled":20,"neverMin":0,"neverMax":0}',
+      'classic:loose:9|90|252|{"median":312.5,"min":297,"max":526,"settled":20,"neverMin":0,"neverMax":0}',
+      'riskyShortcut:distance:15|360|990|{"median":1418,"min":907,"max":1934,"settled":17,"neverMin":0,"neverMax":0}',
+      'riskyShortcut:loose:15|360|1860|{"median":2265,"min":1941,"max":2764,"settled":13,"neverMin":0,"neverMax":0}',
+      'room:distance:92|1012|644|{"median":64,"min":57,"max":78,"settled":20,"neverMin":74,"neverMax":81}',
+      'room:loose:92|1012|5060|{"median":5455,"min":5309,"max":5577,"settled":20,"neverMin":0,"neverMax":0}',
+    ]);
+    // the prediction's numbers: room, distance bound, seed 1
+    const g = rtdpGrid("room");
+    const run = rtdp(g, "distance", 1);
+    const vs = rtdpOptimal(g.m)[7][0];
+    expect(settledIndex(run.startTrace, vs)).toBe(73);
+    expect(rtdpStates(g.m).filter(([r, c]) => run.trials[99].visits[r][c] === 0)).toHaveLength(81);
+    expect(rtdpInitValues(rtdpGrid("riskyShortcut").m, "distance")[2][0].toFixed(2)).toBe("7.21");
+    expect(rtdpOptimal(rtdpGrid("riskyShortcut").m)[2][0].toFixed(2)).toBe("-0.11");
   });
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };

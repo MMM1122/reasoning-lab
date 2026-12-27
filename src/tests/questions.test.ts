@@ -7,7 +7,8 @@ import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
-import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon } from "@/lib/algorithms/mdp";
+import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon, zeros } from "@/lib/algorithms/mdp";
+import { rtdpBackup } from "@/lib/algorithms/rtdp";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -770,6 +771,18 @@ describe("question bank", () => {
       expect(r.error).toBeCloseTo(0.2, 12);
       expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
       expect(r.alpha).toBeCloseTo(Math.log(2), 12);
+    });
+    it("mdp-15: one RTDP backup", () => {
+      const m = parseGrid(["...", "...", "#.."], {}, { gamma: 0.9, pIntended: 0.8, stepReward: -0.04 });
+      const V = zeros(m);
+      V[1][0] = 0.2;
+      V[0][0] = 0.5;
+      V[1][1] = 0.3;
+      const b = rtdpBackup(m, V, 1, 0);
+      expect(b.action).toBe("N");
+      expect(b.value).toBeCloseTo(0.365, 12);
+      expect(Math.abs(b.value - ans("mdp-15"))).toBeLessThan(0.001);
+      [0.365, 0.239, 0.149, 0.167].forEach((q, i) => expect(b.q[i]).toBeCloseTo(q, 9));
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

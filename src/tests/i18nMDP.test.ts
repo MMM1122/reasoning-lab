@@ -4,6 +4,7 @@ import { leftovers, visible } from "./zhRender";
 import { SweepCostView, SweepCosts } from "@/labs/mdp/SweepCosts";
 import { finiteHorizon, presetMDP, sweepCosts } from "@/lib/algorithms/mdp";
 import { FiniteHorizon, HorizonChart, HorizonGrid } from "@/labs/mdp/FiniteHorizon";
+import { RtdpExplorer, RtdpLab, RtdpTable } from "@/labs/mdp/RtdpLab";
 import { BeliefTracker, TigerPolicyTable, TigerPomdp, TigerValueChart } from "@/labs/mdp/TigerPomdp";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -55,4 +56,20 @@ describe("the tiger POMDP in Chinese mode", () => {
     expect(table).toContain("15 → 5");
     expect(leftovers(visible(createElement(TigerValueChart)), keep)).toEqual([]);
   });
+});
+
+describe("real-time dynamic programming in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["RTDP", "V", "S", "Q", "N", "E", "W", "s", "a", "R", "c", "d", "T", "max_a", "max", "Bellman", "P", "VI"]);
+    const intro = visible(createElement(RtdpLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("实时动态规划（real-time dynamic programming，RTDP）");
+    for (const initialKey of ["classic", "riskyShortcut", "room"] as const)
+      for (const initialInit of ["distance", "loose"] as const) expect(leftovers(visible(createElement(RtdpExplorer, { initialKey, initialInit, initialTrial: 100 })), keep)).toEqual([]);
+    expect(visible(createElement(RtdpExplorer, { initialKey: "room", initialTrial: 100 }))).toContain("92 个状态中有 81 个从未被备份过");
+    expect(visible(createElement(RtdpExplorer, { initialKey: "riskyShortcut", initialTrial: 100 }))).toContain("100 次试验之后，V(start) 与 V*(start) 仍相差超过 0.01");
+    const table = visible(createElement(RtdpTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("5,455 (5,309–5,577)");
+  }, 60000);
 });

@@ -2155,6 +2155,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Listening does not move the tiger, and each observation depends only on the tiger's current side.", "倾听不会让老虎移动，每次观测只取决于老虎当前在哪一侧。"),
     misconception: B("A belief of 70% should only drop a little after one contrary report. How far it moves depends on the likelihood ratio, here 0.85 / 0.15 ≈ 5.7 against the left.", "70% 的信念遇到一次相反报告只该下降一点。它移动多远取决于似然比，这里是 0.85 / 0.15 ≈ 5.7 倍不利于左。"),
   },
+  {
+    id: "mdp-15",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "An RTDP trial reaches a cell with a wall to its south and the edge of the grid to its west. A move goes the intended way with probability 0.8 and slips to each side with probability 0.1; a blocked move leaves the agent where it is. Every move earns −0.04 and γ = 0.9. The current values are 0.2 for this cell, 0.5 for its north neighbour and 0.3 for its east neighbour. What value does the backup give this cell?",
+      "一次 RTDP 试验来到一个格子，它南边是墙，西边是网格边缘。移动以概率 0.8 朝预期方向，以概率 0.1 滑向两侧各一边；被挡住的移动让智能体留在原地。每一步得到 −0.04，γ = 0.9。当前值：这个格子 0.2，北边邻居 0.5，东边邻居 0.3。这次备份给这个格子的值是多少？",
+    ),
+    answer: 0.365,
+    why: B(
+      "Compute Q for every action, then take the largest. North: 0.8 × (−0.04 + 0.9 × 0.5) + 0.1 × (−0.04 + 0.9 × 0.2) for the slip west into the edge + 0.1 × (−0.04 + 0.9 × 0.3) for the slip east = 0.328 + 0.014 + 0.023 = 0.365. East: 0.8 × 0.23 + 0.1 × 0.41 + 0.1 × 0.14 = 0.239. South and west are blocked: 0.149 and 0.167. So V ← 0.365 and the trial moves north (or slips).",
+      "对每个动作算 Q，再取最大。北：0.8 × (−0.04 + 0.9 × 0.5) + 0.1 × (−0.04 + 0.9 × 0.2)（向西滑撞到边缘）+ 0.1 × (−0.04 + 0.9 × 0.3)（向东滑）= 0.328 + 0.014 + 0.023 = 0.365。东：0.8 × 0.23 + 0.1 × 0.41 + 0.1 × 0.14 = 0.239。南和西被挡住：0.149 和 0.167。所以 V ← 0.365，试验向北走（或滑开）。",
+    ),
+    whyNot: B(
+      "0.41 is −0.04 + 0.9 × 0.5, as if the move north always succeeded. 0.328 keeps only the intended move's term and drops the two slips. 0.239 is the value of moving east, not the best action.",
+      "0.41 是 −0.04 + 0.9 × 0.5，好像向北的移动总会成功。0.328 只保留了预期移动那一项，丢掉了两次滑动。0.239 是向东移动的值，不是最好的动作。",
+    ),
+    assumption: B("An RTDP backup is the same full Bellman backup as in value iteration: it uses the model's probabilities for every outcome, not just the outcome the trial will sample next.", "RTDP 的备份与值迭代中的完整 Bellman 备份相同：它对每个结果都使用模型给出的概率，而不只是试验接下来会采样到的那个结果。"),
+    misconception: B("Because RTDP samples its path, its backups are sample updates like Q-learning's. Only the choice of which state to back up is sampled; the backup itself averages over all successors.", "因为 RTDP 对路径采样，它的备份就像 Q 学习那样是样本更新。实际上只有“备份哪个状态”是采样决定的；备份本身对所有后继状态求平均。"),
+  },
 
   {
     id: "reinforcement-9",

@@ -7,6 +7,7 @@ import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { MDPLab } from "./MDPLab";
 import { SweepCosts } from "./SweepCosts";
+import { RtdpLab } from "./RtdpLab";
 import { FiniteHorizon } from "./FiniteHorizon";
 import { TigerPomdp } from "./TigerPomdp";
 import { presetMDP, valueIteration } from "@/lib/algorithms/mdp";
@@ -93,6 +94,7 @@ export function MDPPage() {
       <Section id="experiment" title={t("D–E · Gridworld Editor & Bellman Explorer", "D–E · 网格世界编辑器与 Bellman 探索器")}>
         <MDPLab />
         <SweepCosts />
+        <RtdpLab />
         <FiniteHorizon />
         <TigerPomdp />
       </Section>

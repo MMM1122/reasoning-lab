@@ -4354,3 +4354,22 @@ test("the Bayesian Universe steps through AdaBoost rounds and compares training 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-boost-table]")).toHaveAttribute("data-boost-table", /box-200:100\.00%\/98\.75%\/0\.120;.*overlap-200:100\.00%\/82\.50%\/0\.011$/);
 });
+
+test("the MDP lab runs RTDP trials and compares their backups with value iteration", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-rtdp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rtdp]");
+  await expect(ex).toHaveAttribute("data-rtdp", "classic|distance|1|1|7|7|0.4834|4|67");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "trial", exact: true }).fill("100");
+    await expect(ex).toHaveAttribute("data-rtdp", "classic|distance|1|100|8|638|0.3509|0|67", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("room");
+  await expect(ex).toHaveAttribute("data-rtdp", "room|distance|1|100|8|624|0.5555|81|73");
+  await expect(ex).toContainText("81 of the 92 states have never been backed up");
+  await lab.getByRole("button", { name: "More than 70" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-rtdp-table]")).toHaveAttribute("data-rtdp-table", /^classic:distance:90\|72\|65\.5\|20\|0-0;.*room:distance:1012\|644\|64\|20\|74-81;room:loose:1012\|5060\|5455\|20\|0-0$/);
+});
