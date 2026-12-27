@@ -3971,3 +3971,24 @@ test("the Planning Lab regresses a goal by hand and prunes subgoals no reachable
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-reg-table]")).toHaveAttribute("data-reg-table", "sussman:13/225/13;tower4:32/21547/33;onegoal5:47/1628/253;robot:5/5/5;keydoor:14/16/9;delivery:45/113/49");
 });
+
+test("the Planning Lab decomposes tasks with HTN methods and fails when a method is missing", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-htn-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-htn]");
+  await expect(ex).toHaveAttribute("data-htn", "delivery|plan|7|13|14/14");
+  await expect(ex).toContainText("Plan of 7 actions after 13 nodes");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-htn", "delivery|plan|7|13|1/14", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("method carry[Depot] applies");
+  await ex.getByRole("combobox", { name: /^domain/ }).selectOption("naive");
+  await expect(ex).toHaveAttribute("data-htn", "naive|bound|-|200|201/201");
+  await expect(ex).toContainText("Gave up after 200 nodes");
+  await lab.getByRole("button", { name: "No plan at all, although a 6-action plan exists" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-htn-table]")).toHaveAttribute("data-htn-table", "delivery:plan/7/13/45/6/15;nostay:none/-/1/45/6/12;naive:bound/-/200/5/2/11;route:plan/2/5/5/2/5");
+});

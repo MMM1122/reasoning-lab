@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { graphPlan, mutexLevel, pairKey } from "@/lib/algorithms/graphplan";
 import { validLinearization } from "@/lib/algorithms/pop";
 import { applicable, apply, blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, regressionPlan, relaxedPlanningGraph, robotNavigation, satisfiesGoal, simulatePlan, stateKey, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
+import { HTN_DOMAINS, HTN_RECORDED, htnPlan, htnTable, leaves } from "@/lib/algorithms/htn";
 import { directionTable, impossible, invariantsOf, REG_RECORDED, REGRESSION_PRESETS, regressionSearch, regressStep } from "@/lib/algorithms/regressionPrune";
 
 const perms = <T,>(xs: T[]): T[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])));
@@ -166,4 +167,48 @@ describe("regression with invariant pruning", () => {
       expect(flagged).toBe(row.regression.impossibleKept);
     }
   }, 120000);
+});
+
+describe("hierarchical task network planning", () => {
+  it("decomposes tasks into valid plans, and fails or loops when the methods do", () => {
+    const table = htnTable();
+    for (const row of table) expect([row.outcome, row.planLength, row.nodes, row.bfsGenerated, row.bfsLength, row.methods]).toEqual(HTN_RECORDED[row.id]);
+    const [delivery, nostay, naive, route] = HTN_DOMAINS.map((d) => ({ d, r: htnPlan(d) }));
+    for (const { d, r } of [delivery, route]) {
+      const states = simulatePlan(d.problem.init, r.plan!);
+      expect(satisfiesGoal(new Set(states.at(-1)!), d.problem.goal)).toBe(true);
+      expect(leaves(r.tree)).toEqual(r.plan!.map((a) => a.name));
+      expect(r.trace.at(-1)!.event).toEqual({ kind: "done" });
+    }
+    expect(delivery.r.plan!.map((a) => a.name)).toEqual(["Load(P1@Depot)", "Drive(Depot→B)", "Unload(P1@B)", "Drive(B→A)", "Load(P2@A)", "Drive(A→B)", "Unload(P2@B)"]);
+    expect(route.r.plan!.map((a) => a.name)).toEqual(["Go(Hall→Office)", "Go(Office→Library)"]);
+    expect(nostay.r.trace.map((s) => s.event.kind)).toEqual(["method", "no-method", "backtrack"]);
+    expect(naive.r.outcome).toBe("bound");
+    const applied = naive.r.trace.filter((s) => s.event.kind === "apply").map((s) => (s.event.kind === "apply" ? s.event.task : ""));
+    expect(applied.length).toBe(100);
+    expect(new Set(applied)).toEqual(new Set(["Go(Hall→Lab)", "Go(Lab→Hall)"]));
+  });
+
+  it("backtracks to the next method when a branch fails, and the trace replays to the plan", () => {
+    const problem = robotNavigation();
+    const r = htnPlan({
+      id: "test",
+      problem,
+      tasks: ["travel(Library)"],
+      methods: [
+        { name: "via-lab", task: "travel(Library)", pre: ["At(Hall)"], subtasks: ["Go(Hall→Lab)", "Go(Office→Library)"] },
+        { name: "via-office", task: "travel(Library)", pre: ["At(Hall)"], subtasks: ["Go(Hall→Office)", "Go(Office→Library)"] },
+      ],
+    });
+    expect(r.outcome).toBe("plan");
+    expect(r.backtracks).toBe(1);
+    expect(r.trace.map((s) => s.event.kind)).toEqual(["method", "apply", "inapplicable", "backtrack", "method", "apply", "apply", "done"]);
+    expect(r.trace[2].event).toEqual({ kind: "inapplicable", task: "Go(Office→Library)", missing: ["At(Office)"] });
+    expect(r.tree[0].method).toBe("via-office");
+    expect(r.nodes).toBe(5);
+    // replaying the applied actions of the successful branch from the initial state ends in the last recorded state
+    const plan = r.plan!;
+    expect(simulatePlan(problem.init, plan).at(-1)!.sort()).toEqual(r.trace.at(-1)!.state);
+    for (const s of HTN_DOMAINS.flatMap((d) => htnPlan(d).trace)) if (s.event.kind === "method") expect(s.agenda.length).toBeGreaterThanOrEqual(s.event.subtasks.length);
+  });
 });

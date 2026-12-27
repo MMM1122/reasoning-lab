@@ -49,6 +49,7 @@ import { lrtaStep } from "@/lib/algorithms/lrta";
 import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { impossible, invariantsOf, regressStep } from "@/lib/algorithms/regressionPrune";
+import { HTN_DOMAINS, htnPlan } from "@/lib/algorithms/htn";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -613,6 +614,10 @@ describe("question bank", () => {
       expect(r.kind === "ok" && r.result).toEqual(["Clear(B)", "Clear(C)", "On(A,B)", "On(B,Table)"]);
       expect(r.kind === "ok" && impossible(r.result, invariantsOf(p))).toEqual({ kind: "mutex", pair: ["Clear(B)", "On(A,B)"] });
       expect(ans("planning-24")).toBe(0);
+    });
+    it("planning-25: the length of the HTN delivery plan", () => {
+      const r = htnPlan(HTN_DOMAINS.find((d) => d.id === "delivery")!);
+      expect(["6", "7", "8"][ans("planning-25")]).toBe(String(r.plan!.length));
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

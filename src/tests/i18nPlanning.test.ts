@@ -5,6 +5,8 @@ import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
 import { SensorlessPanel, SensorlessRun, SensorlessTable } from "@/labs/planning/SensorlessPanel";
 import { RegressionPrunePanel, RegressionStepper, RegressionTable } from "@/labs/planning/RegressionPrunePanel";
 import { REGRESSION_PRESETS } from "@/lib/algorithms/regressionPrune";
+import { HtnExplorer, HtnPanel, HtnTable } from "@/labs/planning/HtnPanel";
+import { HTN_DOMAINS, htnPlan } from "@/lib/algorithms/htn";
 import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
 import { pilotSizeCurves, reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
@@ -96,5 +98,22 @@ describe("regression pruning in Chinese mode", () => {
     const table = visible(createElement(RegressionTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("33 对 32");
+  });
+});
+
+describe("HTN planning in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // task, method, action, predicate and place names (method names carry places in brackets) are formal identifiers and stay as written
+    const keep = new Set(["HTN", "BFS", "STRIPS", "deliver", "goto", "travel", "carry", "stay", "drive", "here", "arrived", "step", "hop", "Load", "Unload", "Drive", "Go", "Truck", "Pkg", "InTruck", "At", "NextHop", "Depot", "Hall", "Lab", "Office", "Kitchen", "Library"]);
+    const intro = visible(createElement(HtnPanel));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("方法（method）");
+    for (const d of HTN_DOMAINS) {
+      const n = htnPlan(d).trace.length;
+      for (const initialStep of [0, 1, 2, n - 1, n]) expect(leftovers(visible(createElement(HtnExplorer, { initialDomain: d.id, initialStep })), keep)).toEqual([]);
+    }
+    const table = visible(createElement(HtnTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("13 个节点");
   });
 });

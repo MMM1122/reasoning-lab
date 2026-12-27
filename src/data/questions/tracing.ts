@@ -1311,6 +1311,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Every subgoal regression produces is a real state to aim for. Most regressed subgoals in Blocks World describe states that cannot occur.", "回归产生的每个子目标都是值得追求的真实状态。实际上，积木世界中大多数回归得到的子目标描述的都是不可能出现的状态。"),
   },
   {
+    id: "planning-25",
+    module: "planning",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "HTN delivery: the truck and P1 are at the Depot, P2 is at A, and the tasks are deliver(P1,B), deliver(P2,B). deliver(p,B) has one method per location l where p is: goto(l), Load(p@l), goto(B), Unload(p@B). goto(l) does nothing if the truck is at l, and otherwise drives straight there. The planner always takes the first task. How many actions does its plan have?",
+      "分层任务网络（HTN）投递：卡车和 P1 在仓库（Depot），P2 在 A，任务是 deliver(P1,B)、deliver(P2,B)。deliver(p,B) 对 p 所在的每个地点 l 有一个方法：goto(l)、Load(p@l)、goto(B)、Unload(p@B)。若卡车在 l，goto(l) 什么也不做，否则直接开过去。规划器总是取第一个任务。它的规划有多少个动作？",
+    ),
+    options: [B("6", "6"), B("7", "7"), B("8", "8"), B("No plan", "没有规划")],
+    answer: 1,
+    why: B(
+      "deliver(P1,B): goto(Depot) does nothing, then Load(P1@Depot), Drive(Depot→B), Unload(P1@B): 3 actions. deliver(P2,B): Drive(B→A), Load(P2@A), Drive(A→B), Unload(P2@B): 4 more. Total 7.",
+      "deliver(P1,B)：goto(Depot) 什么也不做，然后 Load(P1@Depot)、Drive(Depot→B)、Unload(P1@B)：3 个动作。deliver(P2,B)：Drive(B→A)、Load(P2@A)、Drive(A→B)、Unload(P2@B)：再 4 个。共 7 个。",
+    ),
+    whyNot: B(
+      "6 is the optimal plan (pick up P1, drive to A, pick up P2, drive to B, unload both), but these methods deliver one package at a time and never describe it. 8 counts a drive for goto(Depot), which does nothing because the truck is already there. There is a plan, because each method's preconditions hold when it is reached.",
+      "6 是最优规划（装上 P1，开到 A，装上 P2，开到 B，卸下两个），但这些方法一次只投递一个包裹，从不描述它。8 为 goto(Depot) 多算了一次开车，而卡车已经在那里，所以它什么也不做。规划是存在的，因为每个方法在被用到时前提条件都成立。",
+    ),
+    assumption: B("A totally ordered HTN planner decomposes the first task first, takes the first applicable method, and finds only plans its methods describe.", "全序的分层任务网络规划器先分解第一个任务，采用第一个适用的方法，并且只能找到其方法所描述的规划。"),
+    misconception: B("An HTN planner returns an optimal plan. It returns whatever its methods produce, which can be longer than the shortest plan.", "分层任务网络规划器返回最优规划。实际上它返回的是其方法产生的规划，可能比最短规划长。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",
