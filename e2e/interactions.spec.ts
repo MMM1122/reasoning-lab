@@ -3811,3 +3811,29 @@ test("the Logic Lab diagnoses a circuit from conflicts between assumables and ob
   await expect(ex).toContainText("the only diagnosis is the empty set");
   await expect(lab.locator("[data-diagnosis-table]")).toHaveAttribute("data-diagnosis-table", "bothDark:2/5/1;oneDark:1/3/3;switchDown:1/3/3;allWell:0/1/0;unseen:1/3/3");
 });
+
+test("the Multi-Agent Lab checks a traffic light's incentive constraints and finds the best correlated equilibrium", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Correlated equilibria" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-ce-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-ce-lab]");
+  await expect(lab.locator("[data-ce]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Only Chicken" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-ce]");
+  await expect(ex).toHaveAttribute("data-ce", "chicken|0.000,0.333,0.333,0.333|ce|10.00");
+  await expect(ex).toContainText("obeying earns 4.00, switching to Dare 3.50 ✓");
+  await ex.getByRole("spinbutton", { name: "weight Swerve / Swerve" }).fill("4");
+  await expect(ex).toHaveAttribute("data-ce", "chicken|0.000,0.167,0.167,0.667|not|11.00");
+  await expect(ex).toContainText("Not a correlated equilibrium");
+  await ex.getByRole("button", { name: "best total" }).click();
+  await expect(ex).toHaveAttribute("data-ce", "chicken|0.000,0.250,0.250,0.500|ce|10.50");
+  await ex.getByRole("combobox", { name: /^game/ }).selectOption("intersection");
+  await ex.getByRole("button", { name: "best total" }).click();
+  await expect(ex).toHaveAttribute("data-ce", /^intersection\|.*\|ce\|1\.00$/);
+  await expect(lab.locator("[data-ce-table]")).toHaveAttribute("data-ce-table", "chicken:9/9.33/10.5/5;intersection:1/1/1/5;battle:3/3/3/5;prisoners:2/2/2/1;stag:8/8/8/5;pennies:-/0/0/1");
+});

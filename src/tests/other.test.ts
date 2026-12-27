@@ -21,6 +21,8 @@ import { bnbTable, branchAndBound, consistent as softConsistent, examSchedule, r
 import { BNB_RECORDED } from "@/labs/constraints/SoftCspLab";
 import { best as mautBest, bestMargin, dominates, normalise as mautNorm, PROJECTS, randomWeights, utility as mautU, winTable } from "@/lib/algorithms/maut";
 import { bottomUpConflicts as buConflicts, COMPONENTS, conflictsBrute, diagnoses as diagnosesOf, diagnosisTable, toComponents, type Observation } from "@/lib/algorithms/diagnosis";
+import { bestCe, CE_GAMES, ceTable, ceVertices, CHICKEN, drawRecommendations, expectedPayoffs, incentiveChecks as ceChecks, isCorrelatedEq, normalize as normalizeDist, productDist } from "@/lib/algorithms/correlated";
+import { mixedNash as mixedNashOf } from "@/lib/algorithms/games";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1385,5 +1387,41 @@ describe("consistency-based diagnosis", () => {
   });
   it("the table of cases", () => {
     expect(diagnosisTable().map((r) => `${r.id}:${r.conflicts.length}/${r.diagnoses.length}/${r.singles}`)).toEqual(["bothDark:2/5/1", "oneDark:1/3/3", "switchDown:1/3/3", "allWell:0/1/0", "unseen:1/3/3"]);
+  });
+});
+
+describe("correlated equilibria", () => {
+  it("in Chicken the thirds light is an equilibrium and the best one totals 10.5", () => {
+    const thirds = normalizeDist([[0, 1], [1, 1]]);
+    expect(ceChecks(CHICKEN, thirds).map((c) => c.slack)).toEqual([1 / 3, 1 / 3, 1 / 3, 1 / 3].map((v) => expect.closeTo(v, 12)));
+    expect(expectedPayoffs(CHICKEN, thirds)).toEqual([expect.closeTo(5, 12), expect.closeTo(5, 12)]);
+    const b = bestCe(CHICKEN);
+    expect(b.total).toBeCloseTo(10.5, 12);
+    expect(b.x.flat()).toEqual([0, 0.25, 0.25, 0.5].map((v) => expect.closeTo(v, 12)));
+    expect(isCorrelatedEq(CHICKEN, [[0, 0], [0, 1]])).toBe(false);
+  });
+  it("every Nash equilibrium is a correlated equilibrium, every vertex satisfies the constraints, and no grid point beats the best vertex", () => {
+    for (const { game } of CE_GAMES) {
+      for (const e of mixedNashOf(game)) expect(isCorrelatedEq(game, productDist(e.p, e.q), 1e-9)).toBe(true);
+      for (const v of ceVertices(game)) expect(isCorrelatedEq(game, v, 1e-9)).toBe(true);
+      const best = bestCe(game).total;
+      let gridBest = -Infinity;
+      const N = 20;
+      for (let a = 0; a <= N; a++)
+        for (let b = 0; a + b <= N; b++)
+          for (let c = 0; a + b + c <= N; c++) {
+            const x = [[a / N, b / N], [c / N, (N - a - b - c) / N]];
+            if (isCorrelatedEq(game, x, 1e-9)) gridBest = Math.max(gridBest, expectedPayoffs(game, x)[0] + expectedPayoffs(game, x)[1]);
+          }
+      expect(gridBest).toBeLessThanOrEqual(best + 1e-9);
+      expect(gridBest).toBeGreaterThan(best - 0.5);
+    }
+  });
+  it("the table and the seeded traffic light", () => {
+    const fmt = (v: number) => String(Number(v.toFixed(2)));
+    expect(ceTable().map((r) => `${r.id}:${r.bestPure === null ? "-" : fmt(r.bestPure)}/${fmt(r.bestNash)}/${fmt(r.bestCe)}/${r.vertices}`)).toEqual(["chicken:9/9.33/10.5/5", "intersection:1/1/1/5", "battle:3/3/3/5", "prisoners:2/2/2/1", "stag:8/8/8/5", "pennies:-/0/0/1"]);
+    const d = drawRecommendations(CHICKEN, normalizeDist([[0, 1], [1, 1]]), 1000, 1);
+    expect(d.counts).toEqual([0, 342, 344, 314]);
+    expect(d.avg).toEqual([4.966, 4.976]);
   });
 });

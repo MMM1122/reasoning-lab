@@ -654,6 +654,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Every voter ranks every candidate, and points are 2, 1, 0 for first, second and third.", "每名投票者都给所有候选人排序，第一、二、三名分别得 2、1、0 分。"),
     misconception: B("The candidate with the most first choices is the one the group prefers. A majority here ranks that candidate last.", "第一选择最多的候选人就是群体最偏好的人。在这里，多数投票者把这位候选人排在最后。"),
   },
+  {
+    id: "multi-agent-15",
+    module: "multi-agent",
+    kind: "mcq",
+    tags: ["calculation"],
+    prompt: B(
+      "In Chicken, payoffs are (Dare, Dare) = (0, 0), (Dare, Swerve) = (7, 2), (Swerve, Dare) = (2, 7) and (Swerve, Swerve) = (6, 6). A traffic light picks (Dare, Swerve), (Swerve, Dare) or (Swerve, Swerve) with probability 1/3 each and tells each driver only their own recommendation. The row driver is told Swerve. What does obeying earn in expectation, against switching to Dare?",
+      "在胆小鬼博弈（Chicken）中，收益为（硬闯, 硬闯）=（0, 0），（硬闯, 避让）=（7, 2），（避让, 硬闯）=（2, 7），（避让, 避让）=（6, 6）。信号灯各以 1/3 的概率选出（硬闯, 避让）、（避让, 硬闯）或（避让, 避让），并只把各自的推荐告诉每位司机。行司机被告知避让。服从的期望收益是多少，改为硬闯又是多少？",
+    ),
+    options: [B("4 against 3.5, so obeying is better", "4 对 3.5，所以服从更好"), B("6 against 7, so switching is better", "6 对 7，所以改变更好"), B("4 against 4.67, so switching is better", "4 对 4.67，所以改变更好"), B("14/3 against 14/3, a tie", "14/3 对 14/3，打平")],
+    answer: 0,
+    why: B(
+      "Being told Swerve rules out (Dare, Swerve), so the other driver was told Dare or Swerve with probability 1/2 each. Obeying earns 1/2 × 2 + 1/2 × 6 = 4. Daring earns 1/2 × 0 + 1/2 × 7 = 3.5. The incentive constraint holds, and so does the one for being told Dare (the other surely swerves: 7 against 6), which makes the light a correlated equilibrium with expected payoff 5 each.",
+      "被告知避让就排除了（硬闯, 避让），所以对方被告知硬闯或避让的概率各为 1/2。服从得 1/2 × 2 + 1/2 × 6 = 4。硬闯得 1/2 × 0 + 1/2 × 7 = 3.5。激励约束成立；被告知硬闯时的约束也成立（对方必定避让：7 对 6），所以这个信号灯是相关均衡，每人期望收益为 5。",
+    ),
+    whyNot: B(
+      "6 against 7 assumes the other surely swerves, ignoring that the recommendation also allows (Swerve, Dare). 4.67 against 4.67 are the payoffs of the mixed Nash equilibrium, where each dares with probability 1/3 independently, not of this light.",
+      "6 对 7 假设对方一定避让，忽略了推荐也可能是（避让, 硬闯）。4.67 对 4.67 是混合纳什均衡的收益（各自独立地以 1/3 的概率硬闯），不是这个信号灯的。",
+    ),
+    assumption: B("Each driver knows the light's distribution and conditions on their own recommendation only.", "每位司机都知道信号灯的分布，并且只以自己的推荐为条件。"),
+    misconception: B("A recommendation is followed only if the action is good against every possible opponent action. It only has to be good on average against what the recommendation implies about the opponent.", "只有当动作对对方的每个可能动作都好时，推荐才会被遵守。实际上它只需对推荐所暗示的对方动作在平均意义上是好的。"),
+  },
 
 
 

@@ -1,4 +1,5 @@
 "use client";
+import { CorrelatedLab } from "./CorrelatedLab";
 import { VotingLab } from "./VotingLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
@@ -350,7 +351,7 @@ export function RepeatedPDLab() {
 
 export function GamesTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "auction" | "vote">("nf");
+  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "ce" | "auction" | "vote">("nf");
   const [init, setInit] = useState<{ k: number; g?: NormalFormGame }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<NormalFormGame>("multi-agent");
@@ -374,6 +375,9 @@ export function GamesTabs() {
         <button className={tab === "dyn" ? btnActive : buttonClass} onClick={() => setTab("dyn")}>
           {t("Dominance & fictitious play", "占优与虚拟博弈")}
         </button>
+        <button className={tab === "ce" ? btnActive : buttonClass} onClick={() => setTab("ce")}>
+          {t("Correlated equilibria", "相关均衡")}
+        </button>
         <button className={tab === "auction" ? btnActive : buttonClass} onClick={() => setTab("auction")}>
           {t("Auctions", "拍卖")}
         </button>
@@ -392,7 +396,7 @@ export function GamesTabs() {
             <RepeatedPDLab />
             <ReplicatorLab />
           </div>
-        ) : tab === "auction" ? <Auctions /> : tab === "vote" ? <VotingLab /> : <DominanceLab />}</Fade>
+        ) : tab === "ce" ? <CorrelatedLab /> : tab === "auction" ? <Auctions /> : tab === "vote" ? <VotingLab /> : <DominanceLab />}</Fade>
     </div>
   );
 }

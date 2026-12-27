@@ -51,6 +51,7 @@ import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
+import { CHICKEN, incentiveChecks, normalize } from "@/lib/algorithms/correlated";
 import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
@@ -293,6 +294,12 @@ describe("question bank", () => {
       expect(solveOrdered(csp, "cbj").events[0]).toEqual({ from: "E", to: "C", conflictSet: ["A", "C"] });
       expect(solveOrdered(csp, "bt").events[0]).toEqual({ from: "E", to: "D", conflictSet: [] });
       expect(ans("constraints-11")).toBe(1);
+    });
+    it("multi-agent-15: obeying a Swerve recommendation in Chicken", () => {
+      const c = incentiveChecks(CHICKEN, normalize([[0, 1], [1, 1]])).find((k) => k.player === "row" && k.told === 1)!;
+      expect(c.obey).toBeCloseTo(4, 12);
+      expect(c.deviate).toBeCloseTo(3.5, 12);
+      expect(ans("multi-agent-15")).toBe(0);
     });
     it("multi-agent-14: a Borda count where the plurality winner loses", () => {
       const p = parseProfile("4: A > B > C\n3: B > C > A\n2: C > B > A");

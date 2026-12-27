@@ -10,6 +10,8 @@ import { MctsChart, MctsExplorer, MctsLab } from "@/labs/multi-agent/MctsLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 import { VoteExplorer, VoteTable, VotingLab } from "@/labs/multi-agent/VotingLab";
+import { CeExplorer, CeTable, CorrelatedLab } from "@/labs/multi-agent/CorrelatedLab";
+import { CE_GAMES } from "@/lib/algorithms/correlated";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
 describe("dominance and fictitious play in Chinese mode", () => {
@@ -99,5 +101,23 @@ describe("voting in Chinese mode", () => {
     const table = visible(createElement(VoteTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("存在孔多塞赢家，其余 10% 出现多数循环");
+  });
+});
+
+describe("correlated equilibria in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(CorrelatedLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("相关均衡（correlated equilibrium）");
+    for (const c of CE_GAMES) {
+      const ex = visible(createElement(CeExplorer, { initialGame: c.id, initialWeights: c.game.rowActions.map(() => c.game.colActions.map(() => 1)) }));
+      expect(leftovers(ex, keep)).toEqual([]);
+    }
+    const chicken = visible(createElement(CeExplorer, {}));
+    expect(chicken).toContain("服从得 4.00，改为硬闯（Dare）得 3.50 ✓");
+    const table = visible(createElement(CeTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("合计 10.5");
   });
 });
