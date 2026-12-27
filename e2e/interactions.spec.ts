@@ -5020,3 +5020,23 @@ test("the Bayesian Universe filters a dynamic Bayesian network exactly and with 
   await expect(lab.locator("[data-dbn-table]")).toHaveAttribute("data-dbn-table", "0:0/0/0 0.3:0.0263/0.0275/0.0272 0.6:0.0337/0.0345/0.0322 0.9:0.0276/0.0292/0.0303");
   await expect(lab.locator("[data-dbn-params]")).toHaveAttribute("data-dbn-params", "6/12 10/56 14/240 22/4032 38/1047552");
 });
+
+test("the Reinforcement Learning Lab runs EXP3 against an adversary that beats deterministic bandit learners", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-adv-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-adv]");
+  await expect(ex).toHaveAttribute("data-adv", "adversary|1|10|0.507,0.493|9,9,5,-1,3,3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after round", exact: true }).fill("999");
+    await ex.getByRole("slider", { name: "after round", exact: true }).fill("1000");
+    await expect(ex).toHaveAttribute("data-adv", "adversary|1|1000|0.497,0.503|999,470,500,-3,6,11", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^reward sequence/ }).selectOption("switching");
+  await expect(ex).toHaveAttribute("data-adv", "switching|1|1000|0.955,0.045|205,0,-77,3,29,22");
+  await expect(ex.getByText("Round 1000: EXP3 pulled arm 1 with probability 0.955 and got 0.", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "It scores nothing: regret about half the rounds", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-adv-table]")).toHaveAttribute("data-adv-table", "greedy:999 epsilon:467.2 ucb:500 thompson:11.7 exp3:16 exp3-0.1:25.3");
+});

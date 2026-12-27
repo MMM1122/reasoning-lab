@@ -9,6 +9,7 @@ import { OptimisticBlock, OptimisticView, SlipperyCurveChart } from "@/labs/rein
 import { ExploreBlock, ExploreTable } from "@/labs/reinforcement/ExploreBlock";
 import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView";
 import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement/GradientBandit";
+import { AdvExplorer, AdversarialBandit, AdvTable } from "@/labs/reinforcement/AdversarialBandit";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
 import { BatchExplorer, BatchTable, BatchTdLab } from "@/labs/reinforcement/BatchTdLab";
@@ -232,4 +233,17 @@ describe("importance sampling in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("加权估计的平均仍为 0.683");
   });
+});
+
+describe("adversarial bandits in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["EXP", "UCB", "exp", "Auer", "K", "p", "w", "x"]);
+    const intro = visible(createElement(AdversarialBandit));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("对抗性多臂老虎机（adversarial bandit）");
+    for (const initialEnv of ["stationary", "switching", "adversary"] as const) for (const initialRound of [1, 10, 1000]) expect(leftovers(visible(createElement(AdvExplorer, { initialEnv, initialRound })), keep)).toEqual([]);
+    const table = visible(createElement(AdvTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("EXP3 的平均遗憾 16");
+  }, 60000);
 });

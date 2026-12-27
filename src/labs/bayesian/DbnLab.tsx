@@ -107,7 +107,7 @@ export function DbnExplorer({ initialCoupling = 0.6, initialStep = 3, initialSee
             )}
       </p>
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("joint belief", "联合信念")}>
+        <div className="min-w-0 max-w-full overflow-x-auto" tabIndex={0} role="region" aria-label={t("joint belief", "联合信念")}>
           <table className="font-mono text-xs">
             <thead>
               <tr className="text-left text-muted">

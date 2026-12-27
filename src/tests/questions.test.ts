@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
+import { exp3Probs } from "@/lib/algorithms/exp3";
 import { temperatureAt } from "@/lib/algorithms/localSearch";
 import { rankCandidates } from "@/lib/algorithms/beam";
 import { QUESTIONS } from "@/data/questions/bank";
@@ -948,6 +949,11 @@ describe("question bank", () => {
     it("search-24: a linear-conflict value", () => {
       expect(linearConflict("132465780")).toBe(ans("search-24"));
       expect(exactDistances().get("132465780")!).toBeGreaterThanOrEqual(ans("search-24"));
+    });
+    it("reinforcement-28: EXP3's probability of pulling an arm", () => {
+      const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
+      expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
+      expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
     });
     it("bayesian-37: transition parameters of a two-slice network", () => {
       expect(dbnTransitionParams(4)).toBe(ans("bayesian-37"));

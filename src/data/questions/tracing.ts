@@ -3132,6 +3132,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Both policies choose each step independently of the past, and b gives every action π might take a positive probability (coverage); the environment's transitions cancel in the ratio.", "两个策略的每一步选择都与过去无关，并且 b 对 π 可能采取的每个动作都给出正概率（覆盖）；环境的转移概率在比率中相互抵消。"),
     misconception: B("The ratio needs the environment's transition probabilities. It does not: they appear in both the π and b probabilities of the episode and cancel, leaving only the policies' action probabilities.", "比率需要环境的转移概率。实际上不需要：它们同时出现在回合在 π 和 b 下的概率中并相互抵消，只剩下策略的动作概率。"),
   },
+  {
+    id: "reinforcement-28",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "EXP3 runs on K = 3 arms with exploration rate γ = 0.3. Its current weights are w = (2, 1, 1). With what probability does it pull arm 1 next?",
+      "EXP3 在 K = 3 只臂上运行，探索率 γ = 0.3。当前权重为 w = (2, 1, 1)。它下一次拉臂 1 的概率是多少？",
+    ),
+    answer: 0.45,
+    why: B(
+      "p_i = (1 − γ) w_i / Σ w + γ / K. Here Σ w = 4, so p_1 = 0.7 · 2/4 + 0.3/3 = 0.35 + 0.1 = 0.45. Arms 2 and 3 each get 0.7 · 1/4 + 0.1 = 0.275, and the three add to 1.",
+      "p_i = (1 − γ) w_i / Σ w + γ / K。这里 Σ w = 4，所以 p_1 = 0.7 · 2/4 + 0.3/3 = 0.35 + 0.1 = 0.45。臂 2 和臂 3 各得 0.7 · 1/4 + 0.1 = 0.275，三者之和为 1。",
+    ),
+    whyNot: B(
+      "0.5 is the weight share alone, leaving out the uniform exploration. 0.6 adds γ/K to the share without first scaling the share by 1 − γ, so the probabilities would sum to more than 1. 0.333 is uniform play, which EXP3 only reaches when γ = 1 or the weights are equal.",
+      "0.5 只是权重占比，漏掉了均匀探索。0.6 把 γ/K 加到占比上，却没有先把占比乘以 1 − γ，这样概率之和会超过 1。0.333 是均匀地拉，EXP3 只有在 γ = 1 或权重相等时才会这样。",
+    ),
+    assumption: B("The mixture is (1 − γ) times the weight-proportional distribution plus γ times the uniform one, so every arm keeps a probability of at least γ/K.", "混合分布是 (1 − γ) 倍的按权重分布加上 γ 倍的均匀分布，所以每只臂的概率至少为 γ/K。"),
+    misconception: B("Exploration is added on top of the greedy probabilities. It is mixed in: the weight-based part shrinks by 1 − γ so the total stays 1, and the floor γ/K is what keeps the importance-weighted estimate x / p from blowing up.", "探索是在贪心概率之上额外加的。实际上它是混合进去的：基于权重的部分缩小为 1 − γ 倍，使总和仍为 1，而下限 γ/K 正是使重要性加权估计 x / p 不至于变得极大的原因。"),
+  },
 
   {
     id: "logic-18",

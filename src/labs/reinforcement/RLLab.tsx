@@ -22,6 +22,7 @@ import { CliffLab } from "./CliffLab";
 import { MaxBiasLab } from "./MaxBiasLab";
 import { DynaLab } from "./DynaLab";
 import { GradientBandit } from "./GradientBandit";
+import { AdversarialBandit } from "./AdversarialBandit";
 import { ThompsonPredict, ThompsonView } from "./ThompsonView";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
@@ -400,6 +401,7 @@ export function RLTabs() {
           <div className="space-y-6">
             <BanditLab key={init.k} init={init.b} />
             <GradientBandit />
+            <AdversarialBandit />
           </div>
         ) : tab === "q" ? (
           <div className="space-y-6">
