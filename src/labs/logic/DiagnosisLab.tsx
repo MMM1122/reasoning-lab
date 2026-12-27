@@ -78,7 +78,7 @@ export function DiagnosisExplorer({ initial = { s1: "up", s2: "up", l1: "dark", 
           <div className="text-muted">{t("bottom-up conflict finding: atom, and the assumables it depends on", "自底向上找冲突：原子，以及它依赖的可假设项")}</div>
           <ol>
             {derived.map((s, i) => (
-              <li key={i} className={s.atom === "false" ? "text-warning" : ""}>
+              <li key={i} className={s.atom === "false" ? "text-warn" : ""}>
                 {s.atom} {showSet(s.assumptions)} <span className="text-muted">{t(`by clause ${s.clause + 1}`, `由第 ${s.clause + 1} 条子句`)}</span>
               </li>
             ))}

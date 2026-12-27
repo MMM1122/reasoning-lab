@@ -156,7 +156,7 @@ export function SensTable() {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={refKey(r.ref)} className={`border-t border-line ${r.bestLow !== r.bestHigh ? "text-warning" : ""}`}>
+            <tr key={refKey(r.ref)} className={`border-t border-line ${r.bestLow !== r.bestHigh ? "text-warn" : ""}`}>
               <td className="pr-3">{input(r.ref)}</td>
               <td className="pr-3">{fv(r.ref, r.base)}</td>
               <td className="pr-3">

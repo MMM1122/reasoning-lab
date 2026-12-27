@@ -3,6 +3,8 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { bestOrder, elimTable, ELIM_CASES, greedyOrder, hiddenVars, initialScopes, ORDER_KEYS, runOrder } from "@/lib/algorithms/elimOrder";
+import { enumerationAsk as enumAsk, variableElimination as veRun } from "@/lib/algorithms/bayes";
 import { allDags, classKey, edgeCount, logLik, paramCount, pick, scoreAll, slCounts, slTable, SL_TRUTHS, type SlGraph } from "@/lib/algorithms/structure";
 import { kalman, kfTable, kfTrack, particleTrack, steadyGain, KF_STEPS } from "@/lib/algorithms/kalman";
 import { autocorr, effectiveSize, metropolis, mhDensity, mhLogDensity, mhTable, MH_STEPS } from "@/lib/algorithms/metropolis";
@@ -909,4 +911,47 @@ describe("structure learning by score", () => {
       "weak-5000:0/16/20/0/4",
     ]);
   }, 60000);
+});
+
+describe("elimination orders for variable elimination", () => {
+  it("every order gives the enumeration answer, and the scope bookkeeping matches the factors variable elimination builds", () => {
+    for (const c of ELIM_CASES) {
+      const exact = enumAsk(c.net, c.query, c.evidence).posterior;
+      for (const k of ORDER_KEYS) {
+        const run = runOrder(c, k);
+        expect([...run.order].sort()).toEqual([...hiddenVars(c)].sort());
+        expect(run.ve.posterior).toBeCloseTo(exact, 10);
+        // largest = max of the initial factors and every product (the new factor plus the eliminated variable)
+        const init = Math.max(...initialScopes(c).map((s) => s.length));
+        expect(run.largest).toBe(Math.max(init, ...run.ve.steps.map((st) => st.result.vars.length + 1)));
+      }
+    }
+  });
+  it("the dynamic-programming order is optimal: no permutation does better on the star, and no greedy order beats it anywhere", () => {
+    const star = ELIM_CASES.find((c) => c.key === "star")!;
+    const hidden = hiddenVars(star);
+    const largestOf = (order: string[]) => veRun(star.net, star.query, star.evidence, order).maxFactorSize;
+    const best = largestOf(bestOrder(star));
+    // all 8! orders would be slow through full variable elimination; the children are interchangeable, so the hub's position decides
+    for (let pos = 0; pos < hidden.length; pos++) {
+      const kids = hidden.filter((v) => v !== "Hub");
+      const order = [...kids.slice(0, pos), "Hub", ...kids.slice(pos)];
+      expect(largestOf(order)).toBeGreaterThanOrEqual(best);
+      expect(largestOf(order)).toBe(pos === hidden.length - 1 ? 2 : hidden.length - pos + 1);
+    }
+    for (const c of ELIM_CASES) {
+      const b = runOrder(c, "best").largest;
+      for (const k of ORDER_KEYS) expect(runOrder(c, k).largest).toBeGreaterThanOrEqual(b);
+    }
+    expect(greedyOrder(ELIM_CASES.find((c) => c.key === "ladder")!, "minFill").slice(0, 4)).toEqual(["X1", "Y1", "X2", "Y2"]);
+  });
+  it("the recorded table", () => {
+    expect(elimTable().map((r) => `${r.case}:${ORDER_KEYS.map((k) => `${r.largest[k]}/${r.entries[k]}`).join(",")}`)).toEqual([
+      "burglary:3/12,3/12,3/12,3/12,3/12",
+      "credit:3/20,3/20,3/20,4/28,3/20",
+      "star:2/32,2/32,2/32,9/1020,2/32",
+      "ladder:5/220,3/84,3/84,8/988,3/84",
+      "grid:6/332,4/140,4/140,9/2172,4/148",
+    ]);
+  });
 });

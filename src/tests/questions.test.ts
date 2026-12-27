@@ -801,6 +801,16 @@ describe("question bank", () => {
       expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
       expect(r.alpha).toBeCloseTo(Math.log(2), 12);
     });
+    it("bayesian-34: the factor built by eliminating one variable", () => {
+      const bn: BayesNet = {
+        nodes: [makeNode("B", [], [0.4], 0, 0), makeNode("C", [], [0.3], 0, 0), makeNode("A", ["B"], [0.2, 0.7], 0, 0), makeNode("D", ["B", "C"], [0.1, 0.4, 0.5, 0.9], 0, 0), makeNode("E", ["B"], [0.3, 0.6], 0, 0)],
+      };
+      const ve = variableElimination(bn, "D", {}, ["B", "A", "C", "E"]);
+      expect(ve.steps[0].eliminate).toBe("B");
+      expect(ve.steps[0].multiplied).toEqual(["f(B)", "f(B,A)", "f(B,C,D)", "f(B,E)"]);
+      expect([...ve.steps[0].result.vars].sort()).toEqual(["A", "C", "D", "E"]);
+      expect(ve.steps[0].result.values.length).toBe(ans("bayesian-34"));
+    });
     it("bayesian-33: one BIC score", () => {
       const scored = scoreAll(slCounts(slTruth("chain"), 100, 1));
       const collider = scored.find((g) => g.label === "A→C, B→C")!;

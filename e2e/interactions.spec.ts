@@ -4503,3 +4503,21 @@ test("the Reinforcement Learning Lab learns Q-values with linear features instea
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-approx-table]")).toHaveAttribute("data-approx-table", "open-table:0/1/1/8/10/10|499.8|0.2;open-rowcol:3/10/10/10/10/10|499.8|0.0;open-coords:0/0/0/0/0/0|0.0|0.0;wall-table:0/0/1/8/10/10|500.0|0.0;wall-rowcol:0/6/6/7/6/7|499.8|36.4;wall-coords:0/0/0/0/0/0|0.0|0.0");
 });
+
+test("the Bayesian Universe compares elimination orders for variable elimination", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-elim-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-elim]");
+  await expect(ex).toHaveAttribute("data-elim", "ladder|default|Y5,X6,Y4,X5,Y3,X4,Y2,X3,Y1,X2,X1|5|220|0.5918");
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("minFill");
+  await expect(ex).toHaveAttribute("data-elim", "ladder|minFill|X1,Y1,X2,Y2,X3,Y3,X4,Y4,X5,X6,Y5|3|84|0.5918");
+  await ex.getByRole("combobox", { name: /^network and query/ }).selectOption("star");
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("maxDegree");
+  await expect(ex).toHaveAttribute("data-elim", "star|maxDegree|Hub,C2,C3,C4,C5,C6,C7,C8|9|1020|0.3400");
+  await expect(ex.locator("tbody tr")).toHaveCount(8);
+  await lab.getByRole("button", { name: "3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-elim-table]")).toHaveAttribute("data-elim-table", "burglary:3/12,3/12,3/12,3/12,3/12;credit:3/20,3/20,3/20,4/28,3/20;star:2/32,2/32,2/32,9/1020,2/32;ladder:5/220,3/84,3/84,8/988,3/84;grid:6/332,4/140,4/140,9/2172,4/148");
+});

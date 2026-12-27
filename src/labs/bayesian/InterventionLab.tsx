@@ -95,7 +95,7 @@ export function InterventionExplorer({ initial = SIMPSON }: { initial?: CausalPa
           <div className="text-muted">{t(`checked by enumeration on the cut network: ${f3(e.doTreated)} and ${f3(e.doUntreated)}`, `在切断后的网络上用枚举核对：${f3(e.doTreated)} 和 ${f3(e.doUntreated)}`)}</div>
         </div>
       </div>
-      <p className={paradox ? "text-warning" : ""}>
+      <p className={paradox ? "text-warn" : ""}>
         {paradox
           ? t("Simpson's paradox: the treatment helps in both groups, yet the treated recover less often overall, because the treated group is mostly severe cases.", "辛普森悖论：治疗在两组中都有帮助，但总体上治疗者康复得更少，因为治疗组大多是重症病例。")
           : Math.abs(seeDiff - doDiff) < 1e-9
@@ -123,7 +123,7 @@ export function InterventionTable() {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.s} className={`border-t border-line ${r.see * r.do < 0 ? "text-warning" : ""}`}>
+            <tr key={r.s} className={`border-t border-line ${r.see * r.do < 0 ? "text-warn" : ""}`}>
               <td className="pr-3">{r.s}</td>
               <td className="pr-3">
                 {f2((1 - r.s) / 2)} / {f2((1 + r.s) / 2)}

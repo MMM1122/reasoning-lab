@@ -130,7 +130,7 @@ export function NoisyOrTable({ rows = interactionTable() }: { rows?: Interaction
               <tr key={r.id} className="border-t border-line">
                 <td className="pr-3">{name(r.id)}</td>
                 <td className="pr-3">{interactionCpt(i).map((x) => x.toFixed(2)).join(" / ")}</td>
-                <td className={r.maxError > 0.005 ? "text-warning" : ""}>{f3(r.fittedBoth)}</td>
+                <td className={r.maxError > 0.005 ? "text-warn" : ""}>{f3(r.fittedBoth)}</td>
               </tr>
             ))}
           </tbody>

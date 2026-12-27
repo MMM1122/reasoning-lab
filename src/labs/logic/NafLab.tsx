@@ -84,7 +84,7 @@ export function NafExplorer({ initial = "lights", initialAdd = "" }: { initial?:
       />
       {parsed.error && <p className="font-mono text-xs text-err">{t(`Cannot read the knowledge base: ${parsed.error}`, `无法读取知识库：${parsed.error}`)}</p>}
       {kb && !res && st && "cycle" in st && (
-        <p className="text-warning">
+        <p className="text-warn">
           {t(
             `Not stratified: ${st.cycle.join(" and ")} depend negatively on themselves through a cycle, so there is no order in which every "not" is decided before it is used. Bottom-up evaluation stops here; such knowledge bases need a different semantics, such as stable models, under which this one has two answers.`,
             `不可分层：${st.cycle.join(" 和 ")} 通过一个循环否定地依赖于自身，所以不存在一个顺序能让每个 not 在使用前就被确定。自底向上求值到此为止；这样的知识库需要别的语义，例如稳定模型（stable model），在它之下这个知识库有两个答案。`,
@@ -118,7 +118,7 @@ export function NafExplorer({ initial = "lights", initialAdd = "" }: { initial?:
         </p>
       )}
       {after && (
-        <p className={lost.length ? "text-warning" : ""}>
+        <p className={lost.length ? "text-warn" : ""}>
           {t(`Adding ${adding} as a fact: lost ${list(lost)}; gained ${list(gained)}.`, `把 ${adding} 作为事实加入：失去 ${list(lost)}；得到 ${list(gained)}。`)}{" "}
           {lost.length > 0 && t("A new fact removed a conclusion, which definite clauses can never do.", "一个新事实去掉了一个结论，这是确定子句永远做不到的。")}
         </p>

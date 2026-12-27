@@ -2165,6 +2165,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The CPTs are set to their maximum-likelihood values from the counts, and the penalty counts one free probability per parent configuration of each binary variable.", "CPT 取由计数得到的最大似然值，惩罚对每个二值变量的每种父节点取值计一个自由概率。"),
     misconception: B("The graph with the highest likelihood is the best explanation of the data. Adding an edge never lowers the likelihood, so a score has to charge for parameters, and BIC's charge grows with ln N.", "似然最高的图就是对数据最好的解释。加边从不降低似然，所以评分必须为参数收费，而 BIC 的收费随 ln N 增长。"),
   },
+  {
+    id: "bayesian-34",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Variable elimination over binary variables currently holds the factors f(B), f(A, B), f(B, C, D), f(B, E) and f(C). How many entries does the new factor have after eliminating B?",
+      "对二值变量做变量消元，当前的因子是 f(B)、f(A, B)、f(B, C, D)、f(B, E) 和 f(C)。消去 B 之后，新因子有多少个条目？",
+    ),
+    answer: 16,
+    why: B(
+      "Eliminating B multiplies the four factors that mention it, f(B) · f(A, B) · f(B, C, D) · f(B, E), a product over A, B, C, D and E with 2⁵ = 32 entries, then sums B out, leaving a factor over A, C, D and E: 2⁴ = 16 entries. f(C) does not mention B and is left alone. Eliminating A or E first instead would only build a 2-variable product, which is why min-degree would not pick B here.",
+      "消去 B 要把提到它的四个因子相乘：f(B) · f(A, B) · f(B, C, D) · f(B, E)，得到一个关于 A、B、C、D、E 的乘积，有 2⁵ = 32 个条目；再把 B 求和消去，留下一个关于 A、C、D、E 的因子：2⁴ = 16 个条目。f(C) 不含 B，保持不动。如果先消去 A 或 E，只会建出 2 个变量的乘积，所以最小度此时不会选 B。",
+    ),
+    whyNot: B(
+      "32 is the size of the product before B is summed out. 8 forgets one of B's neighbours, as if the factors were only f(A, B) and f(B, C, D). 5 counts variables, not entries.",
+      "32 是把 B 求和消去之前乘积的大小。8 漏掉了 B 的一个邻居，好像因子只有 f(A, B) 和 f(B, C, D)。5 数的是变量，不是条目。",
+    ),
+    assumption: B("All variables are binary and no variable is observed, so a factor over k variables has 2^k entries.", "所有变量都是二值的，没有变量被观测，所以 k 个变量的因子有 2^k 个条目。"),
+    misconception: B("Eliminating a variable makes the factors smaller. It joins all of its neighbours into one factor, which can be much larger than any factor before it.", "消去一个变量会让因子变小。实际上它把所有邻居合进一个因子，这个因子可能比之前任何因子都大得多。"),
+  },
 
 
 

@@ -142,7 +142,7 @@ export function CeExplorer({ initialGame = "chicken", initialWeights = AUMANN }:
           const belief = theirs.map((a, l) => `${act(a)} ${f2(c.belief[l])}`).join(", ");
           const holds = c.slack >= -1e-9;
           return (
-            <li key={k} className={holds ? "" : "text-warning"}>
+            <li key={k} className={holds ? "" : "text-warn"}>
               {t(
                 `${who} told ${mine[c.told]} (p ${f2(c.pTold)}) believes the other plays ${belief}; obeying earns ${f2(c.obey)}, switching to ${mine[c.alt]} ${f2(c.deviate)} ${holds ? "✓" : "✗"}`,
                 `${who}被告知${act(mine[c.told])}（p ${f2(c.pTold)}），相信对方：${belief}；服从得 ${f2(c.obey)}，改为${act(mine[c.alt])}得 ${f2(c.deviate)} ${holds ? "✓" : "✗"}`,
@@ -154,7 +154,7 @@ export function CeExplorer({ initialGame = "chicken", initialWeights = AUMANN }:
       <p className="font-mono text-xs">
         {t(`expected payoffs: row ${f2(pa)}, column ${f2(pb)}, total ${f2(pa + pb)} (best Nash equilibrium total ${f2(nashBest)})`, `期望收益：行 ${f2(pa)}，列 ${f2(pb)}，合计 ${f2(pa + pb)}（最好的纳什均衡合计 ${f2(nashBest)}）`)}
       </p>
-      <p className={ok ? "text-solution" : "text-warning"}>
+      <p className={ok ? "text-solution" : "text-warn"}>
         {ok
           ? t("A correlated equilibrium: whatever a player is told, obeying is a best response given what that tells them about the other's recommendation.", "这是相关均衡：无论玩家被告知什么，结合这条推荐透露的对方信息，服从都是最优反应。")
           : broken &&

@@ -26,6 +26,8 @@ import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarian
 import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
 import { KalmanLab, KfExplorer, KfTable } from "@/labs/bayesian/KalmanLab";
 import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian/StructureLab";
+import { ElimExplorer, ElimOrderLab, ElimTable } from "@/labs/bayesian/ElimOrderLab";
+import { ELIM_CASES } from "@/lib/algorithms/elimOrder";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -310,5 +312,19 @@ describe("structure learning in Chinese mode", () => {
     const table = visible(createElement(StructureTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("卡方（chi-squared）");
+  }, 60000);
+});
+
+describe("elimination orders in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from variable names", () => {
+    const names = ELIM_CASES.flatMap((c) => c.net.nodes.map((n) => n.id));
+    const keep = new Set([...names, "P", "CPT", "Xi", "Yi", "f", "k", "NP"]);
+    const intro = visible(createElement(ElimOrderLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("最小填充（min-fill）");
+    for (const c of ELIM_CASES) for (const initialOrder of ["default", "minFill", "maxDegree", "best"] as const) expect(leftovers(visible(createElement(ElimExplorer, { initialCase: c.key, initialOrder })), keep)).toEqual([]);
+    const table = visible(createElement(ElimTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("树宽（treewidth）");
   }, 60000);
 });
