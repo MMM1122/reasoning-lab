@@ -1923,6 +1923,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("On a mistake the perceptron adds the input vector, including the constant 1 for the bias, for a positive example and subtracts it for a negative one.", "犯错时，感知机对正例加上输入向量（包括偏置对应的常数 1），对负例减去它。"),
     misconception: B("A perceptron update makes the example correct with a fixed margin. It only moves the score by the number of active inputs, which may or may not be enough.", "感知机的一次更新会让该样本以固定的间隔被分对。实际上它只让得分移动激活输入的个数，这可能够也可能不够。"),
   },
+  {
+    id: "bayesian-25",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "After an assignment step, one k-means cluster holds the points (1, 2), (3, 4) and (5, 0). The update step moves its centroid. What is this cluster's sum of squared distances to its new centroid?",
+      "在一次分配步之后，k-means 的一个簇含有点 (1, 2)、(3, 4) 和 (5, 0)。更新步移动它的中心。这个簇到新中心的距离平方和是多少？",
+    ),
+    answer: 16,
+    why: B(
+      "The new centroid is the mean of the points: ((1 + 3 + 5)/3, (2 + 4 + 0)/3) = (3, 2). The squared distances are (1 − 3)² + (2 − 2)² = 4, (3 − 3)² + (4 − 2)² = 4 and (5 − 3)² + (0 − 2)² = 8, which add up to 16.",
+      "新中心是这些点的平均：((1 + 3 + 5)/3, (2 + 4 + 0)/3) = (3, 2)。距离平方分别为 (1 − 3)² + (2 − 2)² = 4，(3 − 3)² + (4 − 2)² = 4，(5 − 3)² + (0 − 2)² = 8，加起来是 16。",
+    ),
+    whyNot: B(
+      "About 6.83 adds the distances instead of their squares (2 + 2 + 2.83). 5.33 divides by the number of points, which is a mean squared distance, not the sum. Any other centroid, such as the median, gives a larger sum, because the mean is the point that minimises the sum of squared distances.",
+      "约 6.83 是把距离而不是距离平方相加（2 + 2 + 2.83）。5.33 除以了点数，那是平均距离平方，而不是和。任何其他中心（例如中位数）都会给出更大的和，因为平均值正是使距离平方和最小的点。",
+    ),
+    assumption: B("k-means measures a cluster by the sum of squared Euclidean distances to its centroid, and the update step sets each centroid to its points' mean.", "k-means 用到中心的欧氏距离平方之和来衡量一个簇，更新步把每个中心设为其所属点的平均值。"),
+    misconception: B("The update step moves the centroid to the point of the cluster closest to everything. It moves to the mean, which need not be a data point at all.", "更新步把中心移到簇中离所有点都最近的那个点。实际上它移到平均位置，而平均位置根本不必是一个数据点。"),
+  },
 
 
 

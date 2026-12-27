@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
+import { kmeans, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
 import { perceptronData, perceptronFeatures, perceptronTable, score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { aggregate, gradient, LOGISTIC_DEFAULTS, logisticProb, logisticTable, objective, sigmoid, trainLogistic } from "@/lib/algorithms/logistic";
 import { entropy, growTree, informationGain, treeProb, treeStats, treeTable } from "@/lib/algorithms/decisionTree";
@@ -381,6 +382,47 @@ describe("perceptron", () => {
       "noisy-200:0/0.8420/0.8576/0.8619",
       "noisy-1000:0/0.8239/0.8662/0.8680",
       "noisy-5000:0/0.8275/0.8675/0.8684",
+    ]);
+  });
+});
+
+describe("k-means", () => {
+  it("alternates nearest-centroid assignment and mean updates, never raising the sum of squares, and stops at a fixed point", () => {
+    for (const key of KM_KEYS)
+      for (const k of [2, 3, 4, 5])
+        for (const start of [1, 2, 3]) {
+          const pts = kmPoints(key);
+          const frames = kmeans(pts, k, start);
+          expect(new Set(startIndices(pts.length, k, start)).size).toBe(k);
+          expect(frames[0].kind).toBe("init");
+          for (let i = 2; i < frames.length; i++) expect(frames[i].sse!).toBeLessThanOrEqual(frames[i - 1].sse! + 1e-9);
+          for (const f of frames.slice(1)) {
+            if (f.kind === "assign") expect(f.assign).toEqual(pts.map((p) => nearest(p, f.centroids)));
+          }
+          for (let i = 1; i < frames.length; i++) if (frames[i].kind === "update") expect(frames[i].centroids).toEqual(means(pts, frames[i - 1].assign!, frames[i - 1].centroids));
+          const last = frames.at(-1)!;
+          expect([last.kind, last.changed]).toEqual(["assign", 0]);
+          expect(means(pts, last.assign!, last.centroids).map((c) => [c.x.toFixed(9), c.y.toFixed(9)])).toEqual(last.centroids.map((c) => [c.x.toFixed(9), c.y.toFixed(9)]));
+        }
+    const pts = kmPoints("four");
+    expect(pts.length).toBe(80);
+    expect([kmeans(pts, 4, 1).at(-1)!.sse!.toFixed(3), kmeans(pts, 4, 3).at(-1)!.sse!.toFixed(3)]).toEqual(["75.019", "44.882"]);
+  });
+
+  it("matches the recorded table of random starts", () => {
+    expect(kmTable().map((r) => `${r.key}-${r.k}:${r.best.toFixed(3)}/${r.worst.toFixed(3)}/${r.reach}/${r.near}/${r.distinct}/${r.steps.toFixed(2)}`)).toEqual([
+      "three-2:396.481/523.701/36/89/4/3.20",
+      "three-3:55.402/518.991/76/76/11/3.35",
+      "three-4:46.373/385.904/8/36/29/3.98",
+      "three-5:37.561/47.236/4/8/66/4.81",
+      "four-2:447.730/869.548/63/63/3/3.00",
+      "four-3:78.346/567.410/70/70/6/3.62",
+      "four-4:44.882/410.877/21/53/25/4.29",
+      "four-5:38.285/404.250/2/29/56/4.99",
+      "uneven-2:370.493/536.510/56/56/5/4.26",
+      "uneven-3:179.530/492.324/62/62/8/6.27",
+      "uneven-4:114.202/297.358/6/39/28/6.54",
+      "uneven-5:75.544/262.110/16/17/28/7.89",
     ]);
   });
 });

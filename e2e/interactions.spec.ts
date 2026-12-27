@@ -4251,3 +4251,25 @@ test("the Bayesian Universe steps through perceptron updates and shows it cyclin
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-perceptron-table]")).toHaveAttribute("data-perceptron-table", /^clean-10:10\/.*clean-5000:10\/1\.000\/1\.000\/0\.995;.*noisy-5000:0\/0\.8\d\d\/0\.868\/0\.868$/);
 });
+
+test("the Bayesian Universe steps through k-means from a random start and compares many starts", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-kmeans-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-kmeans]");
+  await expect(ex).toHaveAttribute("data-kmeans", "four|4|3|9/9|44.882|20,22,20,18");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "random start", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-kmeans", /^four\|4\|1\|(\d+)\/\1\|75\.019\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("so k-means stops here with sum of squares 75.02");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after step", exact: true }).fill("0");
+    await expect(ex).toHaveAttribute("data-kmeans", /^four\|4\|1\|0\/\d+\|-\|0,0,0,0$/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Start 1: 4 data points chosen at random become the centroids.");
+  await lab.getByRole("button", { name: "Many different clusterings, some far worse than the best" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-kmeans-table]")).toHaveAttribute("data-kmeans-table", /four-4:44\.88\/410\.88\/21\/53\/25;/);
+});

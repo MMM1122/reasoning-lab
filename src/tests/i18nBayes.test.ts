@@ -17,6 +17,7 @@ import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLa
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
 import { LogisticExplorer, LogisticLab, LogisticTable } from "@/labs/bayesian/LogisticLab";
 import { PerceptronExplorer, PerceptronLab, PerceptronTable } from "@/labs/bayesian/PerceptronLab";
+import { KMeansExplorer, KMeansLab, KMeansTable } from "@/labs/bayesian/KMeansLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -173,5 +174,19 @@ describe("perceptron in Chinese mode", () => {
     const table = visible(createElement(PerceptronTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("0.871 对 0.870");
+  });
+});
+
+describe("k-means in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["k"]);
+    const intro = visible(createElement(KMeansLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("k 均值聚类（k-means）");
+    for (const initialKey of ["three", "four", "uneven"] as const) for (const initialFrame of [0, 1, 2, undefined]) expect(leftovers(visible(createElement(KMeansExplorer, { initialKey, initialFrame, initialK: 3, initialStart: 1 })), keep)).toEqual([]);
+    expect(visible(createElement(KMeansExplorer, { initialStart: 1 }))).toContain("平方和为 75.02");
+    const table = visible(createElement(KMeansTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("最差为 518.99");
   });
 });

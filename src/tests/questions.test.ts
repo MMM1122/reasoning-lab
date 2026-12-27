@@ -62,6 +62,7 @@ import { nbPosterior } from "@/lib/algorithms/naiveBayes";
 import { informationGain } from "@/lib/algorithms/decisionTree";
 import { trainLogistic } from "@/lib/algorithms/logistic";
 import { score, trainPerceptron } from "@/lib/algorithms/perceptron";
+import { means, sse } from "@/lib/algorithms/kmeans";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -714,6 +715,17 @@ describe("question bank", () => {
       expect(Math.abs(score(after, f) - ans("bayesian-24"))).toBeLessThan(0.001);
       // trainPerceptron makes the same update on this one example
       expect(trainPerceptron([{ spam: true, f }], 2, 1).updates[0]).toMatchObject({ score: 0, after: [1, 1, 1] });
+    });
+    it("bayesian-25: the sum of squares after one centroid update", () => {
+      const pts = [
+        { x: 1, y: 2 },
+        { x: 3, y: 4 },
+        { x: 5, y: 0 },
+      ];
+      const [c] = means(pts, [0, 0, 0], [{ x: 0, y: 0 }]);
+      expect(c).toEqual({ x: 3, y: 2 });
+      expect(sse(pts, [c], [0, 0, 0])).toBe(16);
+      expect(Math.abs(sse(pts, [c], [0, 0, 0]) - ans("bayesian-25"))).toBeLessThan(0.001);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
