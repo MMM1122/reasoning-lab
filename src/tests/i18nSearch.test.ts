@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
+import { EightPuzzle, PuzzleRun, PuzzleTable } from "@/labs/search/EightPuzzle";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { beamSearch } from "@/lib/algorithms/beam";
@@ -31,5 +32,15 @@ describe("weighted A* in Chinese mode", () => {
     const table = visible(createElement(BeamTable));
     expect(leftovers(table, new Set())).toEqual([]);
     expect(table).toContain("失败（27）");
+  });
+});
+
+describe("8-puzzle heuristics in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const intro = visible(createElement(EightPuzzle));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("有效分支因子（effective branching factor）");
+    expect(leftovers(visible(createElement(PuzzleTable)), new Set())).toEqual([]);
+    expect(leftovers(visible(createElement(PuzzleRun)), new Set())).toEqual([]);
   });
 });

@@ -3283,6 +3283,23 @@ test("the Decision Theory Lab prices an imperfect test next to perfect informati
   await expect(ev.locator("[data-decision-evsi-curve]")).toHaveAttribute("data-decision-evsi-curve", "0.667");
 });
 
+test("the Search Lab compares 8-puzzle heuristics: Manhattan distance dominates misplaced tiles", async ({ page }) => {
+  await page.goto("/search");
+  const pz = page.locator("[data-puzzle8]");
+  await expect(pz.locator("[data-puzzle8-table]")).toHaveCount(0);
+  await pz.getByRole("button", { name: "About 560, several times fewer" }).click();
+  await pz.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(pz.getByText(/^Correct\./)).toBeVisible();
+  await expect(pz.locator("[data-puzzle8-table]")).toHaveAttribute("data-puzzle8-table", "4:2.23|1.39|1.38;8:1.91|1.28|1.21;12:1.80|1.33|1.15;16:1.73|1.40|1.27;20:1.67|1.43|1.27");
+  const run = pz.locator("[data-puzzle8-run]");
+  await expect(run).toHaveAttribute("data-puzzle8-run", "345106728|12:2679,12:124,12:30");
+  await expect(run.getByRole("img", { name: "Board: 3 4 5 1 blank 6 7 2 8" })).toBeVisible();
+  await pz.getByLabel("Optimal depth").selectOption("20");
+  await expect(run).toHaveAttribute("data-puzzle8-run", "630482715|20:60913,20:3757,20:703");
+  await pz.getByRole("combobox", { name: /^Puzzle/ }).selectOption({ label: "2" });
+  await expect(run).toHaveAttribute("data-puzzle8-run", /^368701254\|20:\d+,20:\d+,20:\d+$/);
+});
+
 test("the MDP Lab counts the work of value iteration, in place and not, and of modified policy iteration", async ({ page }) => {
   await page.goto("/mdp");
   const sw = page.locator("[data-mdp-sweeps]");

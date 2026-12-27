@@ -37,6 +37,7 @@ import { agentBatch, BATCH_SEEDS } from "@/lib/algorithms/agents";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { laplaceEstimate, mlEstimate } from "@/lib/algorithms/bnLearn";
 import { phaseCell } from "@/lib/algorithms/satPhase";
+import { effectiveBranching } from "@/lib/algorithms/puzzle8";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
@@ -144,6 +145,10 @@ describe("question bank", () => {
     it("search-17: the weighted A* bound, and the sweep staying inside it", () => {
       expect(30 / 2.5).toBeCloseTo(ans("search-17"), 12);
       for (const p of GRID_PRESETS) for (const r of weightedSweep(p.id)) if (r.w !== null) expect(r.ratio).toBeLessThanOrEqual(r.w + 1e-12);
+    });
+    it("search-19: the effective branching factor", () => {
+      expect(effectiveBranching(62, 5)).toBeCloseTo(ans("search-19"), 9);
+      expect(effectiveBranching(5, 5)).toBeCloseTo(1, 6);
     });
     it("search-14: IDA*'s bounds and expansions against A*", () => {
       const ida = run("idastar"), a = run("astar");

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId, bfsGenerated, iddfsGenerated, frontierGrowth, uniformTree, pathCost } from "@/lib/algorithms/search";
 import { GRAPH_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
+import { astar8, effectiveBranching, GOAL8, manhattan, misplaced, neighbours8, PUZZLE8_HEURISTICS, puzzleSet, puzzleTable } from "@/lib/algorithms/puzzle8";
+import { PUZZLE8_RECORDED, PUZZLE8_SET } from "@/labs/search/EightPuzzle";
 
 const N = (id: string, x = 0, y = 0) => ({ id, x, y });
 // S—A—G costs 10+10 ; S—B—C—G costs 1+1+1
@@ -245,4 +247,38 @@ describe("search", () => {
     expect(frames[0].state.expanded).toBe(0);
     expect(frames.map((f) => f.step)).toEqual(frames.map((_, i) => i));
   });
+});
+
+describe("the 8-puzzle", () => {
+  it("both heuristics are admissible and consistent, Manhattan dominates misplaced tiles, and the recorded table reruns", () => {
+    expect(misplaced(GOAL8)).toBe(0);
+    expect(manhattan("123456708")).toBe(1);
+    expect(misplaced("123456708")).toBe(1);
+    // every board within 12 slides of the goal: h₁ ≤ h₂ ≤ true distance, and both consistent across each slide
+    const dist = new Map<string, number>([[GOAL8, 0]]);
+    let frontier = [GOAL8];
+    for (let d = 1; d <= 12; d++) {
+      const next: string[] = [];
+      for (const s of frontier) for (const n of neighbours8(s)) if (!dist.has(n)) { dist.set(n, d); next.push(n); }
+      frontier = next;
+    }
+    for (const [s, d] of dist) {
+      expect(misplaced(s)).toBeLessThanOrEqual(manhattan(s));
+      expect(manhattan(s)).toBeLessThanOrEqual(d);
+      for (const n of neighbours8(s)) {
+        expect(Math.abs(manhattan(s) - manhattan(n))).toBeLessThanOrEqual(1);
+        expect(Math.abs(misplaced(s) - misplaced(n))).toBeLessThanOrEqual(1);
+      }
+    }
+    // the recorded puzzle set and table
+    const set = puzzleSet();
+    expect(set).toEqual(PUZZLE8_SET);
+    for (const [d, boards] of Object.entries(set)) for (const b of boards) {
+      const costs = PUZZLE8_HEURISTICS.map((k) => astar8(b, k).cost);
+      expect(costs).toEqual([Number(d), Number(d), Number(d)]);
+    }
+    const rows = puzzleTable(set).map((r) => ({ depth: r.depth, none: Number(r.generated.none.toFixed(1)), misplaced: Number(r.generated.misplaced.toFixed(1)), manhattan: Number(r.generated.manhattan.toFixed(1)) }));
+    expect(rows).toEqual(PUZZLE8_RECORDED);
+    expect(effectiveBranching(560.2, 20)).toBeCloseTo(1.27, 2);
+  }, 120000);
 });

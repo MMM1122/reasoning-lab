@@ -208,7 +208,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("The beam keeps exactly the k best successors by f at each depth and discards the rest without remembering them.", "束在每一层恰好保留按 f 排序最好的 k 个后继，其余丢弃且不再记住。"),
     misconception: B("Beam search is A* with less memory, so it keeps A*'s guarantees. Pruning can remove the only path or the cheapest one, so it is neither complete nor optimal.", "束搜索就是内存更少的 A*，所以保留了 A* 的保证。实际上剪枝可能去掉唯一的路径或最便宜的路径，所以它既不完备也不最优。"),
+  },  {
+    id: "search-19",
+    module: "search",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A* finds a solution at depth d = 5 after generating N = 62 nodes. The effective branching factor b* solves N + 1 = 1 + b* + (b*)² + … + (b*)^d. What is b*?",
+      "A* 在生成 N = 62 个节点后找到深度 d = 5 的解。有效分支因子 b* 满足 N + 1 = 1 + b* + (b*)² + … + (b*)^d。b* 是多少？",
+    ),
+    answer: 2,
+    why: B(
+      "Try b* = 2: 1 + 2 + 4 + 8 + 16 + 32 = 63 = N + 1. The sum grows with b*, so this is the only solution: a uniform tree with branching 2 and depth 5 holds exactly the 62 generated nodes plus the root.",
+      "试 b* = 2：1 + 2 + 4 + 8 + 16 + 32 = 63 = N + 1。和随 b* 增大而增大，所以这是唯一解：分支为 2、深度为 5 的均匀树恰好容纳 62 个生成的节点加上根。",
+    ),
+    whyNot: B(
+      "12.4 is N / d, which ignores that the tree grows geometrically. 62^(1/5) ≈ 2.28 uses only the last level and forgets the levels above it. 1 would be a search that generates only the nodes on the solution path, N = d.",
+      "12.4 是 N / d，忽略了树按几何级数增长。62^(1/5) ≈ 2.28 只用了最后一层，忘了上面的各层。1 对应只生成解路径上节点的搜索，即 N = d。",
+    ),
+    assumption: B("b* is defined from the nodes generated and the solution depth; it describes the effort as if the search had built a uniform tree.", "b* 由生成的节点数和解的深度定义；它把工作量描述成搜索仿佛构建了一棵均匀树。"),
+    misconception: B("b* is the puzzle's real branching factor. The 8-puzzle offers 2 to 4 moves per board whatever the heuristic; b* measures how well the heuristic prunes them, and a b* near 1 means the search goes almost straight to the goal.", "b* 是谜题真实的分支因子。无论用哪个启发式，8 数码每个棋盘都有 2 到 4 步可走；b* 衡量的是启发式剪掉了多少，b* 接近 1 表示搜索几乎直奔目标。"),
   },
+
 
 
   /* ---------------- CSP ---------------- */
