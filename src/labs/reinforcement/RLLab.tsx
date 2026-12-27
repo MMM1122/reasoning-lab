@@ -3,6 +3,7 @@ import { ShapingLab } from "./ShapingLab";
 import { ApproxQLab } from "./ApproxQLab";
 import { TdPrediction } from "./TdPrediction";
 import { BatchTdLab } from "./BatchTdLab";
+import { OffPolicyLab } from "./OffPolicyLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
@@ -410,6 +411,7 @@ export function RLTabs() {
           <div className="space-y-6">
             <TdPrediction />
             <BatchTdLab />
+            <OffPolicyLab />
           </div>
         ) : <DynaLab />}</Fade>
     </div>

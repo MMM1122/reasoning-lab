@@ -12,6 +12,7 @@ import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
 import { BatchExplorer, BatchTable, BatchTdLab } from "@/labs/reinforcement/BatchTdLab";
+import { OffExplorer, OffPolicyLab, OffTable } from "@/labs/reinforcement/OffPolicyLab";
 import { ShapingExplorer, ShapingLab, ShapingTable } from "@/labs/reinforcement/ShapingLab";
 import { ApproxExplorer, ApproxQLab, ApproxTable } from "@/labs/reinforcement/ApproxQLab";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
@@ -216,5 +217,19 @@ describe("batch TD and batch Monte Carlo in Chinese mode", () => {
     const table = visible(createElement(BatchTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("100 个回合后，它的误差为 0.037");
+  });
+});
+
+describe("importance sampling in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set([...ALLOWED, "G", "P", "A", "B", "C", "D", "E", "n", "b", "Σ", "ρ", "π"]);
+    const intro = visible(createElement(OffPolicyLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("重要性采样（importance sampling）");
+    for (const [initialTarget, initialBehaviour, initialEpisodes] of [[0.7, 0.5, 10], [1, 0.5, 3], [0.5, 0.9, 100], [0.5, 0.5, 5], [0.3, 0.6, 200]]) expect(leftovers(visible(createElement(OffExplorer, { initialTarget, initialBehaviour, initialEpisodes })), keep)).toEqual([]);
+    expect(visible(createElement(OffExplorer, { initialTarget: 0.5, initialBehaviour: 0.9 }))).toContain("方差无穷大");
+    const table = visible(createElement(OffTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("加权估计的平均仍为 0.683");
   });
 });

@@ -19,6 +19,7 @@ import { isTabu, type TabuEntry } from "@/lib/algorithms/tabu";
 import { initialRelations, joinRelations, project } from "@/lib/algorithms/cspElim";
 import { factsOf, tryHorizon } from "@/lib/algorithms/planCsp";
 import { actNow, oneTestValue } from "@/lib/algorithms/voiSequence";
+import { isRatio } from "@/lib/algorithms/offPolicy";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
@@ -553,6 +554,11 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("reinforcement-27: the importance-sampling ratio of one walk", () => {
+      // C → D → C → D → E → off the right: four steps right, one left
+      expect(isRatio({ rights: 4, lefts: 1 }, 0.7, 0.5)).toBeCloseTo(ans("reinforcement-27"), 2);
+      expect(isRatio({ rights: 3, lefts: 1 }, 0.7, 0.5)).toBeCloseTo(1.6464, 4);
     });
     it("reinforcement-26: batch TD's value for X", () => {
       const r = parseEpisodes("X 0 Y 1\nX 0 Y 0\nY 1\nY 1\nY 1\nY 0");

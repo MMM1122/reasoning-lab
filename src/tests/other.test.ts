@@ -24,6 +24,8 @@ import { filter as hmmFilter, machineHMM as machine } from "@/lib/algorithms/hmm
 import { beliefResult as vacResult, initialBelief as vacStart, isGoalBelief, result as vacStep, sensorlessBfs, unpack as vacUnpack, VAC_ACTIONS, worstObservableLength } from "@/lib/algorithms/sensorless";
 import { FAMILY_KBS, forwardChainVars, lineTable, parseProgram, parseTerm as folTerm, showSubst, showTerm as folShow, substitute as folSub, unify, UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { LINE_RECORDED } from "@/labs/logic/FolLab";
+import { isEstimates, isRatio, offEpisode, offEpisodes, offTable, sampleSd, secondMoment, walkValues } from "@/lib/algorithms/offPolicy";
+import { OFF_RECORDED } from "@/labs/reinforcement/OffPolicyLab";
 import { batchMc, batchMcSweeps, batchTable, batchTdSweeps, certaintyEquivalence, EPISODE_PRESETS, parseEpisodes, visitReturns, walkEpisodes } from "@/lib/algorithms/batchTd";
 import { BATCH_TD_RECORDED } from "@/labs/reinforcement/BatchTdLab";
 import { errorCurve, mcEpisode as mcStep, predictionRun, predictionTable, rms, tdEpisode as tdStep, trueValues, walkEpisode } from "@/lib/algorithms/tdPrediction";
@@ -1353,6 +1355,48 @@ describe("unification and forward chaining with variables", () => {
     expect(lineTable()).toEqual(LINE_RECORDED);
     for (const r of LINE_RECORDED) expect(r.facts).toBe(r.n - 1 + (r.n * (r.n - 1)) / 2);
   }, 120000);
+});
+
+describe("off-policy prediction with importance sampling", () => {
+  it("true values solve the walk, and the ratio follows the steps", () => {
+    expect(walkValues(0.5).map((x) => +x.toFixed(12))).toEqual([1, 2, 3, 4, 5].map((i) => +(i / 6).toFixed(12)));
+    // gambler's ruin from C with p = 0.7: 1 / (1 + (3/7)^3) = 343/370
+    expect(walkValues(0.7)[2]).toBeCloseTo(343 / 370, 12);
+    expect(isRatio({ rights: 4, lefts: 1 }, 0.7, 0.5)).toBeCloseTo(1.4 ** 4 * 0.6, 12);
+    expect(isRatio({ rights: 2, lefts: 3 }, 0.5, 0.5)).toBe(1);
+    expect(isRatio({ rights: 3, lefts: 1 }, 1, 0.5)).toBe(0);
+    const ep = offEpisode(mulberry32(5), 0.5);
+    expect(ep.path[0]).toBe(2);
+    expect(ep.rights - ep.lefts).toBe(ep.g ? 3 : -3);
+  });
+  it("ordinary is the mean of ρG, weighted divides by Σρ, and weighted is undefined until a ratio is positive", () => {
+    const eps = offEpisodes(17001, 0.5, 10);
+    const rho = eps.map((e) => isRatio(e, 0.7, 0.5));
+    const e = isEstimates(eps, 0.7, 0.5);
+    expect(e.ordinary).toBeCloseTo(rho.reduce((a, r, i) => a + r * eps[i].g, 0) / 10, 12);
+    expect(e.weighted!).toBeCloseTo(rho.reduce((a, r, i) => a + r * eps[i].g, 0) / rho.reduce((a, r) => a + r, 0), 12);
+    const noRight = offEpisodes(3, 0.5, 40).filter((x) => x.lefts > 0).slice(0, 3);
+    expect(isEstimates(noRight, 1, 0.5).weighted).toBeNull();
+  });
+  it("the exact second moment matches simulation, and blows up exactly when the spectral radius reaches 1", () => {
+    const eps = offEpisodes(99, 0.5, 100000);
+    let m2 = 0;
+    for (const x of eps) m2 += (isRatio(x, 0.7, 0.5) * x.g) ** 2;
+    expect(m2 / eps.length).toBeCloseTo(secondMoment(0.7, 0.5), 1);
+    // π always right: ρG = 8 with probability 1/8, so E[(ρG)²] = 8
+    expect(secondMoment(1, 0.5)).toBeCloseTo(8, 12);
+    expect(sampleSd(1, 0.5)).toBeCloseTo(Math.sqrt(7), 12);
+    expect(sampleSd(0.5, 0.5)).toBeCloseTo(0.5, 12);
+    expect(secondMoment(0.5, 0.9)).toBe(Infinity);
+    // on-policy the moment is just P(right end) = 0.5
+    expect(secondMoment(0.5, 0.5)).toBeCloseTo(0.5, 12);
+  });
+  it("the recorded table is what the estimators produce, and the heavy case mostly lands below the truth", () => {
+    const r3 = (x: number) => Math.round(x * 1000) / 1000 + 0;
+    expect(offTable().map((r) => [r.key, r.pRight, r.bRight, r3(r.truth), Number.isFinite(r.sd) ? r3(r.sd) : null, r.episodes, r3(r.ordinaryMean), r3(r.ordinaryRms), r.ordinaryAboveOne, r3(r.weightedMean), r3(r.weightedRms), r.undefinedRuns])).toEqual(OFF_RECORDED);
+    const below = Array.from({ length: 500 }, (_, i) => isEstimates(offEpisodes(17001 + i, 0.9, 1000), 0.5, 0.9).ordinary).filter((x) => x < 0.5).length;
+    expect(below).toBeGreaterThan(350);
+  });
 });
 
 describe("batch TD(0) and batch Monte Carlo", () => {

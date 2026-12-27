@@ -4692,3 +4692,32 @@ test("the Reinforcement Learning Lab compares batch TD with batch Monte Carlo", 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-batch-table]")).toHaveAttribute("data-batch-table", "td:0.409/0.175/0.117/0.072/0.053/0.037:0 mcEvery:0.409/0.245/0.170/0.112/0.079/0.057:23 mcFirst:0.409/0.216/0.147/0.090/0.064/0.046:25");
 });
+
+test("the Reinforcement Learning Lab estimates one policy from another with importance sampling", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "TD vs Monte Carlo prediction", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-off-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-off-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-off]");
+  await expect(ex).toHaveAttribute("data-off", "0.70|0.50|10|1|0.887|0.922|0.927|1.068");
+  const target = ex.getByRole("slider", { name: "target π: P(right)", exact: true });
+  await expect(async () => {
+    await target.fill("1");
+    await expect(ex).toHaveAttribute("data-off", "1.00|0.50|10|1|0.800|1.000|1.000|2.646", { timeout: 1000 });
+  }).toPass();
+  const behaviour = ex.getByRole("slider", { name: "behaviour b: P(right)", exact: true });
+  await expect(async () => {
+    await target.fill("0.5");
+    await behaviour.fill("0.9");
+    await expect(ex).toHaveAttribute("data-off", "0.50|0.90|10|1|0.552|1.000|0.500|inf", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("infinite", { exact: true })).toBeVisible();
+  await lab.getByRole("button", { name: "Weighted importance sampling", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-off-table]")).toHaveAttribute("data-off-table", /^onpolicy10:0\.153\/0\.153\/0\/0 .* lean10:0\.339\/0\.072\/202\/0 .* always10:0\.836\/0\.000\/187\/128 .* heavy1000:0\.162\/0\.306\/11\/0$/);
+});

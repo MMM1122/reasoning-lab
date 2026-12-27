@@ -2892,6 +2892,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("No discounting, and the step size small enough that the batch sweeps converge; the answer does not depend on it.", "不打折，步长小到批量扫描能够收敛；答案与步长无关。"),
     misconception: B("With all the data replayed, TD and Monte Carlo must agree. They converge to different things: Monte Carlo to the average observed returns, TD to the value of the estimated Markov model.", "全部数据都重放后，TD 和蒙特卡洛必然一致。实际上它们收敛到不同的东西：蒙特卡洛收敛到观察到的平均回报，TD 收敛到估计出的马尔可夫模型的价值。"),
   },
+  {
+    id: "reinforcement-27",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "On the five-state walk A to E, the behaviour policy b steps right or left with probability 0.5 each, and the target policy π steps right with probability 0.7 and left with 0.3. One episode from b goes C → D → C → D → E → leaves on the right. What is its importance-sampling ratio ρ = Π π(action)/b(action)? (Two decimals.)",
+      "在 A 到 E 的五状态游走上，行为策略 b 以各 0.5 的概率向右或向左，目标策略 π 以 0.7 向右、0.3 向左。b 的一个回合为 C → D → C → D → E → 从右边离开。它的重要性采样比率 ρ = Π π(动作)/b(动作) 是多少？（保留两位小数。）",
+    ),
+    answer: 2.3,
+    why: B(
+      "The walk takes five actions: right (C→D), left (D→C), right (C→D), right (D→E), right (off the end). Each right contributes 0.7/0.5 = 1.4 and the left contributes 0.3/0.5 = 0.6, so ρ = 1.4⁴ × 0.6 = 3.8416 × 0.6 ≈ 2.30. The walk is 2.3 times as likely under π as under b, so its return counts 2.3 times in an ordinary importance-sampling average.",
+      "这次游走共五个动作：右（C→D）、左（D→C）、右（C→D）、右（D→E）、右（离开右端）。每个向右贡献 0.7/0.5 = 1.4，向左贡献 0.3/0.5 = 0.6，所以 ρ = 1.4⁴ × 0.6 = 3.8416 × 0.6 ≈ 2.30。这次游走在 π 下的可能性是 b 下的 2.3 倍，所以它的回报在普通重要性采样的平均中计 2.3 次。",
+    ),
+    whyNot: B(
+      "1.65 (1.4³ × 0.6) forgets the last step off the right end, which is an action too. 3.84 (1.4⁴) leaves out the step left. 0.43 is the inverse, b over π. 0.07 multiplies the probabilities under π (0.7⁴ × 0.3) without dividing by b's.",
+      "1.65（1.4³ × 0.6）漏掉了离开右端的最后一步，它也是一个动作。3.84（1.4⁴）漏掉了向左那一步。0.43 是倒数，即 b 除以 π。0.07 只把 π 下的概率相乘（0.7⁴ × 0.3），没有除以 b 的概率。",
+    ),
+    assumption: B("Both policies choose each step independently of the past, and b gives every action π might take a positive probability (coverage); the environment's transitions cancel in the ratio.", "两个策略的每一步选择都与过去无关，并且 b 对 π 可能采取的每个动作都给出正概率（覆盖）；环境的转移概率在比率中相互抵消。"),
+    misconception: B("The ratio needs the environment's transition probabilities. It does not: they appear in both the π and b probabilities of the episode and cancel, leaving only the policies' action probabilities.", "比率需要环境的转移概率。实际上不需要：它们同时出现在回合在 π 和 b 下的概率中并相互抵消，只剩下策略的动作概率。"),
+  },
 
 
 ];
