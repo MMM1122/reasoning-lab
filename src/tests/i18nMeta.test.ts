@@ -8,9 +8,9 @@ import { PatternBoundsView, plannedPatternBounds, patternBand, GapBoundView, pla
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { PATTERN_BOUNDS, AGREE_POWER_DETECTED, WINDOW_ROWS, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
-import { GLOSSARY, StudyPage, studyDecisions, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
+import { GLOSSARY, PracticeLinkView, StudyPage, studyDecisions, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 import { StudySummaryPage, studySummary, summaryMarkdown } from "@/labs/meta-reasoning/StudySummary";
-import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQuestions } from "@/data/questions/sources";
+import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQuestions, sectionScore } from "@/data/questions/sources";
 import { QUESTIONS } from "@/data/questions/bank";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -607,12 +607,20 @@ describe("the meta lab's replication in Chinese mode", () => {
     const html = renderToStaticMarkup(createElement(StudyPage));
     const linked = [...html.matchAll(/data-study-practice="([^"]+)"/g)].map((m) => m[1]);
     expect([...linked].sort()).toEqual([...new Set(Object.values(METHOD_SOURCES))].sort());
-    expect(linked).toHaveLength(20);
+    expect(linked).toHaveLength(21);
     // each link comes after the anchor of the section it practises
     for (const a of linked) expect(html.indexOf(`id="${a}"`)).toBeLessThan(html.indexOf(`data-study-practice="${a}"`));
     expect(html).toContain(`href="${practiceHref("windows").replace(/&/g, "&amp;")}"`);
     expect(sectionQuestions("windows")).toEqual(["meta-reasoning-32", "meta-reasoning-33"]);
     expect(visible(createElement(StudyPage))).toContain("练习这一节（2 道题）");
+    expect(html).toContain('data-study-practice-score="0/0/2"');
+    // the score beside a link reads the latest answers in saved progress
+    const rec = (ok: boolean) => ({ attempts: 1, correct: ok ? 1 : 0, lastCorrect: ok, confidence: 2, box: 1, due: 0 });
+    const records = { "meta-reasoning-32": rec(true), "meta-reasoning-33": rec(false) };
+    expect(renderToStaticMarkup(createElement(PracticeLinkView, { section: "windows", records }))).toContain('data-study-practice-score="1/2/2"');
+    expect(visible(createElement(PracticeLinkView, { section: "windows", records }))).toContain("你最近的作答：2 道中答对 1 道");
+    expect(sectionScore("windows", { "meta-reasoning-33": { lastCorrect: true } })).toEqual({ n: 2, tried: 1, right: 1 });
+    expect(leftovers(visible(createElement(PracticeLinkView, { section: "windows", records })), new Set(ALLOWED))).toEqual([]);
     const page = renderToStaticMarkup(createElement(StudySummaryPage));
     expect(page).toContain(`data-summary-glossary="${GLOSSARY.length}"`);
     expect(page.match(/data-summary-term=/g)).toHaveLength(GLOSSARY.length);

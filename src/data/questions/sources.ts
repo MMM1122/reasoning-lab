@@ -1,3 +1,5 @@
+import type { QuestionRecord } from "@/store/progress";
+
 /**
  * Research-methods questions whose numbers come from the selection study: the anchor of the walkthrough-page section
  * they quote, so the explanation can link to it.
@@ -25,6 +27,7 @@ export const METHOD_SOURCES: Record<string, string> = {
   "meta-reasoning-37": "patterns",
   "meta-reasoning-38": "agree",
   "meta-reasoning-39": "decision-1",
+  "meta-reasoning-40": "alpha",
 };
 export const STUDY_PATH = "/meta-reasoning/study";
 /** The walkthrough-page link for a question, or null when its numbers do not come from the study. */
@@ -33,6 +36,14 @@ export const methodSourceHref = (id: string) => (METHOD_SOURCES[id] ? `${STUDY_P
 export const sectionQuestions = (section: string) => Object.keys(METHOD_SOURCES).filter((q) => METHOD_SOURCES[q] === section);
 /** The Exam Lab link that practises one walkthrough section's questions. */
 export const practiceHref = (section: string) => `/exam?topic=meta-reasoning&section=${section}`;
+/** The questions drawn from the study, whichever section they quote. */
+export const STUDY_QUESTIONS = Object.keys(METHOD_SOURCES);
+/** How a section's questions stand in saved progress: how many there are, how many were tried, and how many were right at their latest answer. */
+export function sectionScore(section: string, records: Record<string, Pick<QuestionRecord, "lastCorrect">>) {
+  const qs = sectionQuestions(section);
+  const tried = qs.filter((q) => records[q]);
+  return { n: qs.length, tried: tried.length, right: tried.filter((q) => records[q].lastCorrect).length };
+}
 
 /** The walkthrough sections that questions quote, in page order, with their titles (decision titles match the page's). */
 export const SECTION_LABEL: Record<string, { en: string; zh: string }> = {
@@ -43,6 +54,7 @@ export const SECTION_LABEL: Record<string, { en: string; zh: string }> = {
   "decision-7": { en: "7. One rule for every budget, and its gap at 325", zh: "7. 一条适用于各预算的规则，以及它在 325 的缺口" },
   "decision-8": { en: "8. Does it carry over to larger towers?", zh: "8. 它能推广到更大的积木塔吗？" },
   "decision-10": { en: "10. Why not on 7 blocks, and a test of the answer", zh: "10. 为什么 7 块不行，以及对这个答案的检验" },
+  alpha: { en: "How the α was spent", zh: "α 是怎样花掉的" },
   aware: { en: "The budget-aware estimate", zh: "随预算规则的估计" },
   bottom: { en: "The bottom fifth of each size", zh: "每种尺寸的最低五分之一" },
   fitted: { en: "Fitted deferral sets", zh: "拟合的让步集合" },

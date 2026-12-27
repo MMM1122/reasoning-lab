@@ -998,4 +998,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("A check is unbiased only on data that played no part in choosing what is checked.", "只有在没有参与选择被检验对象的数据上，检验才是无偏的。"),
     misconception: B("Seeds held out from the first fit stay fresh for every later choice.", "第一次拟合时留出的种子对之后的每一次选择都仍然是新的。"),
   },
+  {
+    id: "meta-reasoning-40",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "failure"],
+    prompt: B(
+      "The study's one-page summary lists all 17 planned tests, including the 3 that did not pass their own rule, and reports that together they spent 55% of α. Someone suggests printing only the 14 that passed, since the failures \"did not find anything\". What would that do to the record?",
+      "研究的一页纸摘要列出了全部 17 次计划检验，包括没有通过自己规则的 3 次，并报告它们一共花费了 55% 的 α。有人建议只印出通过的 14 次，因为失败的那些“什么也没发现”。这会对记录造成什么影响？",
+    ),
+    options: [
+      B("It would overstate the evidence: 14 of 14 reads as a rule that always passes, the α the failed tries spent would vanish from the total, and corrections such as Holm's need every test that was run", "它会夸大证据：14 次中 14 次通过读起来像一条总能通过的规则，失败尝试花掉的 α 会从总数中消失，而 Holm 等校正需要所有做过的检验"),
+      B("Nothing: a test that does not pass carries no information", "没有影响：没通过的检验不包含任何信息"),
+      B("Nothing, as long as the failed tests are rerun on the same seeds until they pass", "没有影响，只要把失败的检验在同样的种子上重跑直到通过"),
+      B("It would make the record more accurate, because failed tests were badly planned", "它会让记录更准确，因为失败的检验计划得不好"),
+    ],
+    answer: 0,
+    why: B(
+      "Each planned test had a chance of passing by luck, and that chance was paid for from the α budget whether it passed or not. Dropping the failures hides how many tries it took, so the pass rate and the α spent both look better than they were, and a multiple-testing correction run on the survivors alone is too lenient. This is the file-drawer problem: results that stay in the drawer bias what is published.",
+      "每次计划检验都有碰巧通过的机会，无论通过与否，这个机会都已从 α 预算中支付。去掉失败的检验会掩盖尝试了多少次，所以通过率和花掉的 α 看起来都比实际更好，只对幸存者做的多重检验校正也过于宽松。这就是“文件抽屉”问题 (file-drawer problem)：留在抽屉里的结果会使发表出来的结果产生偏差。",
+    ),
+    whyNot: B(
+      "A test that does not pass still says how often the rule failed to show a gain, which is part of the evidence. Rerunning a failed test on the same seeds gives the same answer for a deterministic planner, and rerunning on new seeds until one passes is another unplanned try that needs its own α. And the failed tests were planned the same way as the ones that passed; one of them failed because its pilot on used seeds overstated the effect, which is itself worth recording.",
+      "没通过的检验仍然说明了规则有多常没能显示出增益，这是证据的一部分。对确定性的规划器，在同样的种子上重跑失败的检验会得到同样的答案；而在新种子上重跑直到通过，是又一次未计划的尝试，需要它自己的 α。而且失败的检验和通过的检验计划方式相同；其中一次失败是因为它在已用种子上的预实验高估了效应，这本身就值得记录。",
+    ),
+    assumption: B("A record supports a claim only if it includes every test that was run for it.", "只有包含了为某个结论所做的全部检验，记录才能支持这个结论。"),
+    misconception: B("Tests that did not pass can be left out because they found nothing.", "没通过的检验可以省略，因为它们什么也没发现。"),
+  },
 ];

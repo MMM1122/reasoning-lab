@@ -7,6 +7,7 @@ import { BN_PRESETS } from "@/data/presets/bayes";
 import { MDP_PRESETS } from "@/lib/algorithms/mdp";
 import { MODULES } from "@/data/modules";
 import { QUESTIONS } from "@/data/questions/bank";
+import { METHOD_SOURCES } from "@/data/questions/sources";
 import type { QuestionRecord } from "@/store/progress";
 
 const empty = (): ProgressSnapshot => ({ concepts: {}, experiments: {}, questions: {} });
@@ -22,7 +23,8 @@ describe("learning paths", () => {
         ids.add(s.id);
         const m = MODULES.find((x) => x.id === s.module);
         expect(m).toBeDefined();
-        if (s.kind === "practice" || s.kind === "mastery") expect(s.href).toBe(`/exam?topic=${s.module}`);
+        if (s.kind === "practice" && s.questions) expect(s.href).toBe("/meta-reasoning/study");
+        else if (s.kind === "practice" || s.kind === "mastery") expect(s.href).toBe(`/exam?topic=${s.module}`);
         else expect(s.href).toMatch(new RegExp(`^${m!.href}#(motivation|representation|math|experiment)$`));
         if (s.kind === "practice") expect(QUESTIONS.filter((q) => q.module === s.module).length).toBeGreaterThanOrEqual(s.need ?? 3);
       }
@@ -45,6 +47,18 @@ describe("learning paths", () => {
     expect(has("meta-notebook", "meta-reasoning:batch-saved")).toBe(true);
     // reopening an experiment from the notebook is not new evidence
     expect(has("mdp-run", "mdp:reopened")).toBe(false);
+  });
+
+  it("the selection-study step counts only questions drawn from the study", () => {
+    const step = PATHS.find((p) => p.id === "research")!.steps.find((s) => s.id === "meta-study")!;
+    expect(step.questions).toEqual(Object.keys(METHOD_SOURCES));
+    expect(step.questions!.every((id) => QUESTIONS.some((q) => q.id === id && q.module === "meta-reasoning"))).toBe(true);
+    const done = (ids: string[], ok = true) => stepDone(step, { ...empty(), questions: Object.fromEntries(ids.map((id, i) => [id, rec(ok && i === 0)])) });
+    // three methods questions not from the study do not count
+    expect(done(["meta-reasoning-1", "meta-reasoning-2", "meta-reasoning-3"])).toBe(false);
+    expect(done(["meta-reasoning-18", "meta-reasoning-32"])).toBe(false);
+    expect(done(["meta-reasoning-18", "meta-reasoning-32", "meta-reasoning-40"])).toBe(true);
+    expect(done(["meta-reasoning-18", "meta-reasoning-32", "meta-reasoning-40"], false)).toBe(false);
   });
 
   it("ticks steps only from evidence, and learner-written questions do not count as practice", () => {

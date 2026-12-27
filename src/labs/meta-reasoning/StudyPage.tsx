@@ -4,7 +4,8 @@ import { useT } from "@/hooks/useT";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
 import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
-import { SECTION_LABEL, practiceHref, sectionQuestions } from "@/data/questions/sources";
+import { SECTION_LABEL, practiceHref, sectionScore } from "@/data/questions/sources";
+import { useProgress, type QuestionRecord } from "@/store/progress";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { PATTERN_LABEL, PatternBoundsView, GapBoundView, plannedGapBound, AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
@@ -492,16 +493,24 @@ export const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
   estimate: { en: "an estimate, not a test", zh: "估计，不是检验" },
 };
 
-/** A link to the Exam Lab questions that quote one section; nothing when no question does. */
+/** A link to the Exam Lab questions that quote one section, with how they stand in saved progress; nothing when no question does. */
 export function PracticeLink({ section }: { section: string }) {
+  const records = useProgress((s) => s.questions);
+  return <PracticeLinkView section={section} records={records} />;
+}
+
+export function PracticeLinkView({ section, records }: { section: string; records: Record<string, Pick<QuestionRecord, "lastCorrect">> }) {
   const { t } = useT();
-  const n = sectionQuestions(section).length;
+  const { n, tried, right } = sectionScore(section, records);
   if (n === 0) return null;
   return (
     <p className="text-[12.5px] print:hidden">
       <Link href={practiceHref(section)} className="text-accent hover:underline" data-study-practice={section}>
         {t(`Practise this section (${n} question${n === 1 ? "" : "s"}) →`, `练习这一节（${n} 道题）→`)}
       </Link>
+      <span className="ml-2 text-muted" data-study-practice-score={`${right}/${tried}/${n}`}>
+        {tried === 0 ? t("not tried yet", "尚未作答") : t(`your latest answers: ${right} of ${n} right`, `你最近的作答：${n} 道中答对 ${right} 道`)}
+      </span>
     </p>
   );
 }
@@ -625,6 +634,7 @@ export function StudyPage() {
       <section className="scroll-mt-20 space-y-2" id="alpha" data-study-alpha>
         <h2 className="font-serif text-xl text-fg">{t("How the α was spent", "α 是怎样花掉的")}</h2>
         <AlphaChart />
+        <PracticeLink section="alpha" />
       </section>
       <section className="scroll-mt-20 space-y-2" id="aware" data-study-aware>
         <h2 className="font-serif text-xl text-fg">{t("The budget-aware estimate", "随预算规则的估计")}</h2>

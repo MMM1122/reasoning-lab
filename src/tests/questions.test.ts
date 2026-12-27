@@ -24,6 +24,7 @@ import { SELECTION_TESTS, AGREE_POWER_DETECTED, RUNS_ROWS, WINDOW_ROWS, GROWTH_R
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
 import { METHOD_SOURCES } from "@/data/questions/sources";
+import { studySummary } from "@/labs/meta-reasoning/StudySummary";
 import { round, wilson } from "@/lib/statistics/stats";
 import { lockPrereg, planSensitivity, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
 import { marginTestSize, ratioPower } from "@/lib/statistics/power";
@@ -243,8 +244,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are thirty-nine, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39].map((n) => `meta-reasoning-${n}`));
+  it("are forty, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -408,6 +409,11 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(["tuned", "fresh"].map((id) => SELECTION_TESTS.find((r) => r.id === id)).map((r) => [r!.rescued, r!.lost])).toEqual([[10, 0], [4, 2]]);
     expect(METHOD_SOURCES["meta-reasoning-39"]).toBe("decision-1");
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-39")!.answer).toBe(0);
+    // question 40: the summary's 17 planned tests, 14 passing, 55% of α spent, and the α section it links to
+    const sum = studySummary();
+    expect([sum.planned.length, sum.passed, round(100 * sum.spent, 2)]).toEqual([17, 14, 55]);
+    expect(METHOD_SOURCES["meta-reasoning-40"]).toBe("alpha");
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-40")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);
