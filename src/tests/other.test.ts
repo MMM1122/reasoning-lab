@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
+import { brokenIn, compareTable, explain, explainBrute } from "@/lib/algorithms/abduction";
 import { bestMisreports, blockingPairs, deferredAcceptance, flip, formatMatching, MATCH_BATCH_RECORDED, MATCH_PRESETS, matchingBatch, parseMatching, proposerRank, randomInstance, receiverRank, stableMatchings, type MatchInstance } from "@/lib/algorithms/matching";
 import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
 import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winProbability } from "@/lib/algorithms/auctions";
@@ -21,7 +22,7 @@ import { bordaScores as vBorda, condorcetLoser, condorcetWinner as vCondorcet, i
 import { bnbTable, branchAndBound, consistent as softConsistent, examSchedule, randomSoftCsp, totalCost } from "@/lib/algorithms/softCsp";
 import { BNB_RECORDED } from "@/labs/constraints/SoftCspLab";
 import { best as mautBest, bestMargin, dominates, normalise as mautNorm, PROJECTS, randomWeights, utility as mautU, winTable } from "@/lib/algorithms/maut";
-import { bottomUpConflicts as buConflicts, COMPONENTS, conflictsBrute, diagnoses as diagnosesOf, diagnosisTable, toComponents, type Observation } from "@/lib/algorithms/diagnosis";
+import { bottomUpConflicts as buConflicts, COMPONENTS, conflictsBrute, DIAGNOSIS_CASES, diagnoses as diagnosesOf, diagnosisTable, toComponents, type LightObs, type Observation } from "@/lib/algorithms/diagnosis";
 import { bestCe, CE_GAMES, ceTable, ceVertices, CHICKEN, drawRecommendations, expectedPayoffs, incentiveChecks as ceChecks, isCorrelatedEq, normalize as normalizeDist, productDist } from "@/lib/algorithms/correlated";
 import { mixedNash as mixedNashOf } from "@/lib/algorithms/games";
 import { crossover as gaCross, fitness as gaFit, GA_DEFAULT, GA_RECORDED, gaTable, restartHillClimb, roulette, runGa } from "@/lib/algorithms/genetic";
@@ -1655,4 +1656,38 @@ describe("stable matching", () => {
     ]);
     expect(MATCH_BATCH_RECORDED.map((r) => matchingBatch(r.n, r.instances))).toEqual(MATCH_BATCH_RECORDED);
   }, 60000);
+});
+
+describe("abduction", () => {
+  it("finds the minimal consistent explanations bottom-up, equal to a brute-force search", () => {
+    const sw = (l1: LightObs, l2: LightObs, s1: "up" | "down" = "up", s2: "up" | "down" = "up"): Observation => ({ s1, s2, l1, l2 });
+    const cases = [...DIAGNOSIS_CASES.map((c) => c.obs), sw("lit", "dark", "down"), sw("dark", "lit", "up", "down"), sw("unknown", "unknown"), sw("lit", "unknown", "down")];
+    for (const o of cases) expect(explain(o).explanations).toEqual(explainBrute(o));
+    const one = explain(sw("dark", "lit"));
+    expect(one.explanations).toEqual([
+      ["ok_cb1", "broken_s1", "ok_s2", "ok_l2"],
+      ["ok_cb1", "ok_s2", "broken_l1", "ok_l2"],
+    ]);
+    expect(one.rejected).toEqual([["ok_cb1", "broken_cb1", "ok_s2", "ok_l2"]]);
+    expect(explain(sw("dark", "dark")).explanations.map(brokenIn)).toEqual([["cb1"], ["l1", "l2"], ["s1", "l2"], ["s1", "s2"], ["s2", "l1"]]);
+    // a switch that is down explains its dark light with no assumption at all
+    expect(explain(sw("dark", "dark", "up", "down")).explanations).toEqual([["broken_cb1"], ["broken_l1"], ["broken_s1"]]);
+    // a lit light behind a switch that is down cannot be explained
+    expect(explain(sw("lit", "unknown", "down")).explanations).toEqual([]);
+    expect(explain(sw("unknown", "unknown")).explanations).toEqual([[]]);
+  });
+
+  it("agrees with consistency-based diagnosis except when a working light is observed", () => {
+    const rows = compareTable();
+    expect(rows.map((r) => [r.id, r.agree])).toEqual([
+      ["bothDark", true],
+      ["oneDark", false],
+      ["switchDown", true],
+      ["allWell", true],
+      ["unseen", true],
+    ]);
+    const one = rows.find((r) => r.id === "oneDark")!;
+    expect(one.consistency).toEqual([["cb1"], ["s1"], ["l1"]]);
+    expect(one.abductive).toEqual([["s1"], ["l1"]]);
+  });
 });

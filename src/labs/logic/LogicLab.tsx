@@ -1,6 +1,7 @@
 "use client";
 import { FolLab } from "./FolLab";
 import { DiagnosisLab } from "./DiagnosisLab";
+import { AbductionLab } from "./AbductionLab";
 import { NafLab } from "./NafLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
@@ -337,7 +338,12 @@ export function LogicTabs() {
             <PhaseTransition />
             <WalkSat />
           </div>
-        ) : tab === "res" ? <ResolutionLab /> : tab === "fol" ? <FolLab /> : tab === "diag" ? <DiagnosisLab /> : (
+        ) : tab === "res" ? <ResolutionLab /> : tab === "fol" ? <FolLab /> : tab === "diag" ? (
+          <div className="space-y-6">
+            <DiagnosisLab />
+            <AbductionLab />
+          </div>
+        ) : (
           <div className="space-y-6">
             <ForwardChainingLab key={init.k} init={init.text} />
             <NafLab />

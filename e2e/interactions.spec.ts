@@ -4019,3 +4019,26 @@ test("the Multi-Agent Lab runs deferred acceptance from either side and finds a 
   await expect(lab.locator("[data-match-table]")).toHaveAttribute("data-match-table", "cycle:3/3-9/9-3/0;lie:2/4-7/6-5/1;random:2/8-11/10-6/1");
   await expect(lab.locator("[data-match-batch]")).toHaveAttribute("data-match-batch", "3:141/1.34/7/0;4:133/1.445/8/0;5:94/1.735/20/0");
 });
+
+test("the Logic Lab explains observations by abduction and compares them with consistency-based diagnoses", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Diagnosis with assumables" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-abduce-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-abduce-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-abduce]");
+  await expect(ex).toHaveAttribute("data-abduce", "up-up-dark-lit|s1;l1|cb1;s1;l1|2");
+  await expect(ex).toContainText("{ok_cb1, broken_cb1, ok_s2, ok_l2}");
+  await ex.getByRole("combobox", { name: /^light l2/ }).selectOption("dark");
+  await expect(ex).toHaveAttribute("data-abduce", /^up-up-dark-dark\|cb1;l1\+l2;s1\+l2;s1\+s2;s2\+l1\|.*\|5$/);
+  await ex.getByRole("combobox", { name: /^switch s1/ }).selectOption("down");
+  await ex.getByRole("combobox", { name: /^light l1/ }).selectOption("lit");
+  await expect(ex).toHaveAttribute("data-abduce", /\|0$/);
+  await lab.getByRole("button", { name: "s1 and l1, but not the breaker" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-abduce-table]")).toHaveAttribute("data-abduce-table", "bothDark:cb1;l1+l2;s1+l2;s1+s2;s2+l1/cb1;s1+s2;s1+l2;s2+l1;l1+l2/1;oneDark:s1;l1/cb1;s1;l1/0;switchDown:cb1;l1;s1/cb1;s1;l1/1;allWell:∅/∅/1;unseen:cb1;l1;s1/cb1;s1;l1/1");
+});

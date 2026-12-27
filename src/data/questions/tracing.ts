@@ -1355,6 +1355,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A receiver's first acceptance is final. In deferred acceptance it is only provisional until no one is free.", "接受方的第一次接受就是最终的。实际上在延迟接受中，直到没有人未配对之前它都只是暂时的。"),
   },
   {
+    id: "logic-17",
+    module: "logic",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Abduction in the two-light circuit, both switches up. Each light being dark has three minimal supports: dark_l1 from {broken_cb1}, {broken_s1} or {broken_l1}; dark_l2 from {broken_cb1}, {broken_s2} or {broken_l2}. No union of these contains a nogood. How many minimal explanations does the observation 'both lights dark' have?",
+      "两盏灯电路中的溯因，两个开关都朝上。每盏灯变暗各有三个极小支持集：dark_l1 来自 {broken_cb1}、{broken_s1} 或 {broken_l1}；dark_l2 来自 {broken_cb1}、{broken_s2} 或 {broken_l2}。这些集合的并集都不含矛盾集。观测“两盏灯都暗”有多少个极小解释？",
+    ),
+    options: [B("3", "3"), B("5", "5"), B("9", "9"), B("4", "4")],
+    answer: 1,
+    why: B(
+      "Choosing one support per light gives 3 × 3 = 9 unions. Three of them contain broken_cb1, and {broken_cb1} on its own (the union of broken_cb1 with itself) is a subset of the other two, so only it survives minimisation; the 4 unions of a switch or light on each branch are minimal too. 1 + 4 = 5.",
+      "每盏灯各取一个支持集，得到 3 × 3 = 9 个并集。其中三个含 broken_cb1，而单独的 {broken_cb1}（broken_cb1 与自身的并集）是另外两个的子集，所以极小化后只保留它；每条支路各取一个开关或灯的 4 个并集也是极小的。1 + 4 = 5。",
+    ),
+    whyNot: B(
+      "9 counts every union without removing the non-minimal ones. 3 keeps only the single faults and forgets the double faults that need no breaker. 4 forgets the breaker, which explains both lights at once.",
+      "9 计算了每个并集，却没有去掉非极小的。3 只保留单一故障，忘了不需要断路器的双重故障。4 忘了断路器，它能同时解释两盏灯。",
+    ),
+    assumption: B("An explanation is a set of assumables that implies every observation and is consistent; only the minimal ones are kept.", "解释是推出每个观测且一致的一组可假设项；只保留极小的那些。"),
+    misconception: B("The explanations of a conjunction are just all combinations of the explanations of its parts. Combinations must be minimised and checked against the nogoods.", "合取的解释就是各部分解释的所有组合。实际上组合必须极小化，并对照矛盾集检查。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

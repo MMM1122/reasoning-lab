@@ -13,6 +13,7 @@ import { UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { DiagnosisExplorer, DiagnosisLab, DiagnosisTable } from "@/labs/logic/DiagnosisLab";
 import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
 import { NafExplorer, NafLab, NafTable } from "@/labs/logic/NafLab";
+import { AbductionExplorer, AbductionLab, AbductionTable } from "@/labs/logic/AbductionLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -131,5 +132,20 @@ describe("negation as failure in Chinese mode", () => {
     expect(visible(createElement(NafExplorer, { initial: "loop" }))).toContain("不可分层");
     const table = visible(createElement(NafTable));
     expect(leftovers(table, keep)).toEqual([]);
+  });
+});
+
+describe("abduction in Chinese mode", () => {
+  it("leaves no English outside the knowledge base's atom names", () => {
+    // atom names: live_outside, live_w1, dead_w2, ok_cb1, broken_l1, up_s1, down_s2, lit_l1, dark_l1, false; Horn is a name
+    const keep = new Set(["live", "outside", "dead", "ok", "broken", "cb", "up", "down", "lit", "dark", "false", "Horn"]);
+    const intro = visible(createElement(AbductionLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("溯因（abduction）");
+    const lights = ["lit", "dark", "unknown"] as const;
+    for (const s1 of ["up", "down"] as const) for (const l1 of lights) for (const l2 of lights) expect(leftovers(visible(createElement(AbductionExplorer, { initial: { s1, s2: "up", l1, l2 } })), keep)).toEqual([]);
+    const table = visible(createElement(AbductionTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("没有损坏");
   });
 });
