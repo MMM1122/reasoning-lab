@@ -2011,6 +2011,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("k-nearest neighbours votes only among the k closest training points, each with one vote.", "k 近邻只在最近的 k 个训练点之间投票，每个点一票。"),
     misconception: B("The class with the most training points near the query always wins. Which points count depends on k, and the winner can change as k grows.", "查询点附近训练点最多的类别总会获胜。实际上哪些点被计入取决于 k，获胜者会随 k 增大而改变。"),
   },
+  {
+    id: "bayesian-28",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "In one round of AdaBoost the best decision stump has weighted error ε = 0.2. What vote α does it get, using α = ½ ln((1 − ε)/ε)?",
+      "在 AdaBoost 的一轮中，最好的决策桩加权错误率 ε = 0.2。按 α = ½ ln((1 − ε)/ε)，它得到的投票权重 α 是多少？",
+    ),
+    answer: 0.693,
+    why: B(
+      "(1 − 0.2)/0.2 = 4, ln 4 ≈ 1.386, and half of that is ≈ 0.693 (= ln 2). The weights of the points it got wrong are then multiplied by e^α = 2 and those of the points it got right by e^−α = 0.5; after renormalising, the wrong points carry exactly half the total weight.",
+      "(1 − 0.2)/0.2 = 4，ln 4 ≈ 1.386，一半约为 0.693（= ln 2）。随后它分错的点的权重乘以 e^α = 2，分对的点乘以 e^−α = 0.5；归一化后，分错的点恰好占总权重的一半。",
+    ),
+    whyNot: B(
+      "1.386 forgets the factor ½. 0.8 is the stump's weighted accuracy, not its vote. 0.223 is ln(1/0.8), which uses the accuracy alone instead of comparing accuracy with error.",
+      "1.386 忘了乘 ½。0.8 是桩的加权准确率，不是投票权重。0.223 是 ln(1/0.8)，只用了准确率，而没有比较准确率与错误率。",
+    ),
+    assumption: B("AdaBoost's vote for a weak classifier depends only on its weighted error, and is positive whenever that error is below one half.", "AdaBoost 给弱分类器的投票权重只取决于其加权错误率，只要错误率低于一半就为正。"),
+    misconception: B("Every stump gets an equal vote, as in plain majority voting. Stumps that did better on the weighted data get larger votes.", "每个桩的投票权重相同，就像普通的多数投票。实际上在加权数据上表现更好的桩得到更大的投票权重。"),
+  },
 
 
 

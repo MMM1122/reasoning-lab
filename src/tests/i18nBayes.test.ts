@@ -20,6 +20,7 @@ import { PerceptronExplorer, PerceptronLab, PerceptronTable } from "@/labs/bayes
 import { KMeansExplorer, KMeansLab, KMeansTable } from "@/labs/bayesian/KMeansLab";
 import { EmExplorer, EmLab, EmTable } from "@/labs/bayesian/EmLab";
 import { KnnExplorer, KnnLab, KnnTable } from "@/labs/bayesian/KnnLab";
+import { BoostExplorer, BoostLab, BoostTable } from "@/labs/bayesian/BoostLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -218,5 +219,19 @@ describe("k-nearest neighbours in Chinese mode", () => {
     const table = visible(createElement(KnnTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("会选 k = 3（84.0%）");
+  });
+});
+
+describe("AdaBoost in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["AdaBoost", "x", "y", "h", "e", "ln"]);
+    const intro = visible(createElement(BoostLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("决策桩（decision stump）");
+    for (const initialKey of ["box", "diagonal", "overlap"] as const) for (const initialRound of [1, 2, 27, 200]) expect(leftovers(visible(createElement(BoostExplorer, { initialKey, initialRound })), keep)).toEqual([]);
+    expect(visible(createElement(BoostExplorer))).toContain("从第 27 轮起，每个训练点都保持正确");
+    const table = visible(createElement(BoostTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("重叠的点第 171 轮");
   });
 });

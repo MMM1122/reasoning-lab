@@ -3,6 +3,7 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { adaboost, boostCurves, boostData, boostTable, ensemblePredict, stumpPredict, BOOST_KEYS } from "@/lib/algorithms/adaboost";
 import { knn, knnData, knnRegions, knnTable, KNN_KEYS } from "@/lib/algorithms/knn";
 import { em, ellipse, emTable, hardAssign, logWeightedDensity, mStep, responsibilities } from "@/lib/algorithms/em";
 import { perceptronData, perceptronFeatures, perceptronTable, score, trainPerceptron } from "@/lib/algorithms/perceptron";
@@ -523,6 +524,59 @@ describe("k-nearest neighbours", () => {
       "overlap-9:0.8000/0.7600/0.8025",
       "overlap-15:0.8300/0.8100/0.8025",
       "overlap-25:0.8300/0.8300/0.7900",
+    ]);
+  });
+});
+
+describe("AdaBoost with decision stumps", () => {
+  it("reweights so that each stump has error exactly one half on the next round's weights", () => {
+    for (const key of BOOST_KEYS) {
+      const d = boostData(key);
+      const rounds = adaboost(d, 60);
+      for (let t = 0; t < rounds.length; t++) {
+        const r = rounds[t];
+        expect(r.weights.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+        expect(r.error).toBeLessThanOrEqual(0.5);
+        expect(r.alpha).toBeCloseTo(0.5 * Math.log((1 - r.error) / r.error), 12);
+        const err = d.points.reduce((s, p, i) => s + (stumpPredict(r.stump, p) !== d.y[i] ? r.weights[i] : 0), 0);
+        expect(err).toBeCloseTo(r.error, 12);
+        if (t + 1 < rounds.length) {
+          const next = rounds[t + 1].weights;
+          expect(d.points.reduce((s, p, i) => s + (stumpPredict(r.stump, p) !== d.y[i] ? next[i] : 0), 0)).toBeCloseTo(0.5, 12);
+        }
+      }
+      const c = boostCurves(key, rounds);
+      for (const t of [1, 7, 30, 60]) expect(c.train[t - 1]).toBe(d.points.filter((p, i) => ensemblePredict(rounds, t, p) === d.y[i]).length / d.points.length);
+    }
+    const box = boostCurves("box", adaboost(boostData("box")));
+    expect(box.test[26]).toBe(0.9775);
+    for (let t = 37; t <= 200; t++) expect(box.test[t - 1]).toBe(0.9875);
+    const ov = boostData("overlap");
+    expect(ov.points.filter((p, i) => (p.x > 5 ? 1 : -1) !== ov.y[i]).length).toBe(13);
+  });
+
+  it("matches the recorded table of accuracy and margins", () => {
+    const { rows, settled } = boostTable();
+    expect(settled).toEqual({ box: 27, diagonal: 27, overlap: 171 });
+    expect(rows.map((r) => `${r.key}-${r.rounds}:${r.train.toFixed(4)}/${r.test.toFixed(4)}/${r.margin.toFixed(4)}`)).toEqual([
+      "box-1:0.8700/0.8400/-1.0000",
+      "box-10:0.8700/0.8400/-0.1982",
+      "box-25:1.0000/0.9725/0.0286",
+      "box-50:1.0000/0.9875/0.0627",
+      "box-100:1.0000/0.9875/0.0997",
+      "box-200:1.0000/0.9875/0.1203",
+      "diagonal-1:0.8200/0.7425/-1.0000",
+      "diagonal-10:0.9500/0.8500/-0.0427",
+      "diagonal-25:1.0000/0.9350/0.0170",
+      "diagonal-50:1.0000/0.9325/0.0559",
+      "diagonal-100:1.0000/0.9275/0.0673",
+      "diagonal-200:1.0000/0.9250/0.0794",
+      "overlap-1:0.8800/0.8525/-1.0000",
+      "overlap-10:0.8800/0.8525/-0.4035",
+      "overlap-25:0.9100/0.8500/-0.1098",
+      "overlap-50:0.9300/0.8400/-0.0501",
+      "overlap-100:0.9800/0.8375/-0.0155",
+      "overlap-200:1.0000/0.8250/0.0106",
     ]);
   });
 });

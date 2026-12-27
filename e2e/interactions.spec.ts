@@ -4335,3 +4335,22 @@ test("the Bayesian Universe classifies a query by its k nearest neighbours and c
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-knn-table]")).toHaveAttribute("data-knn-table", /uneven-25:71\.4%\/71\.4%\/71\.4%;overlap-1:100\.0%\/81\.0%\/75\.3%;/);
 });
+
+test("the Bayesian Universe steps through AdaBoost rounds and compares training with fresh accuracy", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-boost-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-boost]");
+  await expect(ex).toHaveAttribute("data-boost", /^box\|27\|.*\|1\.0000\/0\.9775$/);
+  await expect(ex).toContainText("From round 27 on, every training point stays correct.");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "round", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-boost", /^box\|1\|0:-0\.420:-1\|0\.130\|0\.95[01]\|0\.8700\/0\.8400$/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("overlap");
+  await expect(ex).toHaveAttribute("data-boost", /^overlap\|1\|0:4\.560:1\|0\.120\|/);
+  await lab.getByRole("button", { name: "It rises a little more, then levels off" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-boost-table]")).toHaveAttribute("data-boost-table", /box-200:100\.00%\/98\.75%\/0\.120;.*overlap-200:100\.00%\/82\.50%\/0\.011$/);
+});

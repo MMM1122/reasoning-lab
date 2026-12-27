@@ -66,6 +66,7 @@ import { means, sse } from "@/lib/algorithms/kmeans";
 import { responsibilities } from "@/lib/algorithms/em";
 import { smastar8 } from "@/lib/algorithms/smastar";
 import { knn } from "@/lib/algorithms/knn";
+import { adaboost } from "@/lib/algorithms/adaboost";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -761,6 +762,14 @@ describe("question bank", () => {
       expect(v.predicted).toBe(1);
       expect(Math.abs(v.votes[v.predicted] / 3 - ans("bayesian-27"))).toBeLessThan(0.001);
       expect(knn(pts, labels, { x: 0, y: 0 }, 5).predicted).toBe(0);
+    });
+    it("bayesian-28: one AdaBoost vote", () => {
+      // a stump that gets 2 of 10 equally weighted points wrong has error 0.2
+      const d = { points: Array.from({ length: 10 }, (_, i) => ({ x: i, y: 0 })), y: [-1, -1, -1, -1, 1, -1, 1, 1, 1, -1] };
+      const [r] = adaboost(d, 1);
+      expect(r.error).toBeCloseTo(0.2, 12);
+      expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
+      expect(r.alpha).toBeCloseTo(Math.log(2), 12);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
