@@ -3726,3 +3726,26 @@ test("the Bayesian Universe builds a noisy-OR table and shows explaining away", 
   await expect(ex).toContainText("= 1 − (1 − 0) × (1 − 0.6) × (1 − 0.5) × (1 − 0.3) = 0.860");
   await expect(lab.locator("[data-noisyor-table]")).toHaveAttribute("data-noisyor-table", "independent:0.772/0.772;synergy:0.900/0.147;saturation:0.800/0.958");
 });
+
+test("the Multi-Agent Lab compares voting rules on ranked ballots", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Voting", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-voting-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-voting-lab]");
+  const ex = lab.locator("[data-vote]");
+  await expect(ex).toHaveAttribute("data-vote", "disagree|A|B|C|D|-");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("cycle");
+  await expect(ex).toHaveAttribute("data-vote", "cycle|A|A|A|-|A>B>C");
+  await expect(ex).toContainText("none: A beats B beats C beats A");
+  await ex.getByRole("textbox", { name: "ballots" }).fill("4: A > B > C\n3: B > C > A\n2: C > B > A");
+  await expect(ex).toHaveAttribute("data-vote", "custom|A|B|B|B|-");
+  await expect(ex).toContainText("Condorcet loser: A");
+  await expect(lab.locator("[data-vote-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "About 90%", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-vote-table]")).toHaveAttribute("data-vote-table", "3:903/735/818/875/704/18;4:853/588/747/791/578/37;5:781/500/670/684/502/80");
+});

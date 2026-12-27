@@ -9,6 +9,7 @@ import { AuctionExplorer, Auctions, BestBidTable, ProfitChart } from "@/labs/mul
 import { MctsChart, MctsExplorer, MctsLab } from "@/labs/multi-agent/MctsLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
+import { VoteExplorer, VoteTable, VotingLab } from "@/labs/multi-agent/VotingLab";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
 describe("dominance and fictitious play in Chinese mode", () => {
@@ -85,5 +86,18 @@ describe("Monte Carlo tree search in Chinese mode", () => {
     expect(intro).toContain("蒙特卡洛树搜索（Monte Carlo tree search）");
     for (const initial of ["hiddenWin", "onlyDraw", "centreDraw"] as const) expect(leftovers(visible(createElement(MctsExplorer, { initial })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(MctsChart)), keep)).toEqual([]);
+  });
+});
+
+describe("voting in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(VotingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("社会选择函数，social choice function");
+    for (const initial of ["disagree", "cycle", "loser"] as const) expect(leftovers(visible(createElement(VoteExplorer, { initial })), keep)).toEqual([]);
+    const table = visible(createElement(VoteTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("存在孔多塞赢家，其余 10% 出现多数循环");
   });
 });

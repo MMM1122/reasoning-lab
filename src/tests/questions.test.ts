@@ -50,6 +50,7 @@ import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
+import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
 import { parseTerm, showSubst, showTerm, substitute, unify, type Term } from "@/lib/algorithms/fol";
 import { machineHMM } from "@/lib/algorithms/hmm";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
@@ -280,6 +281,13 @@ describe("question bank", () => {
       expect(solveOrdered(csp, "cbj").events[0]).toEqual({ from: "E", to: "C", conflictSet: ["A", "C"] });
       expect(solveOrdered(csp, "bt").events[0]).toEqual({ from: "E", to: "D", conflictSet: [] });
       expect(ans("constraints-11")).toBe(1);
+    });
+    it("multi-agent-14: a Borda count where the plurality winner loses", () => {
+      const p = parseProfile("4: A > B > C\n3: B > C > A\n2: C > B > A");
+      expect(bordaScores(p)).toEqual({ A: 8, B: 12, C: 7 });
+      expect(["A", "B", "C", "tie"][ans("multi-agent-14")]).toBe(bordaWinner(p));
+      expect(pluralityWinner(p)).toBe("A");
+      expect(condorcetWinner(p)).toBe("B");
     });
     it("multi-agent-13: UCB1 picks the least visited child here", () => {
       const scores = [[0.6, 10], [0.7, 15], [0.4, 5]].map(([m, n]) => ucb1(m, n, 30));

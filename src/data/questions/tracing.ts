@@ -605,6 +605,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Rewards lie in [0, 1] and each child's mean is scored for the player choosing at the root.", "回报在 [0, 1] 之间，每个子节点的平均按在根节点做选择的一方计分。"),
     misconception: B("The selection rule always follows the best average. It adds a bonus that grows as a child falls behind in visits, so a weak-looking child is revisited until its estimate is trustworthy.", "选择规则总是跟随平均最好的子节点。实际上它加上一个随子节点访问落后而增大的加成，所以看起来弱的子节点也会被重新访问，直到它的估计可信。"),
   },
+  {
+    id: "multi-agent-14",
+    module: "multi-agent",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Nine voters rank three candidates: 4 vote A > B > C, 3 vote B > C > A, and 2 vote C > B > A. Under the Borda count (2 points for a first place, 1 for a second, 0 for a third), who wins?",
+      "九名投票者给三个候选人排序：4 人投 A > B > C，3 人投 B > C > A，2 人投 C > B > A。在博尔达计数（Borda count，第一名 2 分、第二名 1 分、第三名 0 分）下，谁获胜？",
+    ),
+    options: [B("A, who has the most first places", "A，第一名最多"), B("B", "B"), B("C", "C"), B("A tie between A and B", "A 与 B 平局")],
+    answer: 1,
+    why: B(
+      "A: 4 × 2 = 8. B: 4 × 1 + 3 × 2 + 2 × 1 = 12. C: 3 × 1 + 2 × 2 = 7. B wins with 12. B is also the Condorcet winner (beating A 5–4 and C 7–2), while A, the plurality winner, loses to both others head to head.",
+      "A：4 × 2 = 8。B：4 × 1 + 3 × 2 + 2 × 1 = 12。C：3 × 1 + 2 × 2 = 7。B 以 12 分获胜。B 也是孔多塞赢家（以 5–4 胜 A、7–2 胜 C），而相对多数赢家 A 在一对一对决中输给另外两人。",
+    ),
+    whyNot: B(
+      "A wins plurality with 4 first places but gets no points from the 5 voters who rank it last. C is last on 4 ballots. There is no tie: 12 against 8.",
+      "A 以 4 个第一名赢得相对多数，但把它排在最后的 5 名投票者不给它任何分数。C 在 4 张选票上排最后。没有平局：12 对 8。",
+    ),
+    assumption: B("Every voter ranks every candidate, and points are 2, 1, 0 for first, second and third.", "每名投票者都给所有候选人排序，第一、二、三名分别得 2、1、0 分。"),
+    misconception: B("The candidate with the most first choices is the one the group prefers. A majority here ranks that candidate last.", "第一选择最多的候选人就是群体最偏好的人。在这里，多数投票者把这位候选人排在最后。"),
+  },
 
 
 

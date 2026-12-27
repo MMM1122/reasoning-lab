@@ -16,6 +16,7 @@ import { errorCurve, mcEpisode as mcStep, predictionRun, predictionTable, rms, t
 import { mulberry32 as tdRng } from "@/lib/random/rng";
 import { configurations, coughNet, COUGH_DEFAULT, fitNoisyOr, interactionTable, noisyOr, noisyOrCpt } from "@/lib/algorithms/noisyOr";
 import { enumerationAsk as bnAsk, fullJoint } from "@/lib/algorithms/bayes";
+import { bordaScores as vBorda, condorcetLoser, condorcetWinner as vCondorcet, instantRunoff, majorityCycle, pairwise as vPairwise, parseProfile, pluralityWinner as vPlurality, bordaWinner as vBordaWinner, runoffWinner, randomProfile, randomTable, VOTE_PRESETS, voters as vVoters } from "@/lib/algorithms/voting";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1249,5 +1250,43 @@ describe("noisy-OR tables", () => {
     expect(fluCold.toFixed(3)).toBe("0.143");
     expect(fluCold).toBeLessThan(flu);
     expect(noisyOr(COUGH_DEFAULT.probs, COUGH_DEFAULT.leak, [true, true, false])).toBeCloseTo(0.81, 12);
+  });
+});
+
+describe("voting rules", () => {
+  const preset = (id: string) => parseProfile(VOTE_PRESETS.find((p) => p.id === id)!.text);
+  it("the presets: four methods with four winners, a majority cycle, and plurality electing the Condorcet loser", () => {
+    const d = preset("disagree");
+    expect([vPlurality(d), vBordaWinner(d), runoffWinner(d), vCondorcet(d)]).toEqual(["A", "B", "C", "D"]);
+    expect(vBorda(d)).toEqual({ A: 22, B: 31, C: 19, D: 30 });
+    expect(instantRunoff(d).map((r) => r.eliminated ?? r.winner)).toEqual(["B", "D", "C"]);
+    const c = preset("cycle");
+    expect(vCondorcet(c)).toBe(null);
+    expect(majorityCycle(c)).toEqual(["A", "B", "C"]);
+    const l = preset("loser");
+    expect(vPlurality(l)).toBe("A");
+    expect(condorcetLoser(l)).toBe("A");
+    expect(vCondorcet(l)).toBe("B");
+  });
+  it("pairwise counts add up to the number of voters, Borda scores to n·m(m−1)/2, and a Condorcet winner is never in a cycle", () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const p = randomProfile(4, 25, seed);
+      const pw = vPairwise(p);
+      for (const a of p.candidates) for (const b of p.candidates) if (a !== b) expect(pw[a][b] + pw[b][a]).toBe(vVoters(p));
+      expect(Object.values(vBorda(p)).reduce((x, y) => x + y, 0)).toBe((25 * 4 * 3) / 2);
+      const cw = vCondorcet(p);
+      const cyc = majorityCycle(p);
+      if (cw && cyc) expect(cyc).not.toContain(cw);
+      // instant runoff's winner has a strict majority in the last round, or is the last one standing
+      const last = instantRunoff(p).at(-1)!;
+      expect(last.counts[last.winner!] * 2 > 25 || Object.keys(last.counts).length === 1).toBe(true);
+    }
+  });
+  it("the random-election table", () => {
+    expect(randomTable().map((r) => `${r.m}:${r.condorcet}/${r.plurality}/${r.borda}/${r.runoff}/${r.allAgree}/${r.allDiffer}`)).toEqual(["3:903/735/818/875/704/18", "4:853/588/747/791/578/37", "5:781/500/670/684/502/80"]);
+  });
+  it("parsing rejects ballots that do not rank the same candidates", () => {
+    expect(() => parseProfile("2: A > B\n1: A > C")).toThrow(/same candidates/);
+    expect(() => parseProfile("2: A > A > B")).toThrow(/twice/);
   });
 });
