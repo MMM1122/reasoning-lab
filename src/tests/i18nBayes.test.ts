@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { HmmDriftChart, HmmLab, HmmStepView } from "@/labs/bayesian/HmmLab";
 import { ParticleErrorChart, ParticleFilter, ParticleRun } from "@/labs/bayesian/ParticleFilter";
+import { SmoothExplorer, SmoothingLab } from "@/labs/bayesian/SmoothingLab";
 import { filter, machineHMM, MACHINE_SEQUENCE } from "@/lib/algorithms/hmm";
 import { CountTable, LearnCpt, LearnCurveView } from "@/labs/bayesian/LearnCpt";
 import { BN_PRESETS } from "@/data/presets/bayes";
@@ -52,5 +53,16 @@ describe("learning network tables in Chinese mode", () => {
       expect(leftovers(visible(createElement(CountTable, { bn, n: 30 })), names)).toEqual([]);
       expect(leftovers(visible(createElement(LearnCurveView, { rows: learningCurve(bn, [10, 100], 3) })), names)).toEqual([]);
     }
+  });
+});
+
+describe("smoothing and Viterbi in Chinese mode", () => {
+  it("leave no English outside parentheses", () => {
+    const keep = new Set(["Viterbi"]);
+    const intro = visible(createElement(SmoothingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("前向–后向算法（forward–backward）");
+    for (const initial of [MACHINE_SEQUENCE, [0, 0, 1, 1, 1, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]) expect(leftovers(visible(createElement(SmoothExplorer, { initial })), keep)).toEqual([]);
+    expect(visible(createElement(SmoothExplorer))).toContain("一台全天正常、只是检查运气不好的机器");
   });
 });

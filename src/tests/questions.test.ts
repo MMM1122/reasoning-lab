@@ -46,6 +46,8 @@ import { ucb1 } from "@/lib/algorithms/mcts";
 import { beliefUpdate } from "@/lib/algorithms/pomdp";
 import { preferenceUpdate } from "@/lib/algorithms/gradientBandit";
 import { lrtaStep } from "@/lib/algorithms/lrta";
+import { backward } from "@/lib/algorithms/hmmSmooth";
+import { machineHMM } from "@/lib/algorithms/hmm";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -479,6 +481,15 @@ describe("question bank", () => {
       expect(st.newH).toBe(3);
       expect(st.next).toEqual([0, 1]);
       expect(ans("search-20")).toBe(0);
+    });
+    it("bayesian-17: one backward message and the smoothed belief", () => {
+      const h = machineHMM();
+      // hour 9 with filtered belief [0.7, 0.3], then a failed check: build β by the library's backward pass on a two-hour sequence
+      const beta = backward(h, [0, 1])[0];
+      expect(beta[0]).toBeCloseTo(0.15, 12);
+      expect(beta[1]).toBeCloseTo(0.5, 12);
+      const w = [0.7 * beta[0], 0.3 * beta[1]];
+      expect(Math.abs(w[1] / (w[0] + w[1]) - ans("bayesian-17"))).toBeLessThan(0.001);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

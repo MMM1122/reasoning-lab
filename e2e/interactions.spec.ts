@@ -3610,3 +3610,19 @@ test("the Search Lab runs LRTA*: the cup misleads the first trial, and the raise
   await expect(lab.locator("[data-lrta-chart]")).toHaveAttribute("data-lrta-chart", /^open:7(,7){11}\|cup:37,25,23,11(,11){8}\|spiral:91,17,25,29,17,15(,15){6}$/);
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Path length per trial");
 });
+
+test("the Bayesian Universe smooths the machine HMM and finds the Viterbi path", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-smoothing-lab]");
+  await expect(lab.locator("[data-smooth]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Lower", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-smooth]");
+  await expect(ex).toHaveAttribute("data-smooth", "0110010000|0000000000|0110000000");
+  await expect(lab.locator("[data-smooth-chart]")).toHaveAttribute("data-smooth-chart", /^0\.308,0\.719,0\.740,0\.454,0\.388,0\.469,/);
+  await expect(ex).toContainText("a machine that worked all day and had unlucky failed checks");
+  await lab.getByRole("button", { name: "hour 4: pass" }).click();
+  await expect(ex).toHaveAttribute("data-smooth", "0111010000|0111110000|0111110000");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Filtered and smoothed P(Faulty)");
+});

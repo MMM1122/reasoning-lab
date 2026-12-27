@@ -1314,6 +1314,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The structure is known and every case observes all variables, so each table row is estimated from its own counts.", "结构已知，且每个样例都观测到所有变量，所以每一行都由它自己的计数来估计。"),
     misconception: B("Smoothing is always better. It moves small-sample estimates towards 0.5, which helps when n is tiny but hurts for rows whose true value is near 0 or 1, and it fades as n grows.", "平滑总是更好。它把小样本估计拉向 0.5，n 很小时有帮助，但对真值接近 0 或 1 的行反而有害，而且随着 n 增大其作用逐渐消失。"),
   },
+  {
+    id: "bayesian-17",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "The machine HMM: a working machine stays working with probability 0.9 and a faulty one stays faulty with probability 0.8; a check fails with probability 0.1 if the machine is working and 0.6 if it is faulty. At hour 9 the filtered belief is P(Working) = 0.7, P(Faulty) = 0.3. The day ends with hour 10, whose check failed. What is the smoothed P(Faulty at hour 9)?",
+      "机器 HMM：正常的机器以概率 0.9 保持正常，故障的机器以概率 0.8 保持故障；机器正常时检查失败的概率为 0.1，故障时为 0.6。第 9 小时的滤波信念为 P(正常) = 0.7、P(故障) = 0.3。一天以第 10 小时结束，该小时的检查失败。平滑后的 P(第 9 小时故障) 是多少？",
+    ),
+    answer: 0.588,
+    why: B(
+      "The backward message for hour 9 is the probability of hour 10's failed check from each state at hour 9. From Working: 0.9 × 0.1 + 0.1 × 0.6 = 0.15. From Faulty: 0.2 × 0.1 + 0.8 × 0.6 = 0.50. Multiply by the filtered belief: 0.7 × 0.15 = 0.105 and 0.3 × 0.50 = 0.15. Normalise: 0.15 / (0.105 + 0.15) ≈ 0.588.",
+      "第 9 小时的后向消息是从第 9 小时各状态出发、第 10 小时检查失败的概率。从正常出发：0.9 × 0.1 + 0.1 × 0.6 = 0.15。从故障出发：0.2 × 0.1 + 0.8 × 0.6 = 0.50。乘以滤波信念：0.7 × 0.15 = 0.105，0.3 × 0.50 = 0.15。归一化：0.15 / (0.105 + 0.15) ≈ 0.588。",
+    ),
+    whyNot: B(
+      "0.3 ignores hour 10 altogether. 0.5 is the backward message from Faulty, not a probability of the state. 0.72 weights by the failure rates 0.1 and 0.6 directly, forgetting that the machine can change state between hour 9 and hour 10.",
+      "0.3 完全忽略了第 10 小时。0.5 是从故障出发的后向消息，不是状态的概率。0.72 直接用失败率 0.1 和 0.6 加权，忘了机器在第 9 与第 10 小时之间可能改变状态。",
+    ),
+    assumption: B("The state is Markov and each check depends only on the state in its own hour.", "状态是马尔可夫的，每次检查只取决于当小时的状态。"),
+    misconception: B("A later observation is about a later hour only. Because states persist, it is also evidence about earlier hours, which is what the backward message carries.", "之后的观测只关于之后的小时。由于状态会持续，它也是关于之前小时的证据，这正是后向消息携带的内容。"),
+  },
 
 
 

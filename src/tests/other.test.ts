@@ -7,6 +7,8 @@ import { MCTS_RECORDED } from "@/labs/multi-agent/MctsLab";
 import { alphaValue, beliefTreeValue, beliefUpdate as tigerUpdate, bestAt, candidateCounts, observationProbability, policyRegions, qValues, tigerAlphas } from "@/lib/algorithms/pomdp";
 import { bestArmCurves, preferenceUpdate as gradUpdate, runGradientBandit, softmax } from "@/lib/algorithms/gradientBandit";
 import { GRADIENT_RECORDED } from "@/labs/reinforcement/GradientBandit";
+import { backward as hmmBackward, jointProbability as hmmJoint, smooth as hmmSmooth, viterbi } from "@/lib/algorithms/hmmSmooth";
+import { filter as hmmFilter, machineHMM as machine } from "@/lib/algorithms/hmm";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1054,4 +1056,39 @@ describe("the gradient bandit", () => {
     expect(bestArmCurves(0)).toEqual(GRADIENT_RECORDED[0]);
     expect(bestArmCurves(4)).toEqual(GRADIENT_RECORDED[4]);
   }, 120000);
+});
+
+describe("HMM smoothing and Viterbi", () => {
+  const allPaths = (T: number) => Array.from({ length: 2 ** T }, (_, m) => Array.from({ length: T }, (_, t) => (m >> t) & 1));
+  const seqs: (number | null)[][] = [MACHINE_SEQUENCE, [0, 0, 1, 1, 1, 0, 1, 0, 0, 0], [1, null, 1, 0, null, 0, 0, 1], [0]];
+  it("smoothed beliefs equal brute-force enumeration over every state sequence, and equal the filtered belief at the last hour", () => {
+    for (const p of [machine(), machine(0.7, 0.6, 0.2, 0.5, 0.3)])
+      for (const seq of seqs) {
+        const paths = allPaths(seq.length);
+        const joint = paths.map((s) => hmmJoint(p, seq, s));
+        const z = joint.reduce((a, b) => a + b, 0);
+        const sm = hmmSmooth(p, seq);
+        for (let t = 0; t < seq.length; t++) expect(sm[t][1]).toBeCloseTo(paths.reduce((a, s, k) => a + (s[t] === 1 ? joint[k] : 0), 0) / z, 12);
+        expect(sm.at(-1)![1]).toBeCloseTo(hmmFilter(p, seq).at(-1)!.belief[1], 12);
+        expect(hmmBackward(p, seq).at(-1)).toEqual([1, 1]);
+      }
+  });
+  it("Viterbi finds the sequence with the highest joint probability", () => {
+    for (const seq of seqs) {
+      const p = machine();
+      const paths = allPaths(seq.length);
+      const best = Math.max(...paths.map((s) => hmmJoint(p, seq, s)));
+      const v = viterbi(p, seq);
+      expect(v.prob).toBeCloseTo(best, 15);
+      expect(hmmJoint(p, seq, v.path)).toBeCloseTo(best, 15);
+    }
+  });
+  it("on the default day Viterbi says Working all day while hours 2 and 3 are each more likely Faulty", () => {
+    const p = machine();
+    expect(viterbi(p, MACHINE_SEQUENCE).path).toEqual(Array(10).fill(0));
+    expect(hmmSmooth(p, MACHINE_SEQUENCE).map((b) => (b[1] > 0.5 ? 1 : 0))).toEqual([0, 1, 1, 0, 0, 0, 0, 0, 0, 0]);
+    // hour 6: filtered 0.706, smoothed 0.469
+    expect(hmmFilter(p, MACHINE_SEQUENCE)[5].belief[1].toFixed(3)).toBe("0.706");
+    expect(hmmSmooth(p, MACHINE_SEQUENCE)[5][1].toFixed(3)).toBe("0.469");
+  });
 });
