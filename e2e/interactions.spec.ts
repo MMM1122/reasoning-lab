@@ -2919,6 +2919,21 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the bandit lab runs Thompson sampling beside UCB1 and shows its posteriors", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const th = page.locator("[data-thompson]");
+  await th.getByRole("button", { name: "No, slightly more" }).click();
+  await th.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(th.getByText(/^Correct\./)).toBeVisible();
+  await expect(th.locator("[data-thompson-regret]")).toHaveAttribute("data-thompson-regret", "42.8|93.7|112.6|104.2");
+  const post = th.locator("[data-thompson-post]");
+  await expect(post).toHaveAttribute("data-thompson-post", /^-?\d+\.\d\d±\d\.\d\d(\|-?\d+\.\d\d±\d\.\d\d){3}$/);
+  // the best arm (μ = 0.9) has been pulled most, so its posterior is the narrowest
+  const sds = ((await post.getAttribute("data-thompson-post")) ?? "").split("|").map((x) => Number(x.split("±")[1]));
+  expect(Math.min(...sds)).toBe(sds[2]);
+  await expect(th.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Thompson sampling's posteriors");
+});
+
 test("the Search Lab sweeps weighted A* over w and keeps every cost within w times the optimum", async ({ page }) => {
   await page.goto("/search");
   const wa = page.locator("[data-wastar]");

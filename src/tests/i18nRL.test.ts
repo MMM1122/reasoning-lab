@@ -7,6 +7,7 @@ import { BlockingView, DynaLab, ShortcutView, SlipperyBlock, SlipperyTable, Swee
 import { RLGuide } from "@/labs/reinforcement/RLLab";
 import { OptimisticBlock, OptimisticView, SlipperyCurveChart } from "@/labs/reinforcement/OptimisticBlock";
 import { ExploreBlock, ExploreTable } from "@/labs/reinforcement/ExploreBlock";
+import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -126,4 +127,12 @@ describe("Dyna-Q in Chinese mode", () => {
     expect(leftovers(exIntro, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
     expect(exIntro).toContain("基于次数的加成（exploration bonus）");
   }, 60000);
+  it("Thompson sampling's prediction and posterior view leave no English outside parentheses", () => {
+    // UCB1 is the algorithm's name, kept as it is in the bandit chart
+    expect(leftovers(visible(createElement(ThompsonPredict, null, "x")), new Set(["UCB"]))).toEqual([]);
+    const v = visible(createElement(ThompsonView, { means: [0.2, 0.5, 0.9, 0.4], Q: [0.1, 0.6, 0.88, 0], N: [12, 40, 900, 0], sd: 1, t: 952 }));
+    expect(leftovers(v, new Set())).toEqual([]);
+    expect(v).toContain("最优的臂 3 最终应该最窄");
+    expect(v).toContain("0.00 ± 2.00");
+  });
 });

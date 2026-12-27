@@ -7,7 +7,7 @@ import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
 import { buildTree, minimax, iteratedElimination } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
+import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
 /** fewest moves from start to a terminal cell, by breadth-first search over open cells */
@@ -433,6 +433,11 @@ describe("question bank", () => {
       expect(r.topVisits.slice(1)).toEqual([7, 522]);
       expect(Math.abs(r.values[2] - truth)).toBeLessThan(0.02);
     }, 60000);
+    it("reinforcement-20: a normal posterior after three pulls", () => {
+      const p = armPosterior(0.8, 3, 1);
+      expect(p.mean).toBeCloseTo(ans("reinforcement-20"), 3);
+      expect(p.sd).toBeCloseTo(1 / Math.sqrt(3.25), 12);
+    });
     it("reinforcement-18: a counted model with one sample makes the last-outcome update", () => {
       expect(ans("reinforcement-18")).toBe(0);
       const m = parseGrid(["...", "..."], {}, { gamma: 0.9, pIntended: 1, stepReward: 0 });

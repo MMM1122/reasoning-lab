@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy, valueIterationInPlace, modifiedPolicyIteration, sweepCosts, bellmanResidual, prioritizedValueIteration } from "@/lib/algorithms/mdp";
 import { cheapestKind } from "@/labs/mdp/SweepCosts";
+import { armPosterior, selectArm, THOMPSON_PRIOR_SD } from "@/lib/algorithms/rl";
+import { averageRegret, THOMPSON_RECORDED } from "@/labs/reinforcement/ThompsonView";
+import { mulberry32 } from "@/lib/random/rng";
 import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart, exploreRow, exploreSummary, slipperyTruth, qGreedyPolicy } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
@@ -406,6 +409,25 @@ describe("Reinforcement learning", () => {
       expect(rep.vi.sync.deltas).toHaveLength(rep.vi.sync.sweeps);
     }
   }, 60000);
+  it("Thompson sampling: the normal posterior, draws that follow it, and the recorded regret against UCB1", () => {
+    // with no pulls the posterior is the prior; it narrows as 1/√(1/4 + N/σ²)
+    expect(armPosterior(0, 0, 1)).toEqual({ mean: 0, sd: THOMPSON_PRIOR_SD });
+    expect(armPosterior(0.5, 100, 1).sd).toBeCloseTo(1 / Math.sqrt(100.25), 12);
+    expect(armPosterior(0.5, 100, 1).mean).toBeCloseTo(50 / 100.25, 12);
+    // a well-sampled clearly better arm wins almost every draw; two arms with equal posteriors split about evenly
+    const rng = mulberry32(3);
+    let wins = 0;
+    for (let i = 0; i < 2000; i++) if (selectArm("thompson", [0.9, 0.2], [400, 400], 801, 0, 0, rng, 1).a === 0) wins++;
+    expect(wins).toBe(2000);
+    let first = 0;
+    for (let i = 0; i < 4000; i++) if (selectArm("thompson", [0.5, 0.5], [4, 4], 9, 0, 0, rng, 1).a === 0) first++;
+    expect(first / 4000).toBeGreaterThan(0.47);
+    expect(first / 4000).toBeLessThan(0.53);
+    const rec = { ts1: averageRegret("thompson", 1), ucb1: averageRegret("ucb", 1), ts2: averageRegret("thompson", 2), ucb2: averageRegret("ucb", 2) };
+    expect(Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, Number(v.toFixed(1))]))).toEqual(THOMPSON_RECORDED);
+    // the other strategies' runs are unchanged by the new strategy (same seed, same draws)
+    expect(averageRegret("epsilon", 1).toFixed(1)).toBe("87.4");
+  });
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {
     const cfg = { means: [0.2, 0.5, 0.9], sd: 1, steps: 2000, epsilon: 0.1, c: 2, initialQ: 0, seed: 11 };
     const greedy = runBandit({ ...cfg, strategy: "greedy" }).at(-1)!.cumulativeRegret;

@@ -16,11 +16,13 @@ import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartToolti
 import { CliffLab } from "./CliffLab";
 import { MaxBiasLab } from "./MaxBiasLab";
 import { DynaLab } from "./DynaLab";
+import { ThompsonPredict, ThompsonView } from "./ThompsonView";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
   { id: "greedy", en: "Greedy", zh: "贪婪", color: "var(--error)" },
   { id: "epsilon", en: "ε-greedy", zh: "ε-贪婪", color: "var(--frontier)" },
   { id: "ucb", en: "UCB1", zh: "UCB1", color: "var(--accent)" },
+  { id: "thompson", en: "Thompson sampling", zh: "汤普森采样 (Thompson sampling)", color: "var(--warning)" },
 ];
 
 type BanditCfg = { means: number[]; sd: number; steps: number; eps: number; c: number; runs: number; seed: number };
@@ -37,7 +39,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
   const [tView, setTView] = useState(1000);
 
   const results = useMemo(() => {
-    const out: Record<BanditStrategy, ReturnType<typeof runBandit>[]> = { greedy: [], epsilon: [], ucb: [] };
+    const out: Record<BanditStrategy, ReturnType<typeof runBandit>[]> = { greedy: [], epsilon: [], ucb: [], thompson: [] };
     for (const s of STRATS) for (let r = 0; r < runs; r++) out[s.id].push(runBandit({ means, sd, steps, strategy: s.id, epsilon: eps, c, initialQ: 0, seed: seed * 1000 + r }));
     return out;
   }, [means, sd, steps, eps, c, runs, seed]);
@@ -150,6 +152,11 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
           </tbody>
         </table>
         <div className="mt-1 text-[11px] text-muted">{t("Numbers in parentheses: N(a), times the arm was pulled. Regret here is expected (pseudo-)regret: Σ (μ* − μ_{aₜ}).", "括号内：N(a)，该臂被拉动次数。此处遗憾为期望（伪）遗憾：Σ (μ* − μ_{aₜ})。")}</div>
+      </Panel>
+      <Panel title={t(`Thompson sampling, run #1 at t = ${T + 1}: what it believes about each arm`, `汤普森采样，第 1 次运行 t = ${T + 1}：它对每个臂的信念`)}>
+        <ThompsonPredict>
+          <ThompsonView means={means} Q={first("thompson").Q} N={first("thompson").N} sd={sd} t={T + 1} />
+        </ThompsonPredict>
       </Panel>
       <div className="flex gap-2">
         <button className={buttonClass} onClick={() => lab.save("bandit comparison", { means, sd, steps, eps, c, runs, seed }, STRATS.map((s) => `${s.en}: avg regret ${curve.at(-1)?.[s.id].toFixed(1)}`).join("; "), curve)}>

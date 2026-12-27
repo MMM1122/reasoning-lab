@@ -1,12 +1,26 @@
 /**
- * Reinforcement learning: multi-armed bandits (greedy, ε-greedy, UCB1) and tabular Q-learning.
+ * Reinforcement learning: multi-armed bandits (greedy, ε-greedy, UCB1, Thompson sampling) and tabular Q-learning.
  */
 import { gaussian, mulberry32, type RNG } from "@/lib/random/rng";
 import { ACTIONS, MDP_PRESETS, parseGrid, policyEvaluation, transitions, valueIteration, type Action, type GridMDP, type Policy } from "./mdp";
 
 /* ---------------- Bandits ---------------- */
 
-export type BanditStrategy = "greedy" | "epsilon" | "ucb";
+export type BanditStrategy = "greedy" | "epsilon" | "ucb" | "thompson";
+
+/** Thompson sampling's prior on every arm's mean: normal with mean 0 and this standard deviation. */
+export const THOMPSON_PRIOR_SD = 2;
+
+/**
+ * The posterior over an arm's mean after N pulls averaging Q, with rewards normal around the mean with known standard
+ * deviation `noiseSd` and the prior N(0, THOMPSON_PRIOR_SD²): precisions add, and the posterior mean is the
+ * precision-weighted average of the prior mean (0) and the sample mean.
+ */
+export function armPosterior(Q: number, N: number, noiseSd: number): { mean: number; sd: number } {
+  const noiseVar = Math.max(noiseSd * noiseSd, 1e-6);
+  const precision = 1 / (THOMPSON_PRIOR_SD * THOMPSON_PRIOR_SD) + N / noiseVar;
+  return { mean: (N * Q) / noiseVar / precision, sd: 1 / Math.sqrt(precision) };
+}
 
 export interface BanditConfig {
   means: number[];
@@ -30,7 +44,7 @@ export interface BanditStep {
   explored: boolean;
 }
 
-export function selectArm(strategy: BanditStrategy, Q: number[], N: number[], t: number, epsilon: number, c: number, rng: RNG): { a: number; explored: boolean } {
+export function selectArm(strategy: BanditStrategy, Q: number[], N: number[], t: number, epsilon: number, c: number, rng: RNG, noiseSd = 1): { a: number; explored: boolean } {
   const argmax = (xs: number[]) => {
     let b = 0;
     for (let i = 1; i < xs.length; i++) if (xs[i] > xs[b]) b = i;
@@ -41,6 +55,15 @@ export function selectArm(strategy: BanditStrategy, Q: number[], N: number[], t:
     if (untried >= 0) return { a: untried, explored: true };
     const scores = Q.map((q, i) => q + c * Math.sqrt(Math.log(t) / N[i]));
     const a = argmax(scores);
+    return { a, explored: a !== argmax(Q) };
+  }
+  if (strategy === "thompson") {
+    // draw one plausible mean per arm from its posterior and pull the arm whose draw is largest
+    const draws = Q.map((q, i) => {
+      const p = armPosterior(q, N[i], noiseSd);
+      return gaussian(rng, p.mean, p.sd);
+    });
+    const a = argmax(draws);
     return { a, explored: a !== argmax(Q) };
   }
   if (strategy === "epsilon" && rng() < epsilon) return { a: Math.floor(rng() * Q.length), explored: true };
@@ -57,7 +80,7 @@ export function runBandit(cfg: BanditConfig): BanditStep[] {
     reg = 0;
   const out: BanditStep[] = [];
   for (let t = 1; t <= cfg.steps; t++) {
-    const { a, explored } = selectArm(cfg.strategy, Q, N, t, cfg.epsilon, cfg.c, rng);
+    const { a, explored } = selectArm(cfg.strategy, Q, N, t, cfg.epsilon, cfg.c, rng, cfg.sd);
     const r = gaussian(rng, cfg.means[a], cfg.sd);
     N[a]++;
     Q[a] += (r - Q[a]) / N[a]; // incremental sample average

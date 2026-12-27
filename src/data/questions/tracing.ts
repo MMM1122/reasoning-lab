@@ -1236,4 +1236,26 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Optimism needs a starting value at least as large as every true value; the largest possible return bounds them.", "乐观需要一个不小于所有真实值的初始值；最大可能回报是它们的上界。"),
     misconception: B("Any starting value above 0 is optimistic. It is optimistic only where it is above the true value, and here that excludes the route that matters.", "任何大于 0 的初始值都是乐观的。只有在高于真实值的地方它才是乐观的，而这里恰恰不包括关键的那条路线。"),
   },
+  {
+    id: "reinforcement-20",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Thompson sampling with normal rewards of known noise σ = 1 and a normal prior on an arm's mean with mean 0 and standard deviation 2. The arm has been pulled 3 times, with rewards averaging 0.8. What is the posterior mean of the arm's mean?",
+      "汤普森采样，奖励服从正态分布、噪声 σ = 1 已知，某个臂均值的先验为正态，均值 0、标准差 2。该臂被拉动了 3 次，奖励平均为 0.8。该臂均值的后验均值是多少？",
+    ),
+    answer: 0.738,
+    why: B(
+      "Precisions add: the prior has precision 1 / 2² = 0.25, and each reward adds 1 / σ² = 1, so the posterior precision is 0.25 + 3 = 3.25. The posterior mean is the precision-weighted average of the prior mean and the sample mean: (0.25 · 0 + 3 · 0.8) / 3.25 = 2.4 / 3.25 ≈ 0.738. Its standard deviation is 1 / √3.25 ≈ 0.555.",
+      "精度相加：先验精度为 1 / 2² = 0.25，每个奖励增加 1 / σ² = 1，所以后验精度为 0.25 + 3 = 3.25。后验均值是先验均值与样本均值按精度加权的平均：(0.25 · 0 + 3 · 0.8) / 3.25 = 2.4 / 3.25 ≈ 0.738。其标准差为 1 / √3.25 ≈ 0.555。",
+    ),
+    whyNot: B(
+      "0.8 ignores the prior; with only three rewards it still pulls the estimate a little towards 0. 0.4 averages the prior mean and the sample mean with equal weight, though the three rewards carry twelve times the prior's precision.",
+      "0.8 忽略了先验；只有三个奖励时，先验仍会把估计略微拉向 0。0.4 把先验均值与样本均值等权平均，而三个奖励的精度是先验的十二倍。",
+    ),
+    assumption: B("Rewards are normal with a known σ, and the prior is normal, so the posterior is normal too (a conjugate prior).", "奖励服从正态分布且 σ 已知，先验也是正态，所以后验仍是正态（共轭先验）。"),
+    misconception: B("Thompson sampling pulls the arm with the highest posterior mean. It pulls the arm with the highest random draw from the posteriors, which is how uncertain arms still get tried.", "汤普森采样拉动后验均值最高的臂。实际上它拉动的是从各后验中随机抽到最大值的臂，正因如此，不确定的臂仍会被尝试。"),
+  },
 ];
