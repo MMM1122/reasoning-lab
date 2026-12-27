@@ -7,6 +7,7 @@ import { DECISION_PRESETS, elicitedUtility, sampleInformation } from "@/lib/algo
 import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/DecisionNetwork";
 import { ControlExplorer, ControlLab, ControlTable } from "@/labs/decision/ControlLab";
 import { VoiExplorer, VoiSequenceLab, VoiTable } from "@/labs/decision/VoiSequenceLab";
+import { DominanceExplorer, DominanceLab, DominanceTable } from "@/labs/decision/DominanceLab";
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
 import { SensExplorer, SensitivityLab, SensTable } from "@/labs/decision/SensitivityLab";
@@ -136,5 +137,19 @@ describe("myopic value of information in Chinese mode", () => {
     const table = visible(createElement(VoiTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("多得 1.78");
+  });
+});
+
+describe("stochastic dominance in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A", "B", "F", "x", "r", "u", "e", "E", "P", "max", "min", "F_A", "F_B"]);
+    const intro = visible(createElement(DominanceLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("随机占优（stochastic dominance）");
+    for (const initialPreset of ["odds", "spread", "sure40", "floor", "shifted"]) expect(leftovers(visible(createElement(DominanceExplorer, { initialPreset })), keep)).toEqual([]);
+    expect(visible(createElement(DominanceExplorer, { initialPreset: "sure40" }))).toContain("互不占优");
+    const table = visible(createElement(DominanceTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("一阶占优是唯一对所有风险态度都成立的结论");
   });
 });

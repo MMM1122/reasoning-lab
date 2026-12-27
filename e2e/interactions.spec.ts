@@ -4743,3 +4743,23 @@ test("the Search Lab builds conditional plans with AND-OR search", async ({ page
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-andor-table]")).toHaveAttribute("data-andor-table", "corridor:2/4/4/12/leap door:2/-/-/7/push bridge:1/3/3/7/cross trap:1/2/2/5/road");
 });
+
+test("the Decision Lab compares lotteries by stochastic dominance", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-sd-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sd]");
+  await expect(ex).toHaveAttribute("data-sd", "spread|50.0|50.0|second|none|none");
+  await ex.getByRole("combobox", { name: /^pair/ }).selectOption("sure40");
+  await expect(ex).toHaveAttribute("data-sd", "sure40|40.0|50.0|none|none|0.0082");
+  const a = ex.getByRole("textbox", { name: "lottery A", exact: true });
+  await a.fill("0:0.2 100:0.8");
+  await expect(ex).toHaveAttribute("data-sd", "custom|80.0|50.0|first|none|none");
+  await a.fill("0:0.2 100:0.7");
+  await expect(ex).toHaveAttribute("data-sd", "error");
+  await expect(ex.getByText("A: the probabilities must add up to 1")).toBeVisible();
+  await lab.getByRole("button", { name: "No: only agents that are risk-averse enough", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sd-table]")).toHaveAttribute("data-sd-table", "odds:first/-/- spread:second/-/- sure40:-/-/0.0082 floor:-/-/0.0064 shifted:first/-/-");
+});

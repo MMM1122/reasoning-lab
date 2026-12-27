@@ -19,6 +19,7 @@ import { isTabu, type TabuEntry } from "@/lib/algorithms/tabu";
 import { initialRelations, joinRelations, project } from "@/lib/algorithms/cspElim";
 import { factsOf, tryHorizon } from "@/lib/algorithms/planCsp";
 import { actNow, oneTestValue } from "@/lib/algorithms/voiSequence";
+import { cdf as lotCdf, compare as compareLotteries, mean as lotMean, parseLottery } from "@/lib/algorithms/stochDominance";
 import { isRatio } from "@/lib/algorithms/offPolicy";
 import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
@@ -774,6 +775,17 @@ describe("question bank", () => {
       const g = makeGame(["A", "B", "C"], (s) => (s.length ? Math.max(...s.map((i) => [1, 4, 5][i])) : 0), "cost", [1, 4, 5]);
       expect(shapley(g)[2]).toBeCloseTo(17 / 6, 12);
       expect(Math.abs(shapley(g)[2] - ans("multi-agent-18"))).toBeLessThan(0.01);
+    });
+    it("decision-15: the area between two CDFs", () => {
+      const a = parseLottery("20:0.3 60:0.7");
+      const b = parseLottery("0:0.2 20:0.3 60:0.5");
+      if ("error" in a || "error" in b) throw new Error("parse");
+      // integrate the step functions on a fine grid
+      let area = 0;
+      for (let x = -10; x < 70; x += 0.01) area += (lotCdf(b, x + 0.005) - lotCdf(a, x + 0.005)) * 0.01;
+      expect(area).toBeCloseTo(ans("decision-15"), 6);
+      expect(lotMean(a) - lotMean(b)).toBeCloseTo(ans("decision-15"), 12);
+      expect(compareLotteries(a, b).aOverB).toBe("first");
     });
     it("decision-14: the value of one test at P(sick) = 0.04", () => {
       expect(actNow(0.04)).toBeCloseTo(-4, 12);

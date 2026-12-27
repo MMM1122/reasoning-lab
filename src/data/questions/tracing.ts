@@ -1168,6 +1168,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Risk-neutral utilities, and the decision after each result is the best one for the updated probability.", "效用为风险中性，每个结果之后的决定都是对更新后概率的最佳决定。"),
     misconception: B("A test is worth something whenever it is informative. It is worth something only if some result would change what you do; here a positive result switches the decision to treatment.", "只要测试有信息量就有价值。实际上只有当某个结果会改变你的行动时它才有价值；这里阳性结果把决定改为治疗。"),
   },
+  {
+    id: "decision-15",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "Lottery A pays 20 with probability 0.3 and 60 with probability 0.7. Lottery B pays 0 with probability 0.2, 20 with probability 0.3 and 60 with probability 0.5. B's cumulative distribution F_B is never below A's. What is the area between the two CDFs, ∫ (F_B(x) − F_A(x)) dx over all x?",
+      "彩票 A 以概率 0.3 支付 20，以概率 0.7 支付 60。彩票 B 以概率 0.2 支付 0，以概率 0.3 支付 20，以概率 0.5 支付 60。B 的累积分布 F_B 从不低于 A 的。两条累积分布函数（CDF）之间的面积 ∫ (F_B(x) − F_A(x)) dx（对所有 x）是多少？",
+    ),
+    answer: 12,
+    why: B(
+      "Below 0 both CDFs are 0 and from 60 on both are 1. From 0 to 20, F_B = 0.2 and F_A = 0, a strip of height 0.2 and width 20: 4. From 20 to 60, F_B = 0.5 and F_A = 0.3, height 0.2 and width 40: 8. The total is 12, which equals E[A] − E[B] = 48 − 36: for lotteries with bounded outcomes the area between the CDFs is the difference in means.",
+      "0 以下两条 CDF 都是 0，60 起都是 1。从 0 到 20，F_B = 0.2，F_A = 0，高 0.2、宽 20 的条带：4。从 20 到 60，F_B = 0.5，F_A = 0.3，高 0.2、宽 40：8。总共 12，等于 E[A] − E[B] = 48 − 36：对结果有界的彩票，CDF 之间的面积就是均值之差。",
+    ),
+    whyNot: B(
+      "4 stops at 20 and misses the strip between 20 and 60. 0.2 is the height of the gap, not its area. 48 and 36 are the two means; the area is their difference.",
+      "4 只算到 20，漏掉了 20 到 60 之间的条带。0.2 是差距的高度，不是面积。48 和 36 是两个均值；面积是它们的差。",
+    ),
+    assumption: B("Finite outcomes, so both CDFs are step functions that are 0 below the smallest outcome and 1 from the largest.", "结果有限，所以两条 CDF 都是阶梯函数，在最小结果以下为 0，从最大结果起为 1。"),
+    misconception: B("First-order dominance is about the means. A higher mean is necessary but not enough: dominance needs F_A ≤ F_B at every amount, and here it holds, so every increasing utility prefers A.", "一阶占优只看均值。更高的均值是必要的但不够：占优要求在每个数额上 F_A ≤ F_B，这里成立，所以每个递增的效用都偏好 A。"),
+  },
 
 
   /* ---------------- Planning ---------------- */

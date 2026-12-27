@@ -48,6 +48,8 @@ import { hurwiczCurve, hurwiczSegments, IGNORANCE_PROBLEMS, IGNORANCE_RULES, ign
 import { best as bestOf, inputRange, sensitivityRows, sensProblem, sweep as sensSweep, threshold as sensTh, values as evs, withInput } from "@/lib/algorithms/oneWay";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
+import { cdf, certaintyEquivalent, compare, crossingR, expectedUtility as lotEU, integratedCdf, makeLottery, mean, parseLottery, sdTable, type Lottery } from "@/lib/algorithms/stochDominance";
+import { SD_RECORDED } from "@/labs/decision/DominanceLab";
 import { actNow, expectedTests, myopicPolicy, oneTestValue, optimalPolicy, testOutcome, voiTable } from "@/lib/algorithms/voiSequence";
 import { VOI_RECORDED } from "@/labs/decision/VoiSequenceLab";
 import { allPolicies, backward, controlEU, controlTable, costSweep, outcomes, perfectInfoEU, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1139,6 +1141,66 @@ describe("move ordering for alpha-beta on tic-tac-toe", () => {
   it("the recorded totals are what the searches produce", () => {
     expect(orderTable()).toEqual(ORDER_RECORDED);
   }, 120000);
+});
+
+describe("stochastic dominance", () => {
+  const L = (text: string) => parseLottery(text) as Lottery;
+  it("parses lotteries and refuses bad ones", () => {
+    expect(L("100:0.6 0:0.4")).toEqual({ x: [0, 100], p: [0.4, 0.6] });
+    expect(parseLottery("0:0.5 100:0.4")).toEqual({ error: "sum" });
+    expect(parseLottery("0-0.5")).toEqual({ error: "format" });
+    expect(parseLottery("0:0 100:1")).toEqual({ error: "prob" });
+    expect(cdf(L("0:0.25 10:0.75"), 5)).toBe(0.25);
+    expect(integratedCdf(L("0:0.25 10:0.75"), 10)).toBeCloseTo(2.5, 12);
+  });
+  it("first-order dominance means every threshold and every risk attitude agrees; second order every concave utility", () => {
+    const rng = mulberry32(31);
+    let seen = { first: 0, second: 0 };
+    for (let k = 0; k < 400; k++) {
+      const lot = (): Lottery => makeLottery(Array.from({ length: 1 + Math.floor(rng() * 3) }, () => [Math.floor(rng() * 6) * 20, 0.1 + rng()] as [number, number]));
+      const a = lot();
+      const b = lot();
+      const c = compare(a, b);
+      const ts = [-10, ...c.points, 200];
+      if (c.aOverB === "first") {
+        seen.first++;
+        for (const t of ts) expect(lotEU(a, (x) => (x > t ? 1 : 0))).toBeGreaterThanOrEqual(lotEU(b, (x) => (x > t ? 1 : 0)) - 1e-12);
+        for (const r of [-0.1, -0.02, 0, 0.02, 0.1]) expect(certaintyEquivalent(a, r)).toBeGreaterThanOrEqual(certaintyEquivalent(b, r) - 1e-9);
+      }
+      if (c.aOverB === "second") {
+        seen.second++;
+        expect(mean(a)).toBeGreaterThanOrEqual(mean(b) - 1e-12);
+        for (const t of ts) expect(lotEU(a, (x) => Math.min(x, t))).toBeGreaterThanOrEqual(lotEU(b, (x) => Math.min(x, t)) - 1e-12);
+        for (const r of [0.001, 0.02, 0.1]) expect(certaintyEquivalent(a, r)).toBeGreaterThanOrEqual(certaintyEquivalent(b, r) - 1e-9);
+      }
+      // when A fails a test, the witness utility really prefers B
+      if (c.aOverB !== "first" && !c.identical && c.worstFirst.gap > 1e-12) {
+        const t = c.worstFirst.t;
+        expect(lotEU(b, (x) => (x > t ? 1 : 0))).toBeGreaterThan(lotEU(a, (x) => (x > t ? 1 : 0)));
+      }
+      if (c.aOverB === null && !c.identical) {
+        const t = c.worstSecond.t;
+        expect(c.worstSecond.gap).toBeGreaterThan(0);
+        expect(lotEU(b, (x) => Math.min(x, t))).toBeGreaterThan(lotEU(a, (x) => Math.min(x, t)));
+      }
+    }
+    expect(seen.first).toBeGreaterThan(20);
+    expect(seen.second).toBeGreaterThan(5);
+  });
+  it("certainty equivalents: the mean at r = 0, the sure amount for a sure thing, and the 40-against-gamble crossing", () => {
+    expect(certaintyEquivalent(L("0:0.5 100:0.5"), 0)).toBe(50);
+    expect(certaintyEquivalent(L("40:1"), 0.3)).toBeCloseTo(40, 12);
+    const r = crossingR(L("40:1"), L("0:0.5 100:0.5"))!;
+    expect(certaintyEquivalent(L("0:0.5 100:0.5"), r)).toBeCloseTo(40, 6);
+    // −ln(½ + ½e^(−100r))/r = 40, checked independently
+    expect(-Math.log(0.5 + 0.5 * Math.exp(-100 * r)) / r).toBeCloseTo(40, 6);
+    // a risk seeker values the gamble above its mean
+    expect(certaintyEquivalent(L("0:0.5 100:0.5"), -0.02)).toBeGreaterThan(50);
+  });
+  it("the recorded table is what the comparisons produce", () => {
+    const r1 = (x: number) => Math.round(x * 10) / 10 + 0;
+    expect(sdTable().map((r) => [r.key, r.meanA, r.meanB, r.aOverB, r.bOverA, r.ceGap.map(r1), r.crossing === null ? null : Math.round(r.crossing * 10000) / 10000])).toEqual(SD_RECORDED);
+  });
 });
 
 describe("myopic and non-myopic value of information", () => {
