@@ -1239,6 +1239,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("A binding is applied to every remaining equation and to the earlier bindings, so the unifier ends in solved form.", "每个绑定都会代入其余所有方程以及先前的绑定，所以合一子最终处于已解形式。"),
     misconception: B("Unification matches arguments position by position and stops there, forgetting that a variable bound in one position must take the same value in every other position.", "合一只是逐个位置匹配参数就结束，忘了在一个位置上被绑定的变量在其他所有位置上也必须取同样的值。"),
   },
+  {
+    id: "logic-15",
+    module: "logic",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Power reaches wire w1 if the breaker is ok (live_w1 ← live_outside ∧ ok_cb1), wire w2 if switch s1 is up and ok (live_w2 ← live_w1 ∧ up_s1 ∧ ok_s1), and light l1 is lit if w2 is live and l1 is ok (lit_l1 ← live_w2 ∧ ok_l1). With live_outside and up_s1 true, l1 is observed dark, and false ← dark_l1 ∧ lit_l1. Which set is a minimal conflict?",
+      "若断路器正常，电就到达导线 w1（live_w1 ← live_outside ∧ ok_cb1）；若开关 s1 朝上且正常，就到达 w2（live_w2 ← live_w1 ∧ up_s1 ∧ ok_s1）；若 w2 有电且 l1 正常，灯 l1 就亮（lit_l1 ← live_w2 ∧ ok_l1）。已知 live_outside 和 up_s1 为真，观测到 l1 暗，且 false ← dark_l1 ∧ lit_l1。哪个集合是极小冲突？",
+    ),
+    options: [B("{ok_cb1, ok_s1, ok_l1}", "{ok_cb1, ok_s1, ok_l1}"), B("{ok_l1}", "{ok_l1}"), B("{ok_cb1, ok_s1}", "{ok_cb1, ok_s1}"), B("{ok_cb1, ok_s1, ok_l1, up_s1}", "{ok_cb1, ok_s1, ok_l1, up_s1}")],
+    answer: 0,
+    why: B(
+      "Deriving lit_l1 needs all three assumables: ok_cb1 for live_w1, ok_s1 for live_w2 and ok_l1 for lit_l1. With dark_l1 that derives false, so the three together are a conflict, and it is minimal because dropping any one of them blocks the derivation.",
+      "推出 lit_l1 需要全部三个可假设项：ok_cb1 用于 live_w1，ok_s1 用于 live_w2，ok_l1 用于 lit_l1。与 dark_l1 一起就推出 false，所以三者合起来是一个冲突；它是极小的，因为去掉任何一个都会阻断推导。",
+    ),
+    whyNot: B(
+      "{ok_l1} alone does not make w2 live, and {ok_cb1, ok_s1} does not say the light works, so neither derives false. up_s1 is an observation, not an assumable, so it never belongs in a conflict.",
+      "单独的 {ok_l1} 不能让 w2 有电，{ok_cb1, ok_s1} 也没说灯正常，所以都推不出 false。up_s1 是观测而不是可假设项，所以它从不属于冲突。",
+    ),
+    assumption: B("Only the ok atoms are assumables; observations are facts.", "只有 ok 原子是可假设项；观测是事实。"),
+    misconception: B("The component nearest the symptom is the conflict. Every component the failed prediction depended on is in it, and the diagnosis picks one of them.", "离症状最近的部件就是冲突。实际上，失败的预测所依赖的每个部件都在冲突中，诊断从中选一个。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

@@ -50,6 +50,7 @@ import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
+import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
 import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
@@ -527,6 +528,12 @@ describe("question bank", () => {
       expect(beta[1]).toBeCloseTo(0.5, 12);
       const w = [0.7 * beta[0], 0.3 * beta[1]];
       expect(Math.abs(w[1] / (w[0] + w[1]) - ans("bayesian-17"))).toBeLessThan(0.001);
+    });
+    it("logic-15: a minimal conflict in the one-light part of the circuit", () => {
+      const kb = CIRCUIT.filter((c) => !c.body.includes("live_w3") && c.head !== "live_w3" && !c.body.includes("lit_l2"));
+      const r = bottomUpConflicts({ s1: "up", s2: "down", l1: "dark", l2: "unknown" }, kb);
+      expect(r.conflicts).toEqual([["ok_cb1", "ok_l1", "ok_s1"]]);
+      expect(ans("logic-15")).toBe(0);
     });
     it("logic-14: the most general unifier of p(X, f(Y)) and p(g(Z), f(X))", () => {
       const a = parseTerm("p(X, f(Y))");

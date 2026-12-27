@@ -20,6 +20,7 @@ import { bordaScores as vBorda, condorcetLoser, condorcetWinner as vCondorcet, i
 import { bnbTable, branchAndBound, consistent as softConsistent, examSchedule, randomSoftCsp, totalCost } from "@/lib/algorithms/softCsp";
 import { BNB_RECORDED } from "@/labs/constraints/SoftCspLab";
 import { best as mautBest, bestMargin, dominates, normalise as mautNorm, PROJECTS, randomWeights, utility as mautU, winTable } from "@/lib/algorithms/maut";
+import { bottomUpConflicts as buConflicts, COMPONENTS, conflictsBrute, diagnoses as diagnosesOf, diagnosisTable, toComponents, type Observation } from "@/lib/algorithms/diagnosis";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1360,5 +1361,29 @@ describe("multi-attribute utility", () => {
     expect(rows.map((r) => `${r.id}:${r.wins}`)).toEqual(["theory:0.668", "benchmark:0.122", "replication:0.21", "tool:0", "survey:0"]);
     expect(rows.map((r) => r.equal)).toEqual([6.5, 5.5, 6, 6, 4.25]);
     expect(mautBest(mautNorm([1, 1, 1, 1])).id).toBe("theory");
+  });
+});
+
+describe("consistency-based diagnosis", () => {
+  const all: Observation[] = [];
+  for (const s1 of ["up", "down"] as const) for (const s2 of ["up", "down"] as const) for (const l1 of ["lit", "dark", "unknown"] as const) for (const l2 of ["lit", "dark", "unknown"] as const) all.push({ s1, s2, l1, l2 });
+  it("bottom-up conflict finding gives exactly the brute-force minimal conflicts for all 36 observations", () => {
+    for (const o of all) {
+      const bu = buConflicts(o).conflicts.map(toComponents).map((c) => c.join("+")).sort();
+      expect(bu).toEqual(conflictsBrute(o).map((c) => c.join("+")).sort());
+    }
+  });
+  it("every diagnosis hits every conflict, and no proper subset of a diagnosis does", () => {
+    for (const o of all) {
+      const cs = conflictsBrute(o);
+      for (const d of diagnosesOf(cs)) {
+        expect(cs.every((c) => c.some((x) => d.includes(x)))).toBe(true);
+        for (const x of d) expect(cs.every((c) => c.some((y) => y !== x && d.includes(y)))).toBe(false);
+      }
+    }
+    expect(COMPONENTS.length).toBe(5);
+  });
+  it("the table of cases", () => {
+    expect(diagnosisTable().map((r) => `${r.id}:${r.conflicts.length}/${r.diagnoses.length}/${r.singles}`)).toEqual(["bothDark:2/5/1", "oneDark:1/3/3", "switchDown:1/3/3", "allWell:0/1/0", "unseen:1/3/3"]);
   });
 });

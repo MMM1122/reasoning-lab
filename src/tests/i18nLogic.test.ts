@@ -10,6 +10,8 @@ import { phaseTransition } from "@/lib/algorithms/satPhase";
 import { WalkRun, WalkSat, WalkTable, WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { ChainExplorer, FolLab, LineTable, UnifyExplorer } from "@/labs/logic/FolLab";
 import { UNIFY_PRESETS } from "@/lib/algorithms/fol";
+import { DiagnosisExplorer, DiagnosisLab, DiagnosisTable } from "@/labs/logic/DiagnosisLab";
+import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -98,5 +100,19 @@ describe("unification and chaining with variables in Chinese mode", () => {
     const table = visible(createElement(LineTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("496 对 4,991");
+  });
+});
+
+describe("diagnosis with assumables in Chinese mode", () => {
+  it("leaves no English outside the knowledge base's atom names", () => {
+    // atom names: live_outside, live_w1, ok_cb1, up_s1, lit_l1, dark_l1, false
+    const keep = new Set(["live", "outside", "ok", "cb", "up", "lit", "dark", "false"]);
+    const intro = visible(createElement(DiagnosisLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("可假设项（assumable）");
+    for (const c of DIAGNOSIS_CASES) expect(leftovers(visible(createElement(DiagnosisExplorer, { initial: c.obs })), keep)).toEqual([]);
+    const table = visible(createElement(DiagnosisTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("看到 l2 亮并不能排除断路器");
   });
 });

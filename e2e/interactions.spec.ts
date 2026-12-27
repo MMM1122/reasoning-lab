@@ -3789,3 +3789,25 @@ test("the Decision Lab weighs several attributes with an additive utility", asyn
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-maut-table]")).toHaveAttribute("data-maut-table", "theory:0.668;benchmark:0.122;replication:0.21;tool:0;survey:0");
 });
+
+test("the Logic Lab diagnoses a circuit from conflicts between assumables and observations", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Diagnosis with assumables" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-diagnosis-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-diagnosis-lab]");
+  await expect(lab.locator("[data-diagnosis]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-diagnosis]");
+  await expect(ex).toHaveAttribute("data-diagnosis", "up-up-dark-dark|cb1+s1+l1;cb1+s2+l2|cb1;s1+s2;s1+l2;s2+l1;l1+l2");
+  await ex.getByRole("combobox", { name: /^light l2/ }).selectOption("lit");
+  await expect(ex).toHaveAttribute("data-diagnosis", "up-up-dark-lit|cb1+s1+l1|cb1;s1;l1");
+  await ex.getByRole("combobox", { name: /^light l1/ }).selectOption("lit");
+  await expect(ex).toHaveAttribute("data-diagnosis", "up-up-lit-lit|-|∅");
+  await expect(ex).toContainText("the only diagnosis is the empty set");
+  await expect(lab.locator("[data-diagnosis-table]")).toHaveAttribute("data-diagnosis-table", "bothDark:2/5/1;oneDark:1/3/3;switchDown:1/3/3;allWell:0/1/0;unseen:1/3/3");
+});
