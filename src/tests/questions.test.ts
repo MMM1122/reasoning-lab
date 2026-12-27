@@ -58,6 +58,7 @@ import { pathConsistency, PC_PROBLEMS } from "@/lib/algorithms/pathConsistency";
 import { makeGame, shapley } from "@/lib/algorithms/shapley";
 import { ruleChoice, ruleScores } from "@/lib/algorithms/ignorance";
 import { BP_CASES, factorGraph, treeBp } from "@/lib/algorithms/bp";
+import { nbPosterior } from "@/lib/algorithms/naiveBayes";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -676,6 +677,14 @@ describe("question bank", () => {
       const m = run.messages.find((x) => x.kind === "fv" && x.from === "fY" && x.to === "Y")!;
       expect(m.value[0]).toBeCloseTo(0.41, 12);
       expect(Math.abs(m.value[0] - ans("bayesian-20"))).toBeLessThan(0.001);
+    });
+    it("bayesian-21: a naive Bayes posterior from likelihood ratios", () => {
+      // a present word with ratio 0.6 / 0.1 = 6 and an absent word with ratio (1 − 0.75) / (1 − 0.5) = 0.5
+      const b = nbPosterior({ prior: 0.2, pSpam: [0.6, 0.75], pHam: [0.1, 0.5] }, [true, false]);
+      expect(b.ratios[0]).toBeCloseTo(6, 12);
+      expect(b.ratios[1]).toBeCloseTo(0.5, 12);
+      expect(b.posterior).toBeCloseTo(3 / 7, 12);
+      expect(Math.abs(b.posterior - ans("bayesian-21"))).toBeLessThan(0.01);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

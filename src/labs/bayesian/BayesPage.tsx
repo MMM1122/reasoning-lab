@@ -12,6 +12,7 @@ import { ParticleFilter } from "./ParticleFilter";
 import { SmoothingLab } from "./SmoothingLab";
 import { LearnCpt } from "./LearnCpt";
 import { BeliefPropLab } from "./BeliefPropLab";
+import { NaiveBayesLab } from "./NaiveBayesLab";
 import { NoisyOrLab } from "./NoisyOrLab";
 import { InterventionLab } from "./InterventionLab";
 import { BN_PRESETS } from "@/data/presets/bayes";
@@ -113,6 +114,7 @@ export function BayesPage() {
         <SmoothingLab />
         <ParticleFilter />
         <LearnCpt />
+        <NaiveBayesLab />
         <NoisyOrLab />
         <BeliefPropLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Seeing versus doing: interventions and Simpson's paradox", "观察与干预：干预与辛普森悖论")}</h3>

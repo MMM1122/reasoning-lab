@@ -4169,3 +4169,22 @@ test("the Bayesian Universe passes belief propagation messages and compares loop
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-bp-table]")).toHaveAttribute("data-bp-table", "burglary:0/6/0.0000/Earthquake;medical:0/5/0.0000/Test2;chain:0/6/0.0000/Y;credit:1/20/0.0039/Default;diamond:1/69/0.0908/C");
 });
+
+test("the Bayesian Universe learns a naive Bayes classifier and shows a copied word counted twice", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-nb-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-nb]");
+  await expect(ex).toHaveAttribute("data-nb", "independent|200|0100|0.681|0.681");
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("copied");
+  await expect(ex).toHaveAttribute("data-nb", "copied|200|01001|0.911|0.681");
+  await expect(ex).toContainText("multiplies in the same evidence a second time");
+  await ex.getByRole("combobox", { name: /^training examples/ }).selectOption("5000");
+  await expect(ex).toHaveAttribute("data-nb", /^copied\|5000\|01001\|/);
+  await ex.getByRole("checkbox", { name: "offer", exact: true }).check();
+  await expect(ex).toHaveAttribute("data-nb", /^copied\|5000\|11001\|/);
+  await lab.getByRole("button", { name: "It rises well above the true value" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-nb-table]")).toHaveAttribute("data-nb-table", /independent-5000:0\.868\/0\.006;.*copied-5000:0\.830\/0\.098$/);
+});

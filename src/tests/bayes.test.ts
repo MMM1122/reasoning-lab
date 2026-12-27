@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
+import { NB_SCENARIOS, nbPosterior, nbTable, sampleExamples, trainNb, truePosterior } from "@/lib/algorithms/naiveBayes";
 import { BP_CASES, BP_KEYS, bpTable, factorGraph, fvKey, hasLoop, loopyBp, treeBp } from "@/lib/algorithms/bp";
 import { posteriorMarginals } from "@/lib/algorithms/bayes";
 
@@ -183,5 +184,56 @@ describe("belief propagation", () => {
       "credit:1/20/0.0039/Default",
       "diamond:1/69/0.0908/C",
     ]);
+  });
+});
+
+describe("naive Bayes", () => {
+  it("counts with Laplace smoothing and multiplies likelihood ratios into the exact Bayes posterior", () => {
+    const s = NB_SCENARIOS.independent;
+    const rows = sampleExamples(s, 200, 1);
+    const m = trainNb(rows, 4);
+    expect([m.n, m.nSpam, m.countSpam, m.countHam]).toEqual([200, 56, [33, 45, 7, 11], [17, 23, 73, 60]]);
+    expect(m.prior).toBeCloseTo(57 / 202, 12);
+    expect(m.pSpam[1]).toBeCloseTo(46 / 58, 12);
+    // the odds product equals Bayes' rule computed directly from the learned tables
+    for (let mask = 0; mask < 16; mask++) {
+      const f = [0, 1, 2, 3].map((i) => Boolean((mask >> i) & 1));
+      let ps = m.prior,
+        ph = 1 - m.prior;
+      f.forEach((x, i) => {
+        ps *= x ? m.pSpam[i] : 1 - m.pSpam[i];
+        ph *= x ? m.pHam[i] : 1 - m.pHam[i];
+      });
+      expect(nbPosterior(m, f).posterior).toBeCloseTo(ps / (ps + ph), 12);
+    }
+    // the true posterior is the empirical frequency in a large sample
+    const big = sampleExamples(s, 200000, 7).filter((r) => r.f.join() === [false, true, false, false].join());
+    expect(big.filter((r) => r.spam).length / big.length).toBeCloseTo(truePosterior(s, [false, true, false, false]), 2);
+    // the copy always equals "free"
+    expect(sampleExamples(NB_SCENARIOS.copied, 500, 3).every((r) => r.f[4] === r.f[1])).toBe(true);
+    expect(truePosterior(NB_SCENARIOS.copied, [false, true, false, false, false])).toBeNaN();
+  });
+
+  it("double-counts a copied word, and more data does not fix it", () => {
+    const c = NB_SCENARIOS.copied;
+    const m = trainNb(sampleExamples(c, 200, 1), 5);
+    const once = nbPosterior(trainNb(sampleExamples(NB_SCENARIOS.independent, 200, 1), 4), [false, true, false, false]);
+    const twice = nbPosterior(m, [false, true, false, false, true]);
+    expect(twice.posteriorOdds).toBeCloseTo(once.posteriorOdds * twice.ratios[1], 10);
+    expect([once.posterior.toFixed(3), twice.posterior.toFixed(3), truePosterior(c, [false, true, false, false, true]).toFixed(3)]).toEqual(["0.681", "0.911", "0.681"]);
+    const table = nbTable();
+    expect(table.map((r) => `${r.scenario}-${r.size}:${r.accuracy.toFixed(4)}/${r.gap.toFixed(4)}`)).toEqual([
+      "independent-10:0.7825/0.1449",
+      "independent-50:0.8492/0.0752",
+      "independent-200:0.8636/0.0305",
+      "independent-1000:0.8682/0.0113",
+      "independent-5000:0.8683/0.0055",
+      "copied-10:0.7893/0.1495",
+      "copied-50:0.8290/0.0999",
+      "copied-200:0.8407/0.0840",
+      "copied-1000:0.8303/0.0970",
+      "copied-5000:0.8299/0.0979",
+    ]);
+    expect(new Set(table.map((r) => r.bayesAccuracy.toFixed(4)))).toEqual(new Set(["0.8681"]));
   });
 });

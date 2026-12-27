@@ -1835,6 +1835,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The factor sums over every variable except the receiver, weighting each value by the message that variable sent.", "因子对除接收者外的每个变量求和，每个取值按该变量发来的消息加权。"),
     misconception: B("A message is a conditional probability copied from the table. It is the table combined with what the factor's other variables report, summed over them.", "消息就是从表中抄来的条件概率。实际上它是表与因子其他变量报告的信息结合后、再对这些变量求和的结果。"),
   },
+  {
+    id: "bayesian-21",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.01,
+    prompt: B(
+      "A naive Bayes spam filter has P(spam) = 0.2. A message contains one word with likelihood ratio P(word | spam) / P(word | not spam) = 6 and lacks another whose absence has likelihood ratio 0.5; the other words have ratio 1. What is P(spam | message)? (Two decimals.)",
+      "一个朴素贝叶斯垃圾邮件过滤器的 P(垃圾) = 0.2。一封邮件含有一个似然比 P(词 | 垃圾) / P(词 | 正常) = 6 的词，并且缺少另一个词，其缺失的似然比为 0.5；其余词的似然比为 1。P(垃圾 | 邮件) 是多少？（保留两位小数。）",
+    ),
+    answer: 0.43,
+    why: B(
+      "Prior odds 0.2 / 0.8 = 0.25. Posterior odds 0.25 × 6 × 0.5 = 0.75. Converting odds back to a probability: 0.75 / (1 + 0.75) = 3/7 ≈ 0.43.",
+      "先验几率 0.2 / 0.8 = 0.25。后验几率 0.25 × 6 × 0.5 = 0.75。把几率换回概率：0.75 / (1 + 0.75) = 3/7 ≈ 0.43。",
+    ),
+    whyNot: B(
+      "0.75 is the posterior odds, not the probability. 0.6 multiplies the prior probability instead of the prior odds (0.2 × 6 × 0.5). Ignoring the absent word gives odds 1.5 and 0.6.",
+      "0.75 是后验几率，不是概率。0.6 是用先验概率而不是先验几率相乘（0.2 × 6 × 0.5）。忽略缺失的词会得到几率 1.5，概率 0.6。",
+    ),
+    assumption: B("The words are independent given the class, so their likelihood ratios multiply.", "给定类别时各词相互独立，所以它们的似然比相乘。"),
+    misconception: B("Only words that appear matter. An absent word is evidence too: its ratio (1 − P(word | spam)) / (1 − P(word | not spam)) multiplies in like any other.", "只有出现的词才重要。实际上缺失的词也是证据：它的比值 (1 − P(词 | 垃圾)) / (1 − P(词 | 正常)) 和其他比值一样乘进来。"),
+  },
 
 
 

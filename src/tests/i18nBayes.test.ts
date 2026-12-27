@@ -13,6 +13,7 @@ import { BN_PRESETS } from "@/data/presets/bayes";
 import { learningCurve } from "@/lib/algorithms/bnLearn";
 import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/BeliefPropLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
+import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -113,5 +114,19 @@ describe("belief propagation in Chinese mode", () => {
     const table = visible(createElement(BpTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("误差为 0.0908");
+  });
+});
+
+describe("naive Bayes in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(NaiveBayesLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("朴素贝叶斯分类器（naive Bayes classifier）");
+    for (const initialScenario of ["independent", "copied"] as const) for (const initialSize of [10, 200, 5000]) expect(leftovers(visible(createElement(NbExplorer, { initialScenario, initialSize })), keep)).toEqual([]);
+    expect(visible(createElement(NbExplorer, { initialScenario: "copied" }))).toContain("所以 P(垃圾 | 邮件) = 0.911");
+    const table = visible(createElement(NbTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("差距停在 0.098 左右");
   });
 });
