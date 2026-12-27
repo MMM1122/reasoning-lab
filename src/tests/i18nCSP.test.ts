@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CutsetTable, TreeCspLab, TreeStepView } from "@/labs/constraints/TreeCspLab";
 import { BackjumpLab, JumpChart, JumpExplorer, JumpTable } from "@/labs/constraints/BackjumpLab";
+import { TabuExplorer, TabuLab, TabuTable } from "@/labs/constraints/TabuLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -125,4 +126,18 @@ describe("domain splitting in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("8 皇后上约为三倍");
   }, 60000);
+});
+
+describe("tabu search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>(["n"]);
+    const intro = visible(createElement(TabuLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("禁忌搜索（tabu search）");
+    for (const initialTenure of [0, 2, 10]) for (const initialStep of [0, 1, 4, 5, 16, 60]) expect(leftovers(visible(createElement(TabuExplorer, { initialSeed: 1, initialTenure, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(TabuExplorer, { initialSeed: 1, initialTenure: 0, initialStep: 5 }))).toContain("记忆不够时搜索在兜圈子");
+    const table = visible(createElement(TabuTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("禁忌搜索，禁忌期 10");
+  });
 });

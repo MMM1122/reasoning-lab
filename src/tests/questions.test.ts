@@ -15,6 +15,7 @@ import { kalman } from "@/lib/algorithms/kalman";
 import { scoreAll, slCounts, slTruth } from "@/lib/algorithms/structure";
 import { domainSplit } from "@/lib/algorithms/domainSplit";
 import { dlChoose, openLines } from "@/lib/algorithms/depthLimited";
+import { isTabu, type TabuEntry } from "@/lib/algorithms/tabu";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
@@ -693,6 +694,18 @@ describe("question bank", () => {
       expect(e.score).toBe(ans("multi-agent-19"));
       // the same score is what a depth-1 search gives X's centre reply to O's corner, seen from X's side
       expect(dlChoose("O........", 1).values.find((v) => v.move === 4)!.value).toBe(1);
+    });
+    it("constraints-16: which return move a tenure-3 tabu list allows at step 5", () => {
+      const moves = [
+        { step: 1, col: 2, from: 5 },
+        { step: 2, col: 6, from: 8 },
+        { step: 3, col: 2, from: 1 },
+        { step: 4, col: 3, from: 2 },
+      ];
+      const list: TabuEntry[] = moves.map((m) => ({ col: m.col, row: m.from, until: m.step + 3 }));
+      const allowed = moves.map((m) => !isTabu(list, 5, m.col, m.from));
+      expect(allowed).toEqual([true, false, false, false]);
+      expect(allowed.indexOf(true)).toBe(ans("constraints-16"));
     });
     it("constraints-15: splits needed to reduce a domain of 8 to single values", () => {
       const csp: CSP = { variables: ["X"], domains: { X: ["1", "2", "3", "4", "5", "6", "7", "8"] }, constraints: [] };

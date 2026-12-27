@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { activeConstraints, australia, check, countSolutions, courseScheduling, isSolution, minConflicts, neighborsOf, nQueens, revise, runAC3, solveCSP, violations, type CSP } from "@/lib/algorithms/csp";
 import { arcConsistency, domainSplit, halves, splitProblem, splitTable, SPLIT_PROBLEMS } from "@/lib/algorithms/domainSplit";
+import { hillScans, isTabu, restartScans, tabuSearch, tabuTable } from "@/lib/algorithms/tabu";
+import { attackingPairs, conflictsAt, randomBoard } from "@/lib/algorithms/localSearch";
+import { TABU_RECORDED } from "@/labs/constraints/TabuLab";
 import { pairKey, pathConsistency, pcCompareTable, PC_PROBLEMS, pcProblem, PC_TABLE_KEYS } from "@/lib/algorithms/pathConsistency";
 
 const opts = { forwardChecking: false, mrv: false, degree: false, lcv: false, ac3First: false };
@@ -172,4 +175,59 @@ describe("domain splitting with arc consistency", () => {
       "queens12:65/14329,193/3652,261/11755",
     ]);
   });
+});
+
+describe("tabu search on n-queens", () => {
+  it("each step takes the best allowed move, never a tabu one without aspiration, and records the cost correctly", () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const run = tabuSearch(8, seed, 5, 100);
+      let rows = run.start.slice();
+      for (const s of run.steps) {
+        expect(rows[s.col]).toBe(s.from);
+        const tabu = isTabu(s.tabu, s.step, s.col, s.to);
+        expect(tabu).toBe(s.aspiration);
+        const before = attackingPairs(rows);
+        // no allowed move is better than the one taken
+        for (let c = 0; c < 8; c++)
+          for (let r = 0; r < 8; r++) {
+            if (r === rows[c]) continue;
+            const d = conflictsAt(rows, c, r) - conflictsAt(rows, c, rows[c]);
+            const allowed = !isTabu(s.tabu, s.step, c, r) || before + d < Math.min(...[attackingPairs(run.start), ...run.steps.filter((x) => x.step < s.step).map((x) => x.cost)]);
+            if (allowed) expect(d).toBeGreaterThanOrEqual(s.delta);
+          }
+        rows = rows.slice();
+        rows[s.col] = s.to;
+        expect(attackingPairs(rows)).toBe(s.cost);
+        expect(run.boards[s.step]).toEqual(rows);
+      }
+      if (run.solvedAt !== null) expect(attackingPairs(run.boards[run.solvedAt])).toBe(0);
+    }
+  });
+  it("a reverse move is tabu for exactly the tenure, and tenure 0 cycles where tenure 10 solves", () => {
+    const run = tabuSearch(8, 1, 3, 20);
+    const first = run.steps[0];
+    for (const step of [2, 3, 4]) expect(isTabu(run.steps[step - 1].tabu, step, first.col, first.from)).toBe(true);
+    expect(isTabu(run.steps[4].tabu, 5, first.col, first.from)).toBe(false);
+    const zero = tabuSearch(8, 1, 0, 300);
+    expect(zero.solvedAt).toBeNull();
+    expect(zero.repeatAt).toBe(5);
+    expect(zero.steps.every((s) => s.tabu.length === 0)).toBe(true);
+    expect(tabuSearch(8, 1, 10, 300).solvedAt).toBe(16);
+  });
+  it("hill climbing and restarts start from the same board and stop or restart only when no move improves", () => {
+    const h = hillScans(8, 1, 300);
+    expect(h.solvedAt).toBeNull();
+    expect(h.scans).toBe(4);
+    const z = tabuSearch(8, 1, 0, 300);
+    // the first three moves of tenure 0 are the hill climber's three improving moves
+    expect(z.steps.slice(0, 3).every((s) => s.delta < 0)).toBe(true);
+    expect(z.start).toEqual(randomBoard(8, 1));
+    const r = restartScans(8, 1, 300);
+    expect(r.solvedAt).not.toBeNull();
+    expect(r.restarts).toBeGreaterThan(0);
+  });
+  it("the recorded comparison is what the searches produce", () => {
+    const rows = tabuTable().map((r) => ({ method: r.method, solved: r.solved, meanScans: r.meanScans.map((x) => Math.round(x * 10) / 10) }));
+    expect(rows).toEqual(TABU_RECORDED);
+  }, 120000);
 });

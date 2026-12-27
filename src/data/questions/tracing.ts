@@ -474,6 +474,33 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Every split divides a domain into two non-empty halves, and both halves are explored.", "每次分裂都把定义域分成两个非空的半边，且两半都被探索。"),
     misconception: B("Splitting in halves needs only log₂ d splits to reach every value. That is the depth of one branch; reaching every value needs d − 1 splits, unless arc consistency cuts branches off.", "对半分裂只需 log₂ d 次就能到达每个值。那是一个分支的深度；要到达每个值需要 d − 1 次分裂，除非弧一致性剪掉分支。"),
   },
+  {
+    id: "constraints-16",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Tabu search on 8-queens with tenure 3: after a queen leaves a row, moving it back to that row is tabu for the next 3 steps. The moves so far were: step 1, column 2 from row 5 to row 1; step 2, column 6 from row 8 to row 4; step 3, column 2 from row 1 to row 7; step 4, column 3 from row 2 to row 6. No move would beat the best cost seen so far, so aspiration does not apply. Which of these moves is allowed at step 5?",
+      "8 皇后上的禁忌搜索，禁忌期为 3：一个皇后离开某一行之后，在接下来的 3 步内禁止把它移回那一行。到目前为止的移动是：第 1 步，第 2 列从第 5 行移到第 1 行；第 2 步，第 6 列从第 8 行移到第 4 行；第 3 步，第 2 列从第 1 行移到第 7 行；第 4 步，第 3 列从第 2 行移到第 6 行。没有任何移动能优于迄今最好的代价，所以特赦（aspiration）不适用。第 5 步时下列哪个移动是允许的？",
+    ),
+    options: [
+      B("Column 2 back to row 5", "第 2 列移回第 5 行"),
+      B("Column 6 back to row 8", "第 6 列移回第 8 行"),
+      B("Column 2 back to row 1", "第 2 列移回第 1 行"),
+      B("Column 3 back to row 2", "第 3 列移回第 2 行"),
+    ],
+    answer: 0,
+    why: B(
+      "A move made at step t forbids its reverse at steps t + 1 to t + 3. Column 2 left row 5 at step 1, so returning there was tabu at steps 2, 3 and 4 and is allowed again at step 5. It does not matter that column 2 moved again at step 3: the tabu list records the pair (column 2, row 5), not the column.",
+      "在第 t 步做的移动禁止它的逆移动在第 t + 1 到 t + 3 步进行。第 2 列在第 1 步离开第 5 行，所以移回那里在第 2、3、4 步被禁止，到第 5 步又允许了。第 2 列在第 3 步又移动过并不要紧：禁忌表记录的是（第 2 列，第 5 行）这一对，而不是这一列。",
+    ),
+    whyNot: B(
+      "Column 6 left row 8 at step 2, so row 8 stays tabu through step 5. Column 2 left row 1 at step 3, tabu through step 6. Column 3 left row 2 at step 4, tabu through step 7.",
+      "第 6 列在第 2 步离开第 8 行，所以第 8 行一直禁忌到第 5 步。第 2 列在第 3 步离开第 1 行，禁忌到第 6 步。第 3 列在第 4 步离开第 2 行，禁忌到第 7 步。",
+    ),
+    assumption: B("The tabu attribute is a (column, row) pair that a queen has just left, and the tenure counts the steps after the move.", "禁忌属性是皇后刚离开的（列，行）对，禁忌期从移动之后的步数算起。"),
+    misconception: B("Tabu search forbids moving a recently moved queen at all, or forbids a move for ever. It forbids only the specific return move, and only for the tenure.", "禁忌搜索完全禁止移动最近动过的皇后，或者永远禁止某个移动。实际上它只禁止那个特定的返回移动，而且只在禁忌期内。"),
+  },
 
 
 

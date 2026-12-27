@@ -4568,3 +4568,26 @@ test("the Multi-Agent Lab compares depth-limited minimax with exact minimax", as
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-dl-table]")).toHaveAttribute("data-dl-table", "1:3986/draw/draw/74/10/16 2:4297/draw/draw/90/8/2 3:4420/draw/draw/94/4/2 4:4483/draw/X/77/10/13 5:4506/draw/X/79/7/14 6:4520/draw/draw/91/9/0 7:4520/draw/draw/83/17/0 8:4520/draw/draw/83/17/0 9:4520/draw/draw/83/17/0");
 });
+
+test("the Constraint Satisfaction Lab compares tabu search with hill climbing and restarts", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-tabu-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-tabu]");
+  await expect(ex).toHaveAttribute("data-tabu", /^1\|0\|0\/60\|\d+\|\d+\|-\|5\|$/);
+  const step = ex.getByRole("slider", { name: "step", exact: true });
+  await expect(async () => {
+    await step.fill("5");
+    await expect(ex).toHaveAttribute("data-tabu", /^1\|0\|5\/60\|2\|2\|-\|5\|$/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^tabu tenure/ }).selectOption("10");
+  await expect(ex).toHaveAttribute("data-tabu", /^1\|10\|0\/16\|\d+\|\d+\|16\|-\|$/);
+  await expect(async () => {
+    await step.fill("16");
+    await expect(ex).toHaveAttribute("data-tabu", /^1\|10\|16\/16\|0\|0\|16\|-\|/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Tabu search solves more boards", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-tabu-table]")).toHaveAttribute("data-tabu-table", "hill:7/2 restarts:50/38 tabu0:15/6 tabu1:27/18 tabu2:36/22 tabu5:47/49 tabu10:50/50 tabu20:50/50");
+});
