@@ -5,6 +5,7 @@ import { vcg } from "@/lib/algorithms/vcg";
 import { sld } from "@/lib/algorithms/sld";
 import { tabled } from "@/lib/algorithms/tabling";
 import { magicEval } from "@/lib/algorithms/magic";
+import { parseLinks, prStep, type LinkGraph } from "@/lib/algorithms/pagerank";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
 import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
@@ -1010,6 +1011,12 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-38: one power-iteration step of PageRank", () => {
+      const g = parseLinks("A: B C\nB: C\nC: A") as LinkGraph;
+      const r = prStep(g, [1 / 3, 1 / 3, 1 / 3], 0.85, "spread");
+      expect(Math.abs(r[2] - ans("bayesian-38"))).toBeLessThan(0.001);
+      expect(r.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
     });
     it("bayesian-37: transition parameters of a two-slice network", () => {
       expect(dbnTransitionParams(4)).toBe(ans("bayesian-37"));

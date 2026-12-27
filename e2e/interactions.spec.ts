@@ -5259,3 +5259,31 @@ test("the Reinforcement Lab runs actor-critic and shows an aliased critic going 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-ac-table]")).toHaveAttribute("data-ac-table", "reinforce:-43.82/-19.55/-12.26 baseline:-13.85/-11.79/-11.82 cells:-11.69/-11.67/-11.67 aliased:-22.65/-2130.79/-152122.95");
 });
+
+test("the Bayesian Universe runs PageRank power iteration and shows when it never settles", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-pr-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pr]");
+  await expect(ex).toHaveAttribute("data-pr", "ABCDEF|0.85|spread|0/30|30|0.4250|0.3504,0.1739,0.3597,0.0447,0.0463,0.0250");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "iteration", exact: true }).fill("29");
+    await ex.getByRole("slider", { name: "iteration", exact: true }).fill("30");
+    await expect(ex).toHaveAttribute("data-pr", "ABCDEF|0.85|spread|30/30|30|0.4250|0.3504,0.1739,0.3597,0.0447,0.0463,0.0250", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("The direct solve of the linear system gives the same stationary distribution.", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "link graph" }).selectOption("traps");
+  await expect(ex).toHaveAttribute("data-pr", "ABCDE|0.85|spread|0/91|91|0.8500|0.2459,0.2391,0.2459,0.2391,0.0300");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "damping d", exact: true }).fill("0.99");
+    await ex.getByRole("slider", { name: "damping d", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-pr", "ABCDE|1.00|spread|0/3000|none|1.0000|1.0000,0.0000,0.0000,0.0000,0.0000", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("textbox").fill("A B");
+  await expect(ex).toHaveAttribute("data-pr", "error");
+  await expect(ex.getByRole("alert")).toBeVisible();
+  await lab.getByRole("button", { name: "About 16 times as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pr-table]")).toHaveAttribute("data-pr-table", "web-spread:15/30/38/42/42 dangling-spread:13/21/24/26/26 dangling-drop:99/82/90/96/98 traps-spread:22/91/284/1445/x cycle-spread:22/91/284/1445/x");
+});

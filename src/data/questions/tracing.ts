@@ -2612,6 +2612,28 @@ export const TRACING_QUESTIONS: Question[] = [
 
   /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */
   {
+    id: "bayesian-38",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Three pages: A links to B and C, B links to C, C links to A. PageRank with damping d = 0.85 starts from the uniform distribution r = (1/3, 1/3, 1/3). After one step of power iteration, r(j) = (1 − d)/3 + d · Σ over pages i linking to j of r(i)/out(i), what is r(C)? Give three decimals.",
+      "三个页面：A 链接到 B 和 C，B 链接到 C，C 链接到 A。阻尼 d = 0.85 的 PageRank 从均匀分布 r = (1/3, 1/3, 1/3) 出发。经过一步幂迭代（power iteration）r(j) = (1 − d)/3 + d · Σ（对所有链接到 j 的页面 i）r(i)/out(i) 之后，r(C) 是多少？保留三位小数。",
+    ),
+    answer: 0.475,
+    why: B(
+      "C is linked from A, which has 2 links, and from B, which has 1. So r(C) = 0.15/3 + 0.85 × (1/3 ÷ 2 + 1/3 ÷ 1) = 0.05 + 0.85 × 0.5 = 0.475. The other two pages get r(A) = 0.05 + 0.85 × 1/3 = 0.333 and r(B) = 0.05 + 0.85 × 1/6 = 0.192, and the three still sum to 1.",
+      "C 被 A（有 2 个链接）和 B（有 1 个链接）链接。所以 r(C) = 0.15/3 + 0.85 × (1/3 ÷ 2 + 1/3 ÷ 1) = 0.05 + 0.85 × 0.5 = 0.475。另外两个页面得到 r(A) = 0.05 + 0.85 × 1/3 = 0.333 和 r(B) = 0.05 + 0.85 × 1/6 = 0.192，三者之和仍为 1。",
+    ),
+    whyNot: B(
+      "0.617 forgets to divide A's probability between its two links. 0.425 drops the teleport term (1 − d)/3. 0.5 is the undamped share of C, ignoring d altogether. 0.333 assumes one step from the uniform start changes nothing, which is only true if every page has as many incoming as outgoing probability.",
+      "0.617 忘了把 A 的概率分给它的两个链接。0.425 漏掉了随机跳转项 (1 − d)/3。0.5 是不加阻尼时 C 的份额，完全忽略了 d。0.333 以为从均匀起点走一步什么都不变，这只有在每个页面流入的概率等于流出的概率时才成立。",
+    ),
+    assumption: B("A surfer on a page follows each of its links with equal probability, and with probability 1 − d jumps to a uniformly random page; no page here is dangling.", "页面上的冲浪者以相等概率点击该页的每个链接，并以概率 1 − d 跳到均匀随机的页面；这里没有悬空页面。"),
+    misconception: B("A link passes on all of the linking page's rank. It passes an equal share: a page with two links gives each target half of its (damped) probability, so links from pages with many links are worth less.", "一个链接会传递链接页面的全部排名值。实际上它传递的是均分的一份：有两个链接的页面给每个目标它（阻尼后）概率的一半，所以来自链接很多的页面的链接价值更低。"),
+  },
+  {
     id: "bayesian-37",
     module: "bayesian",
     kind: "numeric",

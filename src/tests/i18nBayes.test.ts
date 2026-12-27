@@ -26,6 +26,7 @@ import { BoostExplorer, BoostLab, BoostTable } from "@/labs/bayesian/BoostLab";
 import { BagExplorer, BagLab, BagTable } from "@/labs/bayesian/BagLab";
 import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarianceLab";
 import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
+import { PageRankExplorer, PageRankLab, PageRankTable } from "@/labs/bayesian/PageRankLab";
 import { KalmanLab, KfExplorer, KfTable } from "@/labs/bayesian/KalmanLab";
 import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian/StructureLab";
 import { CptSensExplorer, CptSensTable, CptSensitivityLab, SENS_PRESETS } from "@/labs/bayesian/CptSensitivityLab";
@@ -366,4 +367,19 @@ describe("dynamic Bayesian networks in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("每步 31,744 次乘法");
   });
+});
+
+describe("PageRank in Chinese mode", () => {
+  it("leaves no English outside parentheses and page names", () => {
+    const keep = new Set(["PageRank", "A", "B", "C", "D", "E", "F", "L", "d", "n", "r", "k", "i", "j", "out", "frac", "sum", "to", "mathrm", "text", "dangling", "power", "iteration"]);
+    const intro = visible(createElement(PageRankLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("随机冲浪者的平稳分布");
+    for (const initialGraph of ["web", "dangling", "traps", "cycle"])
+      for (const initialD of [0.85, 1])
+        for (const initialDangling of ["spread", "drop"] as const) expect(leftovers(visible(createElement(PageRankExplorer, { initialGraph, initialD, initialDangling, initialIter: 3 })), keep)).toEqual([]);
+    const table = visible(createElement(PageRankTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("不收敛");
+  }, 120000);
 });
