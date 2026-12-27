@@ -5,9 +5,9 @@ import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS } from "@/lib/algorithms/decision";
-import { parseGrid, policyEvaluation, policyIteration, valueIteration } from "@/lib/algorithms/mdp";
+import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration } from "@/lib/algorithms/mdp";
 import { buildTree, minimax } from "@/lib/algorithms/games";
-import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment } from "@/lib/algorithms/rl";
+import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
 /** fewest moves from start to a terminal cell, by breadth-first search over open cells */
@@ -319,6 +319,21 @@ describe("question bank", () => {
       expect(qUpdate(mk(), [0, 0], "E", 0, [0, 1], false, 0.5, 0.95).newQ).toBeCloseTo(0.385, 12);
       expect(qUpdate(mk(), [0, 0], "E", 0.01 * 400, [0, 1], false, 0.5, 0.95).newQ).toBeCloseTo(2.385, 12);
     });
+    it("reinforcement-16: in the stochastic preset Dyna-Q's start value is 0.13 to 0.21 too high on seeds 1 to 5, Q-learning's within 0.08", () => {
+      expect(ans("reinforcement-16")).toBe(0);
+      const m = presetMDP("stochastic");
+      const st = MDP_PRESETS.stochastic.start;
+      const V = valueIteration(m, 1e-10, 5000).at(-1)!.V[st[0]][st[1]];
+      expect(V).toBeCloseTo(0.42, 3);
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const cfg = { alpha: 0.1, gamma: m.gamma, epsilon: 0.1, episodes: 300, maxStepsPerEpisode: 200, start: st, seed };
+        const start = (Q: Record<string, Record<string, number>>) => Math.max(...Object.values(Q[`${st[0]},${st[1]}`]));
+        const dyna = start(dynaQ(m, cfg, 20).Q) - V;
+        expect(dyna).toBeGreaterThan(0.13);
+        expect(dyna).toBeLessThan(0.215);
+        expect(Math.abs(start(qLearning(m, cfg).Q) - V)).toBeLessThan(0.08);
+      }
+    }, 60000);
     it("reinforcement-11: one Expected SARSA update with ε = 0.2", () => {
       const m = parseGrid(["...."], {}, { gamma: 1, pIntended: 1, stepReward: 0 });
       const Q = emptyQ(m);

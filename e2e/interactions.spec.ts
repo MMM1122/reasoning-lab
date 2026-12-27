@@ -2933,6 +2933,12 @@ test("Dyna-Q plans with a learned model, and misses a shortcut that opens later"
   await expect(sc.getByRole("img", { name: /^Dyna-Q with 50 planning steps, after 300 more episodes: its greedy path is 16 steps$/ })).toBeVisible();
   await expect(sc.getByRole("img", { name: "Dyna-Q+ with 50 planning steps: its greedy path is 10 steps" })).toBeVisible();
   await expect(sc.locator("[data-dyna-plus]")).toContainText("it takes 12.5 and 12.5 steps per episode");
+  await expect(sc.locator("[data-dyna-kappa]")).toHaveAttribute("data-dyna-kappa", /^0\.0003:16\|17\.6\|17\.6;0\.001:10\|18\.2\|12\.5;0\.003:(loop|\d+)\|61\.3\|31\.4$/);
+
+  // when the known route closes, Dyna-Q adapts
+  const bl = dy.locator("[data-dyna-blocking]");
+  await expect(bl).toHaveAttribute("data-dyna-blocking", "0:18|5000.0|20.5;10:16|2047.5|18.2;50:16|623.5|17.4");
+  await expect(bl.getByRole("img", { name: "Dyna-Q with 50 planning steps, after 300 more episodes: its greedy path is 16 steps" })).toBeVisible();
 
   // prioritised sweeping, behind its own prediction
   const sw = dy.locator("[data-dyna-sweep]");

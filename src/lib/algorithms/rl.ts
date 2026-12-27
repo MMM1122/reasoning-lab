@@ -673,3 +673,45 @@ export function sweepingComparison(plans: readonly number[] = [5, 20], seeds = 1
     return { n, dynaShortest, sweepShortest, dynaUpdates: median(du), sweepUpdates: median(su) };
   });
 }
+
+/** The opposite change: the wall's gap on the right, on the short route, closes and a gap opens on the left. */
+export const BLOCKING_MAZE = {
+  before: ["........G", ".........", ".........", "########.", ".........", "........."],
+  after: ["........G", ".........", ".........", ".########", ".........", "........."],
+  start: [5, 3] as [number, number],
+  changeAt: 100,
+  episodes: 400,
+  maxSteps: 5000,
+};
+
+export interface BlockingResult {
+  n: number;
+  path: [number, number][];
+  /** mean steps per episode: the 10 before the change, the 10 right after it, and the last 50 */
+  stepsBefore: number;
+  stepsAfter: number;
+  stepsLast: number;
+}
+
+/** Q-learning and Dyna-Q when the route they learned is blocked (reward 1 at the goal, γ = 0.95, α = ε = 0.1, at most 5,000 steps per episode). */
+export function blockingExperiment(seed = 1, plans: readonly number[] = [0, 10, 50]): { after: GridMDP; rows: BlockingResult[] } {
+  const opts = { gamma: 0.95, pIntended: 1, stepReward: 0 };
+  const before = parseGrid(BLOCKING_MAZE.before, { G: 1 }, opts);
+  const after = parseGrid(BLOCKING_MAZE.after, { G: 1 }, opts);
+  const cfg = { alpha: 0.1, gamma: 0.95, epsilon: 0.1, episodes: BLOCKING_MAZE.episodes, maxStepsPerEpisode: BLOCKING_MAZE.maxSteps, start: BLOCKING_MAZE.start, seed };
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const k = BLOCKING_MAZE.changeAt;
+  const rows = plans.map((n) => {
+    const steps = dynaQ(before, cfg, n, { changeAt: k, changed: after });
+    const st = steps.episodes.map((e) => e.steps);
+    return { n, path: greedyPath(after, steps.Q, BLOCKING_MAZE.start), stepsBefore: mean(st.slice(k - 10, k)), stepsAfter: mean(st.slice(k, k + 10)), stepsLast: mean(st.slice(-50)) };
+  });
+  return { after, rows };
+}
+
+export const DYNA_PLUS_KAPPAS = [0.0003, 0.001, 0.003] as const;
+
+/** Dyna-Q+ with 10 planning steps in the shortcut maze at each κ. */
+export function kappaSweep(seed = 1, kappas: readonly number[] = DYNA_PLUS_KAPPAS): { kappa: number; row: ShortcutResult }[] {
+  return kappas.map((kappa) => ({ kappa, row: shortcutExperiment(seed, [10], kappa).rows[0] }));
+}

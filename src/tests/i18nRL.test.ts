@@ -3,8 +3,8 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CliffLab, CliffResults, CliffSweepView, EpisodeReplay, NStepBlock } from "@/labs/reinforcement/CliffLab";
 import { MaxBiasLab, MaxBiasResults } from "@/labs/reinforcement/MaxBiasLab";
-import { DynaLab, ShortcutView, SweepingBlock, SweepTable } from "@/labs/reinforcement/DynaLab";
-import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA } from "@/lib/algorithms/rl";
+import { BlockingView, DynaLab, ShortcutView, SweepingBlock, SweepTable } from "@/labs/reinforcement/DynaLab";
+import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -83,5 +83,13 @@ describe("Dyna-Q in Chinese mode", () => {
     const table = visible(createElement(SweepTable, { rows: [{ n: 5, dynaShortest: 7, sweepShortest: 7, dynaUpdates: 5042.5, sweepUpdates: 2382.5 }] }));
     expect(leftovers(table, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
     expect(table).toContain("优先扫描：最短 / 更新数");
+    const withKappa = visible(createElement(ShortcutView, { after, rows, kappas: kappaSweep(1) }));
+    expect(leftovers(withKappa, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(withKappa).toContain("奖励加成该多大");
+    const b = blockingExperiment(1);
+    const blocking = visible(createElement(BlockingView, { after: b.after, rows: b.rows }));
+    expect(leftovers(blocking, new Set([...ALLOWED, "Dyna"]))).toEqual([]);
+    expect(blocking).toContain("当已知路线被堵住时");
+    expect(blocking).toContain("（上限）");
   });
 });

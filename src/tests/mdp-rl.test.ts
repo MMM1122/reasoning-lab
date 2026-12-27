@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy } from "@/lib/algorithms/mdp";
-import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE } from "@/lib/algorithms/rl";
+import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
   it("value iteration converges and agrees with policy iteration", () => {
@@ -251,6 +251,34 @@ describe("Reinforcement learning", () => {
     expect(sweepingComparison()).toEqual([
       { n: 5, dynaShortest: 7, sweepShortest: 7, dynaUpdates: 5042.5, sweepUpdates: 2382.5 },
       { n: 20, dynaShortest: 7, sweepShortest: 7, dynaUpdates: 21750, sweepUpdates: 7690 },
+    ]);
+  }, 60000);
+  it("κ trades finding the shortcut against wasted checking; when the known route closes, Dyna-Q adapts and recovers faster than Q-learning", () => {
+    const k = kappaSweep(1);
+    expect(k.map(({ kappa, row }) => [kappa, Math.round(row.stepsBefore * 10) / 10, Math.round(row.stepsLast * 10) / 10])).toEqual([
+      [0.0003, 17.6, 17.6],
+      [0.001, 18.2, 12.5],
+      [0.003, 61.3, 31.4],
+    ]);
+    expect(k[0].row.path.length - 1).toBe(16);
+    expect(k[1].row.path.length - 1).toBe(10);
+    for (const seed of [1, 2, 3]) {
+      const { after, rows } = blockingExperiment(seed);
+      const [q, d10, d50] = rows;
+      // Q-learning hits the 5,000-step cap in each of the 10 episodes after the change; Dyna-Q recovers
+      expect(q.stepsAfter).toBe(5000);
+      for (const d of [d10, d50]) {
+        expect(d.stepsAfter).toBeLessThan(2100);
+        expect(d.path.length - 1).toBe(16);
+        const [r, c] = d.path.at(-1)!;
+        expect(after.cells[r][c].terminal).toBe(true);
+      }
+    }
+    const one = blockingExperiment(1).rows;
+    expect(one.map((r) => [r.n, r.path.length - 1, Math.round(r.stepsAfter * 10) / 10, Math.round(r.stepsLast * 10) / 10])).toEqual([
+      [0, 18, 5000, 20.5],
+      [10, 16, 2047.5, 18.2],
+      [50, 16, 623.5, 17.4],
     ]);
   }, 60000);
   it("UCB has lower regret than pure greedy on a deceptive bandit", () => {

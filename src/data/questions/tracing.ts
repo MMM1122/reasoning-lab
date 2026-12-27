@@ -940,4 +940,31 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The bonus is added only in planning updates, to the reward the model remembers; τ counts real steps since the move was last made.", "加成只在规划更新中加到模型记住的奖励上；τ 计的是自该动作上次真正执行以来的真实步数。"),
     misconception: B("The bonus changes the real reward. It only enters the values through planning, so it nudges the agent to go back and check, without altering what the environment pays.", "加成改变了真实奖励。它只通过规划进入价值，促使智能体回去检查，而不改变环境实际给出的奖励。"),
   },
+  {
+    id: "reinforcement-16",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["failure", "assumption"],
+    prompt: B(
+      "In a gridworld where each move goes the intended way only 60% of the time, Dyna-Q with 20 planning steps and a model that stores the last outcome of each move ends up valuing the start state well above its true value, while plain Q-learning with the same settings is close to it. Why?",
+      "在一个每次移动只有 60% 的概率按预期方向走的网格世界里，用 20 个规划步、模型只记住每个动作最后一次结果的 Dyna-Q，最终对起点状态的估值明显高于真实值，而相同设置下的普通 Q-learning 则接近真实值。为什么？",
+    ),
+    options: [
+      B("Its model treats one remembered outcome as certain; planning replays it many times, and the max picks the moves whose last outcome happened to be lucky, so the values are biased upward", "它的模型把一个记住的结果当作确定的；规划把它重放很多次，而 max 选中的是那些上次结果碰巧走运的动作，所以值向上偏"),
+      B("Planning steps are not discounted", "规划步没有折扣"),
+      B("Dyna-Q explores less than Q-learning", "Dyna-Q 比 Q-learning 探索得少"),
+      B("Q-learning's estimate is too low, not Dyna-Q's too high", "是 Q-learning 的估计太低，而不是 Dyna-Q 的太高"),
+    ],
+    answer: 0,
+    why: B(
+      "A deterministic model is the wrong model here: each remembered move stands for only the outcome seen last. Planning repeats that outcome far more often than real experience would, so values follow the last sample instead of averaging over outcomes. Taking the max over actions then favours whichever moves were last seen landing well, which is the same upward selection effect as maximisation bias. In the Reinforcement Learning Lab's stochastic preset, after 300 episodes Dyna-Q's start value is 0.13 to 0.21 above the true 0.420 on seeds 1 to 5, while Q-learning is within 0.08. A model that stores outcome frequencies, or expected updates over them, removes the problem.",
+      "确定性模型在这里是错误的模型：每个记住的动作只代表最后看到的那个结果。规划重复这个结果的次数远多于真实经验，所以值跟随最后一个样本，而不是对各种结果取平均。再对动作取 max，就会偏向那些上次落点好的动作，这与最大化偏差是同一种向上的选择效应。在强化学习实验室的随机预设中，300 个回合后，种子 1 到 5 上 Dyna-Q 的起点值比真实的 0.420 高 0.13 到 0.21，而 Q-learning 的误差在 0.08 以内。存储结果频率的模型，或对其做期望更新，可以消除这个问题。",
+    ),
+    whyNot: B(
+      "Planning uses the same discounted Q-learning update as real steps. Both learners explore with the same ε-greedy rule. And value iteration gives the true value, 0.420, which Q-learning's estimates straddle; Dyna-Q's are the ones that are off.",
+      "规划使用与真实步骤相同的、带折扣的 Q-learning 更新。两种学习者都用相同的 ε-贪婪规则探索。值迭代给出真实值 0.420，Q-learning 的估计在它上下；偏离的是 Dyna-Q 的估计。",
+    ),
+    assumption: B("The model stores one outcome per move, the last one seen; a model of outcome frequencies would not have this bias.", "模型为每个动作只存一个结果，即最后看到的那个；记录结果频率的模型就不会有这种偏差。"),
+    misconception: B("More planning always means more accurate values. Planning is only as good as the model, and a deterministic model of a stochastic world amplifies the noise of single samples.", "规划越多，值就越准确。规划的好坏取决于模型，而随机世界的确定性模型会放大单个样本的噪声。"),
+  },
 ];
