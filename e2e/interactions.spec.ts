@@ -5170,3 +5170,26 @@ test("the Reinforcement Learning Lab trains REINFORCE on the aliased corridor", 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-pg-table]")).toHaveAttribute("data-pg-table", "reinforce:-12.26 baseline:-11.82 egreedy:-44.21");
 });
+
+test("the Logic Lab steps through SLD resolution and loses a left-recursive query", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Variables: unification and chaining", exact: true }).click();
+  const lab = page.locator("[data-sld-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sld]");
+  await expect(ex).toHaveAttribute("data-sld", "linear|ancestor(ann, W)|1/95|done|5|try");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("2");
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("3");
+    await expect(ex).toHaveAttribute("data-sld", "linear|ancestor(ann, W)|3/95|done|5|answer", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("goal list empty: answer ancestor(ann, bob), substitution {W/bob}", { exact: false })).toBeVisible();
+  await expect(ex.getByText("gives 5 answers: {W/bob}, {W/cal}, {W/fay}, {W/dee}, {W/eve}", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "recursive rule" }).selectOption("doubling");
+  await ex.getByRole("combobox", { name: "query" }).selectOption("ancestor(eve, ann)");
+  await expect(ex).toHaveAttribute("data-sld", "doubling|ancestor(eve, ann)|1/400|cut|0|try");
+  await lab.getByRole("button", { name: "Never finishes", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sld-table]")).toHaveAttribute("data-sld-table", "l4:33/17/32/8 l8:259/83/128/16 l16:2055/359/512/32 l32:16399/1487/2048/64 d4:53/19/x/x d8:861/89/x/x d16:14725/373/x/x d32:247349/1517/x/x");
+});

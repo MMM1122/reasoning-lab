@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
+import { sld } from "@/lib/algorithms/sld";
+import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
 import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
 import { prospectValue } from "@/lib/algorithms/prospect";
@@ -1042,6 +1044,11 @@ describe("question bank", () => {
       expect(before - Object.values(r.domains).flat().length).toBe(ans("constraints-20"));
       expect(Object.values(gac(decompose(csp)).domains).flat().length).toBe(before);
       expect([before, r.domains.D, r.domains.E]).toEqual([17, [4], [5]]);
+    });
+    it("logic-20: the answers of a small SLD derivation", () => {
+      const p = parseProgram("parent(ann, bob). parent(bob, cal). parent(bob, fay). grandparent(X, Z) :- parent(X, Y), parent(Y, Z).");
+      expect(sld(p, parseAtom("grandparent(G, fay)")).answers).toEqual(["grandparent(ann, fay)"]);
+      expect(ans("logic-20")).toBe(0);
     });
     it("logic-19: resolvents from eliminating one variable", () => {
       const p = parseCnf("x ∨ a\nx ∨ b ∨ c\nx ∨ ¬a ∨ d\n¬x ∨ ¬a\n¬x ∨ e");

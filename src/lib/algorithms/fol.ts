@@ -255,7 +255,8 @@ export interface ChainResult {
  * body uses at least one fact added in the previous round (evaluated as old facts before the delta position, the
  * delta at it and all facts after it), which finds exactly the new consequences without re-deriving old ones.
  */
-export function forwardChainVars(p: Program, mode: "naive" | "semi-naive" = "naive", maxRounds = 200): ChainResult {
+/** stats.unifications counts unification attempts between a rule's body atom and a fact with the same predicate and arity. */
+export function forwardChainVars(p: Program, mode: "naive" | "semi-naive" = "naive", maxRounds = 200, stats?: { unifications: number }): ChainResult {
   const known = new Map<string, Atom>();
   const derivedIn = new Map<string, number>();
   const facts: string[] = [];
@@ -291,6 +292,7 @@ export function forwardChainVars(p: Program, mode: "naive" | "semi-naive" = "nai
             return;
           }
           for (const f of src[j]) {
+            if (stats && f.name === rule.body[j].name && f.args.length === rule.body[j].args.length) stats.unifications++;
             const s2 = match(rule.body[j], f, s);
             if (s2) go(j + 1, s2, [...used, showAtom(f)]);
           }

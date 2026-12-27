@@ -9,6 +9,7 @@ import { PhaseTransition, PhaseView } from "@/labs/logic/PhaseTransition";
 import { phaseTransition } from "@/lib/algorithms/satPhase";
 import { WalkRun, WalkSat, WalkTable, WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { ChainExplorer, FolLab, LineTable, UnifyExplorer } from "@/labs/logic/FolLab";
+import { SldExplorer, SldTable, SLD_QUERIES } from "@/labs/logic/SldLab";
 import { UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { DiagnosisExplorer, DiagnosisLab, DiagnosisTable } from "@/labs/logic/DiagnosisLab";
 import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
@@ -95,7 +96,7 @@ describe("WalkSAT in Chinese mode", () => {
 describe("unification and chaining with variables in Chinese mode", () => {
   it("leaves no English outside the knowledge base's own names", () => {
     // predicate, function and constant names of the examples are identifiers, as are the atoms above
-    const keep = new Set(["knows", "john", "elizabeth", "mother", "parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay"]);
+    const keep = new Set(["knows", "john", "elizabeth", "mother", "parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay", "SLD", "Prolog", "Datalog", "X", "Y", "Z", "W", "G", "A", "D", "p"]);
     const intro = visible(createElement(FolLab));
     expect(leftovers(intro, keep)).toEqual([]);
     expect(intro).toContain("最一般合一子（most general unifier）");
@@ -180,4 +181,16 @@ describe("Davis–Putnam in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("有界变量消元（bounded variable elimination）");
   });
+});
+
+describe("SLD resolution in Chinese mode", () => {
+  it("leaves no English outside the knowledge base's own names", () => {
+    const keep = new Set(["parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay", "SLD", "Prolog", "Datalog", "X", "Y", "Z", "W", "G", "A", "D", "p"]);
+    for (const initialRule of ["linear", "doubling"] as const)
+      for (const initialQuery of SLD_QUERIES)
+        for (const initialStep of [1, 3, 9, 400]) expect(leftovers(visible(createElement(SldExplorer, { initialRule, initialQuery, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(SldTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("代价是完备性");
+  }, 120000);
 });

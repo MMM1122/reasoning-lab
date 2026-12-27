@@ -3353,6 +3353,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "logic-20",
+    module: "logic",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Program, in this order: parent(ann, bob). parent(bob, cal). parent(bob, fay). grandparent(X, Z) :- parent(X, Y), parent(Y, Z). Names starting with a capital are variables. Which answers does SLD resolution (leftmost goal, clauses in order, backtracking) return for the query grandparent(G, fay)?",
+      "程序依次为：parent(ann, bob). parent(bob, cal). parent(bob, fay). grandparent(X, Z) :- parent(X, Y), parent(Y, Z). 以大写字母开头的名字是变量。对查询 grandparent(G, fay)，SLD 归结（最左目标、按顺序尝试子句、回溯）返回哪些答案？",
+    ),
+    options: [B("{G/ann}, and no other answer", "{G/ann}，没有其他答案"), B("{G/bob}, because bob is fay's parent", "{G/bob}，因为 bob 是 fay 的父母"), B("{G/ann} first, then {G/bob} on backtracking", "先 {G/ann}，回溯后再得到 {G/bob}"), B("No answer: the query fails", "没有答案：查询失败")],
+    answer: 0,
+    why: B(
+      "Unifying the query with the renamed rule head grandparent(X1, Z1) binds G to X1 and Z1 to fay, leaving parent(X1, Y1), parent(Y1, fay). The first fact gives X1 = ann, Y1 = bob, and parent(bob, fay) is the third fact, so the goal list empties with G = ann. Backtracking tries X1 = bob with Y1 = cal (parent(cal, fay) fails) and Y1 = fay (parent(fay, fay) fails); nothing else is left.",
+      "把查询与重命名后的规则头 grandparent(X1, Z1) 合一，得到 G 绑定为 X1、Z1 绑定为 fay，剩下 parent(X1, Y1), parent(Y1, fay)。第一个事实给出 X1 = ann、Y1 = bob，而 parent(bob, fay) 是第三个事实，于是目标列表为空，G = ann。回溯时尝试 X1 = bob、Y1 = cal（parent(cal, fay) 失败）和 Y1 = fay（parent(fay, fay) 失败）；再没有别的选择。",
+    ),
+    whyNot: B(
+      "bob is fay's parent, not grandparent: G = bob would need parent(bob, Y) and parent(Y, fay), and neither cal nor fay is fay's parent. So there is no second answer on backtracking, and the query does not fail because ann works.",
+      "bob 是 fay 的父母，不是祖父母：G = bob 需要 parent(bob, Y) 和 parent(Y, fay)，而 cal 和 fay 都不是 fay 的父母。所以回溯时没有第二个答案；查询也不会失败，因为 ann 成立。",
+    ),
+    assumption: B("SLD resolution selects the leftmost goal, tries clauses in program order, renames clause variables apart and backtracks to collect every answer.", "SLD 归结选择最左边的目标，按程序顺序尝试子句，把子句变量重命名分开，并回溯以收集所有答案。"),
+    misconception: B("A variable bound while solving one goal can be chosen freely again in the next. Once Y1 is bound to bob by parent(ann, Y1), the second goal is parent(bob, fay) exactly; on backtracking the binding is undone and every alternative for both goals is tried together.", "解一个目标时绑定的变量在下一个目标里还可以重新自由选择。一旦 parent(ann, Y1) 把 Y1 绑定为 bob，第二个目标就恰好是 parent(bob, fay)；回溯时绑定会被撤销，两个目标的所有组合都会一起被尝试。"),
+  },
+  {
     id: "logic-19",
     module: "logic",
     kind: "numeric",
