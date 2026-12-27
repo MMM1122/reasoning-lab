@@ -28,6 +28,7 @@ function bfsPathLength(m: GridMDP, start: [number, number]): number {
   return -1;
 }
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
+import { solveTree } from "@/lib/algorithms/cspTree";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -156,6 +157,18 @@ describe("question bank", () => {
       const d = runAC3(csp).at(-1)!.state.domains;
       expect(d).toEqual({ X: ["1"], Y: ["2"], Z: ["3"] });
       expect(Object.values(d).flat().length).toBe(ans("constraints-8"));
+    });
+    it("constraints-9: directed arc consistency at a root with two children", () => {
+      const dom = ["1", "2", "3", "4"];
+      const csp: CSP = { variables: ["A", "B", "C"], domains: { A: dom, B: dom, C: dom }, constraints: [
+        { id: "c1", scope: ["A", "B"], relation: { kind: "lt" }, label: "A<B", active: true },
+        { id: "c2", scope: ["C", "A"], relation: { kind: "lt" }, label: "C<A", active: true }] };
+      const r = solveTree(csp, "A");
+      const revised = r.steps.filter((s) => s.kind === "revise");
+      expect(revised.map((s) => s.kind === "revise" && `${s.child}:${s.removed.join(",")}`)).toEqual(["C:1", "B:4"]);
+      expect(revised.at(-1)!.domains).toEqual({ A: ["2", "3"], B: dom, C: dom });
+      expect(["{2, 3}", "{2, 3, 4}", "{1, 2, 3}", "{2}"][ans("constraints-9")]).toBe(`{${revised.at(-1)!.domains.A.join(", ")}}`);
+      expect(r.solution).toEqual({ A: "2", B: "3", C: "1" });
     });
     it("bayesian-9/10/11: chain marginals, posterior and blocking", () => {
       const chain: BayesNet = { nodes: [makeNode("A", [], [0.2], 0, 0), makeNode("B", ["A"], [0.1, 0.9], 0, 0), makeNode("C", ["B"], [0.3, 0.8], 0, 0)] };

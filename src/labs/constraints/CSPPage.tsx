@@ -6,6 +6,7 @@ import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
+import { TreeCspLab } from "./TreeCspLab";
 import { australia, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
 
 export function CSPPage() {
@@ -89,8 +90,8 @@ export function CSPPage() {
         </p>
         <Callout kind="established">
           {t(
-            "AC-3 runs in O(c·d³) time for c binary constraints and domain size d: each arc re-enters the queue at most d times (once per value removed from its target's domain), and each revision costs O(d²) checks.",
-            "对 c 个二元约束、域大小 d，AC-3 运行时间为 O(c·d³)：每条弧最多重新入队 d 次（其目标域每删一个值一次），每次修订需 O(d²) 次检查。",
+            "AC-3 runs in O(c·d³) time for c binary constraints and domain size d: each arc re-enters the queue at most d times (once per value removed from its target's domain), and each revision costs O(d²) checks. A tree-structured problem with n variables is solved in O(n·d²) time with no backtracking: directed arc consistency from the leaves up, then assignment from the root down.",
+            "对 c 个二元约束、域大小 d，AC-3 运行时间为 O(c·d³)：每条弧最多重新入队 d 次（其目标域每删一个值一次），每次修订需 O(d²) 次检查。n 个变量的树结构问题可在 O(n·d²) 时间内无回溯地解出：先从叶到根做定向弧一致，再从根往下赋值。",
           )}
         </Callout>
         <Callout kind="derived">
@@ -102,6 +103,8 @@ export function CSPPage() {
       </Section>
       <Section id="experiment" title={t("D–E · Interactive Experiment & Algorithm Explorer", "D–E · 交互实验与算法探索器")}>
         <CSPLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tree-structured problems and cutset conditioning", "树结构问题与割集条件化")}</h3>
+        <TreeCspLab />
       </Section>
       <Section id="predict">
         <Predict

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, type NormalFormGame } from "@/lib/algorithms/games";
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary } from "@/lib/algorithms/hmm";
+import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
+import { australia, countSolutions, isSolution } from "@/lib/algorithms/csp";
+import { mulberry32 } from "@/lib/random/rng";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
@@ -50,6 +53,49 @@ describe("decision theory", () => {
     expect(evsiThreshold({ actions: ["A", "B"], states: ["s", "t"], probs: [0.5, 0.5], outcomes: [[10, 10], [0, 0]] })).toBeNull();
     expect(() => sampleInformation(DECISION_PRESETS.investment, 0.9, 0.9)).toThrow();
   });
+});
+
+describe("tree-structured CSPs and cutset conditioning", () => {
+  it("solves the tree examples with two passes and no backtracking, finds a cycle in the full map, and agrees with the solution count on random trees", () => {
+    const chain = solveTree(orderingChain(4), "X1");
+    expect(chain.steps.map((s) => (s.kind === "revise" ? `${s.parent}<${s.child}:${s.removed.join(",")}` : s.kind === "assign" ? `${s.variable}=${s.value}` : s.kind))).toEqual(["X3<X4:4", "X2<X3:3,4", "X1<X2:2,3,4", "X1=1", "X2=2", "X3=3", "X4=4"]);
+    expect([chain.checks, chain.backtracks]).toEqual([41, 0]);
+    const noSA = solveTree(australiaWithoutSA(), "WA");
+    expect(noSA.order).toEqual(["WA", "NT", "Q", "NSW", "V", "T"]);
+    expect(isSolution(australiaWithoutSA(), noSA.solution!)).toBe(true);
+    expect(noSA.checks).toBe(22);
+    const full = solveTree(australia(), "WA");
+    expect(full).toMatchObject({ tree: false, cycle: ["NT", "WA", "SA"] });
+    // random trees with random "forbid" constraints: a solution exactly when the brute-force count is positive, and every solution valid
+    const rng = mulberry32(5);
+    for (let k = 0; k < 60; k++) {
+      const n = 3 + Math.floor(rng() * 4);
+      const vars = Array.from({ length: n }, (_, i) => `V${i}`);
+      const dom = ["a", "b", "c"];
+      const constraints = vars.slice(1).flatMap((v, i) => {
+        const p = vars[Math.floor(rng() * (i + 1))];
+        return dom.flatMap((x) => dom.filter(() => rng() < 0.45).map((y) => ({ id: `${p}${v}${x}${y}`, scope: [p, v] as [string, string], relation: { kind: "forbid" as const, a: x, b: y }, label: "", active: true })));
+      });
+      const csp = { variables: vars, domains: Object.fromEntries(vars.map((v) => [v, dom])), constraints };
+      const r = solveTree(csp, "V0");
+      expect(r.tree).toBe(true);
+      expect(r.solution !== null).toBe(countSolutions(csp).count > 0);
+      if (r.solution) expect(isSolution(csp, r.solution)).toBe(true);
+    }
+  });
+  it("cutset conditioning on SA against plain backtracking over all 5,040 orders, matching the recorded counts", () => {
+    const rows = cutsetComparison();
+    expect(rows.map((r) => [r.colors, r.solvable, r.backtracking.checks, r.backtracking.backtracks, r.cutset.checks, r.cutset.tries.length])).toEqual([
+      [3, true, 15, 0, 33, 1],
+      [2, false, 10, 4, 22, 2],
+    ]);
+    expect(isSolution(australia(), rows[0].cutset.solution!)).toBe(true);
+    expect(rows.map((r) => [r.orders.backtracking.min, r.orders.backtracking.median, r.orders.backtracking.max, r.orders.backtracks.max, r.orders.cutset.min, r.orders.cutset.max])).toEqual([
+      [14, 16, 179, 34, 33, 34],
+      [10, 26, 84, 42, 22, 22],
+    ]);
+    for (const r of rows) expect(r.orders.cutsetFewer).toBe(CUTSET_FEWER_RECORDED[r.colors]);
+  }, 60000);
 });
 
 describe("hidden Markov model filtering", () => {

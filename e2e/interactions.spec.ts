@@ -2919,6 +2919,30 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the Constraint Satisfaction Lab solves tree-structured problems without backtracking and compares cutset conditioning", async ({ page }) => {
+  await page.goto("/constraints");
+  const tree = page.locator("[data-tree]");
+  await tree.getByRole("button", { name: "Never", exact: true }).click();
+  await tree.getByRole("button", { name: "Commit & reveal" }).nth(0).click();
+  await expect(tree.getByText(/^Correct\. Never/)).toBeVisible();
+  await expect(tree.locator("[data-tree-domains]")).toHaveAttribute("data-tree-domains", "4|4|4|4");
+  await tree.getByLabel("tree algorithm steps").fill("3");
+  await expect(tree.locator("[data-tree-domains]")).toHaveAttribute("data-tree-domains", "1|2|3|4");
+  await tree.getByLabel("tree algorithm steps").fill("7");
+  await expect(tree.locator("[data-tree-total]")).toHaveAttribute("data-tree-total", "41|0");
+  await tree.getByLabel("Problem").selectOption("australia");
+  await expect(tree.locator("[data-tree-cycle]")).toHaveAttribute("data-tree-cycle", "NT-WA-SA");
+  await tree.getByLabel("Problem").selectOption("noSA");
+  await tree.getByLabel("tree algorithm steps").fill("10");
+  await expect(tree.locator("[data-tree-step]")).toContainText("Assign T = red");
+
+  const cut = page.locator("[data-cutset]");
+  await cut.getByRole("button", { name: "Only for some variable orders" }).click();
+  await cut.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(cut.getByText(/^Correct\./)).toBeVisible();
+  await expect(cut.locator("[data-cutset-table]")).toHaveAttribute("data-cutset-table", "3:15/33:14-16-179/33-34:1106|2:10/22:10-26-84/22-22:2856");
+});
+
 test("the Bayesian Lab filters a hidden Markov model hour by hour and shows the belief drifting without checks", async ({ page }) => {
   await page.goto("/bayesian");
   const hmm = page.locator("[data-hmm]");

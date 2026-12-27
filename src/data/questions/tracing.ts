@@ -183,6 +183,25 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("When D(Y) shrinks, every arc (Xk, Y) pointing into Y must be re-checked.", "当 D(Y) 缩小时，所有指向 Y 的弧 (Xk, Y) 都必须重新检查。"),
     misconception: B("One sweep over the arcs is enough. Propagation is what makes AC-3 stronger than a single pass.", "对所有弧扫描一遍就够了。正是传播使 AC-3 强于单遍检查。"),
   },
+  {
+    id: "constraints-9",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "A tree-structured problem: root A with two children, B and C. Every domain is {1, 2, 3, 4}. Constraints: A < B and C < A. Pass 1 of the tree algorithm makes A's domain consistent with each child (directed arc consistency). What is A's domain afterwards?",
+      "一个树结构问题：根 A 有两个子节点 B 和 C。每个值域都是 {1, 2, 3, 4}。约束：A < B 且 C < A。树算法的第 1 遍使 A 的值域与每个子节点一致（定向弧一致）。之后 A 的值域是什么？",
+    ),
+    options: [B("{2, 3}", "{2, 3}"), B("{2, 3, 4}", "{2, 3, 4}"), B("{1, 2, 3}", "{1, 2, 3}"), B("{2}", "{2}")],
+    answer: 0,
+    why: B(
+      "Against C (C < A), A = 1 has no smaller C, so 1 goes: {2, 3, 4}. Against B (A < B), A = 4 has no larger B, so 4 goes: {2, 3}. Pass 2 then assigns A = 2, B = 3 (the first value above 2) and C = 1, without backtracking. B's and C's own domains are not trimmed: pass 1 only revises each parent against its children.",
+      "对 C（C < A），A = 1 没有更小的 C，删去 1：{2, 3, 4}。对 B（A < B），A = 4 没有更大的 B，删去 4：{2, 3}。第 2 遍随后赋值 A = 2、B = 3（大于 2 的第一个值）、C = 1，无需回溯。B 和 C 自己的值域没有被削减：第 1 遍只用子节点修订父节点。",
+    ),
+    whyNot: B("{2, 3, 4} revises A against C only, and {1, 2, 3} against B only; pass 1 revises A against both children. {2} would need a constraint between B and C, which a tree with these two edges does not have.", "{2, 3, 4} 只用 C 修订了 A，{1, 2, 3} 只用 B 修订了 A；第 1 遍要用两个子节点都修订 A。{2} 需要 B 与 C 之间有约束，而只有这两条边的树没有。"),
+    assumption: B("The constraint graph is a tree, so each child's own subtree has already been made consistent before its parent is revised against it.", "约束图是一棵树，所以在用子节点修订父节点之前，子节点自己的子树已经做过一致化。"),
+    misconception: B("Directed arc consistency is full arc consistency. It only revises parents against children, which is all that backtrack-free assignment from the root needs.", "定向弧一致就是完全弧一致。它只用子节点修订父节点，而这正是从根往下无回溯赋值所需要的全部。"),
+  },
 
   /* ---------------- Bayesian ---------------- */
   {
