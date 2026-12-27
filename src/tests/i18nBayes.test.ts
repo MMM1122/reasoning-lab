@@ -16,6 +16,7 @@ import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
 import { LogisticExplorer, LogisticLab, LogisticTable } from "@/labs/bayesian/LogisticLab";
+import { PerceptronExplorer, PerceptronLab, PerceptronTable } from "@/labs/bayesian/PerceptronLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -158,5 +159,19 @@ describe("logistic regression in Chinese mode", () => {
     const table = visible(createElement(LogisticTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("0.849 对 0.848");
+  });
+});
+
+describe("perceptron in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(PerceptronLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("感知机（perceptron）");
+    for (const initialKey of ["clean", "noFree", "noisy"] as const) for (const initialUpdate of [0, 1, 20, undefined]) for (const initialSize of [10, 200]) expect(leftovers(visible(createElement(PerceptronExplorer, { initialKey, initialUpdate, initialSize })), keep)).toEqual([]);
+    expect(visible(createElement(PerceptronExplorer, { initialKey: "noFree" }))).toContain("每轮犯 34 个错误");
+    const table = visible(createElement(PerceptronTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("0.871 对 0.870");
   });
 });

@@ -1901,6 +1901,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The gradient of the mean log loss for a weight is the average of (predicted probability − label) times that weight's feature.", "平均对数损失对一个权重的梯度，是（预测概率 − 标签）乘以该权重特征的平均值。"),
     misconception: B("Every example moves every weight. An example only moves the weights of the features it has, plus the bias.", "每个样本都会移动每个权重。实际上一个样本只移动它所具有特征的权重，外加偏置。"),
   },
+  {
+    id: "bayesian-24",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A perceptron has bias w₀ = 0 and word weights w₁ = 1, w₂ = −2. It sees a spam email containing both words (x₁ = x₂ = 1). Spam is predicted when the score w₀ + w₁x₁ + w₂x₂ is positive, and a mistake adds the example (with x₀ = 1 for the bias) to the weights. What is the score of the same email after the update?",
+      "一个感知机的偏置 w₀ = 0，词权重 w₁ = 1，w₂ = −2。它看到一封含两个词的垃圾邮件（x₁ = x₂ = 1）。得分 w₀ + w₁x₁ + w₂x₂ 为正时预测为垃圾邮件，犯错时把样本（偏置对应 x₀ = 1）加到权重上。更新后同一封邮件的得分是多少？",
+    ),
+    answer: 2,
+    why: B(
+      "The score is 0 + 1 − 2 = −1, not positive, so the spam email is a mistake. Adding (1, 1, 1) gives w₀ = 1, w₁ = 2, w₂ = −1, and the new score is 1 + 2 − 1 = 2. Each update raises the score of the example by the number of active inputs, here 3.",
+      "得分为 0 + 1 − 2 = −1，不为正，所以这封垃圾邮件是一个错误。加上 (1, 1, 1) 得到 w₀ = 1，w₁ = 2，w₂ = −1，新得分为 1 + 2 − 1 = 2。每次更新使该样本的得分增加其激活输入的个数，这里是 3。",
+    ),
+    whyNot: B(
+      "1 forgets the bias, which is updated too because x₀ = 1. −1 is the score before the update. −4 subtracts the example, which is the update for a non-spam mistake.",
+      "1 忘了偏置，偏置也要更新，因为 x₀ = 1。−1 是更新前的得分。−4 是减去样本，那是正常邮件犯错时的更新。",
+    ),
+    assumption: B("On a mistake the perceptron adds the input vector, including the constant 1 for the bias, for a positive example and subtracts it for a negative one.", "犯错时，感知机对正例加上输入向量（包括偏置对应的常数 1），对负例减去它。"),
+    misconception: B("A perceptron update makes the example correct with a fixed margin. It only moves the score by the number of active inputs, which may or may not be enough.", "感知机的一次更新会让该样本以固定的间隔被分对。实际上它只让得分移动激活输入的个数，这可能够也可能不够。"),
+  },
 
 
 

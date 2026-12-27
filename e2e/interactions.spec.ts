@@ -4231,3 +4231,23 @@ test("the Bayesian Universe trains logistic regression by gradient descent and c
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-logit-table]")).toHaveAttribute("data-logit-table", /independent-5000:0\.868\/0\.868\/0\.866;.*copied-5000:0\.868\/0\.830\/0\.866$/);
 });
+
+test("the Bayesian Universe steps through perceptron updates and shows it cycling when the labels cannot be separated", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-perceptron-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-perceptron]");
+  await expect(ex).toHaveAttribute("data-perceptron", "clean|200|41|-3,5,5,-3,-3|4|none");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after update", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-perceptron", /^clean\|200\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("update 1 of 41: epoch 1, example 1");
+  await ex.getByRole("combobox", { name: /^labels/ }).selectOption("noFree");
+  await expect(ex).toHaveAttribute("data-perceptron", "noFree|200|1709|1,4,-2,-2|never|1+1");
+  await expect(ex).toContainText("making 34 mistakes every epoch");
+  await lab.getByRole("button", { name: "It never settles: the same mistakes and weights come round again every epoch" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-perceptron-table]")).toHaveAttribute("data-perceptron-table", /^clean-10:10\/.*clean-5000:10\/1\.000\/1\.000\/0\.995;.*noisy-5000:0\/0\.8\d\d\/0\.868\/0\.868$/);
+});

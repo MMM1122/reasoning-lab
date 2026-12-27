@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
+import { perceptronData, perceptronFeatures, perceptronTable, score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { aggregate, gradient, LOGISTIC_DEFAULTS, logisticProb, logisticTable, objective, sigmoid, trainLogistic } from "@/lib/algorithms/logistic";
 import { entropy, growTree, informationGain, treeProb, treeStats, treeTable } from "@/lib/algorithms/decisionTree";
 import { NB_SCENARIOS, nbPosterior, nbTable, sampleExamples, trainNb, truePosterior } from "@/lib/algorithms/naiveBayes";
@@ -333,6 +334,53 @@ describe("logistic regression", () => {
       "copied-200:0.8619/0.8407/0.8561/0.0322",
       "copied-1000:0.8675/0.8303/0.8645/0.0166",
       "copied-5000:0.8680/0.8299/0.8664/0.0107",
+    ]);
+  });
+});
+
+describe("perceptron", () => {
+  it("updates only on mistakes, settles on separable labels and cycles on inseparable ones", () => {
+    for (const n of [10, 50, 200, 1000]) {
+      const rows = perceptronData("clean", n, 1);
+      const run = trainPerceptron(rows, 4);
+      expect(run.settled).not.toBeNull();
+      const w = run.epochWeights.at(-1)!;
+      for (const ex of rows) expect(score(w, ex.f) > 0).toBe(ex.spam);
+      for (const u of run.updates) {
+        const y = u.spam ? 1 : -1;
+        expect(y * u.score).toBeLessThanOrEqual(0);
+        expect(u.after).toEqual(u.before.map((x, i) => x + y * (i === 0 || u.f[i - 1] ? 1 : 0)));
+      }
+      expect(run.mistakes.reduce((a, b) => a + b, 0)).toBe(run.updates.length);
+    }
+    const run = trainPerceptron(perceptronData("noFree", 200, 1), perceptronFeatures("noFree").length);
+    expect([run.settled, run.cycle, run.updates.length]).toEqual([null, { start: 1, length: 1 }, 1709]);
+    expect(run.mistakes.slice(0, 4)).toEqual([43, 34, 34, 34]);
+    for (let e = 1; e <= 50; e++) expect(run.epochWeights[e]).toEqual([1, 4, -2, -2]);
+    const noisy = trainPerceptron(perceptronData("noisy", 200, 1), 4);
+    expect(noisy.cycle).toEqual({ start: 1, length: 3 });
+    for (let e = 1; e + 3 <= 50; e++) expect(noisy.epochWeights[e + 3]).toEqual(noisy.epochWeights[e]);
+    expect(noisy.mistakes.slice(1, 7)).toEqual([42, 40, 36, 42, 40, 36]);
+  });
+
+  it("matches the recorded comparison with the averaged perceptron and logistic regression", () => {
+    const f4 = (x: number) => x.toFixed(4);
+    expect(perceptronTable().map((r) => `${r.key}-${r.size}:${r.settled}/${f4(r.perceptron)}/${f4(r.averaged)}/${f4(r.logistic)}`)).toEqual([
+      "clean-10:10/0.9140/0.8960/0.8822",
+      "clean-50:10/0.9905/0.9898/0.9931",
+      "clean-200:10/0.9972/0.9972/0.9956",
+      "clean-1000:10/1.0000/1.0000/0.9951",
+      "clean-5000:10/1.0000/1.0000/0.9951",
+      "noFree-10:6/0.8428/0.8270/0.8417",
+      "noFree-50:0/0.8403/0.8468/0.8670",
+      "noFree-200:0/0.8551/0.8563/0.8661",
+      "noFree-1000:0/0.8709/0.8701/0.8703",
+      "noFree-5000:0/0.8512/0.8711/0.8699",
+      "noisy-10:6/0.7678/0.7803/0.7454",
+      "noisy-50:0/0.8170/0.8271/0.8478",
+      "noisy-200:0/0.8420/0.8576/0.8619",
+      "noisy-1000:0/0.8239/0.8662/0.8680",
+      "noisy-5000:0/0.8275/0.8675/0.8684",
     ]);
   });
 });

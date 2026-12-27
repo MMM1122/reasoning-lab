@@ -61,6 +61,7 @@ import { BP_CASES, factorGraph, treeBp } from "@/lib/algorithms/bp";
 import { nbPosterior } from "@/lib/algorithms/naiveBayes";
 import { informationGain } from "@/lib/algorithms/decisionTree";
 import { trainLogistic } from "@/lib/algorithms/logistic";
+import { score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -703,6 +704,16 @@ describe("question bank", () => {
       const w = trainLogistic(rows, 1, { eta: 1, epochs: 1, lambda: 0 }).history[1];
       expect(w[1]).toBeCloseTo(0.25, 12);
       expect(Math.abs(w[1] - ans("bayesian-23"))).toBeLessThan(0.001);
+    });
+    it("bayesian-24: one perceptron update", () => {
+      const before = [0, 1, -2];
+      const f = [true, true];
+      expect(score(before, f)).toBe(-1);
+      const after = before.map((x) => x + 1);
+      expect(score(after, f)).toBe(2);
+      expect(Math.abs(score(after, f) - ans("bayesian-24"))).toBeLessThan(0.001);
+      // trainPerceptron makes the same update on this one example
+      expect(trainPerceptron([{ spam: true, f }], 2, 1).updates[0]).toMatchObject({ score: 0, after: [1, 1, 1] });
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
