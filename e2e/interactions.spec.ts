@@ -4125,3 +4125,24 @@ test("the Multi-Agent Lab averages marginal contributions into the Shapley value
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-shapley-table]")).toHaveAttribute("data-shapley-table", "glove:2/3, 1/6, 1/6|✗✗✗|core;airport:1/3, 5/6, 11/6|✓✓✓|core;voting:2/3, 1/6, 1/6|✗✗✗|core;majority:1/3, 1/3, 1/3|✗✗✗|empty;gloves4:1/2, 1/2, 1/2, 1/2|✓✓✓|core");
 });
+
+test("the Decision Theory Lab compares rules for deciding without probabilities", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-ignorance-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ignorance]");
+  await expect(ex).toHaveAttribute("data-ignorance", "investment|0.5|1=2,0,1,1,1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "optimism α", exact: true }).fill("0.6");
+    await expect(ex).toHaveAttribute("data-ignorance", "investment|0.6|1=2,0,0,1,1", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("spinbutton", { name: "Stocks, Recession", exact: true }).fill("-20");
+  await expect(ex).toHaveAttribute("data-ignorance", "investment|0.6|1=2,0,0,0,0");
+  await ex.getByRole("combobox", { name: /^decision/ }).selectOption("threePlans");
+  await expect(ex).toHaveAttribute("data-ignorance", "threePlans|0.6|1,2,2,1,2");
+  await expect(ex.locator("[data-hurwicz-segments]")).toHaveAttribute("data-hurwicz-segments", "1@0.000,2@0.250");
+  await lab.getByRole("button", { name: "B", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ignorance-table]")).toHaveAttribute("data-ignorance-table", "investment:1=2,0,1,1,1|0.529;research:1,0,0,0,0|0.300;information:1,0,0,0,0|0.400;medical:0,0,0,0,0|;twoPlans:1,0,0,0,0|0.333;threePlans:1,2,2,1,2|0.250");
+});

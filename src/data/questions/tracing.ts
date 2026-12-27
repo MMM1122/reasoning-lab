@@ -988,6 +988,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Risk neutrality, so expected monetary value decides, and only this one payoff changes.", "风险中性，所以由期望金额决定，并且只有这一个收益改变。"),
     misconception: B("The biggest number in the table is the one the decision depends on most. A payoff matters in proportion to its state's probability; here the recession probability moves the decision far sooner.", "表中最大的数就是决策最依赖的。一个收益的影响与其状态的概率成正比；这里衰退的概率改变决策要早得多。"),
   },
+  {
+    id: "decision-12",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "Three actions, three states, no probabilities. Payoffs: A = 50, 20, −10; B = 30, 30, 10; C = 20, 25, 30 (in states 1, 2, 3). Minimax regret picks the action whose largest regret is smallest. What is that smallest largest regret?",
+      "三个动作、三个状态，没有概率。收益：A = 50、20、−10；B = 30、30、10；C = 20、25、30（依次为状态 1、2、3）。最小最大遗憾选最大遗憾最小的动作。这个最小的最大遗憾是多少？",
+    ),
+    answer: 20,
+    why: B(
+      "The best payoffs per state are 50, 30 and 30. Regrets: A = 0, 10, 40 (largest 40); B = 20, 0, 20 (largest 20); C = 30, 5, 0 (largest 30). The smallest of 40, 20 and 30 is 20, so minimax regret picks B.",
+      "各状态的最好收益为 50、30、30。遗憾：A = 0、10、40（最大 40）；B = 20、0、20（最大 20）；C = 30、5、0（最大 30）。40、20、30 中最小的是 20，所以最小最大遗憾选 B。",
+    ),
+    whyNot: B(
+      "10 is B's worst payoff, which is what maximin looks at (and maximin would pick B too here, but for a different reason). 5 is the smallest single regret in the table, not the smallest of the actions' largest regrets.",
+      "10 是 B 的最差收益，那是最大最小规则看的数（这里最大最小也会选 B，但理由不同）。5 是表中最小的单个遗憾，而不是各动作最大遗憾中的最小者。",
+    ),
+    assumption: B("Regret is measured against the best action available in the same state.", "遗憾是相对于同一状态下可选的最好动作来衡量的。"),
+    misconception: B("Minimax regret is the same as maximin. Maximin compares payoffs; minimax regret compares shortfalls from the best in each state, and the two often pick different actions.", "最小最大遗憾就是最大最小。实际上最大最小比较收益，最小最大遗憾比较与各状态最好动作的差距，两者常常选不同的动作。"),
+  },
 
   /* ---------------- Planning ---------------- */
   {

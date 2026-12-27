@@ -56,6 +56,7 @@ import { COMMIT_GAME, optimalCommitment } from "@/lib/algorithms/stackelberg";
 import { RBFS_BOARDS, rbfs8 } from "@/lib/algorithms/rbfs";
 import { pathConsistency, PC_PROBLEMS } from "@/lib/algorithms/pathConsistency";
 import { makeGame, shapley } from "@/lib/algorithms/shapley";
+import { ruleChoice, ruleScores } from "@/lib/algorithms/ignorance";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -661,6 +662,11 @@ describe("question bank", () => {
       const g = makeGame(["A", "B", "C"], (s) => (s.length ? Math.max(...s.map((i) => [1, 4, 5][i])) : 0), "cost", [1, 4, 5]);
       expect(shapley(g)[2]).toBeCloseTo(17 / 6, 12);
       expect(Math.abs(shapley(g)[2] - ans("multi-agent-18"))).toBeLessThan(0.01);
+    });
+    it("decision-12: the smallest largest regret", () => {
+      const p = { actions: ["A", "B", "C"], states: ["1", "2", "3"], outcomes: [[50, 20, -10], [30, 30, 10], [20, 25, 30]] };
+      expect(ruleChoice(p, "regret")).toEqual([1]);
+      expect(-Math.max(...ruleScores(p, "regret"))).toBe(ans("decision-12"));
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

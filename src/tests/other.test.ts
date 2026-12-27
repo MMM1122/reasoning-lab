@@ -32,6 +32,7 @@ import { atomsOf as nafAtoms, NAF_PRESETS, nafChangeTable, nafConsequences as na
 import { greedy as shapeGreedy, potential as shapePotential, runShaping, SHAPE_GAMMA, SHAPE_RECORDED, shapeGrid as shapeGridOf, shapingReward as shapeF, shapingTable, step as shapeStep, type Cell as ShapeCell } from "@/lib/algorithms/shaping";
 import { adjustmentTerms, causalNet, confoundTable, effects as causal, expectedCounts, mutilated, SIMPSON, withConfounding } from "@/lib/algorithms/intervention";
 import { enumerationAsk as enumAsk } from "@/lib/algorithms/bayes";
+import { hurwiczCurve, hurwiczSegments, IGNORANCE_PROBLEMS, IGNORANCE_RULES, ignoranceTable, regretTable, ruleChoice, ruleScores, type IgnoranceProblem } from "@/lib/algorithms/ignorance";
 import { best as bestOf, inputRange, sensitivityRows, sensProblem, sweep as sensSweep, threshold as sensTh, values as evs, withInput } from "@/lib/algorithms/oneWay";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
@@ -1784,6 +1785,63 @@ describe("cooperative games: Shapley value and core", () => {
       "voting:0.6667,0.1667,0.1667|0.3333,0.3333,0.3333|0.5,0.49,0.01|000|0",
       "majority:0.3333,0.3333,0.3333|0.3333,0.3333,0.3333|0.3333,0.3333,0.3333|000|1",
       "gloves4:0.5,0.5,0.5,0.5|0.5,0.5,0.5,0.5|0.5,0.5,0.5,0.5|111|0",
+    ]);
+  });
+});
+
+describe("decisions without probabilities", () => {
+  it("computes the five rules, the regret table and the Hurwicz switch points exactly", () => {
+    const inv = IGNORANCE_PROBLEMS.investment;
+    expect(regretTable(inv)).toEqual([
+      [0, 0, 90],
+      [80, 5, 0],
+      [110, 20, 0],
+    ]);
+    expect(ruleScores(inv, "regret")).toEqual([-90, -80, -110]);
+    expect(ruleChoice(inv, "maximin")).toEqual([1, 2]);
+    expect(ruleChoice(inv, "hurwicz", 0)).toEqual(ruleChoice(inv, "maximin"));
+    expect(ruleChoice(inv, "hurwicz", 1)).toEqual(ruleChoice(inv, "maximax"));
+    const segs = hurwiczSegments(inv);
+    expect(segs.map((s) => s.action)).toEqual([1, 0]);
+    expect(segs[1].from).toBeCloseTo(9 / 17, 12);
+    // the segments agree with a fine scan of α, away from the switch points
+    for (const p of Object.values(IGNORANCE_PROBLEMS)) {
+      const ss = hurwiczSegments(p);
+      expect(ss[0].from).toBe(0);
+      expect(ss.at(-1)!.to).toBe(1);
+      for (let k = 0; k <= 1000; k++) {
+        const a = k / 1000;
+        const seg = ss.find((s) => a > s.from + 1e-6 && a < s.to - 1e-6);
+        if (seg) expect(ruleChoice(p, "hurwicz", a)).toEqual([seg.action]);
+      }
+      const curve = hurwiczCurve(p, 11);
+      expect(curve[5].alpha).toBe(0.5);
+      p.actions.forEach((name, i) => expect(curve[5][name]).toBeCloseTo(ruleScores(p, "hurwicz", 0.5)[i], 12));
+    }
+    // Laplace counts a state twice when it is split; maximin does not notice
+    const split: IgnoranceProblem = { ...inv, states: [...inv.states, "Recession again"], outcomes: inv.outcomes.map((r) => [...r, r[2]]) };
+    expect(ruleChoice(inv, "laplace")).toEqual([1]);
+    expect(ruleScores(split, "laplace")[0]).toBeLessThan(ruleScores(inv, "laplace")[0]);
+    expect(ruleChoice(split, "maximin")).toEqual(ruleChoice(inv, "maximin"));
+  });
+
+  it("shows minimax regret changing its choice between A and B when an unchosen plan is added", () => {
+    expect(ruleChoice(IGNORANCE_PROBLEMS.twoPlans, "regret")).toEqual([0]);
+    expect(ruleChoice(IGNORANCE_PROBLEMS.threePlans, "regret")).toEqual([1]);
+    expect(ruleScores(IGNORANCE_PROBLEMS.threePlans, "regret")).toEqual([-10, -6, -8]);
+    // maximin, maximax and Hurwicz rank A against B the same with or without C
+    for (const r of ["maximin", "maximax", "hurwicz", "laplace"] as const) {
+      const two = ruleScores(IGNORANCE_PROBLEMS.twoPlans, r),
+        three = ruleScores(IGNORANCE_PROBLEMS.threePlans, r);
+      expect(Math.sign(three[0] - three[1])).toBe(Math.sign(two[0] - two[1]));
+    }
+    expect(ignoranceTable().map((r) => `${r.key}:${IGNORANCE_RULES.map((x) => r.choice[x].join("=")).join(",")}|${r.switches.map((s) => s.toFixed(4)).join(",")}`)).toEqual([
+      "investment:1=2,0,1,1,1|0.5294",
+      "research:1,0,0,0,0|0.3000",
+      "information:1,0,0,0,0|0.4000",
+      "medical:0,0,0,0,0|",
+      "twoPlans:1,0,0,0,0|0.3333",
+      "threePlans:1,2,2,1,2|0.2500",
     ]);
   });
 });

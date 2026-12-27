@@ -10,6 +10,7 @@ import { StandardGamble } from "./StandardGamble";
 import { DecisionNetwork } from "./DecisionNetwork";
 import { MautLab } from "./MautLab";
 import { SensitivityLab } from "./SensitivityLab";
+import { IgnoranceLab } from "./IgnoranceLab";
 import { DECISION_PRESETS, bestAction } from "@/lib/algorithms/decision";
 
 export function DecisionPage() {
@@ -71,6 +72,7 @@ export function DecisionPage() {
         <DecisionNetwork />
         <MautLab />
         <SensitivityLab />
+        <IgnoranceLab />
       </Section>
       <Section id="predict">
         <Predict

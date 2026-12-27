@@ -8,6 +8,8 @@ import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/Decisio
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
 import { SensExplorer, SensitivityLab, SensTable } from "@/labs/decision/SensitivityLab";
+import { IgnoranceExplorer, IgnoranceLab, IgnoranceTable } from "@/labs/decision/IgnoranceLab";
+import { IGNORANCE_KEYS } from "@/lib/algorithms/ignorance";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -90,5 +92,19 @@ describe("sensitivity analysis in Chinese mode", () => {
     const table = visible(createElement(SensTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("91.67");
+  });
+});
+
+describe("decisions without probabilities in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(IgnoranceLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("最小最大遗憾（minimax regret）");
+    for (const initialProblem of IGNORANCE_KEYS) for (const initialAlpha of [0, 0.5, 1]) expect(leftovers(visible(createElement(IgnoranceExplorer, { initialProblem, initialAlpha })), keep)).toEqual([]);
+    expect(visible(createElement(IgnoranceExplorer, {}))).toContain("赫维茨准则在 α = 0.53 以下选债券，在此之上选股票。");
+    const table = visible(createElement(IgnoranceTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("9/17 ≈ 0.53");
   });
 });
