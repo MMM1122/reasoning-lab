@@ -8,6 +8,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { BayesLab } from "./BayesLab";
 import { BaseRate } from "./BaseRate";
 import { HmmLab } from "./HmmLab";
+import { ParticleFilter } from "./ParticleFilter";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { enumerationAsk } from "@/lib/algorithms/bayes";
 
@@ -104,6 +105,7 @@ export function BayesPage() {
         <BaseRate />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Reasoning over time: filtering in a hidden Markov model", "随时间推理：隐马尔可夫模型中的滤波")}</h3>
         <HmmLab />
+        <ParticleFilter />
       </Section>
       <Section id="predict">
         <Predict

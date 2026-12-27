@@ -2985,6 +2985,28 @@ test("the Constraint Satisfaction Lab solves tree-structured problems without ba
   await expect(cut.locator("[data-cutset-table]")).toHaveAttribute("data-cutset-table", "3:15/33:14-16-179/33-34:1106|2:10/22:10-26-84/22-22:2856");
 });
 
+test("the Bayesian Lab runs a particle filter beside the exact filter, with its error by number of particles", async ({ page }) => {
+  await page.goto("/bayesian");
+  const pf = page.locator("[data-pf]");
+  await expect(pf.locator("[data-pf-run]")).toHaveCount(0);
+  await pf.getByRole("button", { name: "About 3 times smaller" }).click();
+  await pf.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(pf.getByText(/^Correct\./)).toBeVisible();
+  await expect(pf.locator("[data-pf-run]")).toHaveAttribute("data-pf-run", "0.106|0.568|0.857|0.521|0.267|0.710|0.361|0.173|0.123|0.089");
+  await expect(pf.locator("[data-pf-run] tbody tr").first()).toContainText("0.083");
+  await expect(pf.locator("[data-pf-errors]")).toHaveAttribute("data-pf-errors", "0.147|0.0778|0.0372|0.0201|0.0129");
+  await expect(pf.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Particle filter error by number of particles");
+  await pf.getByLabel("particles N").selectOption("10");
+  await expect(pf.locator("[data-pf-run] tbody tr").first()).toContainText("/ 10");
+  const err10 = Number(await pf.locator("[data-pf-err]").getAttribute("data-pf-err"));
+  await pf.getByLabel("particles N").selectOption("1000");
+  await expect(pf.locator("[data-pf-run] tbody tr").first()).toContainText("/ 1000");
+  const err1000 = Number(await pf.locator("[data-pf-err]").getAttribute("data-pf-err"));
+  expect(err1000).toBeLessThan(err10);
+  await pf.getByLabel("seed").fill("2");
+  await expect(pf.locator("[data-pf-run]")).not.toHaveAttribute("data-pf-run", "0.106|0.568|0.857|0.521|0.267|0.710|0.361|0.173|0.123|0.089");
+});
+
 test("the Bayesian Lab filters a hidden Markov model hour by hour and shows the belief drifting without checks", async ({ page }) => {
   await page.goto("/bayesian");
   const hmm = page.locator("[data-hmm]");

@@ -329,6 +329,14 @@ describe("question bank", () => {
       expect(ve.steps[0].result.values[0]).toBeCloseTo(0.35, 9);
       expect(ve.posterior).toBeCloseTo(ans("bayesian-10"), 3);
     });
+    it("bayesian-15: one particle weighting step", () => {
+      const h = { states: ["Working", "Faulty"], observations: ["pass", "fail"], prior: [0.6, 0.4], trans: [[1, 0], [0, 1]], emit: [[0.9, 0.1], [0.4, 0.6]] };
+      const wW = 3 * h.emit[0][1],
+        wF = 2 * h.emit[1][1];
+      expect(wF / (wW + wF)).toBeCloseTo(ans("bayesian-15"), 12);
+      // the exact filter from the same predicted belief (an identity transition keeps the prior as the prediction)
+      expect(filter(h, [1])[0].belief[1]).toBeCloseTo(ans("bayesian-15"), 12);
+    });
     it("bayesian-14: one filtering step in a two-state hidden Markov model", () => {
       const h: HMM = { states: ["A", "B"], observations: ["o", "not o"], prior: [0.5, 0.5], trans: [[0.7, 0.3], [0.4, 0.6]], emit: [[0.8, 0.2], [0.3, 0.7]] };
       const s = filter(h, [0])[0];

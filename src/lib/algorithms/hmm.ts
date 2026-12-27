@@ -102,3 +102,64 @@ export function driftCurve(h: HMM, seq: (number | null)[], hours = 20): DriftPoi
   }
   return out;
 }
+
+/* ---------------- Particle filtering ---------------- */
+
+export interface ParticleStep {
+  t: number;
+  obs: number | null;
+  /** how many particles are in each state after each particle has moved by the transition model */
+  moved: number[];
+  /** each state's share of the total weight: the particle estimate of P(S_t | o_1..o_t) */
+  estimate: number[];
+  /** how many particles are in each state after resampling N of them in proportion to their weights */
+  resampled: number[];
+}
+
+/** Draw an index from unnormalised weights. */
+function drawIndex(weights: number[], total: number, rng: () => number): number {
+  let r = rng() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r < 0) return i;
+  }
+  return weights.length - 1;
+}
+
+/**
+ * A particle filter with N particles, each a sampled state. Start: N draws from the prior. Each step: every particle moves
+ * by a draw from its row of the transition model; each particle is weighted by P(o_t | its state) (weight 1 when nothing
+ * was observed); the weighted shares are the estimate; then N particles are drawn with replacement in proportion to the
+ * weights (multinomial resampling), so all weights are equal again.
+ */
+export function particleFilter(h: HMM, seq: (number | null)[], n: number, rng: () => number): ParticleStep[] {
+  const ns = h.states.length;
+  let particles = Array.from({ length: n }, () => drawIndex(h.prior, 1, rng));
+  const count = (ps: number[]) => h.states.map((_, i) => ps.filter((p) => p === i).length);
+  return seq.map((obs, k) => {
+    const moved = particles.map((p) => drawIndex(h.trans[p], 1, rng));
+    const w = moved.map((p) => (obs === null ? 1 : h.emit[p][obs]));
+    const total = w.reduce((a, b) => a + b, 0);
+    const byState = Array(ns).fill(0);
+    moved.forEach((p, i) => (byState[p] += w[i]));
+    const estimate = byState.map((x) => x / total);
+    particles = Array.from({ length: n }, () => moved[drawIndex(w, total, rng)]);
+    return { t: k + 1, obs, moved: count(moved), estimate, resampled: count(particles) };
+  });
+}
+
+export const PARTICLE_COUNTS = [10, 30, 100, 300, 1000];
+
+/**
+ * Mean absolute error of the particle estimate of P(state `which`) against the exact filter, averaged over the hours of
+ * `seq` and over seeds 1..`seeds` (each seed its own mulberry32 stream, passed in as `makeRng`).
+ */
+export function particleError(h: HMM, seq: (number | null)[], n: number, seeds: number, makeRng: (seed: number) => () => number, which = 1): number {
+  const exact = filter(h, seq).map((s) => s.belief[which]);
+  let sum = 0;
+  for (let s = 1; s <= seeds; s++) {
+    const pf = particleFilter(h, seq, n, makeRng(s));
+    pf.forEach((p, i) => (sum += Math.abs(p.estimate[which] - exact[i])));
+  }
+  return sum / (seeds * seq.length);
+}

@@ -954,7 +954,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("The Markov assumption (tomorrow depends only on today) and that the reading depends only on tomorrow's state.", "马尔可夫假设（明天只取决于今天），以及读数只取决于明天的状态。"),
     misconception: B("The observation can be applied to the old belief. The state may have changed overnight, so the belief must be moved forward through the transition model first.", "观测可以直接作用于旧信念。状态可能在一夜之间改变，所以必须先经过转移模型把信念推进一步。"),
+  },  {
+    id: "bayesian-15",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0.001,
+    prompt: B(
+      "A particle filter for the machine model has 5 particles. After the prediction step (each particle moved by the transition model), 3 are Working and 2 are Faulty. The check fails, with P(fail | Working) = 0.1 and P(fail | Faulty) = 0.6. What is the particle estimate of P(Faulty)?",
+      "机器模型的粒子滤波有 5 个粒子。预测步骤之后（每个粒子都按转移模型移动过），3 个是正常、2 个是故障。检查未通过，P(未通过 | 正常) = 0.1，P(未通过 | 故障) = 0.6。P(故障) 的粒子估计是多少？",
+    ),
+    answer: 0.8,
+    why: B(
+      "Each particle is weighted by the likelihood of the observation in its state: the two Faulty particles get 0.6 each (1.2 in all) and the three Working ones 0.1 each (0.3). The estimate is Faulty's share of the total weight: 1.2 / (1.2 + 0.3) = 0.8. Resampling then draws 5 particles with replacement in these proportions, so 4 Faulty particles are expected; the exact filter, starting from a predicted 0.4, gives the same 0.24 / (0.24 + 0.06) = 0.8.",
+      "每个粒子按其状态下观测出现的似然加权：两个故障粒子各得 0.6（共 1.2），三个正常粒子各得 0.1（共 0.3）。估计值是故障在总权重中的份额：1.2 / (1.2 + 0.3) = 0.8。随后重采样按这些比例有放回地抽取 5 个粒子，因此预期有 4 个故障粒子；从预测值 0.4 出发的精确滤波也给出同样的 0.24 / (0.24 + 0.06) = 0.8。",
+    ),
+    whyNot: B(
+      "0.4 is the share of Faulty particles before weighting, which ignores the observation. 0.6 is P(fail | Faulty), a likelihood rather than a posterior. 0.857 would come from weighting a 50/50 split, as if the particles started even.",
+      "0.4 是加权前故障粒子的份额，忽略了观测。0.6 是 P(未通过 | 故障)，是似然而不是后验。0.857 来自对各占一半的粒子加权，好像粒子起初是平分的。",
+    ),
+    assumption: B("Each particle's weight is the observation's likelihood in its state, and the weights are normalised before they are read as probabilities.", "每个粒子的权重是其状态下观测的似然，权重要先归一化才能当作概率来读。"),
+    misconception: B("The particles after resampling are the estimate. Resampling adds randomness: the weighted share, here 0.8, is the estimate, and the resampled count (4 expected, but 3 or 5 are quite possible) only approximates it.", "重采样之后的粒子就是估计值。重采样会引入随机性：加权份额（这里是 0.8）才是估计值，重采样后的数目（预期 4 个，但 3 个或 5 个也很常见）只是对它的近似。"),
   },
+
 
   /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */
   {

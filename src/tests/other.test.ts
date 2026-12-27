@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold, outcomeLevels, linearShare, elicitedUtility, allaisChoices } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, type NormalFormGame } from "@/lib/algorithms/games";
-import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary } from "@/lib/algorithms/hmm";
+import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary, particleFilter, particleError, PARTICLE_COUNTS } from "@/lib/algorithms/hmm";
+import { PARTICLE_ERROR_RECORDED, PF_SEEDS } from "@/labs/bayesian/ParticleFilter";
 import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
 import { australia, countSolutions, isSolution } from "@/lib/algorithms/csp";
 import { presetGrid, weightedSweep } from "@/lib/algorithms/weightedAstar";
@@ -178,6 +179,31 @@ describe("tree-structured CSPs and cutset conditioning", () => {
 });
 
 describe("hidden Markov model filtering", () => {
+  it("particle filtering: counts add up, runs repeat per seed, the error matches the recorded values and falls with N", () => {
+    const h = machineHMM();
+    const run = particleFilter(h, MACHINE_SEQUENCE, 100, mulberry32(1));
+    expect(run).toHaveLength(MACHINE_SEQUENCE.length);
+    for (const r of run) {
+      expect(r.moved[0] + r.moved[1]).toBe(100);
+      expect(r.resampled[0] + r.resampled[1]).toBe(100);
+      expect(r.estimate[0] + r.estimate[1]).toBeCloseTo(1, 12);
+      // the estimate is the weighted share of the moved particles
+      const wF = r.moved[1] * h.emit[1][r.obs!],
+        wW = r.moved[0] * h.emit[0][r.obs!];
+      expect(r.estimate[1]).toBeCloseTo(wF / (wF + wW), 12);
+    }
+    expect(particleFilter(h, MACHINE_SEQUENCE, 100, mulberry32(1))).toEqual(run);
+    expect(run.map((r) => r.estimate[1].toFixed(3)).slice(0, 3)).toEqual(["0.106", "0.568", "0.857"]);
+    const errs = PARTICLE_COUNTS.map((n) => particleError(h, MACHINE_SEQUENCE, n, PF_SEEDS, mulberry32));
+    expect(errs.map((e, i) => e.toFixed(i === 0 ? 3 : 4)).map(Number)).toEqual(PARTICLE_COUNTS.map((n) => PARTICLE_ERROR_RECORDED[n]));
+    for (let i = 1; i < errs.length; i++) expect(errs[i]).toBeLessThan(errs[i - 1]);
+    // ten times the particles: roughly √10 times smaller
+    expect(errs[2] / errs[4]).toBeGreaterThan(2.5);
+    expect(errs[2] / errs[4]).toBeLessThan(4);
+    // with no observations the weights are all equal, so the estimate is just the moved share
+    const blind = particleFilter(h, [null, null], 50, mulberry32(3));
+    blind.forEach((r) => expect(r.estimate[1]).toBe(r.moved[1] / 50));
+  }, 60000);
   it("the machine example: hand values for the first two checks, the default sequence, beliefs that normalise, and prediction alone without a check", () => {
     const h = machineHMM();
     const f = filter(h, MACHINE_SEQUENCE);

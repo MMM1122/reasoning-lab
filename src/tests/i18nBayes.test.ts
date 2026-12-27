@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { HmmDriftChart, HmmLab, HmmStepView } from "@/labs/bayesian/HmmLab";
+import { ParticleErrorChart, ParticleFilter, ParticleRun } from "@/labs/bayesian/ParticleFilter";
 import { filter, machineHMM, MACHINE_SEQUENCE } from "@/lib/algorithms/hmm";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -23,5 +24,16 @@ describe("hidden Markov model filtering in Chinese mode", () => {
     const chart = visible(createElement(HmmDriftChart, { h, seq: MACHINE_SEQUENCE }));
     expect(leftovers(chart, new Set())).toEqual([]);
     expect(chart).toContain("到第 9 小时已在 0.01 以内");
+  });
+  it("the particle filter, its run table and its error chart leave no English outside parentheses", () => {
+    const intro = visible(createElement(ParticleFilter));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("粒子滤波（particle filter）");
+    const run = visible(createElement(ParticleRun));
+    expect(leftovers(run, new Set())).toEqual([]);
+    expect(run).toContain("重采样后故障数");
+    const chart = visible(createElement(ParticleErrorChart));
+    expect(leftovers(chart, new Set())).toEqual([]);
+    expect(chart).toContain("1000 个粒子 0.0129");
   });
 });
