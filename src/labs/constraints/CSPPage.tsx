@@ -10,6 +10,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
 import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TabuLab } from "./TabuLab";
+import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
 import { SymmetryLab } from "./SymmetryLab";
@@ -133,6 +134,8 @@ export function CSPPage() {
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Simulated annealing as a Markov chain: where the probability goes at each temperature", "作为马尔可夫链的模拟退火：每个温度下概率落在哪里")}</h3>
+        <AnnealLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tabu search: local search with a short memory", "禁忌搜索：带短期记忆的局部搜索")}</h3>
         <TabuLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Genetic algorithms: breeding n-queens boards", "遗传算法：繁殖 n 皇后棋盘")}</h3>

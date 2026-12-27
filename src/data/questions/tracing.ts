@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "constraints-21",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "Simulated annealing on n-queens is at temperature T = 2. It proposes moving one queen, which would raise the number of attacking pairs from 3 to 5. With what probability is the move accepted? (2 decimal places)",
+      "n 皇后上的模拟退火（simulated annealing）处于温度 T = 2。它提议移动一个皇后，这会使攻击对数从 3 增加到 5。这次移动被接受的概率是多少？（保留 2 位小数）",
+    ),
+    answer: 0.37,
+    why: B(
+      "The Metropolis rule accepts a move that raises the cost by Δ with probability e^(−Δ/T). Here Δ = 5 − 3 = 2, so the probability is e^(−2/2) = e^(−1) ≈ 0.368, which rounds to 0.37. A move that lowers the cost or leaves it the same would be accepted with probability 1.",
+      "Metropolis 规则以概率 e^(−Δ/T) 接受使代价增加 Δ 的移动。这里 Δ = 5 − 3 = 2，所以概率为 e^(−2/2) = e^(−1) ≈ 0.368，四舍五入为 0.37。降低代价或代价不变的移动以概率 1 被接受。",
+    ),
+    whyNot: B(
+      "0.14 is e^(−2): it forgets to divide by the temperature. 0.08 is e^(−5/2): it uses the new cost instead of the change. 0.61 is e^(−1/2): it divides the temperature by the change instead. 1 treats every move at a high temperature as accepted, but only downhill and sideways moves are certain.",
+      "0.14 是 e^(−2)：忘了除以温度。0.08 是 e^(−5/2)：用了新的代价而不是变化量。0.61 是 e^(−1/2)：反过来用温度除以变化量。1 把高温下的每次移动都当作被接受，但只有下坡和平移的移动才一定被接受。",
+    ),
+    assumption: B("The proposal is symmetric and the acceptance rule is min(1, e^(−Δ/T)), so the chain at a fixed T has the Boltzmann distribution as its stationary distribution.", "提议是对称的，接受规则为 min(1, e^(−Δ/T))，所以固定 T 下链的平稳分布是玻尔兹曼分布（Boltzmann distribution）。"),
+    misconception: B("The acceptance probability depends on how bad the new board is. It depends only on how much worse it is than the current board, scaled by the temperature.", "接受概率取决于新棋盘有多差。其实它只取决于新棋盘比当前棋盘差多少，再按温度缩放。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

@@ -5328,3 +5328,28 @@ test("the Bayesian Universe draws exact samples by coupling from the past", asyn
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-cftp-table]")).toHaveAttribute("data-cftp-table", "direct:0/0 cftp:0/0 coalescence:0.75/0.875 fixedN:0.4815/0.6074 fixedN2:0.0524/0.0536");
 });
+
+test("the constraint lab treats simulated annealing as a Markov chain", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-anneal-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-anneal]");
+  await expect(ex).toHaveAttribute("data-anneal", "6|0.25|0.4778|4|46656");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "temperature T" }).fill("11");
+    await ex.getByRole("slider", { name: "temperature T" }).fill("12");
+    await expect(ex).toHaveAttribute("data-anneal", "6|0.1|0.9976|4|46656", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^queens n/ }).selectOption("4");
+  await expect(ex).toHaveAttribute("data-anneal", "4|0.1|0.9996|2|256");
+  await expect(ex.getByText("2 of the 256 boards are solutions", { exact: false })).toBeVisible();
+  const run = lab.locator("[data-anneal-run]");
+  await expect(run).toHaveAttribute("data-anneal-run", "fast|0.8625|1");
+  await run.getByRole("combobox", { name: /^schedule on 6-queens/ }).selectOption("slow");
+  await expect(run).toHaveAttribute("data-anneal-run", "slow|0.7171|1");
+  await expect(run.getByText("The chain is on a solution with probability 0.7171", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "The fixed temperature of 0.1", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-anneal-table]")).toHaveAttribute("data-anneal-table", "fixed05:0.0557 fixed025:0.4747 fixed01:0.8658 fast:0.8625 slow:0.7171 log:0.8559");
+});

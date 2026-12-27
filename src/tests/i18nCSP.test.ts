@@ -17,6 +17,8 @@ import { PathConsistencyLab, PcCompareTable, PcExplorer } from "@/labs/constrain
 import { DomainSplitLab, SplitExplorer, SplitTable } from "@/labs/constraints/DomainSplitLab";
 import { Ac4Explorer, Ac4Lab, Ac4Table } from "@/labs/constraints/Ac4Lab";
 import { GacExplorer, GacLab, GacTable, SudokuCompare } from "@/labs/constraints/GacLab";
+import { AnnealLab, AnnealTable, BoltzmannExplorer, ScheduleCurves, ANNEAL_TEMPS } from "@/labs/constraints/AnnealLab";
+import { SCHEDULES } from "@/lib/algorithms/annealChain";
 import { gac, gacProblem, GAC_EXPLORE } from "@/lib/algorithms/gac";
 import { ac4, ac4Problem, AC4_EXPLORE } from "@/lib/algorithms/ac4";
 import { SPLIT_PROBLEMS } from "@/lib/algorithms/domainSplit";
@@ -211,5 +213,21 @@ describe("generalised arc consistency in Chinese mode", () => {
     const table = visible(createElement(GacTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("二分图匹配");
+  });
+});
+
+describe("simulated annealing as a Markov chain in Chinese mode", () => {
+  it("the lab, every size and temperature, every schedule and the table leave no English outside parentheses", () => {
+    // TeX command words and symbols in the equation, and the logarithm
+    const keep = new Set(["T", "n", "k", "c", "N", "Z", "e", "s", "ln", "pi", "frac", "text", "cost", "solution", "sum", "qquad", "min", "Metropolis", "Hajek"]);
+    const intro = visible(createElement(AnnealLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("模拟退火（simulated annealing）");
+    for (const initialN of [4, 5, 6, 7]) for (const initialTemp of [0, 6, ANNEAL_TEMPS.length - 1]) expect(leftovers(visible(createElement(BoltzmannExplorer, { initialN, initialTemp })), keep)).toEqual([]);
+    for (const initialSchedule of SCHEDULES) expect(leftovers(visible(createElement(ScheduleCurves, { initialSchedule })), keep)).toEqual([]);
+    expect(visible(createElement(ScheduleCurves, { initialSchedule: "fixed05" }))).toContain("链已经追上了平稳分布");
+    const table = visible(createElement(AnnealTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("到过解");
   });
 });

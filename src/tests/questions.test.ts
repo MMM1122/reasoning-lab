@@ -7,6 +7,7 @@ import { tabled } from "@/lib/algorithms/tabling";
 import { magicEval } from "@/lib/algorithms/magic";
 import { parseLinks, prStep, type LinkGraph } from "@/lib/algorithms/pagerank";
 import { eigenvalues } from "@/lib/algorithms/mixing";
+import { acceptProb as annealAccept } from "@/lib/algorithms/annealChain";
 import { update as cftpUpdate } from "@/lib/algorithms/cftp";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
@@ -1076,6 +1077,9 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("constraints-21: a Metropolis acceptance probability", () => {
+      expect(+annealAccept(5 - 3, 2).toFixed(2)).toBe(ans("constraints-21"));
     });
     it("constraints-20: values GAC removes from one all-different constraint", () => {
       const csp = gacProblem("hall5");
