@@ -1392,6 +1392,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Rewards are received on entering a cell and the next step's value is discounted by γ; a terminal cell is worth 0 once entered.", "奖励在进入格子时获得，下一步的价值按 γ 折扣；进入终止格后其价值为 0。"),
     misconception: B("The finite-horizon value is the infinite-horizon value cut short. Here it happens to agree for A at 2 steps, but with fewer steps left (V₁(A) = −1) the goal is simply out of reach, and the best action can change.", "有限时域的价值就是把无限时域的价值截短。这里 A 在剩 2 步时恰好一致，但剩余步数更少时（V₁(A) = −1）目标根本够不着，最优动作也可能改变。"),
   },
+  {
+    id: "mdp-14",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "The tiger problem: listening reports the tiger's true side with probability 0.85. Your belief that the tiger is behind the left door is 0.7. You listen and hear it on the right. What is your new belief that it is on the left?",
+      "老虎问题：倾听以概率 0.85 报告老虎真实的一侧。你认为老虎在左门后的信念是 0.7。你倾听后听到它在右边。你新的“老虎在左”信念是多少？",
+    ),
+    answer: 0.292,
+    why: B(
+      "Bayes' rule. If the tiger is on the left, hearing it on the right has probability 0.15; if it is on the right, 0.85. So P(hear right) = 0.15 × 0.7 + 0.85 × 0.3 = 0.105 + 0.255 = 0.36, and P(left | hear right) = 0.105 / 0.36 ≈ 0.292. One contrary observation more than undoes a 70% belief, because the sensor is fairly reliable.",
+      "贝叶斯法则。若老虎在左，听到右的概率是 0.15；若在右，是 0.85。所以 P(听到右) = 0.15 × 0.7 + 0.85 × 0.3 = 0.105 + 0.255 = 0.36，P(在左 | 听到右) = 0.105 / 0.36 ≈ 0.292。一次相反的观测就足以推翻 70% 的信念，因为传感器相当可靠。",
+    ),
+    whyNot: B(
+      "0.105 is the joint probability P(left and hear right), before dividing by P(hear right). 0.15 is the likelihood P(hear right | left), which ignores the prior. 0.55 subtracts the sensor's 0.15 from 0.7, which is not how evidence combines.",
+      "0.105 是联合概率 P(在左且听到右)，还没除以 P(听到右)。0.15 是似然 P(听到右 | 在左)，忽略了先验。0.55 是从 0.7 减去传感器的 0.15，证据不是这样合并的。",
+    ),
+    assumption: B("Listening does not move the tiger, and each observation depends only on the tiger's current side.", "倾听不会让老虎移动，每次观测只取决于老虎当前在哪一侧。"),
+    misconception: B("A belief of 70% should only drop a little after one contrary report. How far it moves depends on the likelihood ratio, here 0.85 / 0.15 ≈ 5.7 against the left.", "70% 的信念遇到一次相反报告只该下降一点。它移动多远取决于似然比，这里是 0.85 / 0.15 ≈ 5.7 倍不利于左。"),
+  },
 
   {
     id: "reinforcement-9",

@@ -3549,3 +3549,26 @@ test("the Multi-Agent Lab runs Monte Carlo tree search on tic-tac-toe and checks
   await expect(lab.locator("[data-mcts-chart]")).toHaveAttribute("data-mcts-chart", "0,3,7,6,25,30|8,5,13,27,30,30|11,18,16,27,30,30");
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Optimal moves against playouts");
 });
+
+test("the MDP Lab tracks a belief in the tiger problem and shows the optimal values over beliefs", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-tiger-lab]");
+  const tr = lab.locator("[data-tiger]");
+  await expect(tr).toHaveAttribute("data-tiger", "-|0.5000|1|listen");
+  await lab.getByRole("button", { name: "listen: hear left" }).click();
+  await expect(tr).toHaveAttribute("data-tiger", "L|0.8500|1|listen");
+  await expect(tr).toContainText("b' = 0.85·0.500 / (0.85·0.500 + 0.15·0.500) = 0.850");
+  await lab.getByRole("button", { name: "listen: hear left" }).click();
+  await expect(tr).toHaveAttribute("data-tiger", "LL|0.9698|1|openRight");
+  await lab.getByRole("combobox", { name: /^steps left/ }).selectOption("3");
+  await expect(tr).toHaveAttribute("data-tiger", "LL|0.9698|3|listen");
+  await lab.getByRole("button", { name: "listen: hear right" }).click();
+  await expect(tr).toHaveAttribute("data-tiger", "LLR|0.8500|3|listen");
+  await expect(lab.locator("[data-tiger-values]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Listen again" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-tiger-values]")).toHaveAttribute("data-tiger-values", "3:-1.00|5:-2.00|7:2.72");
+  await expect(lab.locator("[data-tiger-policy]")).toHaveAttribute("data-tiger-policy", "0.100,0.900,1.000|0.019,0.981,1.000|0.003,0.997,1.000");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Optimal value against the belief");
+});

@@ -4,6 +4,7 @@ import { leftovers, visible } from "./zhRender";
 import { SweepCostView, SweepCosts } from "@/labs/mdp/SweepCosts";
 import { finiteHorizon, presetMDP, sweepCosts } from "@/lib/algorithms/mdp";
 import { FiniteHorizon, HorizonChart, HorizonGrid } from "@/labs/mdp/FiniteHorizon";
+import { BeliefTracker, TigerPolicyTable, TigerPomdp, TigerValueChart } from "@/labs/mdp/TigerPomdp";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -38,5 +39,20 @@ describe("the cost of solving an MDP, in Chinese mode", () => {
     const chart = visible(createElement(HorizonChart, { steps: fh.steps, settledAt: fh.settledAt }));
     expect(leftovers(chart, new Set())).toEqual([]);
     expect(chart).toContain("从剩余 9 步起");
+  });
+});
+
+describe("the tiger POMDP in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["POMDP", "MDP"]);
+    const intro = visible(createElement(TigerPomdp));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("α 向量，alpha-vector");
+    for (const initial of [[], ["hearLeft"], ["hearLeft", "hearRight", "hearRight"]] as ("hearLeft" | "hearRight")[][]) expect(leftovers(visible(createElement(BeliefTracker, { initial })), keep)).toEqual([]);
+    expect(visible(createElement(BeliefTracker, { initial: ["hearLeft"] }))).toContain("当前最佳：倾听");
+    const table = visible(createElement(TigerPolicyTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("15 → 5");
+    expect(leftovers(visible(createElement(TigerValueChart)), keep)).toEqual([]);
   });
 });

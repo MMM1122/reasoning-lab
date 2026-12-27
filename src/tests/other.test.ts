@@ -4,6 +4,7 @@ import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
 import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winProbability } from "@/lib/algorithms/auctions";
 import { legalMoves, minimaxValue, MCTS_BUDGETS, MCTS_POSITIONS, optimalMoves, optimalRateTable, uct, ucb1 } from "@/lib/algorithms/mcts";
 import { MCTS_RECORDED } from "@/labs/multi-agent/MctsLab";
+import { alphaValue, beliefTreeValue, beliefUpdate as tigerUpdate, bestAt, candidateCounts, observationProbability, policyRegions, qValues, tigerAlphas } from "@/lib/algorithms/pomdp";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -988,4 +989,34 @@ describe("Monte Carlo tree search", () => {
     expect(optimalRateTable()).toEqual(MCTS_RECORDED);
     for (const k of Object.keys(MCTS_RECORDED) as (keyof typeof MCTS_RECORDED)[]) expect(MCTS_RECORDED[k][MCTS_BUDGETS.length - 1]).toBe(30);
   }, 120000);
+});
+
+describe("the tiger POMDP", () => {
+  it("belief updates follow Bayes' rule, observations' probabilities sum to 1, and opposite reports cancel", () => {
+    expect(tigerUpdate(0.5, "hearLeft")).toBeCloseTo(0.85, 12);
+    expect(tigerUpdate(tigerUpdate(0.5, "hearLeft"), "hearLeft")).toBeCloseTo(0.7225 / 0.745, 12);
+    expect(tigerUpdate(tigerUpdate(0.3, "hearLeft"), "hearRight")).toBeCloseTo(0.3, 12);
+    for (const b of [0, 0.2, 0.5, 0.9, 1]) expect(observationProbability(b, "hearLeft") + observationProbability(b, "hearRight")).toBeCloseTo(1, 12);
+    // the posterior averages back to the prior
+    const b = 0.37;
+    expect(observationProbability(b, "hearLeft") * tigerUpdate(b, "hearLeft") + observationProbability(b, "hearRight") * tigerUpdate(b, "hearRight")).toBeCloseTo(b, 12);
+  });
+  it("the α-vector envelopes equal expectimax over the belief tree for horizons 1 to 5, and the counts and thresholds", () => {
+    const A = tigerAlphas(5);
+    A.forEach((vs, i) => {
+      for (let k = 0; k <= 200; k++) expect(alphaValue(bestAt(vs, k / 200), k / 200)).toBeCloseTo(beliefTreeValue(k / 200, i + 1), 9);
+    });
+    expect(A.slice(0, 3).map((vs) => vs.length)).toEqual([3, 5, 7]);
+    expect(candidateCounts(3)).toEqual([{ candidates: 3, kept: 3 }, { candidates: 15, kept: 5 }, { candidates: 35, kept: 7 }]);
+    expect(policyRegions(A[0]).map((r) => [r.action, r.to.toFixed(4)])).toEqual([["openLeft", "0.1000"], ["listen", "0.9000"], ["openRight", "1.0000"]]);
+    expect(policyRegions(A[1]).map((r) => r.to.toFixed(4))).toEqual(["0.0192", "0.9808", "1.0000"]);
+    expect(policyRegions(A[2]).map((r) => r.to.toFixed(4))).toEqual(["0.0034", "0.9966", "1.0000"]);
+    expect(A.slice(0, 3).map((vs) => alphaValue(bestAt(vs, 0.5), 0.5).toFixed(2))).toEqual(["-1.00", "-2.00", "2.72"]);
+  });
+  it("one step left after hearing left once: listen (−1) beats opening the right door (−6.5)", () => {
+    const q = qValues(0.85, 1);
+    expect(q.listen).toBe(-1);
+    expect(q.openRight).toBeCloseTo(-6.5, 12);
+    expect(qValues(tigerUpdate(0.85, "hearLeft"), 1).openRight).toBeGreaterThan(-1);
+  });
 });

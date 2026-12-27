@@ -43,6 +43,7 @@ import { policyEU, TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { bestBid, expectedProfit, RIVAL_COUNTS, RIVAL_SHARES } from "@/lib/algorithms/auctions";
 import { solveOrdered } from "@/lib/algorithms/backjump";
 import { ucb1 } from "@/lib/algorithms/mcts";
+import { beliefUpdate } from "@/lib/algorithms/pomdp";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -462,6 +463,10 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("mdp-14: one belief update in the tiger problem", () => {
+      expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
+      expect(Math.abs(beliefUpdate(0.7, "hearRight") - ans("mdp-14"))).toBeLessThan(0.001);
     });
     it("mdp-13: a two-step finite-horizon backup", () => {
       const m = parseGrid(["..G"], { G: 10 }, { gamma: 0.9, pIntended: 1, stepReward: -1 });
