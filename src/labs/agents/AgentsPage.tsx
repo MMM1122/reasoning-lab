@@ -1,4 +1,7 @@
 "use client";
+import { useState } from "react";
+import { FogLab, type FogSave } from "./FogLab";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -10,6 +13,7 @@ import { Localization } from "./Localization";
 
 export function AgentsPage() {
   const { t } = useT();
+  const [saved, restore] = useState<FogSave | null>(null);
   const env = [
     [t("Fully vs partially observable", "完全 vs 部分可观测"), t("Can the agent see the whole state? If not, it needs memory (an internal model) to act well.", "智能体能否看到完整状态？若不能，就需要记忆（内部模型）才能表现良好。")],
     [t("Deterministic vs stochastic", "确定 vs 随机"), t("Does an action always have the same effect? If not, the agent must weigh outcomes by probability: utility, not just goals.", "动作是否总有相同效果？若否，智能体需按概率权衡结果：需要效用，而不仅是目标。")],
@@ -22,7 +26,12 @@ export function AgentsPage() {
         title={t("Intelligent Agent Laboratory", "智能体实验室 (Intelligent Agents)")}
         subtitle={t("An agent is a function from percept histories to actions. Architecture is how much of that history it keeps and how it uses it.", "智能体是从感知历史到动作的函数。架构决定它保留多少历史以及如何使用。")}
       />
-      <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
+      <ScopeNote topic="agents" />
+      <SectionNav ids={["motivation", "representation", "math", "experiment", "explorer", "predict", "failure", "practice", "research"]} />
+      <a className="mb-5 flex items-center justify-between gap-2 border-l-2 border-accent bg-surface px-4 py-3 text-sm hover:bg-surface-2" href="#explorer">
+        <span>{t("Optional · When should an agent pay to double-check? Explore noisy tools and limited computation.", "课外拓展 · 智能体什么时候值得付费复核？在有噪声的工具和有限预算下试一试。")}</span>
+        <span className="shrink-0 font-mono text-accent">E ↓</span>
+      </a>
       <Section id="motivation">
         <p>{t("Every module in this laboratory studies one part of a single loop: an agent perceives its environment, maintains some internal representation, reasons, decides, and acts. Before studying search or probability, we need a vocabulary for what kind of agent a problem requires. A thermostat needs no memory; a robot in a building it cannot fully see does.", "本实验室的每个模块都研究同一个循环的一部分：智能体感知环境、维护内部表示、推理、决策并行动。在学习搜索或概率之前，我们需要描述问题需要何种智能体的词汇。恒温器不需要记忆；在无法完全看见的建筑中的机器人则需要。")}</p>
       </Section>
@@ -65,12 +74,16 @@ export function AgentsPage() {
         </p>
         <Callout kind="established">{t("The four architectures (simple reflex, model-based, goal-based, utility-based) are a standard textbook taxonomy. The specific rules implemented here are simplified educational examples.", "四种架构（简单反射、基于模型、基于目标、基于效用）是标准教材分类。此处实现的具体规则是简化的教学示例。")}</Callout>
       </Section>
-      <Section id="experiment" title={t("D–E · Agent Environment", "D–E · 智能体环境")}>
-        <AgentsLab />
+      <Section id="experiment" title={t("Agent environment", "智能体环境")}>
+        <AgentsLab onFog={restore} />
+        <p>{t("Default grid, no slip. With radius 2 the goal and utility agents take 15 and 23 steps (−25 and −23). With the whole map visible they take 13 and 17 (−23 and −17). Under slip the utility agent inflates hazard costs heuristically. It does not solve a stochastic control problem exactly.", "默认网格无打滑。视野半径为 2 时，目标型和效用型分别走 15 和 23 步（−25、−23）。完全可观测时分别走 13 和 17 步（−23、−17）。有打滑时，效用型用启发式方法提高危险区代价，未精确求解随机控制问题。")}</p>
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Which architecture for which environment: 30 seeded grids", "哪种架构适合哪种环境：30 个带种子的网格")}</h3>
         <AgentBatch />
         <Callout kind="example">{t("Experiments to try: (1) the default partially observable world: the reflex agent oscillates along the wall; (2) fully observable: the model-based agent knows where the goal is but its greedy rule traps it at the wall, while planning agents succeed; (3) turn on stochasticity and raise the hazard penalty: watch the utility-based agent keep further from hazards.", "可尝试：(1) 默认部分可观测世界：反射智能体沿墙来回摆动；(2) 完全可观测：基于模型的智能体知道目标在哪，但其贪心规则使它被困在墙边，而规划型智能体成功；(3) 打开随机性并提高危险惩罚：观察基于效用的智能体如何远离危险区。")}</Callout>
         <Localization />
+      </Section>
+      <Section id="explorer" title={t("Optional · Fog crossing and verification", "课外拓展 · 雾中选路与复核")}>
+        <FogLab key={saved ? "reopened" : "new"} saved={saved}/>
       </Section>
       <Section id="predict">
         <Predict
@@ -93,8 +106,9 @@ export function AgentsPage() {
       <Section id="practice">
         <Practice module="agents" limit={4} />
       </Section>
-      <Section id="research">
-        <Callout kind="speculative">{t("When should an agent switch architectures — reacting when the situation is familiar, deliberating when it is not? This question of allocating computation is the subject of the Meta-Reasoning Lab.", "智能体何时应切换架构——情境熟悉时反应、不熟悉时深思？这种计算分配问题正是元推理实验室的主题。")}</Callout>
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="agents" />
+        <Callout kind="speculative">{t("Try section E with a higher price per node. At what price does the adaptive policy lose to filtering alone? Test the threshold on a disjoint set of seeds.", "在 E 区提高节点单价。单价达到多少时，自适应策略开始输给只做滤波的策略？换一组不重叠的种子检验这个临界点。")}</Callout>
       </Section>
     </article>
   );

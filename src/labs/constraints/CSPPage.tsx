@@ -2,6 +2,7 @@
 import { GacLab } from "./GacLab";
 import { Ac4Lab } from "./Ac4Lab";
 import { useMemo } from "react";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -50,6 +51,7 @@ export function CSPPage() {
           "当状态有内部结构（变量与取值）时，我们可以对部分赋值进行推理，在不尝试的情况下剪掉整族候选。",
         )}
       />
+      <ScopeNote topic="constraints" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>
@@ -172,7 +174,8 @@ export function CSPPage() {
       <Section id="practice">
         <Practice module="constraints" limit={6} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="constraints" />
         <Callout kind="speculative">
           {t(
             "Constraints can be viewed as a computational resource: each one trades expressive freedom for tractability. An open design question for reasoning systems is how to choose which constraints to impose (or relax) when the problem statement itself is uncertain — e.g. a planner deciding which soft preferences to treat as hard constraints to make search feasible.",

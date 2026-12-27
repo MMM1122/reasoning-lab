@@ -1,4 +1,5 @@
 "use client";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -30,6 +31,7 @@ export function DecisionPage() {
         title={t("Decision Theory Laboratory", "决策论实验室 (Decision Theory)")}
         subtitle={t("Beliefs (probabilities) and preferences (utilities) combine into a single rule for acting: maximise expected utility.", "信念（概率）与偏好（效用）结合为一条行动规则：最大化期望效用。")}
       />
+      <ScopeNote topic="decision" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>
@@ -104,7 +106,8 @@ export function DecisionPage() {
       <Section id="practice">
         <Practice module="decision" limit={5} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="decision" />
         <Callout kind="speculative">{t("Meta-reasoning can be framed as a decision about computation: is the expected improvement in decision quality from thinking longer worth its cost? This is the value of computation, an analogue of EVPI for deliberation.", "元推理可以表述为关于计算的决策：多思考带来的决策质量期望提升是否值得其代价？这就是计算价值，是 EVPI 在深思上的类比。")}</Callout>
       </Section>
     </article>

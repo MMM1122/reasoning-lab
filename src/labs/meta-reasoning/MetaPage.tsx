@@ -1,4 +1,5 @@
 "use client";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -19,6 +20,7 @@ export function MetaPage() {
       <Callout kind="speculative" title={t("Exploratory research sandbox — not verified course content", "探索性研究沙盒——非经验证的课程内容")}>
         {t("The environment, the three agents and the meta-controller below are original educational constructions designed to make a research question testable. They are not a published algorithm, and their results should not be read as general claims about meta-reasoning. Rational metareasoning and bounded rationality are established research areas; this simple heuristic controller is not a faithful implementation of any of them.", "下面的环境、三个智能体与元控制器是为使研究问题可检验而设计的原创教学构造。它们不是已发表的算法，其结果不应被解读为关于元推理的一般结论。理性元推理 (rational metareasoning) 与有限理性 (bounded rationality) 是成熟的研究领域；这个简单的启发式控制器并不是对其中任何一个的忠实实现。")}
       </Callout>
+      <ScopeNote topic="meta-reasoning" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "research"]} />
       <Section id="motivation">
         <p>{t("Every search algorithm in this laboratory commits to a strategy: a frontier order, a heuristic, a budget. When the heuristic is misleading, A* and greedy search keep expanding in the wrong place, efficiently. The object-level algorithm cannot notice this, because “am I searching in the right place?” is not a question about any single node. It is a question about the search process itself.", "本实验室中的每个搜索算法都承诺了一个策略：前沿顺序、启发式、预算。当启发式具有误导性时，A* 与贪心搜索会高效地在错误的地方持续扩展。对象层算法无法察觉这一点，因为“我在正确的地方搜索吗？”不是关于任何单个节点的问题，而是关于搜索过程本身的问题。")}</p>
@@ -77,7 +79,8 @@ export function MetaPage() {
           ]}
         />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="meta-reasoning" />
         <h3 className="font-mono text-[11px] uppercase tracking-widest text-accent-2">{t("The record so far", "目前的记录")}</h3>
         <FindingsPanel />
         <Callout kind="established">{t("Established background: bounded rationality (agents with limited computation), anytime algorithms, and rational metareasoning (choosing computations by their expected value) are recognized research areas. Poole & Mackworth discuss agents with limited computational resources; see the Resources page.", "既有背景：有限理性（计算受限的智能体）、随时算法 (anytime algorithms) 以及理性元推理（按期望价值选择计算）是公认的研究领域。Poole 与 Mackworth 讨论了计算资源有限的智能体；参见资源页。")}</Callout>

@@ -1,4 +1,5 @@
 "use client";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -17,6 +18,7 @@ export function GamesPage() {
         title={t("Multi-Agent Laboratory", "多智能体实验室 (Multi-Agent Systems)")}
         subtitle={t("When the outcome depends on what other agents do, and they are reasoning about you too, “the best action” becomes “the best response”.", "当结果取决于其他智能体的行动，而他们也在推理你时，“最佳动作”就变成了“最佳回应”。")}
       />
+      <ScopeNote topic="multi-agent" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>{t("Decision theory treats uncertainty as nature: indifferent to your choice. Other agents are not indifferent — they adapt. A probability distribution over their actions is no longer given; it must be consistent with their own rational reasoning about you.", "决策论把不确定性当作“自然”：对你的选择漠不关心。其他智能体则不然——它们会适应。对其行动的概率分布不再是给定的；它必须与它们对你的理性推理相一致。")}</p>
@@ -69,7 +71,8 @@ export function GamesPage() {
       <Section id="practice">
         <Practice module="multi-agent" limit={5} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="multi-agent" />
         <Callout kind="speculative">{t("Agents that model other agents' reasoning face a regress: I think that you think that I think… Level-k models cut this off at a fixed depth. When to stop modelling others is itself a meta-reasoning decision.", "建模他人推理的智能体面临无穷回归：我认为你认为我认为……Level-k 模型在固定深度截断。何时停止建模他人本身就是一个元推理决策。")}</Callout>
       </Section>
     </article>

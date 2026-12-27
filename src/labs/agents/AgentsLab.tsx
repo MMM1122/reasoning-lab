@@ -8,6 +8,7 @@ import { DIRS, defaultAgentEnv, runAgent, type AgentEnvConfig, type AgentType, t
 import { mulberry32 } from "@/lib/random/rng";
 import { SimControls, buttonClass, btnActive } from "@/components/simulation/Controls";
 import { Explanation, Metric, Panel, Slider, Toggle } from "@/components/simulation/StatePanel";
+import type { FogSave } from "./FogLab";
 import { takeReopen } from "@/store/notebook";
 import { useEasterEggs } from "@/store/eastereggs";
 
@@ -26,7 +27,7 @@ const AGENT_RULE: Record<AgentType, { en: string; zh: string }> = {
 type Tool = "wall" | "hazard" | "free" | "agent" | "goal";
 const ARROW: Record<Dir, string> = { N: "↑", E: "→", S: "↓", W: "←" };
 
-export function AgentsLab() {
+export function AgentsLab({ onFog }: { onFog?: (s: FogSave) => void } = {}) {
   const { t, tb } = useT();
   const lab = useLab("agents");
   const trigger = useEasterEggs((s) => s.trigger);
@@ -35,12 +36,17 @@ export function AgentsLab() {
   const [tool, setTool] = useState<Tool>("wall");
 
   useEffect(() => {
-    const re = takeReopen<{ cfg: AgentEnvConfig; type: AgentType }>("agents");
-    if (re) {
+    const re = takeReopen<FogSave | { cfg: AgentEnvConfig; type: AgentType }>("agents");
+    if (re && typeof re === "object" && "kind" in re) {
+      if (re.kind === "fog" && re.config && onFog) {
+        onFog(re);
+        requestAnimationFrame(() => document.getElementById("explorer")?.scrollIntoView());
+      }
+    } else if (re && re.cfg) {
       setCfg(re.cfg);
       setType(re.type);
     }
-  }, []);
+  }, [onFog]);
 
   const frames = useMemo(() => runAgent(type, cfg), [type, cfg]);
   const comparison = useMemo(

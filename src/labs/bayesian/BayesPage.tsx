@@ -1,5 +1,6 @@
 "use client";
 import { useMemo } from "react";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -56,6 +57,7 @@ export function BayesPage() {
         title={t("Bayesian Universe", "贝叶斯宇宙 (Bayesian Networks)")}
         subtitle={t("How should an agent update its beliefs when it observes something? Bayesian networks make reasoning under uncertainty both principled and computable.", "智能体观察到某事后应如何更新信念？贝叶斯网络让不确定性推理既有原则又可计算。")}
       />
+      <ScopeNote topic="bayesian" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>
@@ -187,7 +189,8 @@ export function BayesPage() {
       <Section id="practice">
         <Practice module="bayesian" limit={6} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="bayesian" />
         <Callout kind="speculative">
           {t(
             "A meta-level question: an agent with limited computation must decide which inference to run — exact, approximate, or none — and how many samples to draw. How should it value the precision of a posterior against the cost of computing it? This connects Bayesian inference to decision theory (value of computation).",

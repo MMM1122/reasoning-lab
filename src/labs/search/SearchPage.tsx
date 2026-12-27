@@ -1,5 +1,6 @@
 "use client";
 import { useMemo } from "react";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -44,6 +45,7 @@ export function SearchPage() {
           "寻找动作序列就是在图中寻找路径。每种搜索算法都是同一个循环，只是“下一步扩展哪条路径”的规则不同。",
         )}
       />
+      <ScopeNote topic="search" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
 
       <Section id="motivation">
@@ -241,7 +243,8 @@ export function SearchPage() {
         <Practice module="search" limit={6} />
       </Section>
 
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="search" />
         <Callout kind="speculative">
           {t(
             "Search algorithms assume the problem formulation is right. A searcher with a misleading heuristic can be perfectly efficient and still explore the wrong region. Can an agent detect, from its own search statistics (stagnating best f, repeated dead ends), that its heuristic is misleading? This question is explored in the Meta-Reasoning Lab as a sandbox, not as an established result.",

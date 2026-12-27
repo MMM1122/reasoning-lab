@@ -1,4 +1,5 @@
 "use client";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -15,6 +16,7 @@ export function RLPage() {
         title={t("Reinforcement Learning Laboratory", "强化学习实验室 (Reinforcement Learning)")}
         subtitle={t("What if the agent does not know P(s′|s,a) or R? It must learn from experience — and decide how much to explore to learn well.", "如果智能体不知道 P(s′|s,a) 或 R 呢？它必须从经验中学习——并决定为学好而探索多少。")}
       />
+      <ScopeNote topic="reinforcement" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>
@@ -100,7 +102,8 @@ export function RLPage() {
       <Section id="practice">
         <Practice module="reinforcement" limit={6} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="reinforcement" />
         <Callout kind="speculative">
           {t(
             "Exploration in bandits is a decision about information; meta-reasoning is a decision about computation. Both ask “is it worth spending a resource now to act better later?” Treating computation steps as bandit arms is one research framing; whether it helps in practice depends on overheads the Meta-Reasoning Lab lets you measure.",
