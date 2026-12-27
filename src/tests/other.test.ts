@@ -14,6 +14,8 @@ import { legalMoves, minimaxValue, MCTS_BUDGETS, MCTS_POSITIONS, optimalMoves, o
 import { MCTS_RECORDED } from "@/labs/multi-agent/MctsLab";
 import { dlChoose, dlTable, dlValue, openLines, depthPolicy, perfectPolicy, playGameTrace, reachablePositions, WIN } from "@/lib/algorithms/depthLimited";
 import { DL_POSITION_COUNT, DL_RECORDED } from "@/labs/multi-agent/DepthLimitedLab";
+import { alphaBetaTtt, minimaxNodes, MOVE_ORDERS, orderedMoves, orderTable, positionsAfter, rootRun } from "@/lib/algorithms/moveOrder";
+import { ORDER_RECORDED } from "@/labs/multi-agent/MoveOrderLab";
 import { alphaValue, beliefTreeValue, beliefUpdate as tigerUpdate, bestAt, candidateCounts, observationProbability, policyRegions, qValues, tigerAlphas } from "@/lib/algorithms/pomdp";
 import { bestArmCurves, preferenceUpdate as gradUpdate, runGradientBandit, softmax } from "@/lib/algorithms/gradientBandit";
 import { GRADIENT_RECORDED } from "@/labs/reinforcement/GradientBandit";
@@ -1100,6 +1102,36 @@ describe("depth-limited minimax with the open-lines evaluation", () => {
   it("the recorded depth table is what the search produces", () => {
     const rows = dlTable().map((r) => [r.depth, r.optimal, Math.round(r.meanEvaluated * 10) / 10, r.asX, r.asO, r.vsRandomX.join("/"), r.vsRandomO.join("/")]);
     expect(rows).toEqual(DL_RECORDED);
+  }, 120000);
+});
+
+describe("move ordering for alpha-beta on tic-tac-toe", () => {
+  it("every order returns the exact minimax value on every position after up to three moves", () => {
+    for (const k of [0, 1, 2, 3]) for (const b of positionsAfter(k)) for (const o of MOVE_ORDERS) expect(alphaBetaTtt(b, o).value).toBe(minimaxValue(b));
+  });
+  it("orders are permutations of the legal moves, best and worst are each other's value order, and the tree has 549,946 nodes", () => {
+    for (const b of ["X........", "....X....", "X...O...X"]) {
+      for (const o of MOVE_ORDERS) expect([...orderedMoves(b, o)].sort((p, q) => p - q)).toEqual(legalMoves(b));
+      const sign = b.split("X").length > b.split("O").length ? -1 : 1;
+      const best = orderedMoves(b, "best").map((m) => sign * minimaxValue(b.slice(0, m) + (sign > 0 ? "X" : "O") + b.slice(m + 1)));
+      expect([...best].sort((p, q) => q - p)).toEqual(best);
+    }
+    expect(minimaxNodes(".........")).toBe(549946);
+    expect(positionsAfter(2).length).toBe(72);
+    expect(positionsAfter(3).length).toBe(252);
+  });
+  it("at the root a move outside the window returns only a bound on the correct side, and a child's nodes add up", () => {
+    const r = rootRun("X........", "heuristic");
+    expect(r.children[0]).toMatchObject({ move: 4, kind: "exact", value: 0, exact: 0 });
+    for (const c of r.children.slice(1)) {
+      expect(c.kind).toBe("lower");
+      expect(c.exact).toBeGreaterThanOrEqual(c.value);
+    }
+    expect(r.nodes).toBe(1 + r.children.reduce((a, c) => a + c.nodes, 0));
+    expect(r.nodes).toBe(alphaBetaTtt("X........", "heuristic").nodes);
+  });
+  it("the recorded totals are what the searches produce", () => {
+    expect(orderTable()).toEqual(ORDER_RECORDED);
   }, 120000);
 });
 

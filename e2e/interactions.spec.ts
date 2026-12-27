@@ -4591,3 +4591,20 @@ test("the Constraint Satisfaction Lab compares tabu search with hill climbing an
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-tabu-table]")).toHaveAttribute("data-tabu-table", "hill:7/2 restarts:50/38 tabu0:15/6 tabu1:27/18 tabu2:36/22 tabu5:47/49 tabu10:50/50 tabu20:50/50");
 });
+
+test("the Multi-Agent Lab compares move orders for alpha-beta pruning", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-order-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-order]");
+  await expect(ex).toHaveAttribute("data-order", "corner|natural|2338|1014|1,2,3,4,5,6,7,8|6");
+  await ex.getByRole("combobox", { name: /^move order/ }).selectOption("heuristic");
+  await expect(ex).toHaveAttribute("data-order", "corner|heuristic|1073|468|4,2,6,8,1,3,5,7|7");
+  await ex.getByRole("combobox", { name: /^position/ }).selectOption("empty");
+  await expect(ex).toHaveAttribute("data-order", "empty|heuristic|5535|2280|4,0,2,6,8,1,3,5,7|8");
+  await lab.getByRole("button", { name: "Under 5%", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-order-table]")).toHaveAttribute("data-order-table", "0:549946/18297/5535/2312/198837 1:549945/30709/13085/5943/233371 2:549936/61578/37963/19706/288188 3:274932/67150/47065/23867/182190");
+});

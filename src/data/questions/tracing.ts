@@ -1607,6 +1607,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A line is open only if it is empty. A line is open to a player as long as the opponent has no mark on it, whether or not the player already has marks there.", "只有空线才算开放。实际上只要对手在一条线上没有棋子，这条线就对该玩家开放，不论该玩家在上面是否已有棋子。"),
   },
   {
+    id: "multi-agent-20",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "A MAX root has three MIN children, examined left to right, with leaves (6, 2, 10), then (3, 8, 9), then (4, 7, 5), each examined left to right. How many of the 9 leaves does alpha-beta evaluate?",
+      "MAX 根节点有三个 MIN 子节点，从左到右检查，叶子依次为 (6, 2, 10)、(3, 8, 9)、(4, 7, 5)，每组也从左到右检查。alpha-beta 评估 9 个叶子中的多少个？",
+    ),
+    answer: 9,
+    why: B(
+      "The first MIN child sees 6, 2 and 10 (nothing can be cut while α = −∞) and is worth 2, so α = 2. The second sees 3, which is above α, so it must continue: 8 and 9 follow, and it is worth 3, so α = 3. The third sees 4, 7 and 5, each above α = 3, so none of them proves the child no better than 3, and it is worth 4. All 9 leaves are evaluated, and the root value is 4. The children came worst first (worth 2, 3, 4), so each one raised α only a little and never enough to cut the next.",
+      "第一个 MIN 子节点看到 6、2 和 10（α = −∞ 时什么也剪不掉），价值为 2，所以 α = 2。第二个看到 3，大于 α，所以必须继续：接着是 8 和 9，价值为 3，所以 α = 3。第三个看到 4、7 和 5，每个都大于 α = 3，所以没有一个能证明这个子节点不比 3 好，它的价值为 4。9 个叶子全部被评估，根值为 4。子节点按最差优先的顺序出现（价值 2、3、4），所以每个都只把 α 抬高一点，从来不够剪掉下一个。",
+    ),
+    whyNot: B(
+      "Examined in the opposite order, best child first, (4, 7, 5) gives α = 4 after 3 leaves; then 3 ends the next child after 1 leaf and 2 ends the last after 2, so only 6 leaves are evaluated. Answering 6 or fewer assumes cut-offs that need the strong child to come first.",
+      "如果按相反顺序、最佳子节点先检查，(4, 7, 5) 在 3 个叶子后给出 α = 4；接着 3 在 1 个叶子后结束下一个子节点，2 在 2 个叶子后结束最后一个，所以只评估 6 个叶子。答 6 或更少，就是假设了需要强子节点先出现才会有的剪枝。",
+    ),
+    assumption: B("A MIN child stops as soon as one of its leaves is at most α, the best value MAX already has.", "一旦 MIN 子节点的某个叶子不超过 α（MAX 已有的最好价值），它就停止。"),
+    misconception: B("Alpha-beta always prunes a fixed share of the tree. How much it prunes depends on the order: with the strongest move first it can cut a lot, with the weakest first it may cut nothing.", "alpha-beta 总是剪掉树的固定比例。实际上它剪掉多少取决于顺序：最强的着法先出现时可以剪很多，最弱的先出现时可能什么也剪不掉。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

@@ -8,6 +8,7 @@ import { Expectimax, ExpectimaxView } from "@/labs/multi-agent/Expectimax";
 import { AuctionExplorer, Auctions, BestBidTable, ProfitChart } from "@/labs/multi-agent/Auctions";
 import { MctsChart, MctsExplorer, MctsLab } from "@/labs/multi-agent/MctsLab";
 import { DepthLimitedLab, DlExplorer, DlTable } from "@/labs/multi-agent/DepthLimitedLab";
+import { MoveOrderLab, OrderExplorer, OrderTable } from "@/labs/multi-agent/MoveOrderLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 import { VoteExplorer, VoteTable, VotingLab } from "@/labs/multi-agent/VotingLab";
@@ -108,6 +109,19 @@ describe("depth-limited minimax in Chinese mode", () => {
     const table = visible(createElement(DlTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("4,483 (99.2%)");
+  });
+});
+
+describe("move ordering in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["X", "O", "b", "d", "alpha", "beta"]);
+    const intro = visible(createElement(MoveOrderLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("着法排序（move ordering）");
+    for (const initial of ["empty", "corner", "centre", "midgame"] as const) for (const initialOrder of ["natural", "heuristic", "best", "worst"] as const) expect(leftovers(visible(createElement(OrderExplorer, { initial, initialOrder })), keep)).toEqual([]);
+    const table = visible(createElement(OrderTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("2,312 (0.4%)");
   });
 });
 

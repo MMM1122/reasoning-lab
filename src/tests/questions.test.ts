@@ -688,6 +688,12 @@ describe("question bank", () => {
       const kids = [11, 13, 11].sort((a, b) => a - b);
       expect(ans("search-21")).toBe(kids[0] <= 12 && Math.min(12, kids[1]) === 11 ? 0 : -1);
     });
+    it("multi-agent-20: alpha-beta evaluates every leaf when the MIN children come worst first", () => {
+      const leaves = (tree: ReturnType<typeof buildTree>) => alphaBeta(tree, true).trace.visited.filter((id) => id.startsWith("L")).length;
+      expect(leaves(buildTree([6, 2, 10, 3, 8, 9, 4, 7, 5], 3))).toBe(ans("multi-agent-20"));
+      expect(leaves(buildTree([4, 7, 5, 3, 8, 9, 6, 2, 10], 3))).toBe(6);
+      expect(minimax(buildTree([6, 2, 10, 3, 8, 9, 4, 7, 5], 3), true).value).toBe(4);
+    });
     it("multi-agent-19: the open-lines evaluation with X in the centre and O in a corner", () => {
       const e = openLines("O...X....");
       expect([e.x, e.o]).toEqual([5, 4]);
