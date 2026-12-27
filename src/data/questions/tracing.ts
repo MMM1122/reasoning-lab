@@ -2525,6 +2525,27 @@ export const TRACING_QUESTIONS: Question[] = [
 
   /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */
   {
+    id: "bayesian-37",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    prompt: B(
+      "A two-slice dynamic Bayesian network has four binary state variables X1–X4. X1′ depends only on X1; each of X2′, X3′ and X4′ depends on itself and on the variable before it at the previous step (X2′ on X2 and X1, and so on). How many transition probabilities P(Xi′ = 1 | parents) must be specified?",
+      "一个两片动态贝叶斯网络有四个二值状态变量 X1–X4。X1′ 只依赖 X1；X2′、X3′、X4′ 各自依赖上一步的自身和它前面的那个变量（X2′ 依赖 X2 和 X1，依此类推）。需要给定多少个转移概率 P(Xi′ = 1 | 父变量)？",
+    ),
+    answer: 14,
+    why: B(
+      "Each variable needs one number per assignment of its parents. X1′ has one binary parent: 2 numbers. X2′, X3′ and X4′ each have two binary parents: 4 numbers each, 12 in all. Total 2 + 12 = 14; P(Xi′ = 0 | parents) is 1 minus the stored number.",
+      "每个变量对其父变量的每种取值需要一个数。X1′ 有一个二值父变量：2 个数。X2′、X3′、X4′ 各有两个二值父变量：各 4 个数，共 12 个。合计 2 + 12 = 14；P(Xi′ = 0 | 父变量) 等于 1 减去存储的那个数。",
+    ),
+    whyNot: B(
+      "16 gives X1′ two parents like the others. 28 also stores P(Xi′ = 0 | parents), which is determined by the other entry. 240 is the hidden Markov model over the 16 joint states: 16 rows of 15 free entries, the cost the network's structure avoids.",
+      "16 让 X1′ 也像其他变量一样有两个父变量。28 把 P(Xi′ = 0 | 父变量) 也存了，而它由另一项决定。240 是 16 个联合状态上的隐马尔可夫模型：16 行，每行 15 个自由项，正是网络结构所避免的代价。",
+    ),
+    assumption: B("Each variable at time t + 1 depends only on its listed parents at time t, so its table is conditioned on those parents alone.", "t + 1 时刻的每个变量只依赖 t 时刻列出的父变量，所以它的表只以这些父变量为条件。"),
+    misconception: B("Writing a process with several state variables as a network makes no difference to its size. A hidden Markov model over the joint state needs 2^n · (2^n − 1) numbers; the network needs a small table per variable, as long as each depends on only a few variables.", "把有多个状态变量的过程写成网络对它的大小没有影响。联合状态上的隐马尔可夫模型需要 2^n · (2^n − 1) 个数；只要每个变量只依赖少数几个变量，网络只需要每个变量一张小表。"),
+  },
+  {
     id: "mdp-9",
     module: "mdp",
     kind: "numeric",

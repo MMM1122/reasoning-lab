@@ -4997,3 +4997,26 @@ test("the Search Lab runs depth-first branch and bound and compares it with A* a
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-bnb-table]")).toHaveAttribute("data-bnb-table", "dfbnb-h0:533.6/31 dfbnb:228.3/31 dfbnb-cheapest:102.4/31 astar:79.2/238.6 ida:216.7/10");
 });
+
+test("the Bayesian Universe filters a dynamic Bayesian network exactly and with the factored approximation", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-dbn-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dbn]");
+  await expect(ex).toHaveAttribute("data-dbn", "0.6|0.8|1|3|0.034,0.037,0.427|0.047,0.047,0.490|0.075");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "time step", exact: true }).fill("9");
+    await ex.getByRole("slider", { name: "time step", exact: true }).fill("10");
+    await expect(ex).toHaveAttribute("data-dbn", "0.6|0.8|1|10|0.416,0.415,0.054|0.371,0.394,0.052|0.086", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Step 10: the true state is Wear = 0, Heat = 0, Fault = 0; the sensors read Noise = 1", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^sensor accuracy/ }).selectOption("0.95");
+  await expect(ex).toHaveAttribute("data-dbn", "0.6|0.95|1|10|0.006,0.006,0.006|0.006,0.006,0.007|0.000");
+  await ex.getByRole("slider", { name: "coupling c", exact: true }).fill("0");
+  await expect(ex).toHaveAttribute("data-dbn", "0|0.95|1|10|0.006,0.994,0.011|0.006,0.994,0.011|0.000");
+  await lab.getByRole("button", { name: "About the same: old errors fade as new ones arrive", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dbn-table]")).toHaveAttribute("data-dbn-table", "0:0/0/0 0.3:0.0263/0.0275/0.0272 0.6:0.0337/0.0345/0.0322 0.9:0.0276/0.0292/0.0303");
+  await expect(lab.locator("[data-dbn-params]")).toHaveAttribute("data-dbn-params", "6/12 10/56 14/240 22/4032 38/1047552");
+});

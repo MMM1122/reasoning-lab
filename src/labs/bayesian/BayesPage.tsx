@@ -12,6 +12,7 @@ import { ParticleFilter } from "./ParticleFilter";
 import { KalmanLab } from "./KalmanLab";
 import { SmoothingLab } from "./SmoothingLab";
 import { BaumWelchLab } from "./BaumWelchLab";
+import { DbnLab } from "./DbnLab";
 import { LearnCpt } from "./LearnCpt";
 import { StructureLab } from "./StructureLab";
 import { CptSensitivityLab } from "./CptSensitivityLab";
@@ -130,6 +131,7 @@ export function BayesPage() {
         <HmmLab />
         <SmoothingLab />
         <BaumWelchLab />
+        <DbnLab />
         <ParticleFilter />
         <KalmanLab />
         <LearnCpt />

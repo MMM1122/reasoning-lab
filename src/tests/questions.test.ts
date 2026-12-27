@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { temperatureAt } from "@/lib/algorithms/localSearch";
 import { rankCandidates } from "@/lib/algorithms/beam";
 import { QUESTIONS } from "@/data/questions/bank";
@@ -947,6 +948,10 @@ describe("question bank", () => {
     it("search-24: a linear-conflict value", () => {
       expect(linearConflict("132465780")).toBe(ans("search-24"));
       expect(exactDistances().get("132465780")!).toBeGreaterThanOrEqual(ans("search-24"));
+    });
+    it("bayesian-37: transition parameters of a two-slice network", () => {
+      expect(dbnTransitionParams(4)).toBe(ans("bayesian-37"));
+      expect(hmmTransitionParams(4)).toBe(240);
     });
     it("bayesian-36: one M-step re-estimate from expected counts", () => {
       const h = mStep(TRUE_HMM, { logLik: 0, gamma: [[0.5, 0.5]], transCounts: [[30, 3], [3, 34]], emitCounts: [[27, 3], [15, 25]] });

@@ -5,6 +5,7 @@ import { HmmDriftChart, HmmLab, HmmStepView } from "@/labs/bayesian/HmmLab";
 import { ParticleErrorChart, ParticleFilter, ParticleRun } from "@/labs/bayesian/ParticleFilter";
 import { SmoothExplorer, SmoothingLab } from "@/labs/bayesian/SmoothingLab";
 import { BaumWelchLab, BwExplorer, BwTable } from "@/labs/bayesian/BaumWelchLab";
+import { DbnExplorer, DbnLab, DbnTable } from "@/labs/bayesian/DbnLab";
 import { filter, machineHMM, MACHINE_SEQUENCE } from "@/lib/algorithms/hmm";
 import { CountTable, LearnCpt, LearnCurveView } from "@/labs/bayesian/LearnCpt";
 import { NoisyOrExplorer, NoisyOrLab, NoisyOrTable } from "@/labs/bayesian/NoisyOrLab";
@@ -352,4 +353,17 @@ describe("Baum–Welch in Chinese mode", () => {
     for (const initialT of [50, 1000]) for (const initialStart of ["near", "identical", "random1"] as const) expect(leftovers(visible(createElement(BwExplorer, { initialT, initialStart, initialIter: 1 })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(BwTable)), keep)).toEqual([]);
   }, 60000);
+});
+
+describe("dynamic Bayesian networks in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Boyen", "Koller", "W", "H", "F", "P", "Xi", "Oi", "c"]);
+    const intro = visible(createElement(DbnLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("动态贝叶斯网络（dynamic Bayesian network）");
+    for (const initialCoupling of [0, 0.6, 1]) for (const initialStep of [0, 1, 7, 20]) expect(leftovers(visible(createElement(DbnExplorer, { initialCoupling, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(DbnTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("每步 31,744 次乘法");
+  });
 });
