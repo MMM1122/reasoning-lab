@@ -1,4 +1,4 @@
-import { FIXED_RULE_TEST, GROWTH_TEST, GROWTH_TRAINS, FITTED_LOOK_TEST, BOTTOM_LOOK_TEST, LOWTAIL_PLANNED, LOWTAIL_TEST, SIZE10_PLANNED, SIZE7_TEST, SIZE10_TEST, DEFER_LOOK_TEST, SIZE_TEST, SIZE_LOOK_TEST, THREEWAY325_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY_TEST, IMPROVED4_TEST, IMPROVED3_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, TRY3_TEST, TRY2_TEST, FIFTH_TEST, SEQUENTIAL_START, REPLICATION_TEST, POWERED_TEST } from "@/lib/algorithms/portfolio";
+import { WINDOW_START, WINDOW_SIZE, WINDOW_COUNT, FIXED_RULE_TEST, GROWTH_TEST, GROWTH_TRAINS, FITTED_LOOK_TEST, BOTTOM_LOOK_TEST, LOWTAIL_PLANNED, LOWTAIL_TEST, SIZE10_PLANNED, SIZE7_TEST, SIZE10_TEST, DEFER_LOOK_TEST, SIZE_TEST, SIZE_LOOK_TEST, THREEWAY325_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY_TEST, IMPROVED4_TEST, IMPROVED3_TEST, IMPROVED_CURVE_TEST, ESTIMATE_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, TRY3_TEST, TRY2_TEST, FIFTH_TEST, SEQUENTIAL_START, REPLICATION_TEST, POWERED_TEST } from "@/lib/algorithms/portfolio";
 
 /** What a range of seeds was used for: fitting (training), an exploratory look or estimate, or a planned test. */
 export type LedgerKind = "train" | "look" | "test";
@@ -53,6 +53,7 @@ export const SEED_LEDGER: LedgerEntry[] = [
   { id: "growthtrain", seeds: [181, Math.max(...GROWTH_TRAINS)], blocks: [10], kind: "train", label: L("larger training sets", "更大的训练集") },
   { id: "growth", seeds: GROWTH_TEST, blocks: [10], kind: "look", label: L("fitted set by training size", "按训练规模拟合的集合") },
   { id: "fixedrule", seeds: FIXED_RULE_TEST, blocks: [10], kind: "look", label: L("fitted set, rule held fixed", "固定规则下拟合的集合") },
+  { id: "windows", seeds: [WINDOW_START, WINDOW_START + WINDOW_SIZE * WINDOW_COUNT - 1], blocks: [10], kind: "look", label: L("six windows of 500", "六个 500 座的窗口") },
 ];
 
 export interface LedgerClash {

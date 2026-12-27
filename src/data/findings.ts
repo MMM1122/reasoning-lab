@@ -932,6 +932,19 @@ export const FIXED_BYFF: { ff: number; deferTowers: number; differ: number; rows
   { ff: 7, deferTowers: 22, differ: 16, rows: [[3, 2], [5, 0], [7, 0]] },
 ];
 
+/**
+ * Six disjoint windows of 500 fresh 10-block towers (seeds 45943–48942), each scoring the tested set (h_FF 7) and the 180-seed fitted set
+ * (h_FF 6–8) against the 180-seed rule at 300, 400 and 500 (deferring-only wins, rule-only wins): how much one 500-tower look varies.
+ */
+export const WINDOW_ROWS: { seeds: [number, number]; own: { deferTowers: number; differ: number; rows: [number, number][] }; fitted: { deferTowers: number; differ: number; rows: [number, number][] } }[] = [
+  { seeds: [45943, 46442], own: { deferTowers: 18, differ: 13, rows: [[3, 1], [4, 0], [7, 0]] }, fitted: { deferTowers: 61, differ: 34, rows: [[4, 8], [7, 6], [11, 4]] } },
+  { seeds: [46443, 46942], own: { deferTowers: 17, differ: 13, rows: [[2, 4], [3, 1], [4, 1]] }, fitted: { deferTowers: 62, differ: 30, rows: [[4, 11], [7, 9], [9, 7]] } },
+  { seeds: [46943, 47442], own: { deferTowers: 21, differ: 11, rows: [[3, 0], [5, 0], [8, 0]] }, fitted: { deferTowers: 70, differ: 31, rows: [[8, 3], [14, 3], [18, 2]] } },
+  { seeds: [47443, 47942], own: { deferTowers: 23, differ: 18, rows: [[7, 4], [8, 1], [8, 2]] }, fitted: { deferTowers: 76, differ: 42, rows: [[9, 14], [15, 9], [15, 7]] } },
+  { seeds: [47943, 48442], own: { deferTowers: 30, differ: 21, rows: [[1, 8], [6, 5], [8, 3]] }, fitted: { deferTowers: 80, differ: 46, rows: [[5, 20], [12, 15], [17, 11]] } },
+  { seeds: [48443, 48942], own: { deferTowers: 18, differ: 10, rows: [[3, 2], [2, 3], [1, 2]] }, fitted: { deferTowers: 66, differ: 38, rows: [[6, 9], [6, 11], [5, 7]] } },
+];
+
 /** Each size's refitted rule as its tests used it: refitted on seeds 1–180 at 250, with the improved rule's threshold 6.5 on 8 and 9 blocks. */
 export const SIZE_RULES: Record<number, { feature: "ff" | "gc" | "gap" | "ff-gc" | "lmcut-ff"; threshold: number; below: "gc" | "ff" | "lmcut"; above: "gc" | "ff" | "lmcut" }> = {
   7: SIZE7_META.rule,

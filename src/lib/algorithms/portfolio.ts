@@ -2646,6 +2646,21 @@ export function plannedTestOrder(base: LeagueInstanceConfig, p: PortfolioParams,
   return { id, blocks: x.blocks, budget: x.budget, won: row.threeOnly, lost: row.ruleOnly, order: row.order! };
 }
 
+/** Six disjoint 500-seed windows of fresh 10-block towers, for the spread of a single look. */
+export const WINDOW_START = 45943;
+export const WINDOW_SIZE = 500;
+export const WINDOW_COUNT = 6;
+/** One window: the tested set and the 180-seed fitted set against the 180-seed rule on 500 fresh towers. */
+export function windowLook(base: LeagueInstanceConfig, p: PortfolioParams, w: number, onProgress?: (done: number, total: number) => void) {
+  const seeds: [number, number] = [WINDOW_START + WINDOW_SIZE * w, WINDOW_START + WINDOW_SIZE * (w + 1) - 1];
+  const r = selectionDeferSets(sizeConfigOf(base, 10), p, BOTTOM_LOOK_BUDGETS, seeds, [{ name: "own", defer: [7] }, { name: "fitted", defer: [6, 7, 8] }], null, [1, 180], onProgress);
+  const pick = (name: string) => {
+    const x = r.sets.find((y) => y.name === name)!;
+    return { deferTowers: x.deferTowers, differ: x.differ, rows: x.rows.map((y): [number, number] => [y.threeOnly, y.ruleOnly]) };
+  };
+  return { seeds, own: pick("own"), fitted: pick("fitted") };
+}
+
 export const DEFER_LOOK_TEST: [number, number] = [36293, 37292];
 export const DEFER_LOOK_BUDGETS = [400, 450, 500];
 export interface DeferLookReport {

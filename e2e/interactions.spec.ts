@@ -1178,6 +1178,14 @@ test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs
   await gr.getByLabel("Rule under the fitted set").selectOption("fixed");
   await expect(gr).toContainText("45443–45942");
   await expect(gr).toContainText("keeping the rule and prior at their tested fit on seeds 1–180");
+  const wd = page.locator("[data-portfolio] [data-priorcv] [data-select-window]");
+  const runWd = wd.getByRole("button", { name: "▶ Score window 1" });
+  await expect(runWd).toBeDisabled();
+  await expect(wd).toContainText("45943–46442");
+  await wd.getByLabel("Window of fresh towers").selectOption("4");
+  await expect(wd).toContainText("47943–48442");
+  await wd.getByLabel("Window prediction").selectOption("win");
+  await expect(wd.getByRole("button", { name: "▶ Score window 5" })).toBeEnabled();
   const od = page.locator("[data-portfolio] [data-priorcv] [data-select-order]");
   const runOd = od.getByRole("button", { name: "▶ Replay in seed order" });
   await expect(runOd).toBeDisabled();
@@ -1229,9 +1237,14 @@ test("the study walkthrough: the story links to it, and it lays out ten decision
   await expect(s.locator('[data-growth-row="500-fitted"]').first()).toContainText("always gc");
   await expect(s.locator("[data-study-fixed] [data-growth]")).toHaveAttribute("data-growth-verdict", "mixed");
   await expect(s.locator("[data-study-fixed] [data-growth]")).toHaveAttribute("data-growth", "180:6–8|500:4, 7–8|1000:4–7");
-  await expect(s.locator("[data-study-ledger] [data-seed-ledger]")).toHaveAttribute("data-seed-ledger", "32|0");
+  await expect(s.locator("[data-study-ledger] [data-seed-ledger]")).toHaveAttribute("data-seed-ledger", "33|0");
   await expect(s.locator("[data-study-ledger] [data-ledger-verdict]")).toHaveAttribute("data-ledger-verdict", "fresh");
   await expect(s.locator("[data-lowend-split]")).toHaveAttribute("data-lowend-n", "14600|no");
+  await expect(s.locator("[data-windows]")).toHaveAttribute("data-windows-pooled", "19/19,28/10,36/8|36/65,61/53,75/38");
+  await expect(s.locator("[data-study-toc]")).toHaveAttribute("data-study-toc", "17");
+  await s.locator("[data-study-toc]").getByRole("link", { name: "Seed ledger" }).click();
+  await expect(page).toHaveURL(/#ledger$/);
+  await expect(page.locator("#ledger")).toBeInViewport();
   await expect(s.locator("[data-study-ledger] [data-runs]")).toHaveAttribute("data-runs-verdict", "none");
   await expect(s.locator('[data-runs-row="threeway325"] td').nth(2)).toContainText("21");
   await s.locator("[data-study-ledger] summary").click();
@@ -2016,10 +2029,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirty-one checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirty-two checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(31);
+  await expect(page.locator("fieldset")).toHaveCount(32);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();

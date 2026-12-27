@@ -6,10 +6,10 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
 import { runsTest } from "@/lib/statistics/runs";
 import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
-import { FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -178,8 +178,9 @@ export function studyMarkdown(t: Tr = (en) => en): string {
       `探索性研究沙盒：每个计数都来自元推理实验室的浏览器模拟，并由单元测试固定。下面 ${planned.length} 次计划检验中，有 ${passed} 次通过了自己的规则。挽救 (rescued) 计的是规则的选择在预算内解出、而先验的选择没有解出的积木塔；损失 (lost) 计的是相反的情况。`,
     ),
   ];
+  out.push("", t("## Contents", "## 目录"), "", ...decisions.map((d, i) => `${i + 1}. [${tb(d.title)}](#decision-${i + 1})`), ...STUDY_SECTIONS.map((x) => `- [${tb(x.title)}](#${x.id})`));
   decisions.forEach((d, i) => {
-    out.push("", `## ${i + 1}. ${tb(d.title)}`, "", `**${t("What we knew", "已知")}.** ${tb(d.knew)}`, "", `**${t("Decision", "决定")}.** ${tb(d.decided)}`, "");
+    out.push("", `<a id="decision-${i + 1}"></a>`, `## ${i + 1}. ${tb(d.title)}`, "", `**${t("What we knew", "已知")}.** ${tb(d.knew)}`, "", `**${t("Decision", "决定")}.** ${tb(d.decided)}`, "");
     out.push(`| ${t("Run", "运行")} | ${t("Rescued", "挽救")} | ${t("Lost", "损失")} | p | α | ${t("Verdict", "结论")} |`, "|---|---|---|---|---|---|");
     for (const r of d.rows) {
       const p = signTestP(r.rescued, r.lost);
@@ -187,12 +188,12 @@ export function studyMarkdown(t: Tr = (en) => en): string {
     }
     out.push("", `**${t("What we learned", "学到了什么")}.** ${tb(d.learned)}`);
   });
-  out.push("", t("## How the α was spent", "## α 是怎样花掉的"), "", `| ${t("Budget", "预算")} | ${t("Tries", "尝试")} |`, "|---|---|");
+  out.push("", `<a id="alpha"></a>`, t("## How the α was spent", "## α 是怎样花掉的"), "", `| ${t("Budget", "预算")} | ${t("Tries", "尝试")} |`, "|---|---|");
   for (const g of alphaGroups()) out.push(`| ${cell(tb(g.label))} | ${g.tries.map((x) => `${x.pass ? "✓" : "✗"} ${round(100 * x.alpha, 2)}%`).join(" · ")} |`);
-  out.push("", t("## The budget-aware estimate (not a test)", "## 随预算规则的估计（不是检验）"), "");
+  out.push("", `<a id="aware"></a>`, t("## The budget-aware estimate (not a test)", "## 随预算规则的估计（不是检验）"), "");
   out.push(`| ${t("Budget", "预算")} | ${t("Budget-aware vs prior", "随预算规则对先验")} | ${t("Improved vs prior", "改进规则对先验")} | ${t("Budget-aware vs improved", "随预算规则对改进规则")} |`, "|---|---|---|---|");
   for (const r of AWARE_ROWS) out.push(`| ${r.budget} | ${r.rescued} / ${r.lost} | ${r.improved.rescued} / ${r.improved.lost} | ${r.differ ? `${r.vsImproved.rescued} / ${r.vsImproved.lost}` : t("same rule", "同一规则")} |`);
-  out.push("", t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", `${t("Losses to the prior, summed over h_FF", "输给先验的数量，对 h_FF 求和")}: ${SIZE_LOOK_BYFF.map((b) => `${b.budget}: ${b.cells.reduce((a, c) => a + c[2], 0)}`).join(" · ")}`, "", tb(DEFER_TEXT), "", `${t("Deferring at h_FF 7 and 8 vs 7 alone (exploratory)", "在 h_FF 7 和 8 让给先验对只在 7（探索性）")}: ${DEFER_LOOK_ROWS.map((r) => `${r.budget}: ${r.wideOnly}/${r.narrowOnly}`).join(" · ")}`);
+  out.push("", `<a id="open"></a>`, t("## An open question: other tower sizes", "## 一个开放问题：其他积木塔尺寸"), "", tb(OPEN_TEXT), "", `${t("Losses to the prior, summed over h_FF", "输给先验的数量，对 h_FF 求和")}: ${SIZE_LOOK_BYFF.map((b) => `${b.budget}: ${b.cells.reduce((a, c) => a + c[2], 0)}`).join(" · ")}`, "", tb(DEFER_TEXT), "", `${t("Deferring at h_FF 7 and 8 vs 7 alone (exploratory)", "在 h_FF 7 和 8 让给先验对只在 7（探索性）")}: ${DEFER_LOOK_ROWS.map((r) => `${r.budget}: ${r.wideOnly}/${r.narrowOnly}`).join(" · ")}`);
   const sizes = sizesAcross();
   out.push("", `${t("Three-way rule against each size's refitted rule (exploratory)", "三向规则对各尺寸重新拟合的规则（探索性）")}: ${sizes.map((z) => `${t(`${z.blocks} blocks`, `${z.blocks} 块`)} ${z.rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
   out.push("", tb(LOWTAIL_TEXT), "", `${t("7 blocks, deferring at h_FF 1 to 6 vs the refitted rule (exploratory)", "7 块，在 h_FF 1 到 6 让步对重新拟合的规则（探索性）")}: ${LOWTAIL_ROWS.map((r) => `${r.budget}: ${r.threeOnly}/${r.ruleOnly}`).join(" · ")}`);
@@ -204,11 +205,16 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", tb(FIXED_TEXT), "", `${t("10 blocks, rule held at its 180-seed fit, set by training seeds vs the rule at 300, 400, 500 (exploratory)", "10 块，规则固定为 180 种子拟合，按训练种子数拟合的集合对规则，300、400、500 下（探索性）")}: ${FIXED_RULE_ROWS.map((g) => `${g.train} [${g.defer.length ? ffSetLabel(g.defer) : "—"}] ${g.sets[0].rows.map((r) => `${r.threeOnly}/${r.ruleOnly}`).join(", ")}`).join(" · ")}`);
   const les = lowEndSplit();
   out.push("", tb(LOWEND_TEXT), "", `${t("Fixed-rule look by starting h_FF, deferring vs the rule at 300, 400, 500 (exploratory)", "固定规则观察按起点 h_FF，让步对规则，300、400、500 下（探索性）")}: ${FIXED_BYFF.map((x) => `${x.ff}: ${x.rows.map((r) => r.join("/")).join(", ")}`).join(" · ")}. ${t(`[4–7] vs 7 alone at ${les.budget}: ${les.won}/${les.lost}, a test would need about ${les.n} seeds.`, `[4–7] 对只在 7，${les.budget} 下：${les.won}/${les.lost}，一次检验约需 ${les.n} 个种子。`)}`);
-  out.push("", t("## What the size results support", "## 尺寸结果支持什么"), "", `| ${t("Blocks", "块数")} | ${t("Refitted rule", "重新拟合的规则")} | ${t("Deferral", "让步")} | ${t("Planned tests", "计划检验")} | ${t("Bottom fifth at 500", "最低五分之一，500 下")} | ${t("Fitted at 500", "拟合，500 下")} |`, "|---|---|---|---|---|---|");
+  const wo = windowSpread(WINDOW_ROWS, "own");
+  const wf = windowSpread(WINDOW_ROWS, "fitted");
+  out.push("", tb(WINDOW_TEXT), "", `| ${t("Seeds", "种子")} | ${t("h_FF 7 at 300, 400, 500", "h_FF 7，300、400、500")} | ${t("h_FF 6–8 at 300, 400, 500", "h_FF 6–8，300、400、500")} |`, "|---|---|---|");
+  for (const w of WINDOW_ROWS) out.push(`| ${w.seeds[0]}–${w.seeds[1]} | ${w.own.rows.map((r) => r.join("/")).join(", ")} | ${w.fitted.rows.map((r) => r.join("/")).join(", ")} |`);
+  out.push(`| ${t("All", "合计")} | ${wo.map((x) => `${x.won}/${x.lost}`).join(", ")} | ${wf.map((x) => `${x.won}/${x.lost}`).join(", ")} |`);
+  out.push("", `<a id="sizes"></a>`, t("## What the size results support", "## 尺寸结果支持什么"), "", `| ${t("Blocks", "块数")} | ${t("Refitted rule", "重新拟合的规则")} | ${t("Deferral", "让步")} | ${t("Planned tests", "计划检验")} | ${t("Bottom fifth at 500", "最低五分之一，500 下")} | ${t("Fitted at 500", "拟合，500 下")} |`, "|---|---|---|---|---|---|");
   for (const r of sizeSummary()) out.push(`| ${r.blocks} | ${cell(tb(ruleLabel(r.rule)))} | h_FF ${ffSetLabel(r.tested)} | ${r.tests.map((x) => `${x.budget}: ${x.won}/${x.lost}`).join(", ")} | ${r.bottom.row.threeOnly}/${r.bottom.row.ruleOnly} (${r.bottom.own.threeOnly}/${r.bottom.own.ruleOnly}) | ${r.fitted.row.threeOnly}/${r.fitted.row.ruleOnly} (${r.fitted.own.threeOnly}/${r.fitted.own.ruleOnly}) |`);
   out.push("", tb(SIZES_TEXT));
   const clashes = ledgerClashes();
-  out.push("", t("## Seed ledger", "## 种子台账"), "", tb(LEDGER_TEXT), "", `| ${t("Seeds", "种子")} | ${t("Blocks", "块数")} | ${t("Use", "用途")} | ${t("Range", "种子段")} |`, "|---|---|---|---|");
+  out.push("", `<a id="ledger"></a>`, t("## Seed ledger", "## 种子台账"), "", tb(LEDGER_TEXT), "", `| ${t("Seeds", "种子")} | ${t("Blocks", "块数")} | ${t("Use", "用途")} | ${t("Range", "种子段")} |`, "|---|---|---|---|");
   for (const x of SEED_LEDGER) out.push(`| ${x.seeds[0]}–${x.seeds[1]} | ${x.blocks.join(", ")} | ${tb(LEDGER_KIND[x.kind])} | ${cell(tb(x.label))} |`);
   out.push("", clashes.length ? t(`Planned tests that reuse earlier seeds on the same size: ${clashes.map((c) => `${c.id} (${c.earlier})`).join(", ")}.`, `在同一尺寸上重复使用早先种子的计划检验：${clashes.map((c) => `${c.id}（${c.earlier}）`).join("、")}。`) : t("No planned test reuses a seed used earlier on the same tower size.", "没有任何计划检验重复使用同一尺寸上早先用过的种子。"));
   out.push("", tb(RUNS_TEXT), "", `| ${t("Planned test", "计划检验")} | + / − | ${t("Runs (expected)", "游程（期望）")} | ${t("p (few runs)", "p（游程少）")} |`, "|---|---|---|---|");
@@ -216,8 +222,8 @@ export function studyMarkdown(t: Tr = (en) => en): string {
     const rt = runsTest(r.order);
     out.push(`| ${cell(tb(ORDER_LABEL[r.id]))} | ${r.won} / ${r.lost} | ${rt.runs} (${round(rt.expected, 1)}) | ${round(rt.pFew, 2)} |`);
   }
-  out.push("", t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
-  out.push("", t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
+  out.push("", `<a id="next"></a>`, t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
+  out.push("", `<a id="habits"></a>`, t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
 }
 
@@ -262,6 +268,23 @@ const FIXED_TEXT: Text = {
   en: "That look moved two things at once, the rule and the set. Holding the rule and prior at their tested 180-seed fit and refitting only the set, on 500 newer fresh towers, changes one factor at a time.",
   zh: "那次观察同时改变了两样东西：规则和集合。把规则和先验固定在已检验的 180 种子拟合上，只重新拟合集合，并在另外 500 座新塔上观察，就是一次只改变一个因素。",
 };
+
+const WINDOW_TEXT: Text = {
+  en: "Many steps above rested on one look of 500 fresh towers. How much does such a look move? The tested set and the 180-seed fitted set, against the same rule, on six more windows of 500:",
+  zh: "上面许多步骤都依据一次 500 座新塔的观察。这样的观察会变动多少？已检验的集合和 180 种子拟合的集合，对同一条规则，在另外六个各 500 座塔的窗口上：",
+};
+
+/** The page's sections after the decisions, in order: anchor id and heading. */
+const STUDY_SECTIONS: { id: string; title: Text; md?: Text }[] = [
+  { id: "alpha", title: { en: "How the α was spent", zh: "α 是怎样花掉的" } },
+  { id: "aware", title: { en: "The budget-aware estimate", zh: "随预算规则的估计" }, md: { en: "The budget-aware estimate (not a test)", zh: "随预算规则的估计（不是检验）" } },
+  { id: "open", title: { en: "An open question: other tower sizes", zh: "一个开放问题：其他积木塔尺寸" } },
+  { id: "sizes", title: { en: "What the size results support", zh: "尺寸结果支持什么" } },
+  { id: "ledger", title: { en: "Seed ledger", zh: "种子台账" } },
+  { id: "next", title: { en: "What to test next", zh: "接下来检验什么" } },
+  { id: "habits", title: { en: "Habits worth keeping", zh: "值得保留的习惯" } },
+];
+const sectionTitle = (id: string) => STUDY_SECTIONS.find((x) => x.id === id)!;
 
 const LOWEND_TEXT: Text = {
   en: "With 1,000 training seeds the fixed-rule set reached down to h_FF 4–7 and beat h_FF = 7 alone. Where did the extra wins come from? Split by starting h_FF on the same towers:",
@@ -402,9 +425,30 @@ export function StudyPage() {
           "每张表中，挽救 (rescued) 计的是规则的选择在预算内解出、而先验的选择没有解出的积木塔；损失 (lost) 计的是相反的情况。两者都解出或都没解出的塔不能说明哪个选择更好，所以精确符号检验 (exact sign test) 只用这两个计数。标为探索性或估计的行不是检验：它们为之后的检验确定规模或提出想法。",
         )}
       </p>
+      <nav className="rounded-[3px] border border-line p-3" aria-label={t("Contents", "目录")} data-study-toc={decisions.length + STUDY_SECTIONS.length}>
+        <p className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Contents", "目录")}</p>
+        <ol className="mt-1 grid gap-x-6 gap-y-0.5 text-[13px] sm:grid-cols-2">
+          {decisions.map((d, i) => (
+            <li key={d.id}>
+              <a href={`#decision-${i + 1}`} className="hover:text-accent hover:underline">
+                <span className="mr-1 font-mono text-[11px] text-muted">{i + 1}.</span>
+                {tb(d.title)}
+              </a>
+            </li>
+          ))}
+          {STUDY_SECTIONS.map((x) => (
+            <li key={x.id}>
+              <a href={`#${x.id}`} className="hover:text-accent hover:underline">
+                <span className="mr-1 font-mono text-[11px] text-muted">·</span>
+                {tb(x.title)}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
       <ol className="space-y-6">
         {decisions.map((d, i) => (
-          <li key={d.id} className="space-y-2 border-l border-line pl-4" data-study-decision={d.id}>
+          <li key={d.id} id={`decision-${i + 1}`} className="scroll-mt-20 space-y-2 border-l border-line pl-4" data-study-decision={d.id}>
             <h2 className="font-serif text-xl text-fg">
               <span className="mr-2 font-mono text-[12px] text-muted">{i + 1}.</span>
               {tb(d.title)}
@@ -457,11 +501,11 @@ export function StudyPage() {
           </li>
         ))}
       </ol>
-      <section className="space-y-2" data-study-alpha>
+      <section className="scroll-mt-20 space-y-2" id="alpha" data-study-alpha>
         <h2 className="font-serif text-xl text-fg">{t("How the α was spent", "α 是怎样花掉的")}</h2>
         <AlphaChart />
       </section>
-      <section className="space-y-2" data-study-aware>
+      <section className="scroll-mt-20 space-y-2" id="aware" data-study-aware>
         <h2 className="font-serif text-xl text-fg">{t("The budget-aware estimate", "随预算规则的估计")}</h2>
         <p className="max-w-3xl text-[13.5px]">
           {t(
@@ -471,7 +515,7 @@ export function StudyPage() {
         </p>
         <AwareTable rows={AWARE_ROWS} />
       </section>
-      <section className="space-y-2" data-study-open>
+      <section className="scroll-mt-20 space-y-2" id="open" data-study-open>
         <h2 className="font-serif text-xl text-fg">{t("An open question: other tower sizes", "一个开放问题：其他积木塔尺寸")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(OPEN_TEXT)}</p>
         <SizeByFFView byFF={SIZE_LOOK_BYFF} />
@@ -496,25 +540,27 @@ export function StudyPage() {
         </div>
         <p className="max-w-3xl text-[13.5px]">{tb(LOWEND_TEXT)}</p>
         <LowEndSplitView />
+        <p className="max-w-3xl text-[13.5px]">{tb(WINDOW_TEXT)}</p>
+        <WindowSpreadView rows={WINDOW_ROWS} />
       </section>
-      <section className="space-y-2" data-study-sizes>
+      <section className="scroll-mt-20 space-y-2" id="sizes" data-study-sizes>
         <h2 className="font-serif text-xl text-fg">{t("What the size results support", "尺寸结果支持什么")}</h2>
         <SizesSummaryView />
       </section>
-      <section className="space-y-2" data-study-ledger>
+      <section className="scroll-mt-20 space-y-2" id="ledger" data-study-ledger>
         <h2 className="font-serif text-xl text-fg">{t("Seed ledger", "种子台账")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(LEDGER_TEXT)}</p>
         <SeedLedgerView />
         <p className="max-w-3xl text-[13.5px]">{tb(RUNS_TEXT)}</p>
         <RunsView rows={RUNS_ROWS} />
       </section>
-      <section className="space-y-2" data-study-next>
+      <section className="scroll-mt-20 space-y-2" id="next" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(NEXT_TEXT)}</p>
         <NextTestView />
       </section>
-      <section className="space-y-2">
-        <h2 className="font-serif text-xl text-fg">{t("Habits worth keeping", "值得保留的习惯")}</h2>
+      <section className="scroll-mt-20 space-y-2" id="habits">
+        <h2 className="font-serif text-xl text-fg">{tb(sectionTitle("habits").title)}</h2>
         <ul className="max-w-3xl list-disc space-y-1 pl-5 text-[13.5px]">
           {HABITS.map((h) => (
             <li key={h.en}>{tb(h)}</li>

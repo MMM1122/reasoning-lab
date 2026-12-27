@@ -2744,6 +2744,103 @@ export function LowEndSplitView() {
   );
 }
 
+type WindowRow = { seeds: [number, number]; own: { deferTowers: number; differ: number; rows: [number, number][] }; fitted: { deferTowers: number; differ: number; rows: [number, number][] } };
+export type WindowPrediction = "win" | "tie" | "lose";
+/** The tested set's result at the smallest budget in one window. */
+export const windowOutcome = (w: WindowRow): WindowPrediction => (w.own.rows[0][0] > w.own.rows[0][1] ? "win" : w.own.rows[0][0] < w.own.rows[0][1] ? "lose" : "tie");
+/** Pooled counts and the spread of the net (deferring-only minus rule-only) over windows, per budget, for one set. */
+export function windowSpread(rows: WindowRow[], key: "own" | "fitted") {
+  return BOTTOM_LOOK_BUDGETS.map((budget, i) => {
+    const nets = rows.map((w) => w[key].rows[i][0] - w[key].rows[i][1]);
+    return { budget, won: rows.reduce((a, w) => a + w[key].rows[i][0], 0), lost: rows.reduce((a, w) => a + w[key].rows[i][1], 0), min: Math.min(...nets), max: Math.max(...nets), losing: nets.filter((n) => n < 0).length };
+  });
+}
+
+/** The same two sets scored on several disjoint windows of fresh towers: how far one 500-tower look can swing. */
+export function WindowSpreadView({ rows, prediction }: { rows: WindowRow[]; prediction?: WindowPrediction }) {
+  const { t } = useT();
+  const own = windowSpread(rows, "own");
+  const fit = windowSpread(rows, "fitted");
+  const single = rows.length === 1;
+  const ok = prediction === undefined || (single && windowOutcome(rows[0]) === prediction);
+  const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+  const cells = (xs: [number, number][]) =>
+    xs.map((r, i) => (
+      <td key={i} className={`whitespace-nowrap py-1 pr-2 text-right font-mono ${r[0] > r[1] ? "text-solution" : r[0] < r[1] ? "text-warn" : ""}`}>
+        {r[0]} / {r[1]}
+      </td>
+    ));
+  return (
+    <div className="space-y-1" data-windows={rows.map((w) => `${w.seeds[0]}:${w.own.rows[0].join("/")}`).join("|")} data-windows-pooled={`${own.map((x) => `${x.won}/${x.lost}`).join(",")}|${fit.map((x) => `${x.won}/${x.lost}`).join(",")}`}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[26rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Seeds", "种子")}</th>
+              <th className="py-1 pr-2 font-normal">{t("Defer at h_FF", "让步的 h_FF")}</th>
+              {BOTTOM_LOOK_BUDGETS.map((b) => (
+                <th key={b} className="py-1 pr-2 text-right font-normal">
+                  {b}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.flatMap((w) => [
+              <tr key={`${w.seeds[0]}-own`} className="align-baseline" data-window-row={`${w.seeds[0]}-own`}>
+                <td className="whitespace-nowrap py-1 pr-2 font-mono text-[11.5px]">
+                  {w.seeds[0]}–{w.seeds[1]}
+                </td>
+                <td className="py-1 pr-2">
+                  <span className="font-mono">7</span> <span className="text-muted">{t("tested", "已检验")}</span>
+                </td>
+                {cells(w.own.rows)}
+              </tr>,
+              <tr key={`${w.seeds[0]}-fit`} className="border-b border-line/50 align-baseline" data-window-row={`${w.seeds[0]}-fitted`}>
+                <td />
+                <td className="py-1 pr-2">
+                  <span className="font-mono">6–8</span> <span className="text-muted">{t("fitted on 180", "在 180 上拟合")}</span>
+                </td>
+                {cells(w.fitted.rows)}
+              </tr>,
+            ])}
+            {!single && (
+              <tr className="border-t border-line font-medium" data-window-row="pooled">
+                <td className="py-1 pr-2">{t("All", "合计")}</td>
+                <td className="py-1 pr-2 font-mono text-muted">
+                  <span className="block">7</span>
+                  <span className="block">6–8</span>
+                </td>
+                {own.map((x, i) => (
+                  <td key={x.budget} className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                    <span className="block">
+                      {x.won}/{x.lost}
+                    </span>
+                    <span className="block">
+                      {fit[i].won}/{fit[i].lost}
+                    </span>
+                  </td>
+                ))}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className={ok ? "text-xs" : "text-xs text-warn"}>
+        {single
+          ? t(
+              `On this window of ${rows[0].seeds[1] - rows[0].seeds[0] + 1} fresh towers, deferring at h_FF = 7 alone ${windowOutcome(rows[0]) === "win" ? "beats" : windowOutcome(rows[0]) === "lose" ? "loses to" : "ties"} the rule at ${BOTTOM_LOOK_BUDGETS[0]} (${rows[0].own.rows[0].join("/")})${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."} The walkthrough page shows all six windows side by side.`,
+              `在这一窗口的 ${rows[0].seeds[1] - rows[0].seeds[0] + 1} 座新塔上，只在 h_FF = 7 让步在 ${BOTTOM_LOOK_BUDGETS[0]} 下${windowOutcome(rows[0]) === "win" ? "胜过" : windowOutcome(rows[0]) === "lose" ? "输给" : "打平"}规则（${rows[0].own.rows[0].join("/")}）${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}演练页并列展示全部六个窗口。`,
+            )
+          : t(
+              `The same two sets, the same rule, ${rows.length} windows of ${rows[0].seeds[1] - rows[0].seeds[0] + 1} fresh towers. At ${own[0].budget} the tested set's net ranged from ${signed(own[0].min)} to ${signed(own[0].max)} and it lost on ${own[0].losing} of ${rows.length} windows; pooled it went ${own[0].won}/${own[0].lost}. At ${own[2].budget}, the budget it was tested at, it ranged from ${signed(own[2].min)} to ${signed(own[2].max)} and pooled ${own[2].won}/${own[2].lost}. The 180-seed fitted set ranged from ${signed(fit[0].min)} to ${signed(fit[0].max)} at ${fit[0].budget}, beat the rule on ${rows.length - fit[0].losing - rows.filter((w) => w.fitted.rows[0][0] === w.fitted.rows[0][1]).length} of ${rows.length} windows there, and pooled ${fit[0].won}/${fit[0].lost}. One window of 500 towers can point either way; the earlier looks that rested on one window are suggestions, not findings. Exploratory.`,
+              `同样的两个集合、同样的规则，${rows.length} 个各含 ${rows[0].seeds[1] - rows[0].seeds[0] + 1} 座新塔的窗口。在 ${own[0].budget} 下，已检验集合的净胜从 ${signed(own[0].min)} 到 ${signed(own[0].max)} 不等，在 ${rows.length} 个窗口中输了 ${own[0].losing} 个；合计为 ${own[0].won}/${own[0].lost}。在它被检验时的预算 ${own[2].budget} 下，从 ${signed(own[2].min)} 到 ${signed(own[2].max)}，合计 ${own[2].won}/${own[2].lost}。180 种子拟合的集合在 ${fit[0].budget} 下从 ${signed(fit[0].min)} 到 ${signed(fit[0].max)}，在 ${rows.length} 个窗口中胜过规则 ${rows.length - fit[0].losing - rows.filter((w) => w.fitted.rows[0][0] === w.fitted.rows[0][1]).length} 个，合计 ${fit[0].won}/${fit[0].lost}。一个 500 座塔的窗口可能指向任一方向；此前只依据一个窗口的观察是提示，而不是发现。探索性。`,
+            )}
+      </p>
+    </div>
+  );
+}
+
 /** One row per tower size: its refitted rule, its tested deferral set, its planned tests and the two size-free attempts at the largest budget. */
 export function sizeSummary() {
   return [7, 8, 9, 10].map((blocks) => {

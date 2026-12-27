@@ -782,4 +782,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The sign test's p-value assumes the towers it counts are independent of one another.", "符号检验的 p 值假设它所计数的塔彼此独立。"),
     misconception: B("A check that finds no problem proves the assumption it checks.", "一个没有发现问题的检查就证明了它所检查的假设。"),
   },
+  {
+    id: "meta-reasoning-32",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "failure"],
+    prompt: B(
+      "Deferring at h_FF = 7 alone was scored against the same rule at budget 300 on six disjoint windows of 500 fresh 10-block towers. Its net (wins minus losses) ranged from −7 to +3, and it lost on two windows. Pooled over all 3,000 towers it went 19 to 19. A student had seen only the window where it went 1 to 8. What should the student have concluded from that one window?",
+      "在六个互不重叠、各含 500 座新的 10 块积木塔的窗口上，以预算 300 把只在 h_FF = 7 让步与同一条规则比较。它的净胜（胜减负）从 −7 到 +3 不等，在两个窗口上输了。在全部 3,000 座塔上合计为 19 对 19。一名学生只看到了它 1 对 8 的那个窗口。这名学生应当从这一个窗口得出什么结论？",
+    ),
+    options: [
+      B("Little: with only 3 to 11 decisive towers per window, a single window can land far from the pooled result, so it can suggest a question but not settle one", "很少：每个窗口只有 3 到 11 座决定性的塔，单个窗口可能离合计结果很远，所以它可以提出问题，但不能解决问题"),
+      B("That deferring at h_FF = 7 is harmful at 300, since 1 to 8 is a large loss", "在 300 下在 h_FF = 7 让步是有害的，因为 1 对 8 是很大的损失"),
+      B("That the rule must have been fitted badly on that window", "规则一定是在那个窗口上拟合得不好"),
+      B("That the planned test at 500 must have been a false positive", "在 500 下的计划检验一定是假阳性"),
+    ],
+    answer: 0,
+    why: B(
+      "Each window had only 3 to 11 towers where the two choices differed in outcome at 300, so the count moves a lot from window to window by chance alone. A single 500-tower look is a pilot: it can suggest a planned test, but its result can sit far from what more towers show. Here the pooled 3,000 towers were even at 300.",
+      "在 300 下，每个窗口中两种选择结果不同的塔只有 3 到 11 座，所以仅凭随机性，计数在窗口之间就会大幅变动。单次 500 座塔的观察只是预实验：它可以提出计划检验，但其结果可能离更多塔所显示的相差很远。这里 3,000 座塔的合计在 300 下持平。",
+    ),
+    whyNot: B(
+      "A loss of 1 to 8 on nine decisive towers is the kind of swing chance produces; the other windows and the pooled count disagree with it. The rule was fitted on training seeds 1–180 and is the same in every window. And the planned test was at budget 500, where the pooled windows went 36 to 8; a different budget's window says nothing about it.",
+      "在九座决定性的塔上 1 对 8 的损失正是随机性会产生的那种波动；其他窗口和合计都与它不符。规则是在训练种子 1–180 上拟合的，在每个窗口中都一样。计划检验是在预算 500 下做的，那里各窗口合计为 36 对 8；另一个预算下的窗口对它说明不了什么。",
+    ),
+    assumption: B("A count based on few decisive cases varies a great deal from sample to sample.", "依据很少决定性情况的计数在样本之间变化很大。"),
+    misconception: B("A large loss in one small sample is strong evidence of harm.", "一个小样本中的大损失是有害的有力证据。"),
+  },
 ];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEED_LEDGER, SEQUENTIAL_STOP, ledgerClashes, ledgerTotals, type LedgerEntry } from "@/data/seedLedger";
-import { IMPROVED_TESTS, PREREG_PLANS, VARIANT_TESTS } from "@/data/findings";
+import { IMPROVED_TESTS, PREREG_PLANS, VARIANT_TESTS, WINDOW_ROWS } from "@/data/findings";
 import { FIXED_RULE_TEST, GROWTH_TEST } from "@/lib/algorithms/portfolio";
 
 describe("the seed ledger", () => {
@@ -10,7 +10,8 @@ describe("the seed ledger", () => {
     const used = SEED_LEDGER.filter((x) => x.kind !== "train");
     expect(used[0].seeds[0]).toBe(181);
     expect(used.slice(1).filter((x, i) => x.seeds[0] !== used[i].seeds[1] + 1)).toEqual([]);
-    expect(used[used.length - 1].seeds).toEqual(FIXED_RULE_TEST);
+    expect(used[used.length - 2].seeds).toEqual(FIXED_RULE_TEST);
+    expect(used[used.length - 1].seeds).toEqual([WINDOW_ROWS[0].seeds[0], WINDOW_ROWS[WINDOW_ROWS.length - 1].seeds[1]]);
     expect(SEED_LEDGER.find((x) => x.id === "growth")!.seeds).toEqual(GROWTH_TEST);
     expect(SEQUENTIAL_STOP).toBe(1532);
   });
@@ -41,7 +42,7 @@ describe("the seed ledger", () => {
       [7, 180, 3000, 1450],
       [8, 180, 7000, 26712],
       [9, 180, 3000, 2400],
-      [10, 1000, 3000, 2200],
+      [10, 1000, 6000, 2200],
     ]);
   });
 });
