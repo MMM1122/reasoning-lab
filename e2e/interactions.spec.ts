@@ -3143,6 +3143,36 @@ test("the Logic Lab shows the satisfiability phase transition of random 3-SAT, w
   await expect(charts.nth(1)).toHaveAccessibleName("DPLL decisions by clause-to-variable ratio");
 });
 
+test("the Logic Lab runs WalkSAT on the phase-transition formulas: noise escapes local minima, and failure proves nothing", async ({ page }) => {
+  await page.goto("/logic");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const ws = page.locator("[data-walksat]");
+  await expect(ws.locator("[data-walk-table]")).toHaveCount(0);
+  await ws.getByRole("button", { name: "About 10: without noise it often gets stuck" }).click();
+  await ws.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ws.getByText(/^Correct\./)).toBeVisible();
+  await expect(ws.locator("[data-walk-table]")).toHaveAttribute("data-walk-table", "2:30|30,30,30,30;2.5:30|27,30,30,30;3:30|23,30,30,30;3.5:30|14,30,30,30;4:23|10,23,23,23;4.5:10|0,9,10,10;5:2|0,2,2,2;5.5:1|0,1,1,1;6:0|0,0,0,0;6.5:0|0,0,0,0;7:0|0,0,0,0");
+  await expect(ws.locator("[data-walk-note]")).toContainText("Of the 156 satisfiable formulas, greedy WalkSAT (p = 0) misses 52; with p = 0.2 it misses 1");
+  const run = ws.locator("[data-walk-run]");
+  await expect(run).toHaveAttribute("data-walk-run", "4.5|1|0.5|394|sat");
+  await expect(run).toContainText("WalkSAT found a model of these 180 clauses after 394 flips");
+  await run.getByLabel("m / n").selectOption("6");
+  await expect(run).toHaveAttribute("data-walk-run", "6|1|0.5|no|unsat");
+  await expect(run).toContainText("DPLL says this formula is unsatisfiable");
+  await run.getByLabel("m / n").selectOption("4");
+  await run.getByLabel("noise").selectOption("0");
+  await run.getByLabel("formula (seed)").selectOption("3");
+  await expect(run).toHaveAttribute("data-walk-run", "4|3|0|no|sat");
+  await expect(run).toContainText("satisfiable, so WalkSAT missed a model that exists");
+  await run.getByLabel("noise").selectOption("0.5");
+  await expect(run).toHaveAttribute("data-walk-run", "4|3|0.5|1737|sat");
+  const charts = ws.locator("svg.recharts-surface[tabindex='0']");
+  await expect(charts).toHaveCount(2);
+  await expect(charts.nth(0)).toHaveAccessibleName("Formulas WalkSAT solves by clause-to-variable ratio");
+  await expect(charts.nth(1)).toHaveAccessibleName("False clauses during one WalkSAT run");
+});
+
 test("the Logic Lab proves entailment by resolution refutation and compares it with model checking", async ({ page }) => {
   await page.goto("/logic");
   await page.getByRole("button", { name: "Resolution proofs" }).click();

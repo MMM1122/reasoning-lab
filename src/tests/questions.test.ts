@@ -39,6 +39,7 @@ import { laplaceEstimate, mlEstimate } from "@/lib/algorithms/bnLearn";
 import { phaseCell } from "@/lib/algorithms/satPhase";
 import { effectiveBranching } from "@/lib/algorithms/puzzle8";
 import { senseUpdate } from "@/lib/algorithms/localize";
+import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
@@ -259,6 +260,13 @@ describe("question bank", () => {
       expect(cells[1]).toBeGreaterThan(cells[0]);
       expect(cells[1]).toBeGreaterThan(cells[2]);
       expect(ans("logic-12")).toBe(0);
+    });
+    it("logic-13: the lab's numbers behind the WalkSAT failure answer", () => {
+      const at = (r: number) => WALK_RECORDED.find((c) => c.ratio === r)!;
+      expect(at(4).satisfiable - at(4).solved[0]).toBe(13);
+      expect([at(4.5).satisfiable, at(4.5).solved[1]]).toEqual([10, 9]);
+      expect(WALK_RECORDED.filter((c) => c.ratio >= 6).every((c) => c.satisfiable === 0 && c.solved.every((x) => x === 0))).toBe(true);
+      expect(ans("logic-13")).toBe(1);
     });
     it("logic-11: the shortest resolution refutation takes three steps", () => {
       // P = 1, Q = 2, R = 3

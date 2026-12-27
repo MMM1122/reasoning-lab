@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
+import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
+import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { PREDICT_RATIOS } from "@/labs/logic/PhaseTransition";
 import { dpll, random3Sat, satisfies } from "@/lib/algorithms/sat";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold, outcomeLevels, linearShare, elicitedUtility, allaisChoices } from "@/lib/algorithms/decision";
@@ -804,4 +806,43 @@ describe("histogram-filter localisation", () => {
     expect(end).toEqual(["0.145", "0.405", "0.765"]);
     expect(localizeAccuracy(0.95)[0]).toBeCloseTo(0.153, 3);
   }, 30000);
+});
+
+describe("WalkSAT", () => {
+  it("every model it reports satisfies the formula, and it agrees with DPLL whenever it finds one", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const f = random3Sat(20, 80, seed);
+      const r = walksat(20, f, { seed, maxFlips: 5000 });
+      if (r.sat) {
+        expect(satisfies(r.model, f)).toBe(true);
+        expect(dpll(20, f).sat).toBe(true);
+      }
+      expect(r.flips).toBeLessThanOrEqual(5000);
+    }
+  });
+  it("never claims a model for an unsatisfiable formula, and uses the whole budget", () => {
+    // x1 and ¬x1 forced through two clauses each
+    const f = [[1, 2], [1, -2], [-1, 3], [-1, -3]];
+    expect(dpll(3, f).sat).toBe(false);
+    for (const noise of [0, 0.5, 1]) {
+      const r = walksat(3, f, { seed: 7, noise, maxFlips: 300 });
+      expect(r.sat).toBe(false);
+      expect(r.flips).toBe(300);
+    }
+  });
+  it("is reproducible per seed, and its trace counts the false clauses", () => {
+    const f = random3Sat(40, 160, 1);
+    const a = walksat(40, f, { seed: 1000, traceLimit: 50 });
+    const b = walksat(40, f, { seed: 1000, traceLimit: 50 });
+    expect(a).toEqual(b);
+    expect([a.sat, a.flips]).toEqual([true, 107]);
+    expect(a.trace.slice(0, 5)).toEqual([26, 25, 22, 19, 17]);
+    expect(a.trace).toHaveLength(50);
+    // a freebie never makes more clauses false: the count changes by at most the clauses one variable appears in
+    for (let i = 1; i < a.trace.length; i++) expect(Math.abs(a.trace[i] - a.trace[i - 1])).toBeLessThanOrEqual(f.length);
+  });
+  it("the recorded table for n = 40 is what walkTable computes", () => {
+    expect(walkTable()).toEqual(WALK_RECORDED);
+    expect(walkCell(4, WALK_N, 30, [0.5]).solved).toEqual([23]);
+  }, 180000);
 });

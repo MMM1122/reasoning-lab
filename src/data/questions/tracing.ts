@@ -602,6 +602,33 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The problems are uniform random 3-SAT; structured problems from planning or verification need not follow this pattern.", "问题是均匀随机的 3-SAT；来自规划或验证的结构化问题不一定遵循这种模式。"),
     misconception: B("More constraints always mean a harder problem. Past the crossover, extra clauses make DPLL's job easier, because contradictions appear sooner.", "约束越多问题总是越难。越过分界之后，更多的子句反而让 DPLL 更轻松，因为矛盾出现得更早。"),
   },
+  {
+    id: "logic-13",
+    module: "logic",
+    kind: "mcq",
+    tags: ["failure"],
+    prompt: B(
+      "WalkSAT runs for 1,000,000 flips on a 3-SAT formula and never finds a model. What can you conclude?",
+      "WalkSAT 在一个 3-SAT 公式上翻转了 1,000,000 次，始终没有找到模型。你能得出什么结论？",
+    ),
+    options: [
+      B("The formula is unsatisfiable", "这个公式不可满足"),
+      B("Nothing certain: it may be unsatisfiable, or satisfiable with a model the walk has not reached; a complete method such as DPLL can settle it", "不能确定：它可能不可满足，也可能可满足但游走还没到达模型；像 DPLL 这样的完备方法才能确定"),
+      B("The formula is satisfiable, because WalkSAT only fails on hard satisfiable formulas", "这个公式可满足，因为 WalkSAT 只在难的可满足公式上失败"),
+      B("It would succeed with noise p = 1, since a pure random walk visits every assignment", "用噪声 p = 1 就会成功，因为纯随机游走会访问每个赋值"),
+    ],
+    answer: 1,
+    why: B(
+      "WalkSAT is incomplete: it searches for a model and stops when it finds one, but it keeps no record that could rule models out, so running out of flips looks the same whether a model exists or not. In the Logic Lab, every formula from ratio 6 up (all unsatisfiable by DPLL) and one satisfiable formula at ratio 4.5 with p = 0.2 end the same way: 10,000 flips, no model.",
+      "WalkSAT 是不完备的：它寻找模型，找到就停，但它不保留任何能排除模型的记录，所以用完翻转次数时，无论模型是否存在，看起来都一样。在逻辑实验室中，比值 6 以上的每个公式（DPLL 判定全部不可满足）和比值 4.5、p = 0.2 时的一个可满足公式，结局都一样：10,000 次翻转，没有模型。",
+    ),
+    whyNot: B(
+      "Unsatisfiable does not follow: a satisfiable formula can be missed, as greedy WalkSAT (p = 0) misses 13 of 23 at ratio 4 in the lab. Satisfiable does not follow either: on an unsatisfiable formula WalkSAT fails every time. With p = 1 the walk ignores which flips help, so it is slower, and a random walk over 2ⁿ assignments can need far more than a million steps; it still could not prove that no model exists.",
+      "推不出不可满足：可满足的公式也可能被错过，例如实验室中比值 4 时贪心的 WalkSAT（p = 0）在 23 个中错过 13 个。也推不出可满足：在不可满足的公式上 WalkSAT 每次都失败。p = 1 时游走不再看哪个翻转有帮助，所以更慢，在 2ⁿ 个赋值上的随机游走可能需要远超一百万步；而且它仍然无法证明不存在模型。",
+    ),
+    assumption: B("WalkSAT, like other local search, keeps only a current assignment and no proof of what it has ruled out.", "WalkSAT 和其他局部搜索一样，只保留当前赋值，不保留任何关于已排除部分的证明。"),
+    misconception: B("A long enough failed search proves there is no solution. That holds only for complete methods, which rule out the whole space; local search can say yes but never no.", "足够长的失败搜索就证明没有解。这只对完备方法成立，它们排除了整个空间；局部搜索只能回答“是”，永远不能回答“否”。"),
+  },
 
 
 

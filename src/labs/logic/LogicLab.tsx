@@ -5,6 +5,7 @@ import { takeReopen } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { ResolutionLab } from "./ResolutionLab";
 import { PhaseTransition } from "./PhaseTransition";
+import { WalkSat } from "./WalkSat";
 import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
@@ -325,6 +326,7 @@ export function LogicTabs() {
           <div className="space-y-6">
             <DpllLab />
             <PhaseTransition />
+            <WalkSat />
           </div>
         ) : tab === "res" ? <ResolutionLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
     </div>

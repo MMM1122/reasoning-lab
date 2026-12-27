@@ -7,6 +7,7 @@ import { ResolutionLab, ResolutionTable, ResolutionView } from "@/labs/logic/Res
 import { RESOLUTION_EXAMPLES } from "@/lib/algorithms/logic";
 import { PhaseTransition, PhaseView } from "@/labs/logic/PhaseTransition";
 import { phaseTransition } from "@/lib/algorithms/satPhase";
+import { WalkRun, WalkSat, WalkTable, WALK_RECORDED } from "@/labs/logic/WalkSat";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -66,4 +67,19 @@ describe("the satisfiability phase transition in Chinese mode", () => {
     expect(leftovers(view, new Set(["DPLL", "SAT"]))).toEqual([]);
     expect(view).toContain("最难的比值");
   });
+});
+
+describe("WalkSAT in Chinese mode", () => {
+  it("leaves no English outside parentheses except WalkSAT and DPLL", () => {
+    const keep = new Set(["WalkSAT", "DPLL"]);
+    const intro = visible(createElement(WalkSat));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("（噪声，noise）");
+    const table = visible(createElement(WalkTable, { rows: WALK_RECORDED }));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("在 156 个可满足的公式中，贪心的 WalkSAT（p = 0）漏掉 52 个；p = 0.2 时漏掉 1 个");
+    const run = visible(createElement(WalkRun));
+    expect(leftovers(run, keep)).toEqual([]);
+    expect(run).toContain("找到了这 180 个子句的模型");
+  }, 60000);
 });
