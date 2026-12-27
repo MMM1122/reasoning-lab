@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold } from "@/lib/algorithms/decision";
-import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, type NormalFormGame } from "@/lib/algorithms/games";
+import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, type NormalFormGame } from "@/lib/algorithms/games";
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary } from "@/lib/algorithms/hmm";
 import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
 import { australia, countSolutions, isSolution } from "@/lib/algorithms/csp";
@@ -249,6 +249,32 @@ describe("games: dominance and fictitious play", () => {
       expect(rowVal(fp[t].row)).toBeCloseTo(Math.max(...[0, 1, 2].map(rowVal)), 12);
     }
     expect(fp[0]).toMatchObject({ row: 0, col: 0 });
+  });
+  it("regret matching: average regret shrinks in every game, the average strategies reach equilibrium in zero-sum games but not in the cyclic game", () => {
+    expect(regretMatchingStrategy([1, -2, 3])).toEqual([0.25, 0, 0.75]);
+    expect(regretMatchingStrategy([0, -1])).toEqual([0.5, 0.5]);
+    // first rounds of Matching Pennies, by hand: both start on Heads; Row (wants to match) wins, so Tails' regret is −2 and Column's Tails +2
+    const p = regretMatching(GAMES.pennies, 2);
+    expect(p[0]).toMatchObject({ rowStrategy: [1, 0], colStrategy: [1, 0], rowRegret: [0, -2], colRegret: [0, 2] });
+    expect(p[1]).toMatchObject({ rowStrategy: [0.5, 0.5], colStrategy: [0, 1], rowRegret: [-1, -1], colRegret: [0, 2], rowFreq: [0.75, 0.25], colFreq: [0.5, 0.5] });
+    const dist = (g: NormalFormGame, n: number) => distanceToEquilibrium(g, regretMatching(g, n).at(-1)!);
+    expect(dist(GAMES.pennies, 5000)).toBeLessThan(0.01);
+    expect(dist(GAMES_3X3.rps, 5000)).toBeLessThan(0.01);
+    expect(dist(GAMES.prisoners, 5000)).toBeLessThan(0.001);
+    expect(dist(GAMES_3X3.cyclic, 5000).toFixed(3)).toBe("0.189");
+    for (const g of [GAMES.pennies, GAMES_3X3.rps, GAMES_3X3.cyclic]) {
+      const rm = regretMatching(g, 5000);
+      const avg = [99, 999, 4999].map((i) => Math.max(...averageRegret(rm[i])));
+      expect(avg[1]).toBeLessThan(avg[0]);
+      expect(avg[2]).toBeLessThan(avg[1]);
+      expect(avg[2]).toBeLessThan(0.015);
+      expect(gapToEquilibria(mixedNash(g), rm[4999])).toBe(distanceToEquilibrium(g, rm[4999]));
+      for (const r of rm.slice(0, 50)) {
+        expect(r.rowStrategy.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+        expect(r.colStrategy.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+      }
+    }
+    expect(Math.max(...averageRegret(regretMatching(GAMES_3X3.cyclic, 5000)[4999]))).toBeLessThan(0.002);
   });
 });
 

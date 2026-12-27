@@ -6,7 +6,7 @@ import { Predict } from "@/components/learning/Predict";
 import { selectClass } from "@/components/simulation/Controls";
 import { Slider } from "@/components/simulation/StatePanel";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
-import { GAMES, GAMES_3X3, distanceToEquilibrium, fictitiousPlay, iteratedElimination, mixedNash, type EliminationStep, type NormalFormGame } from "@/lib/algorithms/games";
+import { GAMES, GAMES_3X3, averageRegret, distanceToEquilibrium, fictitiousPlay, gapToEquilibria, iteratedElimination, mixedNash, regretMatching, type EliminationStep, type NormalFormGame } from "@/lib/algorithms/games";
 
 export const DYN_GAMES: Record<string, { game: NormalFormGame; name: [string, string] }> = {
   solvable: { game: GAMES_3X3.solvable, name: ["3 × 3, solvable by dominance", "3 × 3，可用占优求解"] },
@@ -32,12 +32,16 @@ export function DominanceLab() {
   const [step, setStep] = useState(0);
   const [elimRevealed, setElimRevealed] = useState(false);
   const [fpRevealed, setFpRevealed] = useState(false);
+  const [rmRevealed, setRmRevealed] = useState(false);
   const g = DYN_GAMES[id].game;
   const elim = useMemo(() => iteratedElimination(g), [g]);
   const solv = useMemo(() => iteratedElimination(GAMES_3X3.solvable), []);
   const solvCell = solv.rows.length === 1 && solv.cols.length === 1 ? solv.rows[0] : -1;
   const cyc = useMemo(() => fictitiousPlay(GAMES_3X3.cyclic, 5000), []);
   const cycDist = [999, 4999].map((i) => distanceToEquilibrium(GAMES_3X3.cyclic, cyc[i]));
+  const cycRm = useMemo(() => regretMatching(GAMES_3X3.cyclic, 5000), []);
+  const cycRmDist = distanceToEquilibrium(GAMES_3X3.cyclic, cycRm[4999]);
+  const cycRmRegret = Math.max(...averageRegret(cycRm[4999]));
   const shown = Math.min(step, elim.steps.length);
   return (
     <div className="space-y-4" data-dominance={id}>
@@ -107,6 +111,29 @@ export function DominanceLab() {
           onReveal={() => setFpRevealed(true)}
         />
         {fpRevealed && <FictitiousView id={id} />}
+      </div>
+      <div className="space-y-2 border-t border-line pt-3" data-dominance-rm>
+        <h3 className="font-medium">{t("Regret matching", "遗憾匹配（regret matching）")}</h3>
+        <p className="text-sm text-muted">
+          {t(
+            "An action's regret is how much better it would have done than what the player actually played, added up over the rounds. Regret matching plays each action with probability proportional to its positive regret, and uniformly when no regret is positive. Here both players use expected payoffs against the other's mix, so there is no sampling and every run is the same; both start with their first action, as in fictitious play.",
+            "一个动作的遗憾（regret）是：它本来会比玩家实际所出的好多少，逐轮累加。遗憾匹配按各动作正遗憾的比例出招；没有正遗憾时均匀出招。这里双方都用对对方混合策略的期望收益，不做抽样，因此每次运行都相同；双方和虚拟博弈一样从各自第一个动作开始。",
+          )}
+        </p>
+        <Predict
+          question={{ en: "In the same 3 × 3 cyclic game, regret matching drives each player's average regret towards zero. Does that bring its average strategies to the mixed equilibrium, closer than fictitious play gets?", zh: "在同一个 3 × 3 循环博弈中，遗憾匹配让每个玩家的平均遗憾趋于零。这会让它的平均策略到达混合均衡、比虚拟博弈更接近吗？" }}
+          options={[
+            { en: "Yes, no regret means equilibrium", zh: "会，没有遗憾就是均衡" },
+            { en: "No, it stays about as far away", zh: "不会，它离得差不多一样远" },
+          ]}
+          answer={cycRmDist > 0.05 ? 1 : 0}
+          explanation={{
+            en: `No. After 5,000 rounds the average regret is only ${cycRmRegret.toFixed(4)} per round, yet the average strategies are still ${cycRmDist.toFixed(2)} from the equilibrium (fictitious play: ${cycDist[1].toFixed(2)}). Average regret going to zero is what regret matching guarantees, in every game. In two-player zero-sum games that is enough to bring the average strategies to an equilibrium; in other games, like this one, it is not, and the strategies keep cycling.`,
+            zh: `不会。5,000 轮后平均遗憾只有每轮 ${cycRmRegret.toFixed(4)}，但平均策略离均衡仍有 ${cycRmDist.toFixed(2)}（虚拟博弈：${cycDist[1].toFixed(2)}）。遗憾匹配在任何博弈中保证的是平均遗憾趋于零。在两人零和博弈中，这足以让平均策略到达均衡；在其他博弈中（比如这个）则不够，策略会一直循环。`,
+          }}
+          onReveal={() => setRmRevealed(true)}
+        />
+        {rmRevealed && <RegretView id={id} />}
       </div>
     </div>
   );
@@ -196,6 +223,83 @@ export function FictitiousView({ id }: { id: string }) {
           `双方频率与最近均衡的最大差距：100 轮后 ${d[0].toFixed(3)}，1,000 轮后 ${d[1].toFixed(3)}，5,000 轮后 ${d[2].toFixed(3)}。支撑枚举找到的均衡：${eqs.map((e) => `(${e.p.map((x) => x.toFixed(2)).join(", ")}) 对 (${e.q.map((x) => x.toFixed(2)).join(", ")})`).join("；")}。`,
         )}
       </p>
+    </div>
+  );
+}
+
+const RM_TABLE_ROUNDS = 4;
+
+/** Regret matching against fictitious play on the selected game: the gap to the nearest equilibrium, and the first rounds' mixes and regrets. */
+export function RegretView({ id }: { id: string }) {
+  const { t } = useT();
+  const act = useAct();
+  const g = DYN_GAMES[id].game;
+  const eqs = useMemo(() => mixedNash(g), [g]);
+  const rm = useMemo(() => regretMatching(g, ROUNDS), [g]);
+  const fp = useMemo(() => fictitiousPlay(g, ROUNDS), [g]);
+  const data = useMemo(
+    () => rm.filter((r) => r.round % 10 === 0).map((r) => ({ round: r.round, rm: gapToEquilibria(eqs, r), fp: gapToEquilibria(eqs, fp[r.round - 1]) })),
+    [rm, fp, eqs],
+  );
+  const at = [99, 999, ROUNDS - 1];
+  const dRm = at.map((i) => gapToEquilibria(eqs, rm[i]));
+  const dFp = at.map((i) => gapToEquilibria(eqs, fp[i]));
+  const [regRow, regCol] = averageRegret(rm[ROUNDS - 1]);
+  const yMax = Math.max(0.05, ...data.map((d) => Math.max(d.rm, d.fp)));
+  const yStep = yMax > 0.4 ? 0.2 : yMax > 0.2 ? 0.1 : 0.05;
+  const yTicks = Array.from({ length: Math.ceil(yMax / yStep - 1e-9) + 1 }, (_, i) => Math.round(i * yStep * 100) / 100);
+  const vec = (xs: number[]) => `(${xs.map((x) => (Math.abs(x) < 5e-13 ? 0 : x).toFixed(2)).join(", ")})`;
+  return (
+    <div className="space-y-2">
+      <div className="h-56 border border-line bg-surface/50 p-2" data-rm-dist={dRm.map((x) => x.toFixed(3)).join("|")} data-rm-regret={Math.max(regRow, regCol).toFixed(4)}>
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 0 }} title={t("Distance to the nearest equilibrium: regret matching and fictitious play", "到最近均衡的距离：遗憾匹配与虚拟博弈")} desc={t(`For each round up to ${ROUNDS}, the largest gap between the players' average strategies and the nearest equilibrium, under regret matching and under fictitious play.` + CHART_KEYS.en, `前 ${ROUNDS} 轮中每一轮，双方平均策略与最近均衡的最大差距，分别在遗憾匹配和虚拟博弈下。` + CHART_KEYS.zh)}>
+            <CartesianGrid stroke="var(--border)" strokeDasharray="2 4" />
+            <XAxis dataKey="round" stroke="var(--muted)" fontSize={11} label={{ value: t("round", "轮"), position: "insideBottom", offset: -2, fill: "var(--muted)", fontSize: 11 }} />
+            <YAxis domain={[0, yTicks.at(-1)!]} ticks={yTicks} tickFormatter={(v: number) => v.toFixed(2)} stroke="var(--muted)" fontSize={11} />
+            <Tooltip {...tooltipStyle} formatter={(v) => (typeof v === "number" ? v.toFixed(3) : String(v))} />
+            <Legend wrapperStyle={{ fontSize: 11 }} itemSorter={null} />
+            <Line type="linear" dataKey="rm" name={t("regret matching", "遗憾匹配")} stroke={COLOURS[0]} strokeWidth={2} dot={false} />
+            <Line type="linear" dataKey="fp" name={t("fictitious play", "虚拟博弈")} stroke={COLOURS[1]} strokeWidth={2} dot={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="text-sm">
+        {t(
+          `Distance to the nearest equilibrium after 100, 1,000 and ${ROUNDS.toLocaleString("en")} rounds: regret matching ${dRm.map((x) => x.toFixed(3)).join(", ")}; fictitious play ${dFp.map((x) => x.toFixed(3)).join(", ")}. Average regret after ${ROUNDS.toLocaleString("en")} rounds: row ${regRow.toFixed(4)}, column ${regCol.toFixed(4)}.`,
+          `100、1,000 和 ${ROUNDS.toLocaleString("en")} 轮后到最近均衡的距离：遗憾匹配 ${dRm.map((x) => x.toFixed(3)).join("、")}；虚拟博弈 ${dFp.map((x) => x.toFixed(3)).join("、")}。${ROUNDS.toLocaleString("en")} 轮后的平均遗憾：行玩家 ${regRow.toFixed(4)}，列玩家 ${regCol.toFixed(4)}。`,
+        )}
+      </p>
+      <p className="text-xs text-muted" id={`rm-steps-${id}`}>
+        {t(
+          `The first ${RM_TABLE_ROUNDS} rounds. Mixes and regrets list the actions in order: row ${g.rowActions.join(", ")}; column ${g.colActions.join(", ")}. Each round's mix comes from the regrets after the round before.`,
+          `前 ${RM_TABLE_ROUNDS} 轮。混合策略与遗憾按动作顺序列出：行 ${g.rowActions.map(act).join("、")}；列 ${g.colActions.map(act).join("、")}。每轮的混合策略来自上一轮结束后的遗憾；遗憾列是该轮之后的值。`,
+        )}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="font-mono text-xs" data-rm-steps aria-describedby={`rm-steps-${id}`}>
+          <thead>
+            <tr className="text-muted">
+              <th className="whitespace-nowrap px-2 text-left font-normal">{t("round", "轮")}</th>
+              <th className="whitespace-nowrap px-2 text-left font-normal">{t("row's mix", "行玩家混合")}</th>
+              <th className="whitespace-nowrap px-2 text-left font-normal">{t("column's mix", "列玩家混合")}</th>
+              <th className="whitespace-nowrap px-2 text-left font-normal">{t("row's regrets after", "行玩家遗憾")}</th>
+              <th className="whitespace-nowrap px-2 text-left font-normal">{t("column's regrets after", "列玩家遗憾")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rm.slice(0, RM_TABLE_ROUNDS).map((r) => (
+              <tr key={r.round} className="border-t border-line">
+                <td className="px-2">{r.round}</td>
+                <td className="whitespace-nowrap px-2">{vec(r.rowStrategy)}</td>
+                <td className="whitespace-nowrap px-2">{vec(r.colStrategy)}</td>
+                <td className="whitespace-nowrap px-2">{vec(r.rowRegret)}</td>
+                <td className="whitespace-nowrap px-2">{vec(r.colRegret)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

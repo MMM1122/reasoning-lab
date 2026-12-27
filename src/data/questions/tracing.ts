@@ -382,6 +382,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Each player is rational and knows the other is, so actions removed in earlier rounds can be ignored in later ones.", "每个玩家都理性，并知道对方也理性，所以前几轮去掉的动作在后面可以不再考虑。"),
     misconception: B("A dominated action must be dominated from the start. C is not dominated in the full game (against B it is Column's best); it becomes dominated only after B is removed.", "劣势动作必须从一开始就是劣势的。C 在完整博弈中并非劣势（对 B 它是列玩家的最好选择）；只有去掉 B 之后它才成为劣势。"),
   },
+  {
+    id: "multi-agent-9",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0.001,
+    prompt: B(
+      "Matching Pennies: Row gets +1 when the coins match and −1 when they differ. Row uses regret matching, and its cumulative regrets are Heads 1, Tails 3. This round Column plays Heads with probability 0.8. Using expected payoffs against Column's mix, update Row's regrets. With what probability does Row play Heads next round?",
+      "猜硬币：硬币相同时行玩家得 +1，不同时得 −1。行玩家使用遗憾匹配，其累计遗憾为正面 1、反面 3。本轮列玩家以 0.8 的概率出正面。用对列玩家混合策略的期望收益更新行玩家的遗憾。下一轮行玩家出正面的概率是多少？",
+    ),
+    answer: 0.413,
+    why: B(
+      "This round Row mixes in proportion to its positive regrets: Heads 1 / 4 = 0.25, Tails 0.75. Against Column's mix, Heads is worth 0.8 · 1 + 0.2 · (−1) = 0.6 and Tails −0.6, so Row's mix is worth 0.25 · 0.6 + 0.75 · (−0.6) = −0.3. Each regret grows by its action's value minus the mix's: Heads 1 + 0.9 = 1.9, Tails 3 − 0.3 = 2.7. Next round Heads gets 1.9 / (1.9 + 2.7) = 1.9 / 4.6 ≈ 0.413.",
+      "本轮行玩家按正遗憾的比例混合：正面 1 / 4 = 0.25，反面 0.75。面对列玩家的混合策略，正面的价值为 0.8 · 1 + 0.2 · (−1) = 0.6，反面为 −0.6，所以行玩家混合策略的价值为 0.25 · 0.6 + 0.75 · (−0.6) = −0.3。每个遗憾增加其动作价值减去混合策略价值：正面 1 + 0.9 = 1.9，反面 3 − 0.3 = 2.7。下一轮正面的概率为 1.9 / (1.9 + 2.7) = 1.9 / 4.6 ≈ 0.413。",
+    ),
+    whyNot: B(
+      "0.25 is this round's probability, before the update. 1 is the best response to Column's mix (Heads, worth 0.6); regret matching moves towards it only gradually, because past regrets still count. 0.55 forgets to subtract the mix's value of −0.3 and adds the raw values 0.6 and −0.6 to the regrets.",
+      "0.25 是本轮、更新之前的概率。1 是对列玩家混合策略的最优回应（正面，价值 0.6）；遗憾匹配只会逐渐靠近它，因为过去的遗憾仍然计入。0.55 忘了减去混合策略的价值 −0.3，而把原始价值 0.6 和 −0.6 直接加到遗憾上。",
+    ),
+    assumption: B("Regrets are measured with expected payoffs against the other player's mix, and are cumulative: they are never reset between rounds.", "遗憾用对另一方混合策略的期望收益来衡量，并且是累计的：各轮之间从不清零。"),
+    misconception: B("Regret matching best-responds to the current round. It plays in proportion to positive cumulative regret, so a single round changes the mix only a little, and actions with negative regret are not played at all.", "遗憾匹配对当前一轮做最优回应。实际上它按正的累计遗憾成比例出招，所以单独一轮只会稍微改变混合策略，而遗憾为负的动作根本不会被选择。"),
+  },
 
   /* ---------------- Logic ---------------- */
   {

@@ -482,7 +482,68 @@ export function fictitiousPlay(g: NormalFormGame, rounds: number): FictitiousRou
 }
 
 /** The largest gap between the empirical frequencies after `round` rounds and the nearest equilibrium found by support enumeration. */
-export function distanceToEquilibrium(g: NormalFormGame, r: FictitiousRound): number {
-  const eqs = mixedNash(g);
+export function distanceToEquilibrium(g: NormalFormGame, r: Pick<FictitiousRound, "rowFreq" | "colFreq">): number {
+  return gapToEquilibria(mixedNash(g), r);
+}
+
+/** The same gap, against equilibria already found (so a chart need not re-run support enumeration for every point). */
+export function gapToEquilibria(eqs: { p: number[]; q: number[] }[], r: Pick<FictitiousRound, "rowFreq" | "colFreq">): number {
   return Math.min(...eqs.map((e) => Math.max(...e.p.map((x, i) => Math.abs(x - r.rowFreq[i])), ...e.q.map((x, j) => Math.abs(x - r.colFreq[j])))));
+}
+
+export interface RegretRound {
+  round: number;
+  /** each player's mixed strategy this round */
+  rowStrategy: number[];
+  colStrategy: number[];
+  /** cumulative regret of each action after this round */
+  rowRegret: number[];
+  colRegret: number[];
+  /** the average of the strategies played so far (what converges), named like fictitious play's frequencies */
+  rowFreq: number[];
+  colFreq: number[];
+}
+
+/** Play each action in proportion to its positive cumulative regret; uniformly when no regret is positive. */
+export function regretMatchingStrategy(regret: number[]): number[] {
+  const pos = regret.map((r) => Math.max(r, 0));
+  const s = pos.reduce((a, b) => a + b, 0);
+  return s > 0 ? pos.map((p) => p / s) : regret.map(() => 1 / regret.length);
+}
+
+/**
+ * Regret matching in self-play, with expected payoffs (no sampling, so it is deterministic). Both players start with
+ * their first action, as in fictitious play; from then on, each round both players
+ * mix in proportion to their positive cumulative regrets, then each action's regret grows by how much better it would
+ * have done than the mix, against the other player's mix. The average strategies are what approach an equilibrium in
+ * two-player zero-sum games.
+ */
+export function regretMatching(g: NormalFormGame, rounds: number): RegretRound[] {
+  const m = g.rowActions.length,
+    n = g.colActions.length;
+  const rr = Array(m).fill(0),
+    cr = Array(n).fill(0);
+  const rs = Array(m).fill(0),
+    cs = Array(n).fill(0);
+  const out: RegretRound[] = [];
+  for (let t = 1; t <= rounds; t++) {
+    // round 1: both players start with their first action, as in fictitious play
+    const p = t === 1 ? rr.map((_, i) => (i === 0 ? 1 : 0)) : regretMatchingStrategy(rr);
+    const q = t === 1 ? cr.map((_, j) => (j === 0 ? 1 : 0)) : regretMatchingStrategy(cr);
+    const rowVal = (i: number) => q.reduce((s, qj, j) => s + qj * g.payoffs[i][j][0], 0);
+    const colVal = (j: number) => p.reduce((s, pi, i) => s + pi * g.payoffs[i][j][1], 0);
+    const rowMix = p.reduce((s, pi, i) => s + pi * rowVal(i), 0);
+    const colMix = q.reduce((s, qj, j) => s + qj * colVal(j), 0);
+    for (let i = 0; i < m; i++) rr[i] += rowVal(i) - rowMix;
+    for (let j = 0; j < n; j++) cr[j] += colVal(j) - colMix;
+    p.forEach((x, i) => (rs[i] += x));
+    q.forEach((x, j) => (cs[j] += x));
+    out.push({ round: t, rowStrategy: p, colStrategy: q, rowRegret: rr.slice(), colRegret: cr.slice(), rowFreq: rs.map((x) => x / t), colFreq: cs.map((x) => x / t) });
+  }
+  return out;
+}
+
+/** Each player's average regret after a round: the largest cumulative regret (0 if none is positive) divided by the rounds played. */
+export function averageRegret(r: RegretRound): [number, number] {
+  return [Math.max(0, ...r.rowRegret) / r.round, Math.max(0, ...r.colRegret) / r.round];
 }

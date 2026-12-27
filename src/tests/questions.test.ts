@@ -6,7 +6,7 @@ import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
-import { buildTree, minimax, iteratedElimination } from "@/lib/algorithms/games";
+import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
@@ -248,6 +248,18 @@ describe("question bank", () => {
       ]);
       expect([e.rows, e.cols]).toEqual([[0], [2]]);
       expect(ans("multi-agent-8")).toBe(0);
+    });
+    it("multi-agent-9: one regret-matching update in Matching Pennies", () => {
+      const pay = GAMES.pennies.payoffs;
+      const regret = [1, 3];
+      const p = regretMatchingStrategy(regret);
+      const q = [0.8, 0.2];
+      const val = [0, 1].map((i) => q[0] * pay[i][0][0] + q[1] * pay[i][1][0]);
+      const mix = p[0] * val[0] + p[1] * val[1];
+      const next = regretMatchingStrategy(regret.map((r, i) => r + val[i] - mix));
+      expect(p).toEqual([0.25, 0.75]);
+      expect(mix).toBeCloseTo(-0.3, 12);
+      expect(next[0]).toBeCloseTo(ans("multi-agent-9"), 3);
     });
     it("decision-7: the value of an imperfect forecast", () => {
       const p = { actions: ["Invest", "Safe"], states: ["Up", "Down"], probs: [0.4, 0.6], outcomes: [[100, -50], [20, 20]] };

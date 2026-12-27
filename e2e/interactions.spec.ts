@@ -3033,7 +3033,7 @@ test("the Logic Lab proves a query top-down, step by step, and compares it with 
   await expect(cmp.locator("[data-chaining-table]")).toContainText("did not finish (stopped at 200)");
 });
 
-test("the Multi-Agent Lab eliminates dominated strategies step by step and runs fictitious play", async ({ page }) => {
+test("the Multi-Agent Lab eliminates dominated strategies step by step and runs fictitious play and regret matching", async ({ page }) => {
   await page.goto("/multi-agent");
   await page.getByRole("button", { name: "Dominance & fictitious play" }).click();
   const dl = page.locator("[data-dominance]");
@@ -3055,6 +3055,17 @@ test("the Multi-Agent Lab eliminates dominated strategies step by step and runs 
   await expect(fp.locator("[data-dominance-fp-dist]")).toHaveAttribute("data-dominance-fp-dist", "0.227|0.179|0.191");
   await expect(fp.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Row player's action frequencies under fictitious play");
   await expect(el.locator("[data-dominance-steps]")).toHaveAttribute("data-dominance-steps", "0");
+
+  const rm = dl.locator("[data-dominance-rm]");
+  await rm.getByRole("button", { name: "No, it stays about as far away" }).click();
+  await rm.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(rm.getByText(/^Correct\./)).toBeVisible();
+  await expect(rm).toContainText("still 0.19 from the equilibrium");
+  await expect(rm.locator("[data-rm-dist]")).toHaveAttribute("data-rm-dist", "0.257|0.179|0.223");
+  await expect(rm.locator("[data-rm-dist]")).toHaveAttribute("data-rm-regret", "0.0027");
+  await expect(rm.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Distance to the nearest equilibrium: regret matching and fictitious play");
+  await dl.getByLabel("Game").selectOption("pennies");
+  await expect(rm.locator("[data-rm-steps] tbody tr").nth(1)).toContainText("(0.50, 0.50)(0.00, 1.00)(-1.00, -1.00)(0.00, 2.00)");
 });
 
 test("the Decision Theory Lab prices an imperfect test next to perfect information", async ({ page }) => {

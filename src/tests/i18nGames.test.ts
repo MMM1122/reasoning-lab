@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
-import { DominanceLab, ElimView, FictitiousView } from "@/labs/multi-agent/DominanceLab";
+import { DominanceLab, ElimView, FictitiousView, RegretView } from "@/labs/multi-agent/DominanceLab";
 import { GAMES_3X3, iteratedElimination } from "@/lib/algorithms/games";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -22,5 +22,9 @@ describe("dominance and fictitious play in Chinese mode", () => {
     const fp = visible(createElement(FictitiousView, { id: "cyclic" }));
     expect(leftovers(fp, new Set())).toEqual([]);
     expect(fp).toContain("5,000 轮后 0.191");
+    expect(intro).toContain("遗憾匹配（regret matching）");
+    const rm = visible(createElement(RegretView, { id: "pennies" }));
+    expect(leftovers(rm, new Set())).toEqual([]);
+    expect(rm).toContain("行 正面（Heads）、反面（Tails）");
   });
 });
