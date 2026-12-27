@@ -5,6 +5,8 @@ import { ChainingCompare, ChainingTable, TopDownBlock, TopDownView } from "@/lab
 import { chainingComparison, HORN_EXAMPLES, parseHornKB } from "@/lib/algorithms/logic";
 import { ResolutionLab, ResolutionTable, ResolutionView } from "@/labs/logic/ResolutionLab";
 import { RESOLUTION_EXAMPLES } from "@/lib/algorithms/logic";
+import { PhaseTransition, PhaseView } from "@/labs/logic/PhaseTransition";
+import { phaseTransition } from "@/lib/algorithms/satPhase";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -52,5 +54,16 @@ describe("the top-down proof procedure in Chinese mode", () => {
     const table = visible(createElement(ResolutionTable));
     expect(leftovers(table, KEPT)).toEqual([]);
     expect(table).toContain("是（两者一致）");
+  });
+});
+
+describe("the satisfiability phase transition in Chinese mode", () => {
+  it("leaves no English outside parentheses except DPLL and SAT", () => {
+    const intro = visible(createElement(PhaseTransition));
+    expect(leftovers(intro, new Set(["DPLL", "SAT"]))).toEqual([]);
+    expect(intro).toContain("相变（phase transition）");
+    const view = visible(createElement(PhaseView, { rows: phaseTransition([10, 20], [2, 4.5, 7], 4) }));
+    expect(leftovers(view, new Set(["DPLL", "SAT"]))).toEqual([]);
+    expect(view).toContain("最难的比值");
   });
 });

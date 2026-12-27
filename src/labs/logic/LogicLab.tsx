@@ -4,6 +4,7 @@ import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
 import { ResolutionLab } from "./ResolutionLab";
+import { PhaseTransition } from "./PhaseTransition";
 import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
@@ -320,7 +321,12 @@ export function LogicTabs() {
           {t("Resolution proofs", "归结证明（resolution）")}
         </button>
       </div>
-      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? <DpllLab /> : tab === "res" ? <ResolutionLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
+      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? (
+          <div className="space-y-6">
+            <DpllLab />
+            <PhaseTransition />
+          </div>
+        ) : tab === "res" ? <ResolutionLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
     </div>
   );
 }

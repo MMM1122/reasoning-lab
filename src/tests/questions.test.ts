@@ -36,6 +36,7 @@ import { GRID_PRESETS } from "@/data/presets/search";
 import { agentBatch, BATCH_SEEDS } from "@/lib/algorithms/agents";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { laplaceEstimate, mlEstimate } from "@/lib/algorithms/bnLearn";
+import { phaseCell } from "@/lib/algorithms/satPhase";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
@@ -238,6 +239,13 @@ describe("question bank", () => {
       const kb = parseHornKB("A\nB\nA & B -> C\nC -> D\nE -> F\nD & F -> G");
       expect(kb.errors).toEqual([]);
       expect(forwardChain(kb.facts, kb.rules).inferred.size).toBe(ans("logic-9"));
+    });
+    it("logic-12: random 3-SAT is hardest for DPLL near the crossover", () => {
+      // the same pattern at 30 variables and 20 seeds: ratio 4.3 needs more median decisions than 2 or 7
+      const cells = [2, 4.3, 7].map((r) => phaseCell(30, r, 20).medianDecisions);
+      expect(cells[1]).toBeGreaterThan(cells[0]);
+      expect(cells[1]).toBeGreaterThan(cells[2]);
+      expect(ans("logic-12")).toBe(0);
     });
     it("logic-11: the shortest resolution refutation takes three steps", () => {
       // P = 1, Q = 2, R = 3

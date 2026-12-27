@@ -3105,6 +3105,23 @@ test("the Bayesian Lab filters a hidden Markov model hour by hour and shows the 
   await expect(hmm.locator("[data-hmm-drift]")).toHaveAttribute("data-hmm-drift", "0.167|3");
 });
 
+test("the Logic Lab shows the satisfiability phase transition of random 3-SAT, with DPLL's work peaking near the crossover", async ({ page }) => {
+  await page.goto("/logic");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const ph = page.locator("[data-sat-phase]");
+  await expect(ph.locator("[data-sat-phase-table]")).toHaveCount(0);
+  await ph.getByRole("button", { name: "4.5: near where about half the problems are satisfiable" }).click();
+  await ph.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ph.getByText(/^Correct\./)).toBeVisible();
+  await expect(ph.locator("[data-sat-phase-table]")).toHaveAttribute("data-sat-phase-table", "20:30/7.5,30/7,30/6.5,30/7,29/9,16/11,8/12,3/11,0/10,0/10,0/8;40:30/15,30/12,30/12,30/10.5,23/22,10/33,2/26,1/22,0/16,0/16,0/15;60:30/20.5,30/18.5,30/15.5,30/17.5,27/57.5,7/76,1/53,0/46,0/38,0/28,0/24");
+  await expect(ph.locator("[data-sat-phase-note]")).toContainText("The hardest ratio is 5 for n = 20, 4.5 for n = 40, 4.5 for n = 60");
+  const charts = ph.locator("svg.recharts-surface[tabindex='0']");
+  await expect(charts).toHaveCount(2);
+  await expect(charts.nth(0)).toHaveAccessibleName("Share of satisfiable problems by clause-to-variable ratio");
+  await expect(charts.nth(1)).toHaveAccessibleName("DPLL decisions by clause-to-variable ratio");
+});
+
 test("the Logic Lab proves entailment by resolution refutation and compares it with model checking", async ({ page }) => {
   await page.goto("/logic");
   await page.getByRole("button", { name: "Resolution proofs" }).click();

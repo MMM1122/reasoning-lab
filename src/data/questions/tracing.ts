@@ -558,7 +558,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("Each resolution step removes exactly one complementary pair, and repeated literals in a resolvent merge into one.", "每步归结恰好去掉一对互补文字，归结式中重复的文字合并为一个。"),
     misconception: B("Resolution needs Horn clauses, like forward chaining. P ∨ Q is not Horn, and resolution uses it directly; this is a proof by cases.", "归结和前向链接一样需要 Horn 子句。P ∨ Q 不是 Horn 子句，而归结可以直接使用它；这就是分情况证明。"),
+  },  {
+    id: "logic-12",
+    module: "logic",
+    kind: "mcq",
+    tags: ["concept", "comparison"],
+    prompt: B(
+      "Random 3-SAT problems with 100 variables are generated with 200, 430 or 700 clauses and solved by DPLL. Which group will typically need the most search?",
+      "用 100 个变量生成随机 3-SAT 问题，子句数分别为 200、430 或 700，用 DPLL 求解。哪一组通常需要最多的搜索？",
+    ),
+    options: [B("430 clauses", "430 个子句"), B("200 clauses", "200 个子句"), B("700 clauses", "700 个子句"), B("All the same: DPLL is exponential in the worst case", "都一样：DPLL 的最坏情况是指数级")],
+    answer: 0,
+    why: B(
+      "430 clauses is a ratio of 4.3, near the point where about half of random 3-SAT problems are satisfiable. There problems are barely satisfiable or barely unsatisfiable, so many partial assignments survive for a long time before failing, and DPLL must explore them. The Logic Lab's phase-transition panel shows the peak at 4.5 for 40 and 60 variables.",
+      "430 个子句对应比值 4.3，接近随机 3-SAT 问题大约一半可满足的地方。那里的问题恰好可满足或恰好不可满足，许多部分赋值在失败之前存活很久，DPLL 必须把它们都探索一遍。逻辑实验室的相变面板显示，40 和 60 个变量时峰值在 4.5。",
+    ),
+    whyNot: B(
+      "With 200 clauses almost every problem is satisfiable and almost any choice extends to a model, so little backtracking is needed. With 700 clauses unit propagation hits contradictions after a few choices, so unsatisfiability is proved quickly. The worst case is exponential at every ratio, but typical random problems at the two ends stay far from it.",
+      "200 个子句时几乎每个问题都可满足，几乎任何选择都能扩展成模型，因此很少需要回溯。700 个子句时单元传播在几次选择后就遇到矛盾，因此很快证明不可满足。最坏情况在任何比值下都是指数级的，但两端的典型随机问题离它很远。",
+    ),
+    assumption: B("The problems are uniform random 3-SAT; structured problems from planning or verification need not follow this pattern.", "问题是均匀随机的 3-SAT；来自规划或验证的结构化问题不一定遵循这种模式。"),
+    misconception: B("More constraints always mean a harder problem. Past the crossover, extra clauses make DPLL's job easier, because contradictions appear sooner.", "约束越多问题总是越难。越过分界之后，更多的子句反而让 DPLL 更轻松，因为矛盾出现得更早。"),
   },
+
 
 
   /* ---------------- Decision ---------------- */

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
+import { PREDICT_RATIOS } from "@/labs/logic/PhaseTransition";
+import { dpll, random3Sat, satisfies } from "@/lib/algorithms/sat";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold, outcomeLevels, linearShare, elicitedUtility, allaisChoices } from "@/lib/algorithms/decision";
 import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, pdExpected, pdPayoffMatrix, replicator, replicatorStep, invasionThreshold, PD_STRATEGIES, expectimax, expectimaxReport, playValue, EXPECTIMAX_TREES, type NormalFormGame } from "@/lib/algorithms/games";
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary, particleFilter, particleError, PARTICLE_COUNTS } from "@/lib/algorithms/hmm";
@@ -747,4 +750,19 @@ describe("expectimax", () => {
     // a leaf is its own value
     expect(playValue({ id: "x", value: 5 }, "minimax", "random")).toBe(5);
   });
+});
+
+describe("the satisfiability phase transition", () => {
+  it("the share satisfiable falls across the ratios, more steeply for larger n, and DPLL's work peaks near the crossover", () => {
+    const rows = phaseTransition();
+    const pin = rows.map((row) => `${row[0].n}:` + row.map((c) => `${c.sat}/${c.medianDecisions}`).join(",")).join(";");
+    expect(pin).toBe("20:30/7.5,30/7,30/6.5,30/7,29/9,16/11,8/12,3/11,0/10,0/10,0/8;40:30/15,30/12,30/12,30/10.5,23/22,10/33,2/26,1/22,0/16,0/16,0/15;60:30/20.5,30/18.5,30/15.5,30/17.5,27/57.5,7/76,1/53,0/46,0/38,0/28,0/24");
+    expect(rows.map(hardestRatio)).toEqual([5, 4.5, 4.5]);
+    expect(PREDICT_RATIOS[1]).toBe(hardestRatio(rows[2]));
+    expect(rows[2][0].m).toBe(120);
+    // every model DPLL reports satisfies its problem
+    const clauses = random3Sat(20, 80, 3);
+    const r = dpll(20, clauses);
+    if (r.sat) expect(satisfies(r.model!, clauses)).toBe(true);
+  }, 60000);
 });
