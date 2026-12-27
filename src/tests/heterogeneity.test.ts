@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chiSquareTail, gapBound, heterogeneity, homogeneityPower, pearsonChi2 } from "@/lib/statistics/heterogeneity";
-import { AGREE_POWER_DETECTED, RUNS_ROWS, WINDOW_ROWS } from "@/data/findings";
+import { chiSquareTail, gapBound, gapBoundFor, heterogeneity, homogeneityPower, patternBounds, pearsonChi2 } from "@/lib/statistics/heterogeneity";
+import { AGREE_POWER_DETECTED, PATTERN_BOUNDS, RUNS_ROWS, WINDOW_ROWS } from "@/data/findings";
 import { round } from "@/lib/statistics/stats";
 
 describe("homogeneity of win shares across groups", () => {
@@ -87,4 +87,20 @@ describe("homogeneity of win shares across groups", () => {
     expect(gapBound([10, 10], 0.5, 1e9, [0, 0.2], 50).bound).toBeNull();
     expect(gapBound([10, 10], 0.5, -1, [0, 0.2], 50).bound).toBe(0);
   });
+
+  it("bounds under other patterns: one group off, and a trend in a covariate", () => {
+    const groups = RUNS_ROWS.map((r) => ({ won: r.won, lost: r.lost, x: r.blocks }));
+    const pb = patternBounds(groups);
+    expect(pb.map((b) => [b.pattern, b.bound])).toEqual([["split", 0.14], ["oneOff", 0.26], ["trend", 0.24]]);
+    // the walkthrough page shows the recorded scan
+    expect(pb).toEqual(PATTERN_BOUNDS);
+    expect(pb[1].cases.map((c) => c.bound)).toEqual([0.2, 0.24, 0.2, 0.2, 0.22, 0.26]);
+    expect(pb[2].cases.map((c) => [c.label, c.bound])).toEqual([["rising", 0.22], ["falling", 0.24]]);
+    // the split pattern through the general scan matches gapBound exactly, and one pattern can be asked for alone
+    const obs = pearsonChi2(groups.map((g) => [g.won, g.lost]));
+    expect(gapBoundFor(sizes, (gap) => sizes.map((_, i) => (i % 2 === 0 ? base - gap / 2 : base + gap / 2)), obs)).toEqual(gapBound(sizes, base, obs));
+    expect(patternBounds(groups, undefined, undefined, "trend")).toEqual([pb[2]]);
+    // a covariate with no spread gives no trend, so nothing is ruled out beyond what agreement itself allows
+    expect(patternBounds(groups.map((g) => ({ ...g, x: 8 })), 200, 84, "trend")[0].bound).toBeNull();
+  }, 120_000);
 });

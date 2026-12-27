@@ -22,6 +22,7 @@ export const METHOD_SOURCES: Record<string, string> = {
   "meta-reasoning-34": "hetero",
   "meta-reasoning-35": "agree-power",
   "meta-reasoning-36": "gap-bound",
+  "meta-reasoning-37": "patterns",
 };
 export const STUDY_PATH = "/meta-reasoning/study";
 /** The walkthrough-page link for a question, or null when its numbers do not come from the study. */

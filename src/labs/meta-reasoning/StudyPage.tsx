@@ -6,10 +6,10 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { GapBoundView, plannedGapBound, AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { PATTERN_LABEL, PatternBoundsView, GapBoundView, plannedGapBound, AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
 import { runsTest } from "@/lib/statistics/runs";
 import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
-import { AGREE_POWER_DETECTED, WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
+import { PATTERN_BOUNDS, AGREE_POWER_DETECTED, WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 
 type Text = { en: string; zh: string };
 type Kind = "exploratory" | "replication" | "preregistered" | "estimate" | "sequential";
@@ -231,6 +231,7 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   out.push("", tb(AGREE_POWER_TEXT), "", `${t("Power of the agreement check by true gap, seeded simulation of 1,000 sets each", "一致性检验按真实差距的功效，每个差距模拟 1,000 组（带种子）")}: ${ap.map((r) => `${r.gap}: ${r.detected}/${r.sims}`).join(" · ")}`);
   const gb = plannedGapBound(RUNS_ROWS);
   out.push("", tb(BOUND_TEXT), "", t(`Gaps ruled out at 95% (three-and-three pattern, 1,000 sets per gap): from ${gb.bound ?? "—"}; smaller gaps cannot be ruled out.`, `在 95% 水平上排除的差距（三对三模式，每个差距 1,000 组）：从 ${gb.bound ?? "—"} 起；更小的差距无法排除。`));
+  out.push("", tb(PATTERN_TEXT), "", `${t("Gaps ruled out at 95% by pattern (hardest placement)", "按模式在 95% 水平上排除的差距（最难排除的位置）")}: ${PATTERN_BOUNDS.map((b) => `${tb(PATTERN_LABEL[b.pattern])}: ${t("from", "从")} ${b.bound ?? "—"}`).join(" · ")}`);
   out.push("", `<a id="next"></a>`, t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", `<a id="habits"></a>`, t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
@@ -298,6 +299,11 @@ const sectionTitle = (id: string) => STUDY_SECTIONS.find((x) => x.id === id)!;
 const HETERO_TEXT: Text = {
   en: "The windows disagree in their counts. Do they disagree more than six random samples of the same towers would? A test of homogeneity, for each set and budget:",
   zh: "各窗口的计数并不一致。它们的分歧是否超过同一种塔的六个随机样本会有的程度？对每个集合和预算做同质性检验 (homogeneity test)：",
+};
+
+const PATTERN_TEXT: Text = {
+  en: "That bound assumed the settings split three and three. They could differ in other ways: one setting apart from the rest, or a drift with tower size. The same scan under each:",
+  zh: "那个界限假设各设置三对三地分开。它们也可能以其他方式不同：一个设置与其余不同，或者随塔大小漂移。在每种模式下做同样的扫描：",
 };
 
 const BOUND_TEXT: Text = {
@@ -594,6 +600,8 @@ export function StudyPage() {
         <AgreePowerView rows={agreePowerRows(RUNS_ROWS, AGREE_POWER_DETECTED)} sizes={agreeInputs(RUNS_ROWS).sizes} />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="gap-bound">{tb(BOUND_TEXT)}</p>
         <GapBoundView bound={plannedGapBound(RUNS_ROWS)} />
+        <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="patterns">{tb(PATTERN_TEXT)}</p>
+        <PatternBoundsView rows={RUNS_ROWS} bounds={PATTERN_BOUNDS} />
       </section>
       <section className="scroll-mt-20 space-y-2" id="next" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>

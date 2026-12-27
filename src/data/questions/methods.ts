@@ -917,4 +917,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("Equivalence is a claim that differences beyond a stated margin are unlikely, and it needs its own evidence.", "等价是“超出某个声明界限的差异不太可能”的主张，它需要自己的证据。"),
     misconception: B("A non-significant difference shows that the groups are the same.", "不显著的差异表明各组相同。"),
   },
+  {
+    id: "meta-reasoning-37",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "failure"],
+    prompt: B(
+      "Inverting the agreement check on the six planned tests rules out gaps from 0.14 when the settings split three and three. If instead one test sat lower than the other five, the bound is 0.26 (hardest when the lowered test is the 7-block one, with only 18 decisive towers); for a straight-line trend with tower size it is 0.24. A reader quotes 0.14 as \"the largest difference there can be between the settings\". What is wrong with that?",
+      "把一致性检验反过来求解，当各设置三对三地分开时，六次计划检验从 0.14 起排除差距。如果改为一次检验低于其余五次，界限是 0.26（被压低的是只有 18 座决定性的塔的 7 块检验时最难排除）；对于随塔大小的直线趋势，界限是 0.24。一位读者把 0.14 引用为“各设置之间可能存在的最大差异”。这有什么问题？",
+    ),
+    options: [
+      B("0.14 holds only for the three-and-three pattern; if one setting differed, or the share drifted with size, gaps up to about 0.24 could hide, so a bound has to name the pattern it assumes", "0.14 只适用于三对三的模式；如果一个设置不同，或者比例随尺寸漂移，约 0.24 以内的差距可能被掩盖，所以界限必须说明它所假设的模式"),
+      B("Nothing: 0.14 is the smallest of the three bounds, so it is the most precise and the one to report", "没有问题：0.14 是三个界限中最小的，所以它最精确，应该报告它"),
+      B("The three bounds should be averaged, giving about 0.21 as the largest possible difference", "应该把三个界限平均，得到约 0.21 作为最大可能差异"),
+      B("The 7-block test should be dropped for having the fewest towers, after which 0.14 applies to every pattern", "应该因为塔最少而去掉 7 块检验，之后 0.14 就适用于每种模式"),
+    ],
+    answer: 0,
+    why: B(
+      "Each bound answers \"which gaps of this shape would have shown up?\" A difference concentrated in one setting is harder to see than one spread over three, especially in the smallest test, so the one-off bound is wider. Without knowing how the settings would differ, the honest statement is the widest bound among the shapes considered, with the shapes named.",
+      "每个界限回答的是“这种形状的差距会不会显现出来？”集中在一个设置上的差异比分散在三个设置上的更难看出，尤其是在最小的检验中，所以单一偏离的界限更宽。在不知道各设置会怎样不同的情况下，诚实的说法是所考虑的各种形状中最宽的界限，并说明这些形状。",
+    ),
+    whyNot: B(
+      "The smallest bound is the most optimistic, not the most precise: it holds only if the difference has that shape. Averaging bounds for different shapes gives a number that is true of none of them. And dropping the smallest test after seeing where a difference could hide is choosing the data to suit the claim; it would also leave the 7-block setting untested.",
+      "最小的界限是最乐观的，而不是最精确的：只有差异恰好是那种形状时它才成立。把不同形状的界限平均，得到的数字对哪种形状都不成立。而在看到差异可能藏在哪里之后去掉最小的检验，是在挑选数据来迎合结论；这也会让 7 块的设置不再被检验。",
+    ),
+    assumption: B("A power or equivalence result holds for the alternative it assumed; another shape of difference can give a different answer.", "功效或等价结果只对它所假设的备择成立；另一种差异形状可能给出不同的答案。"),
+    misconception: B("A bound computed under one pattern of differences applies to every pattern.", "在一种差异模式下算出的界限适用于每种模式。"),
+  },
 ];

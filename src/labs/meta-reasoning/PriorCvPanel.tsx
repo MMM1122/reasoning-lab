@@ -9,11 +9,11 @@ import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
 import { RUNS_ROWS, SELECTION_TESTS, WINDOW_ROWS } from "@/data/findings";
-import { POWER_GAPS, POWER_SEED, POWER_SIMS, type HomogeneityPowerRow } from "@/lib/statistics/heterogeneity";
+import { POWER_GAPS, POWER_SEED, POWER_SIMS, type GapPattern, type HomogeneityPowerRow, type PatternBound } from "@/lib/statistics/heterogeneity";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { GapBoundView, plannedGapBound, type BoundPrediction, AgreePowerView, agreeInputs, type PowerPrediction, HETERO_GROUPS, HeteroCheckView, heteroCounts, type HeteroPrediction, WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { PATTERN_LABEL, PatternBoundsView, plannedPatternBounds, GapBoundView, plannedGapBound, type BoundPrediction, AgreePowerView, agreeInputs, type PowerPrediction, HETERO_GROUPS, HeteroCheckView, heteroCounts, type HeteroPrediction, WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -168,7 +168,8 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [growthFixed, setGrowthFixed] = useState(false);
   const [orderId, setOrderId] = useState("size10");
   const [boundPrediction, setBoundPrediction] = useState<BoundPrediction | "">("");
-  const [boundRun, setBoundRun] = useState<{ g: ReturnType<typeof plannedGapBound>; prediction: BoundPrediction } | null>(null);
+  const [boundPattern, setBoundPattern] = useState<GapPattern>("split");
+  const [boundRun, setBoundRun] = useState<{ g: ReturnType<typeof plannedGapBound>; pattern: GapPattern; bounds: PatternBound[]; prediction: BoundPrediction } | null>(null);
   const [powerGap, setPowerGap] = useState(0.1);
   const [powerPrediction, setPowerPrediction] = useState<PowerPrediction | "">("");
   const [powerRun, setPowerRun] = useState<{ rows: HomogeneityPowerRow[]; gap: number; prediction: PowerPrediction } | null>(null);
@@ -3575,6 +3576,16 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </p>
             <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span>{t("Pattern", "模式")}</span>
+              <select className={`${selectClass} max-w-full`} value={boundPattern} onChange={(e) => setBoundPattern(e.target.value as GapPattern)} aria-label={t("Pattern of gaps", "差距模式")}>
+                {(Object.keys(PATTERN_LABEL) as GapPattern[]).map((k) => (
+                  <option key={k} value={k}>
+                    {tb(PATTERN_LABEL[k])}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
               <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
               <span>{t("The largest gap the data cannot rule out is…", "数据无法排除的最大差距是……")}</span>
               <select className={`${selectClass} max-w-full`} value={boundPrediction} onChange={(e) => setBoundPrediction(e.target.value as BoundPrediction | "")} aria-label={t("Bound prediction", "界限预测")}>
@@ -3585,11 +3596,11 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               </select>
             </label>
             <div className="flex flex-wrap items-center gap-2">
-              <button className={buttonClass} onClick={() => boundPrediction !== "" && setBoundRun({ g: plannedGapBound(RUNS_ROWS), prediction: boundPrediction })} disabled={boundPrediction === ""}>
+              <button className={buttonClass} onClick={() => boundPrediction !== "" && setBoundRun({ g: plannedGapBound(RUNS_ROWS), pattern: boundPattern, bounds: boundPattern === "split" ? [] : plannedPatternBounds(RUNS_ROWS, boundPattern), prediction: boundPrediction })} disabled={boundPrediction === ""}>
                 {t("▶ Find the bound", "▶ 求出界限")}
               </button>
             </div>
-            {boundRun && <GapBoundView bound={boundRun.g} prediction={boundRun.prediction} />}
+            {boundRun && boundRun.pattern === boundPattern && (boundRun.pattern === "split" ? <GapBoundView bound={boundRun.g} prediction={boundRun.prediction} /> : <PatternBoundsView rows={RUNS_ROWS} bounds={boundRun.bounds} prediction={boundRun.prediction} />)}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-order>
             <p className="text-xs text-muted">

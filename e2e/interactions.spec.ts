@@ -1192,6 +1192,12 @@ test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs
   await gbd.getByRole("button", { name: "▶ Find the bound" }).click();
   await expect(gbd.locator("[data-gap-bound]")).toHaveAttribute("data-gap-bound", /^0\.14\|/);
   await expect(gbd).toContainText("As you predicted.");
+  await gbd.getByLabel("Pattern of gaps").selectOption("trend");
+  await expect(gbd.locator("[data-gap-bound]")).toHaveCount(0);
+  await gbd.getByLabel("Bound prediction").selectOption("large");
+  await gbd.getByRole("button", { name: "▶ Find the bound" }).click();
+  await expect(gbd.locator("[data-pattern-bounds]")).toHaveAttribute("data-pattern-bounds", "trend:0.24");
+  await expect(gbd).toContainText("as you predicted");
   const pw = page.locator("[data-portfolio] [data-priorcv] [data-select-power]");
   const runPw = pw.getByRole("button", { name: "▶ Simulate 1,000 sets" });
   await expect(runPw).toBeDisabled();
@@ -1270,6 +1276,7 @@ test("the study walkthrough: the story links to it, and it lays out ten decision
   await expect(s.locator("[data-planned-agree]")).toHaveAttribute("data-planned-agree", "3.15|0.69");
   await expect(s.locator("[data-agree-power]")).toHaveAttribute("data-agree-power", "0:45/1000|0.1:193/1000|0.2:736/1000|0.3:996/1000");
   await expect(s.locator("[data-gap-bound]")).toHaveAttribute("data-gap-bound", /^0\.14\|/);
+  await expect(s.locator("[data-pattern-bounds]")).toHaveAttribute("data-pattern-bounds", "split:0.14|oneOff:0.26|trend:0.24");
   await expect(s.locator("[data-window-intervals]")).toHaveAttribute("data-window-intervals", "own300:half|own400:above|own500:above|fitted300:below|fitted400:half|fitted500:above");
   await s.locator("[data-study-toc]").getByRole("link", { name: "Seed ledger" }).click();
   await expect(page).toHaveURL(/#ledger$/);
@@ -2058,10 +2065,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirty-six checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirty-seven checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(36);
+  await expect(page.locator("fieldset")).toHaveCount(37);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2754,6 +2761,9 @@ test("the selection study on one page: the planned tests, the checks, and a link
   await expect(s.locator("[data-summary-row]")).toHaveCount(17);
   await expect(s.locator("[data-summary-alpha]")).toHaveAttribute("data-summary-alpha", "55|12|16");
   await expect(s.locator("[data-summary-checks]")).toHaveAttribute("data-summary-checks", "0.6|0.69|0.14");
+  const dl = page.waitForEvent("download");
+  await page.locator("[data-summary-md]").click();
+  expect((await dl).suggestedFilename()).toBe("selection-study-summary.md");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("[data-summary-print]")).toBeHidden();
   await page.emulateMedia({ media: "screen" });

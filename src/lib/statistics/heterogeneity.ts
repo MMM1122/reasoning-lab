@@ -171,18 +171,21 @@ export interface GapBound {
  * ours would be rare, so the gap is ruled out.
  */
 export function gapBound(sizes: number[], base: number, observed: number, gaps = BOUND_GAPS, sims = POWER_SIMS, seed = BOUND_SEED, onProgress?: (done: number, total: number) => void): GapBound {
+  return gapBoundFor(sizes, (gap) => sizes.map((_, i) => (i % 2 === 0 ? base - gap / 2 : base + gap / 2)), observed, gaps, sims, seed, onProgress);
+}
+
+/** The same inversion for any pattern of gaps: shares(gap) gives each group's true share (clamped to [0, 1]). */
+export function gapBoundFor(sizes: number[], shares: (gap: number) => number[], observed: number, gaps = BOUND_GAPS, sims = POWER_SIMS, seed = BOUND_SEED, onProgress?: (done: number, total: number) => void): GapBound {
   const total = gaps.length * sims;
   let done = 0;
   const rows = gaps.map((gap) => {
     const rng = mulberry32(seed);
-    const low = Math.max(0, base - gap / 2);
-    const high = Math.min(1, base + gap / 2);
+    const ps = shares(gap).map((p) => Math.min(1, Math.max(0, p)));
     let atMost = 0;
     for (let s = 0; s < sims; s++) {
       const rows: [number, number][] = sizes.map((n, i) => {
-        const p = i % 2 === 0 ? low : high;
         let w = 0;
-        for (let k = 0; k < n; k++) if (rng() < p) w++;
+        for (let k = 0; k < n; k++) if (rng() < ps[i]) w++;
         return [w, n - w];
       });
       if (pearsonChi2(rows) <= observed + 1e-9) atMost++;
@@ -192,4 +195,48 @@ export function gapBound(sizes: number[], base: number, observed: number, gaps =
   });
   const hit = rows.find((r) => r.share < 0.05);
   return { rows, bound: hit ? hit.gap : null };
+}
+
+export type GapPattern = "split" | "oneOff" | "trend";
+export interface PatternBound {
+  pattern: GapPattern;
+  /** the smallest gap ruled out wherever the pattern can sit (for one-off: whichever group is off; for a trend: rising or falling), or null */
+  bound: number | null;
+  /** the placements tried and each one's bound */
+  cases: { label: string; bound: number | null }[];
+}
+
+/**
+ * Gap bounds under three patterns of difference between groups: three-and-three (split), one group lower by the gap than
+ * the others (oneOff, tried at each group in turn), and a straight-line trend in a covariate such as tower size (trend,
+ * from base − gap/2 at the smallest value to base + gap/2 at the largest, rising and falling). A gap counts as ruled out
+ * under a pattern only if it is ruled out in every placement, so each pattern's bound is the largest of its cases.
+ */
+export function patternBounds(groups: { won: number; lost: number; x: number }[], sims = POWER_SIMS, seed = BOUND_SEED, only?: GapPattern): PatternBound[] {
+  const sizes = groups.map((g) => g.won + g.lost);
+  const base = groups.reduce((a, g) => a + g.won, 0) / sizes.reduce((a, b) => a + b, 0);
+  const observed = pearsonChi2(groups.map((g) => [g.won, g.lost]));
+  const worst = (xs: (number | null)[]) => (xs.some((x) => x === null) ? null : Math.max(...(xs as number[])));
+  const run = (shares: (gap: number) => number[]) => gapBoundFor(sizes, shares, observed, BOUND_GAPS, sims, seed).bound;
+  const out: PatternBound[] = [];
+  const want = (p: GapPattern) => only === undefined || only === p;
+  if (want("split")) {
+    const split = [{ label: "1st, 3rd, 5th low", bound: run((gap) => sizes.map((_, i) => (i % 2 === 0 ? base - gap / 2 : base + gap / 2))) }];
+    out.push({ pattern: "split", bound: worst(split.map((c) => c.bound)), cases: split });
+  }
+  if (want("oneOff")) {
+    const oneOff = groups.map((_, k) => ({ label: `group ${k + 1} low`, bound: run((gap) => sizes.map((_, i) => (i === k ? base - gap : base))) }));
+    out.push({ pattern: "oneOff", bound: worst(oneOff.map((c) => c.bound)), cases: oneOff });
+  }
+  const lo = Math.min(...groups.map((g) => g.x));
+  const hi = Math.max(...groups.map((g) => g.x));
+  const slope = (sign: number) => (gap: number) => groups.map((g) => base + sign * gap * (hi === lo ? 0 : (g.x - (lo + hi) / 2) / (hi - lo)));
+  if (want("trend")) {
+    const trend = [
+      { label: "rising", bound: run(slope(1)) },
+      { label: "falling", bound: run(slope(-1)) },
+    ];
+    out.push({ pattern: "trend", bound: worst(trend.map((c) => c.bound)), cases: trend });
+  }
+  return out;
 }

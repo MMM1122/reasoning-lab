@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useT } from "@/hooks/useT";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
 import { buttonClass } from "@/components/simulation/Controls";
+import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { runsTest } from "@/lib/statistics/runs";
@@ -30,8 +31,46 @@ export function studySummary() {
   return { planned, passed, spent, holmPass, records: record.length, ledger: SEED_LEDGER.length, clashes: ledgerClashes().length, runsMin, agree, bound, sizes: sizeSummary() };
 }
 
+type Tr = (en: string, zh: string) => string;
+const cell = (x: string) => x.replace(/\|/g, "\\|");
+
+/** The one-page summary as Markdown, from the same numbers as the page. */
+export function summaryMarkdown(t: Tr = (en) => en): string {
+  const tb = (b: { en: string; zh: string }) => t(b.en, b.zh);
+  const s = studySummary();
+  const out = [
+    t("# The selection study on one page", "# 一页纸看选择研究"),
+    "",
+    t("Exploratory research sandbox: results from the lab's own simulated towers and planners, pinned by unit tests. They describe this sandbox, not planning in general, and they are not course content.", "探索性研究沙盒：实验室自己模拟的积木塔和规划器上的结果，由单元测试固定。它们描述的是这个沙盒，而不是一般的规划，也不是课程内容。"),
+    "",
+    t("## Planned tests", "## 计划检验"),
+    "",
+    `| ${t("Test", "检验")} | ${t("Rescued / lost", "挽救 / 损失")} | p | α | ${t("Verdict", "结论")} |`,
+    "|---|---|---|---|---|",
+    ...s.planned.map((r) => `| ${cell(tb(r.label))} | ${r.rescued} / ${r.lost} | ${r.kind === "sequential" ? "—" : fmtP(signTestP(r.rescued, r.lost))} | ${r.alpha === undefined ? "—" : `${round(100 * r.alpha, 2)}%`} | ${tb(VERDICT[rowVerdict(r)])} |`),
+    "",
+    t(`${s.passed} of ${s.planned.length} passed their own rule; together they spent ${round(100 * s.spent, 2)}% of α, and with Holm's correction over all ${s.records}, ${s.holmPass} still pass.`, `${s.planned.length} 次中有 ${s.passed} 次通过了自己的规则；它们一共花费了 ${round(100 * s.spent, 2)}% 的 α，对全部 ${s.records} 次做 Holm 校正后，仍有 ${s.holmPass} 次通过。`),
+    "",
+    t("## Across tower sizes", "## 跨积木塔尺寸"),
+    "",
+    ...s.sizes.map((r) => `- ${r.blocks} ${t("blocks", "块")}: ${r.tests.map((x) => `${x.budget}: ${x.won}/${x.lost}${x.pass ? " ✓" : " ✗"}`).join(", ")}`),
+    "",
+    t("## Checks on the record", "## 对记录的检查"),
+    "",
+    `- ${s.clashes === 0 ? t(`Seeds: ${s.ledger} ranges in the ledger, and no planned test reused a seed used earlier on its tower size.`, `种子：台账中有 ${s.ledger} 个种子段，没有任何计划检验重复使用其尺寸上早先用过的种子。`) : t(`Seeds: ${s.clashes} planned tests reused earlier seeds on their tower size.`, `种子：有 ${s.clashes} 次计划检验重复使用了其尺寸上早先的种子。`)}`,
+    `- ${t(`Independence: the smallest runs-test p over the six replayed tests is ${round(s.runsMin, 2)}.`, `独立性：六次重演检验中游程检验最小的 p 为 ${round(s.runsMin, 2)}。`)}`,
+    `- ${t(`Agreement: exact p = ${fmtP(s.agree.pExact)}; pooled share ${round(s.agree.share, 2)} (${round(s.agree.lo, 2)}–${round(s.agree.hi, 2)}); three-and-three gaps ruled out from ${s.bound ?? "—"}.`, `一致性：精确 p = ${fmtP(s.agree.pExact)}；合并比例 ${round(s.agree.share, 2)}（${round(s.agree.lo, 2)}–${round(s.agree.hi, 2)}）；三对三的差距从 ${s.bound ?? "—"} 起被排除。`)}`,
+    "",
+    t("## Habits worth keeping", "## 值得保留的习惯"),
+    "",
+    ...HABITS.map((h) => `- ${tb(h)}`),
+    "",
+  ];
+  return out.join("\n");
+}
+
 export function StudySummaryPage() {
-  const { t, tb } = useT();
+  const { t, tb, lang } = useT();
   const s = studySummary();
   return (
     <article className="space-y-4 text-[13px]" data-study-summary={`${s.planned.length}|${s.passed}|${s.ledger}|${s.clashes}`}>
@@ -43,6 +82,9 @@ export function StudySummaryPage() {
       <div className="flex flex-wrap items-center gap-2 print:hidden">
         <button className={buttonClass} onClick={() => window.print()} data-summary-print>
           ⎙ {t("Print this page", "打印本页")}
+        </button>
+        <button className={buttonClass} onClick={() => download(`selection-study-summary${lang === "zh" ? ".zh" : ""}.md`, summaryMarkdown(t), "text/markdown")} data-summary-md={lang}>
+          ⤓ {t("Download as Markdown", "下载 (Markdown)")}
         </button>
         <Link href="/meta-reasoning/study" className="font-mono text-[11.5px] text-accent underline">
           {t("The full walkthrough →", "完整演练页 →")}

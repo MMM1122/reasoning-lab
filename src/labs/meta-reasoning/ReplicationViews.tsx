@@ -7,7 +7,7 @@ import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudge
 import { holmAdjust, seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
 import { runsTest } from "@/lib/statistics/runs";
-import { gapBound, heterogeneity, pearsonChi2, POWER_GAPS, POWER_SIMS, type GapBound, type Heterogeneity, type HomogeneityPowerRow } from "@/lib/statistics/heterogeneity";
+import { patternBounds, type GapPattern, type PatternBound, gapBound, heterogeneity, pearsonChi2, POWER_GAPS, POWER_SIMS, type GapBound, type Heterogeneity, type HomogeneityPowerRow } from "@/lib/statistics/heterogeneity";
 import { SEED_LEDGER, ledgerClashes, ledgerTotals, type LedgerEntry, type LedgerKind } from "@/data/seedLedger";
 import { FIXED_BYFF, SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
@@ -3062,6 +3062,75 @@ export function GapBoundView({ bound: g, prediction }: { bound: GapBound; predic
           `For each true gap (three tests half a gap below the pooled share, three half a gap above), the share of ${g.rows[0].sims.toLocaleString("en-US")} simulated sets whose χ² came out no larger than the planned tests' own. Where that share drops below 5%, results as close to agreement as ours would be rare, so the gap is ruled out at 95%. ${g.bound === null ? "No scanned gap is ruled out." : `That happens from a gap of ${g.bound}, so gaps up to about ${open} cannot be ruled out.`} The data are consistent with equal shares and with modest differences between settings; they do not show the settings are equivalent within 0.1.${prediction === undefined ? "" : ok ? " As you predicted." : " Not what you predicted."} The bound holds for this pattern of gaps only.`,
           `对每个真实差距（三次检验比合并比例低半个差距，三次高半个差距），在 ${g.rows[0].sims.toLocaleString("en-US")} 组模拟中统计 χ² 不大于计划检验自身 χ² 的比例。当这个比例低于 5% 时，像我们这样接近一致的结果会很罕见，所以这个差距在 95% 水平上被排除。${g.bound === null ? "扫描的差距都无法排除。" : `这从 ${g.bound} 的差距开始发生，所以大约 ${open} 以内的差距无法排除。`}数据既与比例相等相符，也与各设置之间的适度差异相符；它们并不表明各设置在 0.1 之内等价。${prediction === undefined ? "" : ok ? "与你的预测一致。" : "与你的预测不同。"}这个界限只适用于这种差距模式。`,
         )}
+      </p>
+    </div>
+  );
+}
+/** The planned tests' gap bounds under the three patterns, with tower size as the trend's covariate. */
+export const plannedPatternBounds = (rows: { won: number; lost: number; blocks: number }[], only?: GapPattern): PatternBound[] => patternBounds(rows.map((r) => ({ won: r.won, lost: r.lost, x: r.blocks })), undefined, undefined, only);
+/** The same bands as boundBand, for a bound value: the largest scanned gap not ruled out. */
+export const patternBand = (bound: number | null): BoundPrediction => {
+  const open = bound === null ? Infinity : bound - 0.02;
+  return open < 0.1 ? "small" : open < 0.2 ? "mid" : "large";
+};
+export const PATTERN_LABEL: Record<GapPattern, { en: string; zh: string }> = {
+  split: { en: "three and three", zh: "三对三" },
+  oneOff: { en: "one test lower than the other five", zh: "一次检验低于其余五次" },
+  trend: { en: "a straight-line trend with tower size", zh: "随塔大小的直线趋势" },
+};
+export function PatternBoundsView({ rows, bounds, prediction }: { rows: { id: string; blocks: number; won: number; lost: number }[]; bounds: PatternBound[]; prediction?: BoundPrediction }) {
+  const { t, tb } = useT();
+  const worstCase = (b: PatternBound) => b.cases.reduce((a, c) => ((c.bound ?? Infinity) > (a.bound ?? Infinity) ? c : a));
+  const caseLabel = (b: PatternBound) => {
+    const c = worstCase(b);
+    if (b.pattern === "oneOff") {
+      const k = b.cases.indexOf(c);
+      return tb(ORDER_LABEL[rows[k].id] ?? { en: rows[k].id, zh: rows[k].id });
+    }
+    if (b.pattern === "trend") return c.label === "rising" ? t("rising with size", "随尺寸上升") : t("falling with size", "随尺寸下降");
+    return t("every other test", "隔一次检验");
+  };
+  const open = (b: number | null) => (b === null ? "0.4+" : `${round(b - 0.02, 2)}`);
+  const single = bounds.length === 1;
+  const ok = prediction === undefined || (single && patternBand(bounds[0].bound) === prediction);
+  const largest = bounds.reduce((a, b) => ((b.bound ?? Infinity) > (a.bound ?? Infinity) ? b : a));
+  const smallest = bounds.reduce((a, b) => ((b.bound ?? Infinity) < (a.bound ?? Infinity) ? b : a));
+  const off = bounds.find((b) => b.pattern === "oneOff");
+  const sizes = rows.map((r) => r.won + r.lost);
+  const smallestTest = sizes.indexOf(Math.min(...sizes));
+  const hidesInSmallest = off !== undefined && off.cases.indexOf(worstCase(off)) === smallestTest;
+  return (
+    <div className="space-y-1" data-pattern-bounds={bounds.map((b) => `${b.pattern}:${b.bound ?? "—"}`).join("|")}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Pattern of gaps", "差距模式")}</th>
+              <th className="py-1 pr-2 font-normal">{t("Hardest placement", "最难排除的位置")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Ruled out from", "排除起点")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bounds.map((b) => (
+              <tr key={b.pattern} className="border-b border-line/50 align-baseline" data-pattern-row={b.pattern}>
+                <td className="py-1 pr-2">{tb(PATTERN_LABEL[b.pattern])}</td>
+                <td className="py-1 pr-2 text-muted">{caseLabel(b)}</td>
+                <td className="py-1 pr-2 text-right font-mono">{b.bound ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={ok ? "text-xs" : "text-xs text-warn"}>
+        {single
+          ? t(
+              `Under ${tb(PATTERN_LABEL[bounds[0].pattern])}, gaps ${bounds[0].bound === null ? "up to 0.4 cannot be ruled out" : `of ${bounds[0].bound} or more are ruled out at 95% in every placement, and gaps up to about ${open(bounds[0].bound)} are not`}${prediction === undefined ? "." : ok ? " — as you predicted." : " — not what you predicted."}`,
+              `在“${tb(PATTERN_LABEL[bounds[0].pattern])}”模式下，${bounds[0].bound === null ? "直到 0.4 的差距都无法排除" : `${bounds[0].bound} 及以上的差距在每个位置都在 95% 水平上被排除，而约 ${open(bounds[0].bound)} 以内的差距则不能`}${prediction === undefined ? "。" : ok ? "——与你的预测一致。" : "——与你的预测不同。"}`,
+            )
+          : t(
+              `The same data, three ways the settings might differ. A gap counts as ruled out only where it is ruled out in every placement of the pattern. Spread three and three, gaps from ${smallest.bound ?? "—"} are ruled out; if instead one test sat lower than the rest, or the share drifted with tower size, gaps up to about ${open(largest.bound)} could still hide.${hidesInSmallest ? ` The test with the fewest decisive towers (${sizes[smallestTest]}) is the easiest place for a lone difference to hide.` : ""} A bound is only as general as the pattern it assumes.`,
+              `同样的数据，三种各设置可能不同的方式。只有当一个差距在模式的每个位置都被排除时，才算被排除。三对三分布时，从 ${smallest.bound ?? "—"} 起的差距被排除；如果改为一次检验低于其余各次，或者比例随塔大小漂移，约 ${open(largest.bound)} 以内的差距仍可能被掩盖。${hidesInSmallest ? `决定性的塔最少（${sizes[smallestTest]} 座）的那次检验，是单个差异最容易藏身的地方。` : ""}界限的普适程度取决于它所假设的模式。`,
+            )}
       </p>
     </div>
   );

@@ -924,6 +924,13 @@ export const RUNS_ROWS: { id: string; blocks: number; budget: number; won: numbe
 /** The agreement check's power at the six planned tests' sizes: simulated sets with p < 0.05 out of 1,000 per gap (0, 0.1, 0.2, 0.3), seed 83. */
 export const AGREE_POWER_DETECTED = [45, 193, 736, 996];
 
+/** The planned tests' gap bounds under three patterns (patternBounds with tower size as the covariate, 1,000 sets per gap, seed 84), recorded so the page need not rescan. */
+export const PATTERN_BOUNDS: { pattern: "split" | "oneOff" | "trend"; bound: number | null; cases: { label: string; bound: number | null }[] }[] = [
+  { pattern: "split", bound: 0.14, cases: [{ label: "1st, 3rd, 5th low", bound: 0.14 }] },
+  { pattern: "oneOff", bound: 0.26, cases: [{ label: "group 1 low", bound: 0.2 }, { label: "group 2 low", bound: 0.24 }, { label: "group 3 low", bound: 0.2 }, { label: "group 4 low", bound: 0.2 }, { label: "group 5 low", bound: 0.22 }, { label: "group 6 low", bound: 0.26 }] },
+  { pattern: "trend", bound: 0.24, cases: [{ label: "rising", bound: 0.22 }, { label: "falling", bound: 0.24 }] },
+];
+
 /**
  * The fixed-rule growth look (seeds 45443–45942) split by starting h_FF: deferring at one value alone against the 180-seed rule, at 300,
  * 400 and 500 (deferring-only wins, rule-only wins). Seen seeds, so this only describes where the 1,000-seed set's extra wins came from.
