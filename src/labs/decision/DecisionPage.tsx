@@ -7,6 +7,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { DecisionLab } from "./DecisionLab";
 import { InfoValue } from "./InfoValue";
 import { StandardGamble } from "./StandardGamble";
+import { ProspectLab } from "./ProspectLab";
 import { DecisionNetwork } from "./DecisionNetwork";
 import { ControlLab } from "./ControlLab";
 import { MautLab } from "./MautLab";
@@ -73,6 +74,7 @@ export function DecisionPage() {
         <DecisionLab />
         <InfoValue />
         <StandardGamble />
+        <ProspectLab />
         <DominanceLab />
         <ScoringRulesLab />
         <DecisionNetwork />

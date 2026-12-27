@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
+import { prospectValue } from "@/lib/algorithms/prospect";
 import { temperatureAt } from "@/lib/algorithms/localSearch";
 import { rankCandidates } from "@/lib/algorithms/beam";
 import { QUESTIONS } from "@/data/questions/bank";
@@ -950,6 +951,9 @@ describe("question bank", () => {
     it("search-24: a linear-conflict value", () => {
       expect(linearConflict("132465780")).toBe(ans("search-24"));
       expect(exactDistances().get("132465780")!).toBeGreaterThanOrEqual(ans("search-24"));
+    });
+    it("decision-17: a prospect value with loss aversion", () => {
+      expect(prospectValue([[0.5, 100], [0.5, -50]], { alpha: 1, gamma: 1, lambda: 2.25 }).total).toBeCloseTo(ans("decision-17"), 12);
     });
     it("multi-agent-21: a VCG payment with a bundle bidder", () => {
       const o = vcg([[0, 0, 100], [60, 0, 60], [0, 60, 60]]);

@@ -1276,6 +1276,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The expectation is taken under your own belief, and the Brier loss here is for one binary event.", "期望是在你自己的信念下计算的，这里的 Brier 损失针对单个二元事件。"),
     misconception: B("An honest forecast should have zero expected loss. Even a perfectly calibrated forecaster loses p(1 − p) per event, because the outcome is uncertain; properness only says no other report does better.", "诚实的预报应该期望损失为零。即使完全校准的预报者，每个事件也要损失 p(1 − p)，因为结果本身不确定；恰当性只是说没有其他报告做得更好。"),
   },
+  {
+    id: "decision-17",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "Prospect theory with α = 1 (no curvature), γ = 1 (no probability weighting) and loss aversion λ = 2.25. A coin flip wins 100 or loses 50. What is its prospect value? (Declining is worth 0.)",
+      "前景理论，α = 1（无曲率），γ = 1（无概率加权），损失厌恶 λ = 2.25。一次抛硬币赢 100 或输 50。它的前景值是多少？（拒绝的值为 0。）",
+    ),
+    answer: -6.25,
+    why: B(
+      "With γ = 1 each decision weight is the probability, 0.5. The gain is valued at 100 and the loss at −2.25 · 50 = −112.5. So V = 0.5 · 100 + 0.5 · (−112.5) = 50 − 56.25 = −6.25, below 0: the flip is declined although its expected value is +25.",
+      "γ = 1 时每个决策权重就是概率 0.5。收益的值为 100，损失的值为 −2.25 · 50 = −112.5。所以 V = 0.5 · 100 + 0.5 · (−112.5) = 50 − 56.25 = −6.25，小于 0：尽管期望值为 +25，这次抛硬币仍被拒绝。",
+    ),
+    whyNot: B(
+      "25 is the expected value, ignoring loss aversion. −62.5 multiplies the whole flip, gain included, by λ. 43.75 applies λ to the gain instead of the loss.",
+      "25 是期望值，忽略了损失厌恶。−62.5 把整个赌局（包括收益）都乘以 λ。43.75 把 λ 用在了收益而不是损失上。",
+    ),
+    assumption: B("Outcomes are measured from the status quo, so winning is a gain and losing is a loss, and λ applies only to losses.", "结果从现状算起，所以赢是收益、输是损失，λ 只作用于损失。"),
+    misconception: B("Declining a favourable bet is always risk aversion from a concave utility. Here the value is linear on each side; the refusal comes from the kink at the reference point, which no smooth utility of total wealth has for small stakes.", "拒绝有利的赌局总是来自凹效用的风险厌恶。这里每一侧的价值都是线性的；拒绝来自参照点处的折角，而对于小额赌注，任何关于总财富的光滑效用函数都没有这种折角。"),
+  },
 
 
   /* ---------------- Planning ---------------- */

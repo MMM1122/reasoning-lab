@@ -5061,3 +5061,23 @@ test("the Multi-Agent Lab runs the VCG mechanism on bundles and finds no profita
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-vcg-table]")).toHaveAttribute("data-vcg-table", "additive:102.7/33/30 complements:126.7/38.7/29 substitutes:92.3/40.8/30");
 });
+
+test("the Decision Lab fits prospect theory to the Allais, framing and coin-flip choices", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-pt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pt]");
+  await expect(ex).toHaveAttribute("data-pt", "0.88|2.25|0.61|011|1.000/1.493,0.195/0.768,105.903/93.551,-438.526/-321.263,-19.878/0.000");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "weighting γ", exact: true }).fill("0.31");
+    await ex.getByRole("slider", { name: "weighting γ", exact: true }).fill("0.3");
+    await expect(ex).toHaveAttribute("data-pt", "0.88|2.25|0.3|111|1.000/0.909,0.139/0.572,105.903/41.400,-438.526/-114.681,-7.617/0.000", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Allais pattern (1A and 2B): yes.", { exact: false })).toBeVisible();
+  await ex.getByRole("button", { name: "expected value", exact: true }).click();
+  await expect(ex).toHaveAttribute("data-pt", "1|1|1|000|1.000/1.390,0.110/0.500,200.000/200.000,-400.000/-400.000,25.000/0.000");
+  await lab.getByRole("button", { name: "Yes: the bend of the value curve is enough", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pt-table]")).toHaveAttribute("data-pt-table", "16|67|72|39|54");
+});

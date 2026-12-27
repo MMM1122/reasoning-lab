@@ -9,6 +9,7 @@ import { ControlExplorer, ControlLab, ControlTable } from "@/labs/decision/Contr
 import { VoiExplorer, VoiSequenceLab, VoiTable } from "@/labs/decision/VoiSequenceLab";
 import { DominanceExplorer, DominanceLab, DominanceTable } from "@/labs/decision/DominanceLab";
 import { ForecastRun, ScoreExplorer, ScoringRulesLab, ScoringTable } from "@/labs/decision/ScoringRulesLab";
+import { ProspectExplorer, ProspectLab, ProspectTable } from "@/labs/decision/ProspectLab";
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
 import { SensExplorer, SensitivityLab, SensTable } from "@/labs/decision/SensitivityLab";
@@ -165,4 +166,17 @@ describe("proper scoring rules in Chinese mode", () => {
     for (const initialN of [20, 100, 500]) expect(leftovers(visible(createElement(ForecastRun, { initialN, initialSeed: 7 })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(ScoringTable)), keep)).toEqual([]);
   }, 60000);
+});
+
+describe("prospect theory in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Tversky", "Kahneman", "v", "w", "x", "p", "V"]);
+    const intro = visible(createElement(ProspectLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("前景理论（prospect theory）");
+    for (const initial of [{ alpha: 0.88, lambda: 2.25, gamma: 0.61 }, { alpha: 1, lambda: 1, gamma: 1 }, { alpha: 0.3, lambda: 1, gamma: 0.3 }]) expect(leftovers(visible(createElement(ProspectExplorer, { initial })), keep)).toEqual([]);
+    const table = visible(createElement(ProspectTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("72 种设置中的 67 种");
+  });
 });
