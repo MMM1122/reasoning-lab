@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { chiSquareTail, heterogeneity } from "@/lib/statistics/heterogeneity";
+import { RUNS_ROWS, WINDOW_ROWS } from "@/data/findings";
+import { round } from "@/lib/statistics/stats";
+
+describe("homogeneity of win shares across groups", () => {
+  it("the χ² tail matches standard critical values", () => {
+    expect(round(chiSquareTail(3.841, 1), 3)).toBe(0.05);
+    expect(round(chiSquareTail(11.07, 5), 3)).toBe(0.05);
+    expect(round(chiSquareTail(15.086, 5), 3)).toBe(0.01);
+    expect(round(chiSquareTail(20, 10), 4)).toBe(0.0293);
+    expect(chiSquareTail(0, 3)).toBe(1);
+  });
+
+  it("with two groups the exact p-value is Fisher's two-sided test, and it sums every table with the same margins", () => {
+    // [[3, 1], [1, 3]]: Fisher's exact two-sided p = 34/70
+    expect(heterogeneity([[3, 1], [1, 3]]).pExact).toBeCloseTo(34 / 70, 10);
+    // the most even split possible gives p = 1; the most extreme of three groups gives the smallest p
+    expect(heterogeneity([[2, 2], [2, 2], [2, 2]]).pExact).toBeCloseTo(1, 10);
+    const extreme = heterogeneity([[4, 0], [0, 4], [2, 2]]);
+    const other = heterogeneity([[3, 1], [1, 3], [2, 2]]);
+    expect(extreme.pExact).toBeLessThan(other.pExact);
+    // groups with no decisive tower carry no information and are dropped; one group left means nothing to compare
+    expect(heterogeneity([[3, 1], [0, 0], [1, 3]]).df).toBe(1);
+    expect(heterogeneity([[5, 2]])).toMatchObject({ df: 0, pExact: 1 });
+    expect(heterogeneity([[5, 0], [3, 0]])).toMatchObject({ chi2: 0, pExact: 1 });
+  });
+
+  it("checks itself against a brute-force count over every way of dealing the wins", () => {
+    const rows: [number, number][] = [[3, 2], [1, 4], [4, 1], [2, 2]];
+    const ns = rows.map(([w, l]) => w + l);
+    const balls = ns.flatMap((n, g) => Array<number>(n).fill(g));
+    const W = rows.reduce((a, [w]) => a + w, 0);
+    const N = balls.length;
+    const share = W / N;
+    const stat = (ws: number[]) => ws.reduce((a, w, g) => a + (w - ns[g] * share) ** 2 / (ns[g] * share * (1 - share)), 0);
+    const obs = stat(rows.map(([w]) => w));
+    let hit = 0;
+    let all = 0;
+    for (let mask = 0; mask < 1 << N; mask++) {
+      let bits = 0;
+      for (let m = mask; m; m &= m - 1) bits++;
+      if (bits !== W) continue;
+      const ws = ns.map(() => 0);
+      for (let i = 0; i < N; i++) if (mask & (1 << i)) ws[balls[i]]++;
+      all++;
+      if (stat(ws) >= obs - 1e-9) hit++;
+    }
+    expect(heterogeneity(rows).pExact).toBeCloseTo(hit / all, 10);
+  });
+
+  it("the six windows and the six planned tests", () => {
+    const own300 = heterogeneity(WINDOW_ROWS.map((w) => w.own.rows[0]));
+    expect([own300.won, own300.lost, own300.df, round(own300.chi2, 2), round(own300.pExact, 3)]).toEqual([19, 19, 5, 11.13, 0.04]);
+    const planned = heterogeneity(RUNS_ROWS.map((r) => [r.won, r.lost]));
+    expect([planned.won, planned.lost, round(planned.chi2, 2), round(planned.pExact, 2), round(planned.pApprox, 2)]).toEqual([153, 36, 3.15, 0.69, 0.68]);
+  });
+});

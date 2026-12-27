@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { leftovers, visible } from "./zhRender";
 import { PreregTable, preregMarkdown } from "@/labs/meta-reasoning/FindingsPanel";
-import { WindowIntervalsView, windowIntervals, WindowSpreadView, windowSpread, windowOutcome, RunsView, orderOutcome, lowEndSplit, LowEndSplitView, SeedLedgerView, GrowthView, growthOutcome, ruleLabel, SizesSummaryView, sizeSummary, LowTailSplitView, lowTailNarrowing, BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
+import { WindowHeterogeneityView, windowHeterogeneity, PlannedAgreementView, HeteroCheckView, heteroCounts, WindowIntervalsView, windowIntervals, WindowSpreadView, windowSpread, windowOutcome, RunsView, orderOutcome, lowEndSplit, LowEndSplitView, SeedLedgerView, GrowthView, growthOutcome, ruleLabel, SizesSummaryView, sizeSummary, LowTailSplitView, lowTailNarrowing, BottomShareView, bottomOutcome, ffSetLabel, FFPositionView, ffPosition, LowTailView, NextTestView, nextTestCandidates, SizesComparedView, sizesAcross, DeferLookView, deferOutcome, deferTestSize, SizeByFFView, SizeTestPlanView, SizeTestResult, sizeTestPlan, SizeLookView, sizeOutcome, AwareResult, awareOutcome, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, threeWayPlan, CellLookView, cellBands, cellBand, Improved4PlanView, Improved4Result, improved4Plan, CurvesComparedView, curvesCompared, Improved3PlanView, Improved3Result, improved3Plan, Improved2PlanView, Improved2Result, ImprovedEstimateView, improved2Plan, estimateBand, CurveByFF, ImprovedPlanView, ImprovedResult, improvedPlan, curveSides, BudgetCurveView, Try3PlanView, Try3Result, try3Plan, curveTrend, selectionStudyMarkdown, sequenceAdjusted, DisagreementView, FifthTryPlanView, FifthTryResult, NextReplicationView, Try2PlanView, Try2Result, disagreementSummary, try2Plan, ReplicationResult, RuleStory, SequentialReplicationResult, StopEstimateCoverage, TrySequenceView, fifthPlan } from "@/labs/meta-reasoning/ReplicationViews";
 import { PriorCvPanel } from "@/labs/meta-reasoning/PriorCvPanel";
 import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST, THREEWAY_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_TEST, IMPROVED2_TEST, IMPROVED_TEST, CURVE_TEST, DEFAULT_PORTFOLIO, FIFTH_TEST, TRY2_TEST, TRY3_TEST, signTestP, type PreregisteredReport } from "@/lib/algorithms/portfolio";
 import { WINDOW_ROWS, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
@@ -579,6 +579,28 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(texts.slice(0, 2).map((x) => leftovers(x, new Set([...ALLOWED, "h_FF"]))).filter((l) => l.length)).toEqual([]);
   });
 
+  it("homogeneity across the windows and across the planned tests, and the panel's check, in Chinese", () => {
+    const wh = windowHeterogeneity(WINDOW_ROWS);
+    expect(wh.map((x) => round(x.pExact, 2))).toEqual([0.04, 0.09, 0.12, 0.07, 0.07, 0.08]);
+    expect(wh.every((x) => x.holm >= 0.05)).toBe(true);
+    const html = renderToStaticMarkup(createElement(WindowHeterogeneityView, { rows: WINDOW_ROWS }));
+    expect(html).toContain('data-window-hetero-held="0"');
+    expect(html).toContain("own300:0.04|");
+    const pa = renderToStaticMarkup(createElement(PlannedAgreementView, { rows: RUNS_ROWS }));
+    expect(pa).toContain('data-planned-agree="3.15|0.69"');
+    expect(pa).toContain("153 / 36");
+    expect(heteroCounts("fitted500", WINDOW_ROWS, RUNS_ROWS)).toEqual(WINDOW_ROWS.map((w) => w.fitted.rows[2]));
+    expect(heteroCounts("planned", WINDOW_ROWS, RUNS_ROWS)).toHaveLength(6);
+    const check = renderToStaticMarkup(createElement(HeteroCheckView, { id: "own300", counts: heteroCounts("own300", WINDOW_ROWS, RUNS_ROWS), prediction: "same" }));
+    expect(check).toContain('data-hetero-check="own300|0.04|differ"');
+    expect(check).toContain("与你的预测不同");
+    const keep = new Set([...ALLOWED, "h_FF", "Holm", "Wilson", "df"]);
+    for (const el of [createElement(WindowHeterogeneityView, { rows: WINDOW_ROWS }), createElement(PlannedAgreementView, { rows: RUNS_ROWS }), createElement(HeteroCheckView, { id: "planned", counts: heteroCounts("planned", WINDOW_ROWS, RUNS_ROWS), prediction: "same" })]) {
+      expect(leftovers(visible(el), keep)).toEqual([]);
+    }
+    expect(visible(createElement(PlannedAgreementView, { rows: RUNS_ROWS }))).toContain("没有迹象表明它们之间的比例不同");
+  });
+
   it("intervals for the pooled windows, and the ledger's print copy, in Chinese", () => {
     const html = renderToStaticMarkup(createElement(WindowIntervalsView, { rows: WINDOW_ROWS }));
     expect(html).toContain('data-window-intervals="own300:half|own400:above|own500:above|fitted300:below|fitted400:half|fitted500:above"');
@@ -692,6 +714,8 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(en).toContain("| 47943–48442 | 1/8, 6/5, 8/3 | 5/20, 12/15, 17/11 |");
     expect(en).toContain("| All | 19/19, 28/10, 36/8 | 36/65, 61/53, 75/38 |");
     expect(en).toContain("Pooled share won, with Wilson 95% intervals (estimates): h_FF 7 at 300: 0.5 (0.35–0.65)");
+    expect(en).toContain("Homogeneity across the windows, exact p (Holm-adjusted): h_FF 7 at 300: 0.04 (0.24)");
+    expect(en).toContain("Six planned tests: χ² = 3.15 on 5 df, exact p = 0.69; pooled share won 0.81 (Wilson 95% interval 0.75–0.86).");
     expect(en).toContain("Fixed-rule look by starting h_FF, deferring vs the rule at 300, 400, 500 (exploratory): 4: 0/1, 0/1, 0/1 · 5: 1/0, 1/0, 1/0 · 6: 3/1, 4/1, 4/1 · 7: 3/2, 5/0, 7/0. [4–7] vs 7 alone at 500: 5/2, a test would need about 14600 seeds.");
     expect(en).toContain("| three-way rule, 8 blocks, 325 | 31 / 12 | 21 (18.3) | 0.9 |");
     expect(en).toContain("| 45443–45942 | 10 | look or estimate | fitted set, rule held fixed |");

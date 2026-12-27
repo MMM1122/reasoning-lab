@@ -4,9 +4,10 @@ import { useT } from "@/hooks/useT";
 import { SaveToNotebook } from "@/components/learning/SaveToNotebook";
 import { BOTTOM_LOOK_BUDGETS, FIXED_RULE_TEST, SIZE_LOOK_BUDGETS, LOWTAIL_TEST, LOWTAIL_DEFER, LOWTAIL_PLANNED, LOWTAIL_TEST_BUDGET, SIZE10_TEST, SIZE10_PLANNED, SIZE10_TEST_BUDGET, DEFER_LOOK_TEST, type SizeLookRow, type SizeLookReport, SIZE_LOOK_TEST, SIZE_TEST, SIZE_TEST_BUDGET, THREEWAY_BUDGET, THREEWAY_TEST, THREEWAY2_BUDGET, THREEWAY2_TEST, THREEWAY325_BUDGET, THREEWAY325_TEST, AWARE_TEST, type AwareRow, type AwareReport, type ThreeWayReport, cellCounts, type CellLook, type CellRow, CURVE_TEST, ESTIMATE_TEST, IMPROVED_CURVE_TEST, IMPROVED3_TEST, IMPROVED4_BUDGET, IMPROVED4_TEST, IMPROVED2_BUDGET, IMPROVED2_TEST, IMPROVED_TEST, FIFTH_TEST, SEQUENTIAL_START, TRY2_BUDGET, TRY2_TEST, TRY3_TEST, TRY3_THRESHOLD, signTestP, type BoundaryReport, type VariantReport, type BudgetTryReport, type MemberId, type PreregisteredReport, type SelectionDisagreement, type SequentialReplication } from "@/lib/algorithms/portfolio";
 import { budgetRemaining, emptyPrereg, sequenceHolm, spendAlpha, type AlphaBudget } from "@/lib/persistence/prereg";
-import { seedsForPower, signTestPower } from "@/lib/statistics/power";
+import { holmAdjust, seedsForPower, signTestPower } from "@/lib/statistics/power";
 import { round, wilson } from "@/lib/statistics/stats";
 import { runsTest } from "@/lib/statistics/runs";
+import { heterogeneity, type Heterogeneity } from "@/lib/statistics/heterogeneity";
 import { SEED_LEDGER, ledgerClashes, ledgerTotals, type LedgerEntry, type LedgerKind } from "@/data/seedLedger";
 import { FIXED_BYFF, SIZE_RULES, SIZE_TESTS, BOTTOM_LOOK_ROWS, FITTED_LOOK_ROWS, FITTED_TRAIN_CELLS, LOWTAIL_BYFF, type DeferSetData, LOWTAIL_ROWS, SIZE_FF_COUNTS, type SizeLookRowData, DEFER_LOOK_ROWS, SIZE7_META, SIZE7_ROWS, SIZE10_META, SIZE10_ROWS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, CURVE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
@@ -2903,6 +2904,154 @@ export function WindowIntervalsView({ rows }: { rows: WindowRow[] }) {
         {t(
           `Pooling the ${rows.length} windows gives ${total.toLocaleString("en-US")} fresh towers. The share is the deferring set's wins among the towers only one choice solved; an interval that excludes ½ says which choice wins more there. Deferring at h_FF = 7 alone comes out above ½ at ${list("own", "above")}, and its interval includes ½ at ${list("own", "half")}. The 180-seed fitted set comes out below ½ at ${list("fitted", "below")} and above it at ${list("fitted", "above")}. These are estimates from an exploratory look, not planned tests.`,
           `把 ${rows.length} 个窗口合并，共 ${total.toLocaleString("en-US")} 座新塔。比例是只有一种选择能解出的塔中让步集合获胜的比例；不包含 ½ 的区间说明在那里哪种选择赢得更多。只在 h_FF = 7 让步在 ${listZh("own", "above")} 下高于 ½，在 ${listZh("own", "half")} 下区间包含 ½。180 种子拟合的集合在 ${listZh("fitted", "below")} 下低于 ½，在 ${listZh("fitted", "above")} 下高于 ½。这些是探索性观察中的估计，而不是计划检验。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+const fmtP = (p: number) => (p < 0.001 ? "< 0.001" : `${round(p, p < 0.1 ? 3 : 2)}`);
+
+/** Does the win share differ between the windows? One exact homogeneity test per set and budget, Holm-adjusted over all of them. */
+export function windowHeterogeneity(rows: WindowRow[]) {
+  const xs = (["own", "fitted"] as const).flatMap((key) => BOTTOM_LOOK_BUDGETS.map((budget, i) => ({ key, budget, ...heterogeneity(rows.map((w) => w[key].rows[i])) })));
+  const adj = holmAdjust(xs.map((x) => x.pExact));
+  return xs.map((x, i) => ({ ...x, holm: adj[i] }));
+}
+export function WindowHeterogeneityView({ rows }: { rows: WindowRow[] }) {
+  const { t } = useT();
+  const xs = windowHeterogeneity(rows);
+  const least = xs.reduce((a, x) => (x.pExact < a.pExact ? x : a));
+  const below = xs.filter((x) => x.pExact < 0.05).length;
+  const held = xs.filter((x) => x.holm < 0.05).length;
+  const setEn = (k: "own" | "fitted") => (k === "own" ? "deferring at h_FF = 7 alone" : "the 180-seed fitted set");
+  const setZh = (k: "own" | "fitted") => (k === "own" ? "只在 h_FF = 7 让步" : "180 种子拟合的集合");
+  return (
+    <div className="space-y-1" data-window-hetero={xs.map((x) => `${x.key}${x.budget}:${round(x.pExact, 3)}`).join("|")} data-window-hetero-held={held}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px] sm:min-w-[26rem]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Defer at h_FF · budget", "让步的 h_FF · 预算")}</th>
+              <th className="py-1 pr-2 text-right font-normal">χ² (df)</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Exact p", "精确 p")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("χ² approx.", "χ² 近似")}</th>
+              <th className="py-1 pr-2 text-right font-normal">Holm</th>
+            </tr>
+          </thead>
+          <tbody>
+            {xs.map((x) => (
+              <tr key={`${x.key}${x.budget}`} className="border-b border-line/50" data-window-hetero-row={`${x.key}${x.budget}`}>
+                <td className="py-1 pr-2">
+                  <span className="font-mono">{x.key === "own" ? "7" : "6–8"}</span> <span className="text-muted">· {x.budget}</span>
+                </td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                  {round(x.chi2, 2)} ({x.df})
+                </td>
+                <td className={`py-1 pr-2 text-right font-mono ${x.pExact < 0.05 ? "text-warn" : ""}`}>{fmtP(x.pExact)}</td>
+                <td className="py-1 pr-2 text-right font-mono text-muted">{fmtP(x.pApprox)}</td>
+                <td className={`py-1 pr-2 text-right font-mono ${x.holm < 0.05 ? "text-warn" : ""}`}>{fmtP(x.holm)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `Is the swing between windows more than chance? For each set and budget, the test asks whether all ${rows.length} windows share one win share. The exact p-value lists every way the same total of wins could have fallen into windows of the same sizes. ${below === 0 ? "No test comes out below 0.05." : `${below} of ${xs.length} come out below 0.05 on their own; the smallest is ${fmtP(least.pExact)}, for ${setEn(least.key)} at ${least.budget}.`} But these are ${xs.length} tests on the same towers, and the windows are random draws from one tower generator, so a real difference between them is not expected. ${held === 0 ? `After Holm's adjustment none stays below 0.05 (the smallest becomes ${fmtP(least.holm)}): the swing is about what chance gives with this few decisive towers per window.` : `After Holm's adjustment ${held} stay${held === 1 ? "s" : ""} below 0.05, which would call for a look at how the windows differ.`} Exploratory.`,
+          `窗口之间的波动是否超出随机性？对每个集合和预算，检验询问全部 ${rows.length} 个窗口是否共享同一个获胜比例。精确 p 值列举同样的总胜数落入同样大小的各窗口的所有方式。${below === 0 ? "没有检验低于 0.05。" : `${xs.length} 个检验中有 ${below} 个单独看低于 0.05；最小的是 ${fmtP(least.pExact)}，对应${setZh(least.key)}在 ${least.budget} 下。`}但这是在同一批塔上的 ${xs.length} 个检验，而且各窗口是从同一个塔生成器中随机抽取的，所以不应预期它们之间有真实差异。${held === 0 ? `经 Holm 校正后没有一个仍低于 0.05（最小的变为 ${fmtP(least.holm)}）：在每个窗口决定性的塔这么少的情况下，这种波动大致就是随机性带来的。` : `经 Holm 校正后仍有 ${held} 个低于 0.05，这需要查看各窗口有何不同。`}探索性。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Do the six planned tests agree? One exact homogeneity test on their win shares, with the pooled share and its Wilson interval. */
+export function plannedAgreement(rows: { id: string; won: number; lost: number }[]) {
+  const h = heterogeneity(rows.map((r): [number, number] => [r.won, r.lost]));
+  const n = h.won + h.lost;
+  const ci = wilson(h.won, n)!;
+  const shares = rows.map((r) => r.won / (r.won + r.lost));
+  return { ...h, share: h.won / n, lo: ci.lo, hi: ci.hi, min: Math.min(...shares), max: Math.max(...shares) };
+}
+export function PlannedAgreementView({ rows }: { rows: { id: string; won: number; lost: number }[] }) {
+  const { t, tb } = useT();
+  const a = plannedAgreement(rows);
+  const sizes = rows.map((r) => r.won + r.lost);
+  return (
+    <div className="space-y-1" data-planned-agree={`${round(a.chi2, 2)}|${round(a.pExact, 2)}`}>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[12.5px]">
+          <thead>
+            <tr className="border-b border-line text-left font-mono text-[10px] uppercase tracking-widest text-muted">
+              <th className="py-1 pr-2 font-normal">{t("Planned test", "计划检验")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Won / lost", "胜 / 负")}</th>
+              <th className="py-1 pr-2 text-right font-normal">{t("Share won", "获胜比例")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="border-b border-line/50" data-planned-agree-row={r.id}>
+                <td className="py-1 pr-2">{tb(ORDER_LABEL[r.id] ?? { en: r.id, zh: r.id })}</td>
+                <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                  {r.won} / {r.lost}
+                </td>
+                <td className="py-1 pr-2 text-right font-mono">{round(r.won / (r.won + r.lost), 2)}</td>
+              </tr>
+            ))}
+            <tr className="border-t border-line font-medium" data-planned-agree-row="pooled">
+              <td className="py-1 pr-2">{t("All six", "全部六个")}</td>
+              <td className="whitespace-nowrap py-1 pr-2 text-right font-mono">
+                {a.won} / {a.lost}
+              </td>
+              <td className="py-1 pr-2 text-right font-mono">
+                {round(a.share, 2)} <span className="text-muted">({round(a.lo, 2)}–{round(a.hi, 2)})</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs">
+        {t(
+          `The six planned tests ran on different tower sizes and budgets, each against its own size's rule, so they could have disagreed. Their shares won range from ${round(a.min, 2)} to ${round(a.max, 2)}. The homogeneity test gives χ² = ${round(a.chi2, 2)} on ${a.df} degrees of freedom, exact p = ${fmtP(a.pExact)}: no sign that the share differs between them. That is not proof the shares are equal: with ${Math.min(...sizes)} to ${Math.max(...sizes)} decisive towers per test, only a large difference would show. The pooled share, ${round(a.share, 2)} (Wilson 95% interval ${round(a.lo, 2)}–${round(a.hi, 2)}), describes these six settings together, not any one of them.`,
+          `六次计划检验在不同的塔大小和预算下进行，各自对照自身大小的规则，所以它们本可能不一致。它们的获胜比例从 ${round(a.min, 2)} 到 ${round(a.max, 2)} 不等。同质性检验 (homogeneity test) 给出 χ² = ${round(a.chi2, 2)}，自由度 ${a.df}，精确 p = ${fmtP(a.pExact)}：没有迹象表明它们之间的比例不同。这并不证明比例相等：每次检验只有 ${Math.min(...sizes)} 到 ${Math.max(...sizes)} 座决定性的塔，只有很大的差异才会显现。合并比例 ${round(a.share, 2)}（Wilson 95% 区间 ${round(a.lo, 2)}–${round(a.hi, 2)}）描述的是这六种设置的整体，而不是其中任何一种。`,
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** The groups the panel's agreement check can test: each set and budget over the six windows, or the six planned tests. */
+export const HETERO_GROUPS: Record<string, { en: string; zh: string }> = {
+  own300: { en: "six windows: h_FF 7 at 300", zh: "六个窗口：h_FF 7，300" },
+  own400: { en: "six windows: h_FF 7 at 400", zh: "六个窗口：h_FF 7，400" },
+  own500: { en: "six windows: h_FF 7 at 500", zh: "六个窗口：h_FF 7，500" },
+  fitted300: { en: "six windows: h_FF 6–8 at 300", zh: "六个窗口：h_FF 6–8，300" },
+  fitted400: { en: "six windows: h_FF 6–8 at 400", zh: "六个窗口：h_FF 6–8，400" },
+  fitted500: { en: "six windows: h_FF 6–8 at 500", zh: "六个窗口：h_FF 6–8，500" },
+  planned: { en: "the six planned tests", zh: "六次计划检验" },
+};
+export type HeteroPrediction = "same" | "differ";
+export const heteroOutcome = (h: Heterogeneity): HeteroPrediction => (h.pExact < 0.05 ? "differ" : "same");
+/** The counts behind one group: (won, lost) per window or per planned test. */
+export function heteroCounts(id: string, windows: WindowRow[], planned: { won: number; lost: number }[]): [number, number][] {
+  if (id === "planned") return planned.map((r) => [r.won, r.lost]);
+  const key = id.startsWith("own") ? "own" : "fitted";
+  const i = BOTTOM_LOOK_BUDGETS.indexOf(Number(id.replace(/\D/g, "")));
+  return windows.map((w) => w[key].rows[i]);
+}
+export function HeteroCheckView({ id, counts, prediction }: { id: string; counts: [number, number][]; prediction: HeteroPrediction }) {
+  const { t, tb } = useT();
+  const h = heterogeneity(counts);
+  const outcome = heteroOutcome(h);
+  const ok = outcome === prediction;
+  return (
+    <div className="space-y-1" data-hetero-check={`${id}|${round(h.pExact, 3)}|${outcome}`}>
+      <p className="font-mono text-[11.5px]">{counts.map((c) => c.join("/")).join(" · ")}</p>
+      <p className={ok ? "text-xs" : "text-xs text-warn"}>
+        {t(
+          `${tb(HETERO_GROUPS[id])}: χ² = ${round(h.chi2, 2)} on ${h.df} degrees of freedom, exact p = ${fmtP(h.pExact)} (the χ² approximation gives ${fmtP(h.pApprox)}). ${outcome === "differ" ? "Taken alone, the shares differ more than chance would usually give" : "No sign that the shares differ"}${ok ? " — as you predicted." : " — not what you predicted."} This is one test of several; the walkthrough page adjusts the window tests for each other.`,
+          `${tb(HETERO_GROUPS[id])}：χ² = ${round(h.chi2, 2)}，自由度 ${h.df}，精确 p = ${fmtP(h.pExact)}（χ² 近似给出 ${fmtP(h.pApprox)}）。${outcome === "differ" ? "单独来看，各比例的差异超出了随机性通常带来的程度" : "没有迹象表明各比例不同"}${ok ? "——与你的预测一致。" : "——与你的预测不同。"}这只是几个检验之一；演练页对各窗口检验做了相互校正。`,
         )}
       </p>
     </div>

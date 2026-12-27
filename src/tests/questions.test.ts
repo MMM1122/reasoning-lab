@@ -18,6 +18,7 @@ import { mulberry32 } from "@/lib/random/rng";
 import { runAgent, type AgentEnvConfig, type Terrain } from "@/lib/algorithms/agents";
 import { variableElimination } from "@/lib/algorithms/bayes";
 import { runsTest } from "@/lib/statistics/runs";
+import { heterogeneity } from "@/lib/statistics/heterogeneity";
 import { GROWTH_TEST, FITTED_LOOK_TEST, LOWTAIL_TEST, LOWTAIL_TEST_BUDGET, THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
 import { WINDOW_ROWS, GROWTH_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, LOWTAIL_ROWS, SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
@@ -241,8 +242,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are thirty-three, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33].map((n) => `meta-reasoning-${n}`));
+  it("are thirty-four, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -371,6 +372,13 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     expect(WINDOW_ROWS.find((w) => w.own.rows[0][0] === 3 && w.own.rows[0][1] === 0)).toBeDefined();
     expect(Math.max(...nets300)).toBe(3);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-33")!.answer).toBe(0);
+    // question 34: the six window homogeneity tests' exact p-values, the smallest one Holm-adjusted, and the range of decisive towers per group
+    const hs = (["own", "fitted"] as const).flatMap((k) => [0, 1, 2].map((i) => heterogeneity(WINDOW_ROWS.map((w) => w[k].rows[i])).pExact));
+    expect(hs.map((p) => round(p, 2))).toEqual([0.04, 0.09, 0.12, 0.07, 0.07, 0.08]);
+    expect(round(Math.min(...holmAdjust(hs)), 2)).toBe(0.24);
+    const groupSizes = (["own", "fitted"] as const).flatMap((k) => WINDOW_ROWS.flatMap((w) => w[k].rows.map((r) => r[0] + r[1])));
+    expect([Math.min(...groupSizes), Math.max(...groupSizes)]).toEqual([3, 28]);
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-34")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);

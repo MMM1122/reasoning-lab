@@ -6,7 +6,7 @@ import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
-import { windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
+import { windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
 import { runsTest } from "@/lib/statistics/runs";
 import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
 import { WINDOW_ROWS, FIXED_BYFF, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, LOWTAIL_BYFF, BOTTOM_LOOK_ROWS, preregRows, LOWTAIL_META, LOWTAIL_ROWS, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, AWARE_ROWS, IMPROVED_CURVE_ROWS, IMPROVED_TESTS, SELECTION_TESTS, VARIANT_TESTS } from "@/data/findings";
@@ -211,6 +211,8 @@ export function studyMarkdown(t: Tr = (en) => en): string {
   for (const w of WINDOW_ROWS) out.push(`| ${w.seeds[0]}–${w.seeds[1]} | ${w.own.rows.map((r) => r.join("/")).join(", ")} | ${w.fitted.rows.map((r) => r.join("/")).join(", ")} |`);
   out.push(`| ${t("All", "合计")} | ${wo.map((x) => `${x.won}/${x.lost}`).join(", ")} | ${wf.map((x) => `${x.won}/${x.lost}`).join(", ")} |`);
   out.push("", `${t("Pooled share won, with Wilson 95% intervals (estimates)", "合并后的获胜比例，带 Wilson 95% 区间（估计）")}: ${windowIntervals(WINDOW_ROWS).map((x) => `h_FF ${x.key === "own" ? "7" : "6–8"} ${t("at", "在")} ${x.budget}: ${round(x.share, 2)} (${round(x.lo, 2)}–${round(x.hi, 2)})`).join(" · ")}`);
+  const wh = windowHeterogeneity(WINDOW_ROWS);
+  out.push("", tb(HETERO_TEXT), "", `${t("Homogeneity across the windows, exact p (Holm-adjusted)", "各窗口间的同质性，精确 p（Holm 校正）")}: ${wh.map((x) => `h_FF ${x.key === "own" ? "7" : "6–8"} ${t("at", "在")} ${x.budget}: ${round(x.pExact, 3)} (${round(x.holm, 2)})`).join(" · ")}`);
   out.push("", `<a id="sizes"></a>`, t("## What the size results support", "## 尺寸结果支持什么"), "", `| ${t("Blocks", "块数")} | ${t("Refitted rule", "重新拟合的规则")} | ${t("Deferral", "让步")} | ${t("Planned tests", "计划检验")} | ${t("Bottom fifth at 500", "最低五分之一，500 下")} | ${t("Fitted at 500", "拟合，500 下")} |`, "|---|---|---|---|---|---|");
   for (const r of sizeSummary()) out.push(`| ${r.blocks} | ${cell(tb(ruleLabel(r.rule)))} | h_FF ${ffSetLabel(r.tested)} | ${r.tests.map((x) => `${x.budget}: ${x.won}/${x.lost}`).join(", ")} | ${r.bottom.row.threeOnly}/${r.bottom.row.ruleOnly} (${r.bottom.own.threeOnly}/${r.bottom.own.ruleOnly}) | ${r.fitted.row.threeOnly}/${r.fitted.row.ruleOnly} (${r.fitted.own.threeOnly}/${r.fitted.own.ruleOnly}) |`);
   out.push("", tb(SIZES_TEXT));
@@ -223,6 +225,8 @@ export function studyMarkdown(t: Tr = (en) => en): string {
     const rt = runsTest(r.order);
     out.push(`| ${cell(tb(ORDER_LABEL[r.id]))} | ${r.won} / ${r.lost} | ${rt.runs} (${round(rt.expected, 1)}) | ${round(rt.pFew, 2)} |`);
   }
+  const pa = plannedAgreement(RUNS_ROWS);
+  out.push("", tb(AGREE_TEXT), "", t(`Six planned tests: χ² = ${round(pa.chi2, 2)} on ${pa.df} df, exact p = ${round(pa.pExact, 2)}; pooled share won ${round(pa.share, 2)} (Wilson 95% interval ${round(pa.lo, 2)}–${round(pa.hi, 2)}).`, `六次计划检验：χ² = ${round(pa.chi2, 2)}，自由度 ${pa.df}，精确 p = ${round(pa.pExact, 2)}；合并获胜比例 ${round(pa.share, 2)}（Wilson 95% 区间 ${round(pa.lo, 2)}–${round(pa.hi, 2)}）。`));
   out.push("", `<a id="next"></a>`, t("## What to test next", "## 接下来检验什么"), "", tb(NEXT_TEXT), "", ...nextTestCandidates().map((c) => `- ${tb(c.label)}, ${c.budget}: ${c.pilot.won}/${c.pilot.lost} → ${c.tested ? t(`tested: ${c.tested.won}/${c.tested.lost}, ${c.tested.pass ? "passed" : "failed"}`, `已检验：${c.tested.won}/${c.tested.lost}，${c.tested.pass ? "通过" : "未通过"}`) : c.n === null ? t("no test", "不检验") : `${c.n} ${t("seeds", "个种子")}, ${round(c.net, 1)} ${t("per 1,000", "每 1,000")}`}`));
   out.push("", `<a id="habits"></a>`, t("## Habits worth keeping", "## 值得保留的习惯"), "", ...HABITS.map((h) => `- ${tb(h)}`), "");
   return out.join("\n");
@@ -286,6 +290,16 @@ const STUDY_SECTIONS: { id: string; title: Text; md?: Text }[] = [
   { id: "habits", title: { en: "Habits worth keeping", zh: "值得保留的习惯" } },
 ];
 const sectionTitle = (id: string) => STUDY_SECTIONS.find((x) => x.id === id)!;
+
+const HETERO_TEXT: Text = {
+  en: "The windows disagree in their counts. Do they disagree more than six random samples of the same towers would? A test of homogeneity, for each set and budget:",
+  zh: "各窗口的计数并不一致。它们的分歧是否超过同一种塔的六个随机样本会有的程度？对每个集合和预算做同质性检验 (homogeneity test)：",
+};
+
+const AGREE_TEXT: Text = {
+  en: "The same question for the six planned tests: they ran at different sizes and budgets, so do their shares won agree?",
+  zh: "对六次计划检验问同样的问题：它们在不同的尺寸和预算下进行，那么它们的获胜比例是否一致？",
+};
 
 const LOWEND_TEXT: Text = {
   en: "With 1,000 training seeds the fixed-rule set reached down to h_FF 4–7 and beat h_FF = 7 alone. Where did the extra wins come from? Split by starting h_FF on the same towers:",
@@ -544,6 +558,8 @@ export function StudyPage() {
         <p className="max-w-3xl text-[13.5px]">{tb(WINDOW_TEXT)}</p>
         <WindowSpreadView rows={WINDOW_ROWS} />
         <WindowIntervalsView rows={WINDOW_ROWS} />
+        <p className="max-w-3xl text-[13.5px]">{tb(HETERO_TEXT)}</p>
+        <WindowHeterogeneityView rows={WINDOW_ROWS} />
       </section>
       <section className="scroll-mt-20 space-y-2" id="sizes" data-study-sizes>
         <h2 className="font-serif text-xl text-fg">{t("What the size results support", "尺寸结果支持什么")}</h2>
@@ -555,6 +571,8 @@ export function StudyPage() {
         <SeedLedgerView />
         <p className="max-w-3xl text-[13.5px]">{tb(RUNS_TEXT)}</p>
         <RunsView rows={RUNS_ROWS} />
+        <p className="max-w-3xl text-[13.5px]">{tb(AGREE_TEXT)}</p>
+        <PlannedAgreementView rows={RUNS_ROWS} />
       </section>
       <section className="scroll-mt-20 space-y-2" id="next" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>

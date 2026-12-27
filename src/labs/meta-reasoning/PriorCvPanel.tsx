@@ -8,11 +8,11 @@ import { type SequentialReplication, type BudgetTryReport, type VariantReport, C
 import type { LeagueInstanceConfig } from "@/lib/algorithms/league";
 import { buttonClass, selectClass } from "@/components/simulation/Controls";
 import { round, toCSV, wilson } from "@/lib/statistics/stats";
-import { SELECTION_TESTS } from "@/data/findings";
+import { RUNS_ROWS, SELECTION_TESTS, WINDOW_ROWS } from "@/data/findings";
 import { download } from "@/lib/persistence/download";
 import { nextReplication, plannedFor, pooledShare, replicationGuard, shrinkEvidence, shrinkSweep, SHRINK_STRENGTHS, type TargetSearch } from "@/lib/statistics/achieved";
 import { RateChart } from "@/labs/planning/PlanTestResults";
-import { WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
+import { HETERO_GROUPS, HeteroCheckView, heteroCounts, type HeteroPrediction, WindowSpreadView, type WindowPrediction, RunsView, ORDER_LABEL, type OrderPrediction, GrowthView, type GrowthPrediction, BottomShareView, type BottomPrediction, ALL_THREE, type EstimateOutcome, Improved2PlanView, Improved2Result, Improved3PlanView, Improved3Result, ThreeWayPlanView, ThreeWay325PlanView, ThreeWayResult, AwareResult, type AwarePrediction, SizeLookView, SizeTestPlanView, SizeTestResult, type SizePrediction, DeferLookView, type DeferPrediction, LowTailView, CellLookView, type CellOutcome, Improved4PlanView, Improved4Result, CurvesComparedView, ImprovedEstimateView, ImprovedPlanView, ImprovedResult, BudgetCurveView, type CoverageOutcome, type CurveOutcome, FifthTryPlanView, FifthTryResult, StopEstimateCoverage, StudySummaryButton, Try2PlanView, Try2Result, Try3PlanView, Try3Result, NextReplicationView, ReplicationResult, RuleStory, SequentialReplicationResult, TrySequenceView, selectionOutcome } from "@/labs/meta-reasoning/ReplicationViews";
 import { emptyPrereg } from "@/lib/persistence/prereg";
 import { useAchievedJobs } from "@/hooks/useAchievedJobs";
 import { CancelJob } from "@/components/simulation/CancelJob";
@@ -166,6 +166,9 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
   const [growthPrediction, setGrowthPrediction] = useState<GrowthPrediction | "">("");
   const [growthFixed, setGrowthFixed] = useState(false);
   const [orderId, setOrderId] = useState("size10");
+  const [heteroId, setHeteroId] = useState("own300");
+  const [heteroPrediction, setHeteroPrediction] = useState<HeteroPrediction | "">("");
+  const [heteroRun, setHeteroRun] = useState<{ id: string; prediction: HeteroPrediction } | null>(null);
   const [windowW, setWindowW] = useState(0);
   const [windowPrediction, setWindowPrediction] = useState<WindowPrediction | "">("");
   const [windowRun, setWindowRun] = useState<{ row: ReturnType<typeof windowLook>; key: string; prediction: WindowPrediction } | null>(null);
@@ -3469,6 +3472,39 @@ export function PriorCvPanel({ cfg, params }: { cfg: LeagueInstanceConfig; param
               )}
             </div>
             {windowRun && windowRun.key === `${msKey}|${windowW}` && <WindowSpreadView rows={[windowRun.row]} prediction={windowRun.prediction} />}
+          </div>
+          <div className="space-y-1 border-l border-line/60 pl-2" data-select-hetero>
+            <p className="text-xs text-muted">
+              {t(
+                "Do several samples share one win share? Pick a group of recorded counts (one set and budget over the six windows, or the six planned tests) and run Pearson's χ² test of homogeneity with its exact p-value, found by listing every way the same total of wins could fall into groups of the same sizes. Runs in a moment.",
+                "几个样本是否共享同一个获胜比例？选择一组已记录的计数（某个集合和预算在六个窗口上的计数，或六次计划检验），运行皮尔逊 (Pearson) χ² 同质性检验 (homogeneity test) 及其精确 p 值：列举同样的总胜数落入同样大小的各组的所有方式。瞬间完成。",
+              )}
+            </p>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span>{t("Groups", "分组")}</span>
+              <select className={`${selectClass} max-w-full`} value={heteroId} onChange={(e) => setHeteroId(e.target.value)} aria-label={t("Groups to compare", "要比较的分组")}>
+                {Object.keys(HETERO_GROUPS).map((id) => (
+                  <option key={id} value={id}>
+                    {tb(HETERO_GROUPS[id])}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-[12.5px]">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("Prediction", "预测")}</span>
+              <span>{t("The groups will…", "这些分组会……")}</span>
+              <select className={`${selectClass} max-w-full`} value={heteroPrediction} onChange={(e) => setHeteroPrediction(e.target.value as HeteroPrediction | "")} aria-label={t("Agreement prediction", "一致性预测")}>
+                <option value="">{t("— choose before running —", "— 运行前先选择 —")}</option>
+                <option value="same">{t("look like one shared win share (p ≥ 0.05)", "看起来共享同一个获胜比例（p ≥ 0.05）")}</option>
+                <option value="differ">{t("differ by more than chance (p < 0.05)", "差异超出随机性（p < 0.05）")}</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button className={buttonClass} onClick={() => heteroPrediction !== "" && setHeteroRun({ id: heteroId, prediction: heteroPrediction })} disabled={heteroPrediction === ""}>
+                {t("▶ Test agreement", "▶ 检验一致性")}
+              </button>
+            </div>
+            {heteroRun && heteroRun.id === heteroId && <HeteroCheckView id={heteroRun.id} counts={heteroCounts(heteroRun.id, WINDOW_ROWS, RUNS_ROWS)} prediction={heteroRun.prediction} />}
           </div>
           <div className="space-y-1 border-l border-line/60 pl-2" data-select-order>
             <p className="text-xs text-muted">

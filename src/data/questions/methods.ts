@@ -836,4 +836,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("A reported result should not depend on choosing among results after seeing them.", "报告的结果不应取决于看过结果之后在其中做出的选择。"),
     misconception: B("Reporting the best of several honest samples is honest.", "从几个诚实的样本中报告最好的一个也是诚实的。"),
   },
+  {
+    id: "meta-reasoning-34",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "failure"],
+    prompt: B(
+      "Six disjoint windows of 500 fresh 10-block towers, all from the same tower generator, were scored for two deferral sets at three budgets. For each of the six set-and-budget pairs, an exact test of homogeneity asked whether the six windows share one win share. The p-values were 0.04, 0.09, 0.12, 0.07, 0.07 and 0.08. What is the best reading?",
+      "六个互不重叠、各含 500 座新的 10 块积木塔的窗口都来自同一个塔生成器，在三个预算下为两个让步集合打分。对六个集合与预算的组合，各做一次精确同质性检验 (homogeneity test)，询问六个窗口是否共享同一个获胜比例。p 值分别为 0.04、0.09、0.12、0.07、0.07 和 0.08。最好的解读是什么？",
+    ),
+    options: [
+      B("The spread is about what chance gives: 0.04 is the smallest of six tests on the same towers (Holm-adjusted 0.24), and windows drawn from one generator have no reason to differ", "这种波动大致就是随机性带来的：0.04 是在同一批塔上六个检验中最小的一个（Holm 校正后为 0.24），而且从同一个生成器抽取的窗口没有理由不同"),
+      B("Deferring at h_FF = 7 at budget 300 depends on which seeds are used, because its p of 0.04 is below 0.05", "在预算 300 下在 h_FF = 7 让步取决于用了哪些种子，因为它的 p 值 0.04 低于 0.05"),
+      B("The test cannot be used at all, because some windows have fewer than five decisive towers", "这个检验完全不能用，因为有些窗口的决定性的塔少于五座"),
+      B("Since every p-value is above 0.01, the windows are proven to share one win share", "既然每个 p 值都高于 0.01，就证明了各窗口共享同一个获胜比例"),
+    ],
+    answer: 0,
+    why: B(
+      "Six tests were run, so one p near 0.04 is not surprising even if nothing differs; Holm's adjustment for six tests turns it into 0.24. The prior reason matters too: the windows are random draws of seeds from one generator, so there is no mechanism by which one window's towers would favour deferring more than another's. The spread is what samples of 3 to 28 decisive towers do.",
+      "做了六个检验，所以即使没有任何差异，出现一个接近 0.04 的 p 值也不奇怪；对六个检验做 Holm 校正后它变为 0.24。先验的理由也很重要：各窗口是从同一个生成器中随机抽取的种子，没有任何机制会让一个窗口的塔比另一个更有利于让步。这种波动正是 3 到 28 座决定性的塔的样本会有的。",
+    ),
+    whyNot: B(
+      "Reading 0.04 alone ignores the other five tests on the same towers. Small counts are exactly why the exact p-value is used: it lists every possible table, so it needs no minimum count, unlike the χ² approximation. And a large p-value is not proof of equality: it only says these counts cannot tell the windows apart.",
+      "只看 0.04 就忽略了同一批塔上的其他五个检验。计数小正是使用精确 p 值的原因：它列举每一种可能的表格，所以不像 χ² 近似那样需要最小计数。而且大的 p 值并不证明相等：它只说明这些计数无法区分各窗口。",
+    ),
+    assumption: B("Several tests on the same data need adjusting together, and samples drawn the same way differ only by chance.", "同一数据上的多个检验需要一起校正，而以同样方式抽取的样本只会因随机性而不同。"),
+    misconception: B("One p-value below 0.05 among several shows a real difference between samples.", "几个 p 值中有一个低于 0.05 就说明样本之间有真实差异。"),
+  },
 ];
