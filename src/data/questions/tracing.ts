@@ -187,7 +187,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("h is admissible; inflating it by w makes w·h overestimate by at most a factor of w.", "h 是可采纳的；乘以 w 后，w·h 的高估至多是 w 倍。"),
     misconception: B("Weighted A* returns a path exactly w times the optimum. w is a worst-case bound; on many problems, like the open field in the Search Lab, the path is optimal anyway.", "加权 A* 返回的路径恰好是最优的 w 倍。w 只是最坏情况的上界；在许多问题上（例如搜索实验室中的空旷场地），路径照样是最优的。"),
+  },  {
+    id: "search-18",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Beam search with width k = 2, ranking by f = g + h. Expanding the start S generates A (g = 1, h = 5), B (g = 2, h = 3) and C (g = 1, h = 4). Which nodes form the next beam?",
+      "束宽 k = 2 的束搜索，按 f = g + h 排序。扩展起点 S 生成 A（g = 1，h = 5）、B（g = 2，h = 3）和 C（g = 1，h = 4）。下一层的束由哪些节点组成？",
+    ),
+    options: [B("B and C", "B 和 C"), B("A and C", "A 和 C"), B("B only", "只有 B"), B("A, B and C", "A、B 和 C")],
+    answer: 0,
+    why: B(
+      "f(A) = 1 + 5 = 6, f(B) = 2 + 3 = 5, f(C) = 1 + 4 = 5. The two lowest are B and C (tied at 5), so they are kept and A is pruned for good: even if A later turned out to be on the only path to the goal, beam search would never come back to it.",
+      "f(A) = 1 + 5 = 6，f(B) = 2 + 3 = 5，f(C) = 1 + 4 = 5。最低的两个是 B 和 C（并列 5），所以保留它们，A 被永久剪掉：即使 A 后来是通往目标的唯一路径，束搜索也不会再回到它。",
+    ),
+    whyNot: B(
+      "A and C are the two cheapest by g alone, which is how uniform-cost search would rank them. B only would be width 1. Keeping all three ignores the width limit, which is the point of beam search.",
+      "A 和 C 是只看 g 时最便宜的两个，那是一致代价搜索的排序方式。只有 B 对应束宽 1。三个都保留忽略了束宽限制，而这正是束搜索的意义所在。",
+    ),
+    assumption: B("The beam keeps exactly the k best successors by f at each depth and discards the rest without remembering them.", "束在每一层恰好保留按 f 排序最好的 k 个后继，其余丢弃且不再记住。"),
+    misconception: B("Beam search is A* with less memory, so it keeps A*'s guarantees. Pruning can remove the only path or the cheapest one, so it is neither complete nor optimal.", "束搜索就是内存更少的 A*，所以保留了 A* 的保证。实际上剪枝可能去掉唯一的路径或最便宜的路径，所以它既不完备也不最优。"),
   },
+
 
   /* ---------------- CSP ---------------- */
   {

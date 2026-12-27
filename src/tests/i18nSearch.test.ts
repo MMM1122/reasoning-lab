@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
+import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
+import { beamSearch } from "@/lib/algorithms/beam";
+import { presetGrid } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 
@@ -15,5 +18,18 @@ describe("weighted A* in Chinese mode", () => {
     const mud = visible(createElement(WeightedView, { rows: weightedSweep("mud") }));
     expect(mud).toContain("扩展节点最少的是 w = 5，17 个");
     expect(mud).toContain("w 更大并不总是意味着节点更少");
+  });
+  it("beam search: introduction, runs and table leave no English outside parentheses", () => {
+    const intro = visible(createElement(BeamSearch));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("束搜索（beam search）");
+    for (const [id, k] of [["mud", 16], ["maze", 1], ["pocket", 2]] as const) {
+      const v = visible(createElement(BeamView, { grid: presetGrid(id), res: beamSearch(presetGrid(id), k), k }));
+      expect(leftovers(v, new Set())).toEqual([]);
+    }
+    expect(visible(createElement(BeamView, { grid: presetGrid("maze"), res: beamSearch(presetGrid("maze"), 1), k: 1 }))).toContain("没有找到路径");
+    const table = visible(createElement(BeamTable));
+    expect(leftovers(table, new Set())).toEqual([]);
+    expect(table).toContain("失败（27）");
   });
 });

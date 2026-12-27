@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { temperatureAt } from "@/lib/algorithms/localSearch";
+import { rankCandidates } from "@/lib/algorithms/beam";
 import { QUESTIONS } from "@/data/questions/bank";
 import { enumerationAsk, makeNode, type BayesNet } from "@/lib/algorithms/bayes";
 import { runSearch } from "@/lib/algorithms/search";
@@ -132,6 +133,11 @@ describe("question bank", () => {
       expect(expansionOrder(bfs).join(", ")).toBe("S, A, B, C");
       expect([id.at(-1)!.state.solution, id.at(-1)!.state.solutionCost]).toEqual([["S", "A", "G"], 9]);
       expect(bfs.at(-1)!.state.solution).toEqual(["S", "A", "G"]);
+    });
+    it("search-18: one beam search step with k = 2", () => {
+      const ranked = rankCandidates([{ id: "A", g: 1, h: 5, parent: "S" }, { id: "B", g: 2, h: 3, parent: "S" }, { id: "C", g: 1, h: 4, parent: "S" }]);
+      const kept = ranked.slice(0, 2).map((n) => n.id).sort().join(" and ");
+      expect(["B and C", "A and C", "B only", "A, B and C"][ans("search-18")]).toBe(kept);
     });
     it("search-17: the weighted A* bound, and the sweep staying inside it", () => {
       expect(30 / 2.5).toBeCloseTo(ans("search-17"), 12);

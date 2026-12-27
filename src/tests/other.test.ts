@@ -8,6 +8,7 @@ import { australia, countSolutions, isSolution, nQueens } from "@/lib/algorithms
 import { attackingPairs, conflictsAt, localSearch, solvedByBudget, temperatureAt, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { LOCAL_SOLVED_RECORDED } from "@/labs/constraints/LocalSearchCompare";
 import { presetGrid, weightedSweep } from "@/lib/algorithms/weightedAstar";
+import { beamSearch, beamTable, rankCandidates, BEAM_WIDTHS } from "@/lib/algorithms/beam";
 import { gridToGraph, runSearch } from "@/lib/algorithms/search";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
@@ -42,6 +43,39 @@ describe("local search on n-queens", () => {
       const shares = solvedByBudget(n);
       LOCAL_METHODS.forEach((m) => expect(shares[m].map((x) => Math.round(x * 30))).toEqual(LOCAL_SOLVED_RECORDED[n][m]));
     }
+  }, 60000);
+});
+
+describe("beam search", () => {
+  it("valid paths, at most k nodes per depth, never cheaper than A*, and the recorded non-monotone costs", () => {
+    const rows = beamTable();
+    expect(rows.map((r) => `${r.preset}:${r.astar.cost}:${r.beams.map((b) => b.cost ?? "x").join(",")}`)).toEqual(["maze:25:x,37,27,25,25", "mud:23:23,23,23,23,49", "pocket:23:33,47,23,23,23", "open:17:17,17,17,17,17"]);
+    for (const r of rows) {
+      const grid = presetGrid(r.preset);
+      const graph = gridToGraph(grid);
+      for (const k of BEAM_WIDTHS) {
+        const b = beamSearch(grid, k);
+        b.layers.forEach((l) => expect(l.kept.length).toBeLessThanOrEqual(k));
+        if (!b.found) continue;
+        // the path is connected, starts at S, ends at G, its cost is the sum of edge costs, and it is never cheaper than A*'s
+        expect(b.path[0]).toBe(`${grid.start[0]},${grid.start[1]}`);
+        expect(b.path.at(-1)).toBe(`${grid.goal[0]},${grid.goal[1]}`);
+        let cost = 0;
+        for (let i = 1; i < b.path.length; i++) {
+          const e = graph.edges.find((x) => (x.from === b.path[i - 1] && x.to === b.path[i]) || (!graph.directed && x.to === b.path[i - 1] && x.from === b.path[i]));
+          expect(e).toBeDefined();
+          cost += e!.cost;
+        }
+        expect(cost).toBe(b.cost);
+        expect(b.cost!).toBeGreaterThanOrEqual(r.astar.cost!);
+      }
+    }
+    // the mud swamp at width 16: fewer steps than the cheapest path, through the mud
+    const wide = beamSearch(presetGrid("mud"), 16),
+      narrow = beamSearch(presetGrid("mud"), 8);
+    expect(wide.path.length).toBeLessThan(narrow.path.length);
+    expect(wide.cost).toBeGreaterThan(narrow.cost!);
+    expect(rankCandidates([{ id: "A", g: 1, h: 5, parent: "S" }, { id: "B", g: 2, h: 3, parent: "S" }, { id: "C", g: 1, h: 4, parent: "S" }]).map((n) => n.id)).toEqual(["B", "C", "A"]);
   }, 60000);
 });
 

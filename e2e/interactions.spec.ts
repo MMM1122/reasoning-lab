@@ -2934,6 +2934,22 @@ test("the bandit lab runs Thompson sampling beside UCB1 and shows its posteriors
   await expect(th.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Thompson sampling's posteriors");
 });
 
+test("the Search Lab runs beam search at several widths and compares it with A*", async ({ page }) => {
+  await page.goto("/search");
+  const bs = page.locator("[data-beam]");
+  await bs.getByRole("button", { name: "No, sometimes it finds a dearer path" }).click();
+  await bs.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(bs.getByText(/^Correct\./)).toBeVisible();
+  await expect(bs.locator("[data-beam-run]")).toHaveAttribute("data-beam-run", /^49\|\d+\|\d+$/);
+  await bs.getByLabel("beam width k").selectOption("8");
+  await expect(bs.locator("[data-beam-run]")).toHaveAttribute("data-beam-run", /^23\|\d+\|\d+$/);
+  await bs.getByRole("combobox", { name: "Grid" }).selectOption("maze");
+  await bs.getByLabel("beam width k").selectOption("1");
+  await expect(bs.locator("[data-beam-run]")).toHaveAttribute("data-beam-run", "none|27");
+  await expect(bs.locator("[data-beam-run]")).toContainText("no path found after expanding 27 nodes");
+  await expect(bs.locator("[data-beam-table]")).toHaveAttribute("data-beam-table", "x,37,27,25,25|23,23,23,23,49|33,47,23,23,23|17,17,17,17,17");
+});
+
 test("the Search Lab sweeps weighted A* over w and keeps every cost within w times the optimum", async ({ page }) => {
   await page.goto("/search");
   const wa = page.locator("[data-wastar]");
