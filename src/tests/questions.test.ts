@@ -38,6 +38,7 @@ import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { laplaceEstimate, mlEstimate } from "@/lib/algorithms/bnLearn";
 import { phaseCell } from "@/lib/algorithms/satPhase";
 import { effectiveBranching } from "@/lib/algorithms/puzzle8";
+import { senseUpdate } from "@/lib/algorithms/localize";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
@@ -185,6 +186,13 @@ describe("question bank", () => {
       expect([c[3].meanReward.toFixed(1), c[2].meanReward.toFixed(1)]).toEqual(["-64.2", "-77.8"]);
       expect(ans("agents-8")).toBe(1);
     }, 60000);
+    it("agents-9: one sense update of the histogram filter", () => {
+      const b = senseUpdate([0.5, 0.3, 0.2], "D.D", "D", 0.9);
+      expect(b[0]).toBeCloseTo(ans("agents-9"), 3);
+      expect(b.map((x) => x.toFixed(3))).toEqual(["0.682", "0.045", "0.273"]);
+      // the wrong answers named in whyNot
+      expect(0.5 / 0.7).toBeCloseTo(0.714, 3);
+    });
     it("constraints-10: annealing's acceptance probability at step 100", () => {
       const T = temperatureAt(100);
       expect(T).toBeCloseTo(0.732, 3);

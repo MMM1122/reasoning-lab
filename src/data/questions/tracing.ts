@@ -1052,6 +1052,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Each agent is judged by a performance measure; reaching the goal and total reward are two different measures.", "每个智能体都按某个性能度量评判；到达目标与累计奖励是两个不同的度量。"),
     misconception: B("A utility-maximising agent is better on every measure. It is best only on the utility it maximises, and only under its own model of the world.", "最大化效用的智能体在所有度量上都更好。它只在自己最大化的效用上最好，而且只是在它自己的世界模型之下。"),
   },
+  {
+    id: "agents-9",
+    module: "agents",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A robot is in one of three cells, A, B or C, with belief 0.5, 0.3 and 0.2. A and C have a door, B is a wall. Its sensor reports door or wall correctly with probability 0.9. It reads \"door\". What is its belief that it is in A now?",
+      "机器人在 A、B、C 三个格子之一，信念分别为 0.5、0.3 和 0.2。A 和 C 有门，B 是墙。它的传感器以 0.9 的概率正确报告门或墙。它读到“门”。现在它认为自己在 A 的信念是多少？",
+    ),
+    answer: 0.682,
+    why: B(
+      "Bayes' rule: multiply each belief by the chance of the reading there, then normalise. A: 0.5 × 0.9 = 0.45; B: 0.3 × 0.1 = 0.03; C: 0.2 × 0.9 = 0.18. The total is 0.66, so the belief in A is 0.45 / 0.66 ≈ 0.682 (B 0.045, C 0.273). This is one sense step of the histogram filter in the Intelligent Agent Lab.",
+      "贝叶斯规则：把每个信念乘以在该处得到这个读数的概率，再归一化。A：0.5 × 0.9 = 0.45；B：0.3 × 0.1 = 0.03；C：0.2 × 0.9 = 0.18。总和为 0.66，所以对 A 的信念为 0.45 / 0.66 ≈ 0.682（B 为 0.045，C 为 0.273）。这就是智能体实验室中直方图滤波（histogram filter）的一次感知更新。",
+    ),
+    whyNot: B(
+      "0.45 forgets to normalise. 0.9 takes the sensor's accuracy as the answer, but C also has a door, so the reading cannot tell A from C. 0.714 (0.5 / 0.7) drops B entirely, as if the sensor could never be wrong.",
+      "0.45 忘了归一化。0.9 把传感器的准确率当成答案，但 C 也有门，所以这个读数无法区分 A 和 C。0.714（0.5 / 0.7）完全去掉了 B，好像传感器永远不会错。",
+    ),
+    assumption: B("The reading depends only on the current cell, and its error rate is the same at doors and at walls.", "读数只取决于当前格子，而且门和墙处的出错率相同。"),
+    misconception: B("A reading that matches a cell makes the robot as sure as the sensor is accurate. The posterior also depends on the prior and on how many other cells would give the same reading.", "与某格相符的读数会让机器人的确定程度等于传感器的准确率。后验还取决于先验，以及有多少别的格子会给出同样的读数。"),
+  },
 
 
   /* ---------------- Variable elimination ---------------- */

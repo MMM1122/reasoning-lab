@@ -17,6 +17,7 @@ import { GRID_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES, resolve, resolutionRefutation, resolutionComparison, RESOLUTION_EXAMPLES, showClause } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
+import { argmax, CORRIDOR, entropyBits, localizeAccuracy, localizeRun, LOCALIZE_STEPS, mostLikely, moveUpdate, P_EXACT, P_OVER, P_UNDER, SENSOR_LEVELS, senseUpdate, uniformBelief } from "@/lib/algorithms/localize";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent, randomAgentEnv, agentBatch, slipSweep, AGENT_TYPES, BATCH_RECORDED, BATCH_SEEDS, BATCH_SETTINGS } from "@/lib/algorithms/agents";
 
@@ -765,4 +766,42 @@ describe("the satisfiability phase transition", () => {
     const r = dpll(20, clauses);
     if (r.sat) expect(satisfies(r.model!, clauses)).toBe(true);
   }, 60000);
+});
+
+describe("histogram-filter localisation", () => {
+  it("a first door reading out of a uniform belief gives each door 0.8 / 4.2", () => {
+    const b = senseUpdate(uniformBelief(CORRIDOR.length), CORRIDOR, "D");
+    expect(b.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    expect(b.map((x) => x.toFixed(4)).join(",")).toBe("0.0476,0.0476,0.1905,0.0476,0.0476,0.1905,0.0476,0.0476,0.0476,0.0476,0.1905,0.0476");
+    expect(mostLikely(b)).toEqual([2, 5, 10]);
+  });
+  it("the motion model shifts by one, keeps the mass and wraps round", () => {
+    const point = Array<number>(CORRIDOR.length).fill(0);
+    point[11] = 1;
+    const m = moveUpdate(point);
+    expect(m.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    expect([m[11], m[0], m[1]]).toEqual([P_UNDER, P_EXACT, P_OVER]);
+    expect(entropyBits(m)).toBeLessThan(entropyBits(uniformBelief(12)));
+    expect(entropyBits(uniformBelief(8))).toBeCloseTo(3, 12);
+  });
+  it("seeded runs: every belief sums to 1 and the readings follow the true cell", () => {
+    for (const seed of [1, 2, 3]) {
+      const run = localizeRun(seed);
+      expect(run).toHaveLength(LOCALIZE_STEPS);
+      for (const s of run) {
+        expect(s.sensed.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 9);
+        expect(s.moved.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 9);
+      }
+      for (let i = 1; i < run.length; i++) expect([0, 1, 2]).toContain((run[i].truth - run[i - 1].truth + 12) % 12);
+    }
+    const one = localizeRun(1);
+    expect(one.map((s) => `${s.truth}${s.z}${mostLikely(s.sensed).join("+")}`).slice(0, 5)).toEqual(["7.0+1+3+4+6+7+8+9+11", "8D2+5+10", "10D10", "11.11", "0D5"]);
+    expect(Math.max(...one[14].sensed).toFixed(2)).toBe("0.70");
+    expect(argmax(one[19].sensed)).toBe(one[19].truth);
+  });
+  it("a better sensor localises more often: guesses of the most likely cell at step 20", () => {
+    const end = SENSOR_LEVELS.map((p) => localizeAccuracy(p).at(-1)!.toFixed(3));
+    expect(end).toEqual(["0.145", "0.405", "0.765"]);
+    expect(localizeAccuracy(0.95)[0]).toBeCloseTo(0.153, 3);
+  }, 30000);
 });

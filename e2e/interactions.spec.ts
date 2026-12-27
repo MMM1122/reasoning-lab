@@ -2998,6 +2998,27 @@ test("the Intelligent Agent Lab compares the four architectures on 30 seeded gri
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Mean reward against slip probability");
 });
 
+test("the Intelligent Agent Lab localises a robot with a histogram filter: a belief state over the corridor", async ({ page }) => {
+  await page.goto("/agents");
+  const lo = page.locator("[data-localize]");
+  await expect(lo.locator("[data-localize-step]")).toHaveCount(0);
+  await lo.getByRole("button", { name: "about 0.190" }).click();
+  await lo.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lo.getByText(/^Correct\./)).toBeVisible();
+  const step = lo.locator("[data-localize-step]");
+  await expect(step).toHaveAttribute("data-localize-step", "1|7|.|1+2+4+5+7+8+9+10+12|0.10");
+  await expect(step).toContainText("9 cells tie as most likely");
+  await lo.getByRole("slider", { name: "step t", exact: true }).fill("15");
+  await expect(step).toHaveAttribute("data-localize-step", "15|10|D|11|0.70");
+  await expect(step).toContainText("Its most likely cell is 11, with belief 0.70, the right one");
+  await lo.getByLabel("Run (seed)").selectOption("3");
+  await lo.getByRole("slider", { name: "step t", exact: true }).fill("20");
+  await expect(step).toHaveAttribute("data-localize-step", "20|2|D|3|0.87");
+  await expect(lo.locator("[data-localize-bars]")).toHaveCount(2);
+  await expect(lo.locator("[data-localize-accuracy]")).toHaveAttribute("data-localize-accuracy", "0.145|0.405|0.765");
+  await expect(lo.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("How often the most likely cell is the true one");
+});
+
 test("the Constraint Satisfaction Lab compares hill climbing, min-conflicts and simulated annealing on n-queens", async ({ page }) => {
   await page.goto("/constraints");
   const ls = page.locator("[data-local]");
