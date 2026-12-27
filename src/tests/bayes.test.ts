@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
-import { kmeans, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { em, ellipse, emTable, hardAssign, logWeightedDensity, mStep, responsibilities } from "@/lib/algorithms/em";
 import { perceptronData, perceptronFeatures, perceptronTable, score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { aggregate, gradient, LOGISTIC_DEFAULTS, logisticProb, logisticTable, objective, sigmoid, trainLogistic } from "@/lib/algorithms/logistic";
 import { entropy, growTree, informationGain, treeProb, treeStats, treeTable } from "@/lib/algorithms/decisionTree";
@@ -424,5 +425,46 @@ describe("k-means", () => {
       "uneven-4:114.202/297.358/6/39/28/6.54",
       "uneven-5:75.544/262.110/16/17/28/7.89",
     ]);
+  });
+});
+
+describe("EM for a Gaussian mixture", () => {
+  it("has responsibilities that sum to 1, never lowers its objective, and refits by weighted means", () => {
+    for (const key of KM_KEYS)
+      for (const k of [2, 3, 4])
+        for (const start of [1, 2]) {
+          const pts = kmPoints(key);
+          const frames = em(pts, k, start);
+          for (const f of frames) for (const r of f.resp) expect(r.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12);
+          for (let i = 1; i < frames.length; i++) expect(frames[i].objective).toBeGreaterThanOrEqual(frames[i - 1].objective - 1e-9);
+          const f = frames[1];
+          expect(f.comps.reduce((s, g) => s + g.w, 0)).toBeCloseTo(1, 12);
+          const r0 = frames[0].resp;
+          const n0 = r0.reduce((s, r) => s + r[0], 0);
+          expect(f.comps[0].mu.x).toBeCloseTo(r0.reduce((s, r, i) => s + r[0] * pts[i].x, 0) / n0, 12);
+          expect(mStep(pts, r0)).toEqual(f.comps);
+        }
+    // a responsibility is the normalised weighted density
+    const pts = kmPoints("uneven");
+    const frames = em(pts, 3, 29);
+    const last = frames.at(-1)!;
+    const l = last.comps.map((g) => Math.exp(logWeightedDensity(g, pts[0])));
+    expect(responsibilities([pts[0]], last.comps)[0][1]).toBeCloseTo(l[1] / (l[0] + l[1] + l[2]), 12);
+    const h = hardAssign(last.resp);
+    expect([0, 1, 2].map((j) => h.filter((a) => a === j).length)).toEqual([50, 10, 10]);
+    expect(agreement(h, kmLabels("uneven"), 3)).toBe(1);
+    expect([frames.length - 1, last.logLik.toFixed(3), last.objective.toFixed(3)]).toEqual([8, "-239.417", "-239.678"]);
+    // the drawn ellipse is at Mahalanobis distance 2
+    const g = last.comps[0];
+    const d = g.cov[0] * g.cov[2] - g.cov[1] ** 2;
+    for (const p of ellipse(g, 12)) {
+      const dx = p.x - g.mu.x,
+        dy = p.y - g.mu.y;
+      expect((g.cov[2] * dx * dx - 2 * g.cov[1] * dx * dy + g.cov[0] * dy * dy) / d).toBeCloseTo(4, 9);
+    }
+  });
+
+  it("matches the recorded comparison with k-means from the same starts", () => {
+    expect(emTable().map((r) => `${r.key}-${r.k}:${r.kmGood}/${r.emGood}/${r.kmBest.toFixed(4)}/${r.emBest.toFixed(4)}/${r.kmSteps.toFixed(2)}/${r.emSteps.toFixed(2)}`)).toEqual(["three-3:76/84/1.0000/1.0000/3.35/20.17", "four-4:53/22/0.9750/0.7125/4.29/67.60", "uneven-3:62/32/0.9714/1.0000/6.27/77.40"]);
   });
 });

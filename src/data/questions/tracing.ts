@@ -1945,6 +1945,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("k-means measures a cluster by the sum of squared Euclidean distances to its centroid, and the update step sets each centroid to its points' mean.", "k-means 用到中心的欧氏距离平方之和来衡量一个簇，更新步把每个中心设为其所属点的平均值。"),
     misconception: B("The update step moves the centroid to the point of the cluster closest to everything. It moves to the mean, which need not be a data point at all.", "更新步把中心移到簇中离所有点都最近的那个点。实际上它移到平均位置，而平均位置根本不必是一个数据点。"),
   },
+  {
+    id: "bayesian-26",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A mixture of two one-dimensional Gaussians has equal weights 0.5, means 0 and 3, and standard deviation 1 for both. In the E step, what responsibility does the first component (mean 0) take for the point x = 1?",
+      "两个一维高斯的混合，权重都是 0.5，均值分别为 0 和 3，标准差都是 1。在 E 步中，第一个成分（均值 0）对点 x = 1 的责任度是多少？",
+    ),
+    answer: 0.818,
+    why: B(
+      "The responsibility is 0.5·N(1; 0, 1) / (0.5·N(1; 0, 1) + 0.5·N(1; 3, 1)). The weights and the normalising constants cancel, leaving e^(−1²/2) / (e^(−1²/2) + e^(−2²/2)) = e^(−0.5) / (e^(−0.5) + e^(−2)) = 1 / (1 + e^(−1.5)) ≈ 0.818.",
+      "责任度为 0.5·N(1; 0, 1) / (0.5·N(1; 0, 1) + 0.5·N(1; 3, 1))。权重和归一化常数相消，剩下 e^(−1²/2) / (e^(−1²/2) + e^(−2²/2)) = e^(−0.5) / (e^(−0.5) + e^(−2)) = 1 / (1 + e^(−1.5)) ≈ 0.818。",
+    ),
+    whyNot: B(
+      "1 is k-means' hard assignment to the nearer mean; EM keeps some responsibility with the other component. 0.667 splits by inverse distance (2 / (1 + 2)), which is not how Gaussian densities compare. 0.5 ignores where the point is and only uses the equal weights.",
+      "1 是 k 均值对较近均值的硬分配；EM 会给另一个成分留下一些责任度。0.667 是按距离倒数分配（2 / (1 + 2)），这不是比较高斯密度的方法。0.5 忽略了点的位置，只用了相等的权重。",
+    ),
+    assumption: B("A responsibility is the posterior probability of the component given the point: its weight times its density at the point, normalised over the components.", "责任度是给定该点时成分的后验概率：权重乘以该点处的密度，再在各成分间归一化。"),
+    misconception: B("A point belongs entirely to the component whose mean is nearest. EM splits every point, and the split depends on the spreads and weights, not only on the distances.", "一个点完全属于均值最近的那个成分。实际上 EM 会把每个点分开，分法取决于分散程度和权重，而不只是距离。"),
+  },
 
 
 

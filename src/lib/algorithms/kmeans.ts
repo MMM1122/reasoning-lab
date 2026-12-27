@@ -43,6 +43,27 @@ export function kmPoints(key: KmKey): Pt[] {
   return BLOBS[key].flatMap((b) => Array.from({ length: b.n }, () => ({ x: r2(gaussian(rng, b.x, b.sd)), y: r2(gaussian(rng, b.y, b.sd)) })));
 }
 
+/** The blob each point of a data set was generated from, in the order of kmPoints. */
+export function kmLabels(key: KmKey): number[] {
+  return BLOBS[key].flatMap((b, j) => new Array(b.n).fill(j) as number[]);
+}
+
+/** The number of blobs a data set was generated from. */
+export const kmTrueK = (key: KmKey) => BLOBS[key].length;
+
+function permutations(n: number): number[][] {
+  if (n === 0) return [[]];
+  return permutations(n - 1).flatMap((p) => Array.from({ length: n }, (_, i) => [...p.slice(0, i), n - 1, ...p.slice(i)]));
+}
+
+/** Share of points whose cluster matches their generating blob, under the best renumbering of the clusters. */
+export function agreement(assign: number[], labels: number[], k: number): number {
+  const m = Math.max(k, Math.max(...labels) + 1);
+  let best = 0;
+  for (const p of permutations(m)) best = Math.max(best, assign.filter((a, i) => p[a] === labels[i]).length);
+  return best / assign.length;
+}
+
 export const d2 = (a: Pt, b: Pt) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
 export function sse(points: Pt[], centroids: Pt[], assign: number[]): number {

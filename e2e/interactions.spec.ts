@@ -4273,3 +4273,23 @@ test("the Bayesian Universe steps through k-means from a random start and compar
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-kmeans-table]")).toHaveAttribute("data-kmeans-table", /four-4:44\.88\/410\.88\/21\/53\/25;/);
 });
+
+test("the Bayesian Universe steps through EM for a Gaussian mixture and compares it with k-means", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-em-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-em]");
+  await expect(ex).toHaveAttribute("data-em", "uneven|3|29|8/8|-239.678|50,10,10");
+  await expect(ex).toContainText("the log-likelihood is -239.417");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after iteration", exact: true }).fill("0");
+    await expect(ex).toHaveAttribute("data-em", /^uneven\|3\|29\|0\/8\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Start 29: the means are 3 data points chosen at random");
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("four");
+  await expect(ex).toHaveAttribute("data-em", /^four\|3\|29\|(\d+)\/\1\|/);
+  await lab.getByRole("button", { name: "EM gets all 70; k-means puts 2 points of the wide group into the small groups" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-em-table]")).toHaveAttribute("data-em-table", "three:76/84/1.000/1.000;four:53/22/0.975/0.713;uneven:62/32/0.971/1.000");
+});

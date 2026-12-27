@@ -63,6 +63,7 @@ import { informationGain } from "@/lib/algorithms/decisionTree";
 import { trainLogistic } from "@/lib/algorithms/logistic";
 import { score, trainPerceptron } from "@/lib/algorithms/perceptron";
 import { means, sse } from "@/lib/algorithms/kmeans";
+import { responsibilities } from "@/lib/algorithms/em";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -726,6 +727,16 @@ describe("question bank", () => {
       expect(c).toEqual({ x: 3, y: 2 });
       expect(sse(pts, [c], [0, 0, 0])).toBe(16);
       expect(Math.abs(sse(pts, [c], [0, 0, 0]) - ans("bayesian-25"))).toBeLessThan(0.001);
+    });
+    it("bayesian-26: one responsibility", () => {
+      // the two-dimensional E step reduces to the one-dimensional one when y is shared and uncorrelated
+      const comps = [
+        { w: 0.5, mu: { x: 0, y: 0 }, cov: [1, 0, 1] as [number, number, number] },
+        { w: 0.5, mu: { x: 3, y: 0 }, cov: [1, 0, 1] as [number, number, number] },
+      ];
+      const r = responsibilities([{ x: 1, y: 0 }], comps)[0][0];
+      expect(r).toBeCloseTo(1 / (1 + Math.exp(-1.5)), 12);
+      expect(Math.abs(r - ans("bayesian-26"))).toBeLessThan(0.001);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
