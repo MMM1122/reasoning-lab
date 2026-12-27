@@ -1,4 +1,5 @@
 "use client";
+import { TdPrediction } from "./TdPrediction";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
@@ -378,6 +379,9 @@ export function RLTabs() {
         <button className={tab === "q" ? btnActive : buttonClass} onClick={() => setTab("q")}>
           {t("Gridworld Q-learning", "网格世界 Q-learning")}
         </button>
+        <button className={tab === "td" ? btnActive : buttonClass} onClick={() => setTab("td")}>
+          {t("TD vs Monte Carlo prediction", "TD 与蒙特卡洛预测")}
+        </button>
         <button className={tab === "cliff" ? btnActive : buttonClass} onClick={() => setTab("cliff")}>
           {t("Cliff: SARSA vs Q-learning", "悬崖：SARSA 对 Q-learning")}
         </button>
@@ -393,26 +397,27 @@ export function RLTabs() {
             <BanditLab key={init.k} init={init.b} />
             <GradientBandit />
           </div>
-        ) : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : <DynaLab />}</Fade>
+        ) : tab === "q" ? <QLearningLab key={init.k} init={init.q} /> : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : tab === "td" ? <TdPrediction /> : <DynaLab />}</Fade>
     </div>
   );
 }
 
-export type RLTab = "bandit" | "q" | "cliff" | "bias" | "dyna";
+export type RLTab = "bandit" | "q" | "td" | "cliff" | "bias" | "dyna";
 
-/** A reading order for the five tabs, with what each adds to the one before. */
+/** A reading order for the six tabs, with what each adds to the one before. */
 export function RLGuide({ onPick }: { onPick: (tab: RLTab) => void }) {
   const { t } = useT();
   const steps: { tab: RLTab; name: [string, string]; adds: [string, string] }[] = [
     { tab: "bandit", name: ["Multi-armed bandit", "多臂老虎机"], adds: ["One state, many actions: the trade-off between exploring and exploiting, with nothing to plan.", "一个状态、多个动作：探索与利用之间的权衡，没有需要规划的东西。"] },
     { tab: "q", name: ["Gridworld Q-learning", "网格世界 Q-learning"], adds: ["States and delayed reward: learning action values from experience, without a model, and comparing them with value iteration's.", "状态与延迟奖励：不用模型、从经验中学习动作值，并与值迭代的结果比较。"] },
+    { tab: "td", name: ["TD vs Monte Carlo prediction", "TD 与蒙特卡洛预测"], adds: ["Evaluating one fixed policy from episodes: Monte Carlo waits for the outcome, TD(0) learns from its own next estimate, and which is closer after a given number of episodes.", "从回合中评估一个固定策略：蒙特卡洛等待结果，TD(0) 从自己对下一状态的估计中学习，以及在给定回合数后哪个更接近真值。"] },
     { tab: "cliff", name: ["Cliff", "悬崖"], adds: ["What the update's target should be: Q-learning, SARSA, Expected SARSA and n-step SARSA, and why learning the best policy is not the same as behaving well while learning.", "更新的目标应该是什么：Q-learning、SARSA、期望 SARSA 与 n 步 SARSA，以及为什么学到最佳策略不等于学习时表现好。"] },
     { tab: "bias", name: ["Maximisation bias", "最大化偏差"], adds: ["A flaw in every max over noisy estimates, and how Double Q-learning removes it.", "所有对带噪声估计取最大值都有的缺陷，以及双 Q 学习如何消除它。"] },
     { tab: "dyna", name: ["Planning with a model", "用模型规划"], adds: ["Using experience twice: Dyna-Q, Dyna-Q+ and prioritised sweeping, and what happens when the world or the model is wrong.", "把经验用两次：Dyna-Q、Dyna-Q+ 与优先扫描，以及当世界或模型出错时会怎样。"] },
   ];
   return (
     <details className="border border-line bg-surface/50 p-3 text-sm" data-rl-guide={steps.length}>
-      <summary className="cursor-pointer font-medium">{t("Reading guide: the five tabs in order", "阅读指南：按顺序看五个标签页")}</summary>
+      <summary className="cursor-pointer font-medium">{t("Reading guide: the six tabs in order", "阅读指南：按顺序看六个标签页")}</summary>
       <ol className="mt-2 list-decimal space-y-1.5 pl-5">
         {steps.map((st) => (
           <li key={st.tab}>

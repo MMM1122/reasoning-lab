@@ -10,13 +10,14 @@ import { ExploreBlock, ExploreTable } from "@/labs/reinforcement/ExploreBlock";
 import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView";
 import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement/GradientBandit";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
+import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
 /** algorithm names, and the max of the notation max Q(s, a), stay as they are in Chinese text */
-const ALLOWED = new Set(["Q", "learning", "SARSA", "max"]);
+const ALLOWED = new Set(["Q", "learning", "SARSA", "max", "TD"]);
 
 describe("the cliff comparison in Chinese mode", () => {
   it("the introduction, prediction and results leave no English outside the algorithm names", () => {
@@ -160,5 +161,17 @@ describe("the gradient bandit in Chinese mode", () => {
     for (const initialShift of [0, 4] as const) for (const initialBaseline of [true, false]) expect(leftovers(visible(createElement(GradientRun, { initialShift, initialBaseline })), keep)).toEqual([]);
     for (const initialShift of [0, 4] as const) expect(leftovers(visible(createElement(GradientChart, { initialShift })), keep)).toEqual([]);
     expect(visible(createElement(GradientChart))).toContain("梯度，无基线 47%");
+  });
+});
+
+describe("TD and Monte Carlo prediction in Chinese mode", () => {
+  it("leaves no English outside the algorithm names", () => {
+    const intro = visible(createElement(TdPrediction));
+    expect(leftovers(intro, ALLOWED)).toEqual([]);
+    expect(intro).toContain("（自举，bootstrapping）");
+    for (const initialEpisode of [1, 50]) expect(leftovers(visible(createElement(TdExplorer, { initialEpisode })), ALLOWED)).toEqual([]);
+    const table = visible(createElement(TdTable));
+    expect(leftovers(table, ALLOWED)).toEqual([]);
+    expect(table).toContain("最好的 TD(0) 设置（α = 0.05）为 0.035");
   });
 });

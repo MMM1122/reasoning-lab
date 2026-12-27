@@ -12,6 +12,8 @@ import { filter as hmmFilter, machineHMM as machine } from "@/lib/algorithms/hmm
 import { beliefResult as vacResult, initialBelief as vacStart, isGoalBelief, result as vacStep, sensorlessBfs, unpack as vacUnpack, VAC_ACTIONS, worstObservableLength } from "@/lib/algorithms/sensorless";
 import { FAMILY_KBS, forwardChainVars, lineTable, parseProgram, parseTerm as folTerm, showSubst, showTerm as folShow, substitute as folSub, unify, UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { LINE_RECORDED } from "@/labs/logic/FolLab";
+import { errorCurve, mcEpisode as mcStep, predictionRun, predictionTable, rms, tdEpisode as tdStep, trueValues, walkEpisode } from "@/lib/algorithms/tdPrediction";
+import { mulberry32 as tdRng } from "@/lib/random/rng";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1167,4 +1169,46 @@ describe("unification and forward chaining with variables", () => {
     expect(lineTable()).toEqual(LINE_RECORDED);
     for (const r of LINE_RECORDED) expect(r.facts).toBe(r.n - 1 + (r.n * (r.n - 1)) / 2);
   }, 120000);
+});
+
+describe("TD(0) and Monte Carlo prediction on the random walk", () => {
+  it("the true values solve the Bellman equations of the walk, and episodes start in the middle and end at an edge", () => {
+    const v = trueValues();
+    const ext = [0, ...v, 1];
+    for (let i = 1; i <= 5; i++) expect(ext[i]).toBeCloseTo((ext[i - 1] + ext[i + 1]) / 2, 12);
+    const rng = tdRng(3);
+    for (let k = 0; k < 50; k++) {
+      const ep = walkEpisode(rng);
+      expect(ep[0].s).toBe(2);
+      for (let i = 0; i + 1 < ep.length; i++) expect(ep[i].next).toBe(ep[i + 1].s);
+      const end = ep.at(-1)!;
+      expect(end.next).toBe(null);
+      expect(end.r).toBe(end.s === 4 ? 1 : 0);
+      expect([0, 4]).toContain(end.s);
+    }
+  });
+  it("the updates by hand: TD(0) in the first episode only changes the last state; Monte Carlo moves every visit toward G", () => {
+    const ep = [{ s: 2, r: 0, next: 3 }, { s: 3, r: 0, next: 4 }, { s: 4, r: 1, next: null }];
+    const td = tdStep([0.5, 0.5, 0.5, 0.5, 0.5], ep, 0.1);
+    expect(td.v.map((x) => +x.toFixed(6))).toEqual([0.5, 0.5, 0.5, 0.5, 0.55]);
+    const mc = mcStep([0.5, 0.5, 0.5, 0.5, 0.5], ep, 0.1);
+    expect(mc.v.map((x) => +x.toFixed(6))).toEqual([0.5, 0.5, 0.55, 0.55, 0.55]);
+    expect(mc.updates.map((u) => u.g)).toEqual([1, 1, 1]);
+  });
+  it("with a small step size both methods approach the true values", () => {
+    for (const m of ["td", "mc"] as const) {
+      const run = predictionRun(m, 0.01, 7, 3000);
+      const tail = run.values.slice(2000);
+      const mean = [0, 1, 2, 3, 4].map((i) => tail.reduce((a, v) => a + v[i], 0) / tail.length);
+      expect(rms(mean)).toBeLessThan(0.03);
+    }
+  });
+  it("the table: TD(0) beats Monte Carlo at every step size tried, after 10 and after 100 episodes", () => {
+    const { rows } = predictionTable();
+    expect(rows.map((r) => `${r.method}${r.alpha}:${r.at10.toFixed(3)}/${r.at100.toFixed(3)}/${r.bestAt}`).join(";")).toBe("td0.05:0.175/0.035/90;td0.1:0.128/0.054/45;td0.15:0.094/0.069/25;mc0.01:0.212/0.094/100;mc0.02:0.196/0.079/87;mc0.04:0.177/0.103/87");
+    const td = rows.filter((r) => r.method === "td");
+    const mc = rows.filter((r) => r.method === "mc");
+    expect(Math.max(...td.map((r) => r.at100))).toBeLessThan(Math.min(...mc.map((r) => r.at100)));
+    expect(errorCurve("td", 0.1)[10]).toBeLessThan(errorCurve("mc", 0.1)[10]);
+  });
 });

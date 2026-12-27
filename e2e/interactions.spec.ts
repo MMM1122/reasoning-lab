@@ -3404,11 +3404,11 @@ test("the MDP Lab plans with a deadline: the best action depends on the steps le
 
 test("Dyna-Q plans with a learned model, and misses a shortcut that opens later", async ({ page }) => {
   await page.goto("/reinforcement");
-  // the reading guide lists the five tabs and opens one
+  // the reading guide lists the six tabs and opens one
   const guide = page.locator("[data-rl-guide]");
-  await expect(guide).toHaveAttribute("data-rl-guide", "5");
-  await guide.getByText("Reading guide: the five tabs in order").click();
-  await expect(guide.getByRole("listitem")).toHaveCount(5);
+  await expect(guide).toHaveAttribute("data-rl-guide", "6");
+  await guide.getByText("Reading guide: the six tabs in order").click();
+  await expect(guide.getByRole("listitem")).toHaveCount(6);
   await guide.getByRole("button", { name: "Planning with a model", exact: true }).click();
   const dy = page.locator("[data-dyna]");
   await expect(dy.locator("[data-dyna-table]")).toHaveCount(0);
@@ -3684,4 +3684,25 @@ test("the Logic Lab unifies atoms and chains forward with variables", async ({ p
   await chain.getByRole("textbox", { name: "query" }).fill("ancestor(a, c)");
   await expect(chain).toHaveAttribute("data-fol-chain", "custom|semi-naive|2/2,1/1,0/0|2|3");
   await expect(lab.locator("[data-fol-table]")).toHaveAttribute("data-fol-table", /;32:32\/10912\/496\/7\/11067\/4991$/);
+});
+
+test("the RL Lab compares TD(0) and Monte Carlo prediction on a random walk", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "TD vs Monte Carlo prediction", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-td-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-td-lab]");
+  const ex = lab.locator("[data-td]");
+  await expect(ex).toHaveAttribute("data-td", "1|0.1|1|0.500,0.500,0.500,0.500,0.550|0.500,0.500,0.595,0.595,0.550");
+  await expect(ex).toContainText("V(E) ← 0.500 + 0.1·[1 + 0 − 0.500] = 0.550");
+  await lab.getByRole("slider", { name: "episode", exact: true }).fill("2");
+  await expect(ex).toHaveAttribute("data-td", /^1\|0\.1\|2\|/);
+  await expect(lab.locator("[data-td-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "TD(0)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-td-table]")).toHaveAttribute("data-td-table", "td0.05:0.175/0.035/90;td0.1:0.128/0.054/45;td0.15:0.094/0.069/25;mc0.01:0.212/0.094/100;mc0.02:0.196/0.079/87;mc0.04:0.177/0.103/87");
+  await expect(lab.locator("[data-td-chart]")).toHaveAttribute("data-td-chart", "0.035,0.069,0.079,0.103");
 });

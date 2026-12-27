@@ -1817,5 +1817,27 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The policy is a softmax over preferences, and the baseline does not depend on which arm was pulled.", "策略是偏好上的 softmax，且基线不依赖于拉了哪个臂。"),
     misconception: B("A reward above zero always makes the pulled arm more likely. With a baseline, only a reward above the baseline does; a reward below it lowers the arm's preference.", "回报大于零总会让被拉的臂更可能被选。有基线时，只有高于基线的回报才会；低于基线的回报会降低该臂的偏好。"),
   },
+  {
+    id: "reinforcement-23",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "TD(0) is evaluating a policy with no discounting. The current estimates are V(C) = 0.5 and V(D) = 0.7. The agent moves from C to D and receives reward 0. With step size α = 0.1, what is the new V(C)?",
+      "TD(0) 正在不打折地评估一个策略。当前估计为 V(C) = 0.5、V(D) = 0.7。智能体从 C 移到 D，得到回报 0。步长 α = 0.1 时，新的 V(C) 是多少？",
+    ),
+    answer: 0.52,
+    why: B(
+      "The TD error is δ = r + V(D) − V(C) = 0 + 0.7 − 0.5 = 0.2, so V(C) ← 0.5 + 0.1 × 0.2 = 0.52. The update happens right away, before the episode ends, and uses the current estimate of D in place of the rest of the episode.",
+      "TD 误差为 δ = r + V(D) − V(C) = 0 + 0.7 − 0.5 = 0.2，所以 V(C) ← 0.5 + 0.1 × 0.2 = 0.52。更新立即发生，不等回合结束，并用 D 的当前估计代替回合的剩余部分。",
+    ),
+    whyNot: B(
+      "0.7 copies V(D), which is a step size of 1. 0.57 adds α × V(D) without subtracting V(C). 0.55 is the Monte Carlo update if the episode later ended with return 1, which TD(0) does not wait for.",
+      "0.7 直接复制了 V(D)，相当于步长为 1。0.57 加上了 α × V(D) 却没有减去 V(C)。0.55 是回合之后以回报 1 结束时的蒙特卡洛更新，而 TD(0) 并不等待它。",
+    ),
+    assumption: B("No discounting (γ = 1), and the reward for this step is 0.", "不打折（γ = 1），且这一步的回报为 0。"),
+    misconception: B("A step with zero reward teaches nothing. In TD learning, moving to a state that is valued more highly is itself evidence, and the TD error carries it back.", "回报为零的一步什么也学不到。在 TD 学习中，移到一个估值更高的状态本身就是证据，TD 误差会把它传回来。"),
+  },
 
 ];

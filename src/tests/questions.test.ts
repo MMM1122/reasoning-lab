@@ -48,6 +48,7 @@ import { preferenceUpdate } from "@/lib/algorithms/gradientBandit";
 import { lrtaStep } from "@/lib/algorithms/lrta";
 import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
+import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { parseTerm, showSubst, showTerm, substitute, unify, type Term } from "@/lib/algorithms/fol";
 import { machineHMM } from "@/lib/algorithms/hmm";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
@@ -469,6 +470,12 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("reinforcement-23: one TD(0) update", () => {
+      const r = tdEpisode([0, 0, 0.5, 0.7, 0], [{ s: 2, r: 0, next: 3 }], 0.1);
+      expect(r.updates[0].delta).toBeCloseTo(0.2, 12);
+      expect(Math.abs(r.v[2] - ans("reinforcement-23"))).toBeLessThan(0.001);
+      expect(mcEpisode([0, 0, 0.5, 0.7, 0], [{ s: 2, r: 0, next: 3 }, { s: 3, r: 1, next: null }], 0.1).v[2]).toBeCloseTo(0.55, 12);
     });
     it("reinforcement-22: one gradient-bandit preference update", () => {
       const H = preferenceUpdate([0, 0, 0], 0, 2, 1, 0.1);
