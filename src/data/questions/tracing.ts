@@ -1305,6 +1305,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Only the ok atoms are assumables; observations are facts.", "只有 ok 原子是可假设项；观测是事实。"),
     misconception: B("The component nearest the symptom is the conflict. Every component the failed prediction depended on is in it, and the diagnosis picks one of them.", "离症状最近的部件就是冲突。实际上，失败的预测所依赖的每个部件都在冲突中，诊断从中选一个。"),
   },
+  {
+    id: "logic-16",
+    module: "logic",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Under negation as failure, the knowledge base is: a <- b & not c.  c <- d.  e <- not a.  b.  Computing bottom-up one stratum at a time, which atoms are derived?",
+      "在否定即失败（negation as failure）下，知识库为：a <- b & not c。c <- d。e <- not a。b。一次一层地自底向上计算，推出哪些原子？",
+    ),
+    options: [B("b and a", "b 和 a"), B("b, a and e", "b、a 和 e"), B("b and e", "b 和 e"), B("only b", "只有 b")],
+    answer: 0,
+    why: B(
+      "Strata: b, c and d are in stratum 0, a in stratum 1 (it uses not c), e in stratum 2 (it uses not a). Stratum 0 derives b; c fails because d is not derivable. Stratum 1 derives a from b and not c. In stratum 2, not a is false, so e is not derived.",
+      "分层：b、c、d 在第 0 层，a 在第 1 层（它用到 not c），e 在第 2 层（它用到 not a）。第 0 层推出 b；c 失败，因为 d 推不出。第 1 层由 b 和 not c 推出 a。在第 2 层，not a 为假，所以推不出 e。",
+    ),
+    whyNot: B(
+      "b, a and e would need not a while a holds. b and e comes from deciding not a before a has been tried, which the strata forbid. Only b would treat not c as unknown rather than true once c has failed.",
+      "b、a 和 e 需要在 a 成立时用 not a。b 和 e 来自在尝试 a 之前就判定 not a，而分层禁止这样做。只有 b 则是在 c 已失败后仍把 not c 当作未知而不是真。",
+    ),
+    assumption: B("The complete-knowledge assumption: an atom that cannot be derived is false.", "完全知识假设：推不出的原子为假。"),
+    misconception: B('"not a" can be checked at any moment. It is only safe once every clause that could derive a has been tried, which is what evaluating one stratum at a time guarantees.', "not a 可以在任何时刻检查。实际上只有在所有可能推出 a 的子句都试过之后才安全，而一次一层的求值正保证了这一点。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

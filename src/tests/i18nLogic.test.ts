@@ -12,6 +12,7 @@ import { ChainExplorer, FolLab, LineTable, UnifyExplorer } from "@/labs/logic/Fo
 import { UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { DiagnosisExplorer, DiagnosisLab, DiagnosisTable } from "@/labs/logic/DiagnosisLab";
 import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
+import { NafExplorer, NafLab, NafTable } from "@/labs/logic/NafLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -114,5 +115,21 @@ describe("diagnosis with assumables in Chinese mode", () => {
     const table = visible(createElement(DiagnosisTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("看到 l2 亮并不能排除断路器");
+  });
+});
+
+describe("negation as failure in Chinese mode", () => {
+  it("leaves no English outside the knowledge bases' atoms", () => {
+    const keep = new Set(["not", "bird", "sparrow", "penguin", "abnormal", "flies", "live", "outside", "tripped", "cb", "up", "broken", "lit", "dark"]);
+    const intro = visible(createElement(NafLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("完全知识假设（complete-knowledge assumption）");
+    for (const initial of ["birds", "lights", "loop"] as const) expect(leftovers(visible(createElement(NafExplorer, { initial })), keep)).toEqual([]);
+    const added = visible(createElement(NafExplorer, { initial: "birds", initialAdd: "penguin" }));
+    expect(leftovers(added, keep)).toEqual([]);
+    expect(added).toContain("把 penguin 作为事实加入：失去 flies；得到 abnormal。");
+    expect(visible(createElement(NafExplorer, { initial: "loop" }))).toContain("不可分层");
+    const table = visible(createElement(NafTable));
+    expect(leftovers(table, keep)).toEqual([]);
   });
 });

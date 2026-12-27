@@ -53,6 +53,7 @@ import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
 import { CHICKEN, incentiveChecks, normalize } from "@/lib/algorithms/correlated";
 import { crossover as gaCrossover, fitness as gaFitness } from "@/lib/algorithms/genetic";
+import { nafConsequences, parseNaf } from "@/lib/algorithms/naf";
 import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
@@ -545,6 +546,12 @@ describe("question bank", () => {
       expect(beta[1]).toBeCloseTo(0.5, 12);
       const w = [0.7 * beta[0], 0.3 * beta[1]];
       expect(Math.abs(w[1] / (w[0] + w[1]) - ans("bayesian-17"))).toBeLessThan(0.001);
+    });
+    it("logic-16: a stratified computation with two negations", () => {
+      const r = nafConsequences(parseNaf("a <- b & not c.\nc <- d.\ne <- not a.\nb."))!;
+      expect(r.derived).toEqual(["a", "b"]);
+      expect([r.strata.b, r.strata.a, r.strata.e]).toEqual([0, 1, 2]);
+      expect(ans("logic-16")).toBe(0);
     });
     it("logic-15: a minimal conflict in the one-light part of the circuit", () => {
       const kb = CIRCUIT.filter((c) => !c.body.includes("live_w3") && c.head !== "live_w3" && !c.body.includes("lit_l2"));

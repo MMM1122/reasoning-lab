@@ -24,6 +24,7 @@ import { bottomUpConflicts as buConflicts, COMPONENTS, conflictsBrute, diagnoses
 import { bestCe, CE_GAMES, ceTable, ceVertices, CHICKEN, drawRecommendations, expectedPayoffs, incentiveChecks as ceChecks, isCorrelatedEq, normalize as normalizeDist, productDist } from "@/lib/algorithms/correlated";
 import { mixedNash as mixedNashOf } from "@/lib/algorithms/games";
 import { crossover as gaCross, fitness as gaFit, GA_DEFAULT, GA_RECORDED, gaTable, restartHillClimb, roulette, runGa } from "@/lib/algorithms/genetic";
+import { atomsOf as nafAtoms, NAF_PRESETS, nafChangeTable, nafConsequences as nafRun, parseNaf as nafParse, satisfies as nafSatisfies, stratify } from "@/lib/algorithms/naf";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1448,4 +1449,62 @@ describe("genetic algorithm on n-queens", () => {
   it("the recorded table matches a fresh computation", () => {
     expect(gaTable()).toEqual(GA_RECORDED);
   }, 120000);
+});
+
+describe("negation as failure", () => {
+  it("parses, stratifies, rejects negative loops and derives the presets' conclusions", () => {
+    const kb = (id: string) => nafParse(NAF_PRESETS.find((p) => p.id === id)!.clauses);
+    expect(nafParse("a <- b & not c.")).toEqual([{ head: "a", pos: ["b"], neg: ["c"] }]);
+    expect(() => nafParse("a <- B.")).toThrow();
+    expect(nafRun(kb("birds"))!.derived).toEqual(["bird", "flies", "sparrow"]);
+    expect(nafRun(kb("lights"))!.derived).toEqual(["lit_l1", "live_outside", "live_w1", "live_w2", "up_s1"]);
+    expect(stratify(kb("lights"))).toEqual({ strata: expect.objectContaining({ dark_l1: 2, lit_l1: 1, live_w1: 1, tripped_cb1: 0 }) });
+    expect(stratify(kb("loop"))).toEqual({ cycle: ["p", "q"] });
+    expect(nafRun(kb("loop"))).toBeNull();
+  });
+  it("on small random stratified knowledge bases the result is the unique stable model", () => {
+    // brute force: m is stable when m equals the least model of the reduct (clauses whose negated atoms are all false in m, with the negations dropped)
+    const leastModel = (cl: { head: string; pos: string[] }[]) => {
+      const m = new Set<string>();
+      let ch = true;
+      while (ch) {
+        ch = false;
+        for (const c of cl) if (!m.has(c.head) && c.pos.every((a) => m.has(a))) (m.add(c.head), (ch = true));
+      }
+      return m;
+    };
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const letters = ["a", "b", "c", "d", "e"];
+    let checked = 0;
+    for (let trial = 0; trial < 300; trial++) {
+      const kb = Array.from({ length: 2 + Math.floor(rnd() * 5) }, () => {
+        const head = letters[Math.floor(rnd() * 5)];
+        const lits = letters.filter(() => rnd() < 0.3);
+        return { head, pos: lits.filter(() => rnd() < 0.5), neg: [] as string[] };
+      }).map((c) => ({ ...c, neg: letters.filter((l) => !c.pos.includes(l) && rnd() < 0.15) }));
+      const r = nafRun(kb);
+      if (!r) continue;
+      checked++;
+      const atoms = nafAtoms(kb);
+      const stable: string[][] = [];
+      for (let mask = 0; mask < 1 << atoms.length; mask++) {
+        const m = new Set(atoms.filter((_, i) => mask & (1 << i)));
+        const lm = leastModel(kb.filter((c) => c.neg.every((a) => !m.has(a))));
+        if (lm.size === m.size && [...m].every((a) => lm.has(a))) stable.push([...m].sort());
+      }
+      expect(stable).toEqual([r.derived]);
+      expect(nafSatisfies(kb, new Set(r.derived))).toBe(true);
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+  it("the table of added facts", () => {
+    expect(nafChangeTable().map((r) => `${r.preset}+${r.added}:${r.lost.join(",") || "-"}/${r.gained.join(",") || "-"}`)).toEqual([
+      "birds+abnormal:flies/-",
+      "birds+penguin:flies/abnormal",
+      "lights+broken_l1:lit_l1/dark_l1",
+      "lights+broken_s1:lit_l1,live_w2/dark_l1",
+      "lights+tripped_cb1:lit_l1,live_w1,live_w2/dark_l1",
+    ]);
+  });
 });

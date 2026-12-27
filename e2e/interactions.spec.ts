@@ -3861,3 +3861,27 @@ test("the Constraints Lab breeds n-queens boards with a genetic algorithm and co
   await expect(ex).toContainText("#7 (20) × #0 (18) cut 7 → 77736044 (23), 12307007 (19)");
   await expect(lab.locator("[data-ga-table]")).toHaveAttribute("data-ga-table", "ga:16/35/54/60;mut:9/22/30/42;hc:35/89/100/100");
 });
+
+test("the Logic Lab derives conclusions under negation as failure and shows a new fact withdrawing them", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Horn KB: forward and top-down" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-naf-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-naf-lab]");
+  await expect(lab.locator("[data-naf]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "live_w1, live_w2 and lit_l1 are lost, and dark_l1 is gained" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-naf]");
+  await expect(ex).toHaveAttribute("data-naf", "lights|lit_l1, live_outside, live_w1, live_w2, up_s1|-|–|–");
+  await expect(ex).toContainText("stratum 2: dark_l1");
+  await ex.getByRole("combobox", { name: /^add a fact/ }).selectOption("tripped_cb1");
+  await expect(ex).toHaveAttribute("data-naf", "lights|lit_l1, live_outside, live_w1, live_w2, up_s1|tripped_cb1|lit_l1, live_w1, live_w2|dark_l1");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("birds");
+  await expect(ex).toHaveAttribute("data-naf", "birds|bird, flies, sparrow|-|–|–");
+  await ex.getByRole("textbox", { name: "knowledge base" }).fill("p <- not q.\nq <- not p.");
+  await expect(ex).toHaveAttribute("data-naf", "custom|not-stratified|p,q");
+  await expect(lab.locator("[data-naf-table]")).toHaveAttribute("data-naf-table", "birds+abnormal:flies/-;birds+penguin:flies/abnormal;lights+broken_l1:lit_l1/dark_l1;lights+broken_s1:lit_l1,live_w2/dark_l1;lights+tripped_cb1:lit_l1,live_w1,live_w2/dark_l1");
+});
