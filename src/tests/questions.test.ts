@@ -52,6 +52,7 @@ import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
 import { CHICKEN, incentiveChecks, normalize } from "@/lib/algorithms/correlated";
+import { crossover as gaCrossover, fitness as gaFitness } from "@/lib/algorithms/genetic";
 import { utility } from "@/lib/algorithms/maut";
 import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
@@ -278,6 +279,15 @@ describe("question bank", () => {
       expect(cells[1]).toBeGreaterThan(cells[0]);
       expect(cells[1]).toBeGreaterThan(cells[2]);
       expect(ans("logic-12")).toBe(0);
+    });
+    it("constraints-13: one-point crossover of two imperfect boards gives a solution", () => {
+      const A = [0, 4, 7, 5, 1, 1, 3, 6], B = [3, 6, 0, 3, 2, 6, 1, 3];
+      expect([gaFitness(A), gaFitness(B)]).toEqual([24, 21]);
+      const [c1, c2] = gaCrossover(A, B, 4);
+      expect(c1).toEqual([0, 4, 7, 5, 2, 6, 1, 3]);
+      expect(gaFitness(c1)).toBe(28);
+      expect(gaFitness(c2)).toBe(21);
+      expect(ans("constraints-13")).toBe(0);
     });
     it("constraints-12: branch and bound prunes when cost so far plus the bound reaches the incumbent", () => {
       // on the exam schedule, every node the bounded search prunes has g + h >= the incumbent at that moment, and none of them leads to a cheaper schedule

@@ -3837,3 +3837,27 @@ test("the Multi-Agent Lab checks a traffic light's incentive constraints and fin
   await expect(ex).toHaveAttribute("data-ce", /^intersection\|.*\|ce\|1\.00$/);
   await expect(lab.locator("[data-ce-table]")).toHaveAttribute("data-ce-table", "chicken:9/9.33/10.5/5;intersection:1/1/1/5;battle:3/3/3/5;prisoners:2/2/2/1;stag:8/8/8/5;pennies:-/0/0/1");
 });
+
+test("the Constraints Lab breeds n-queens boards with a genetic algorithm and compares it at equal evaluations", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ga-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-ga]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "Crossover helps the GA, but restart hill climbing beats both" }).click();
+    await lab.getByRole("button", { name: "Commit & reveal" }).click();
+    await expect(lab.getByText(/^Correct\./)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-ga]");
+  await expect(ex).toHaveAttribute("data-ga", "1|x|0.3|799|44");
+  await expect(ex).toContainText("solved in generation 44, after 799 fitness evaluations: 53174602");
+  await ex.getByRole("combobox", { name: /^children/ }).selectOption("m");
+  await expect(ex).toHaveAttribute("data-ga", "1|m|0.3|-|165");
+  await ex.getByRole("slider", { name: "generation", exact: true }).fill("0");
+  await expect(ex).toContainText("copied");
+  await ex.getByRole("combobox", { name: /^children/ }).selectOption("x");
+  await ex.getByRole("slider", { name: "generation", exact: true }).fill("0");
+  await expect(ex).toContainText("breeding generation 1 (first 4 of 9 pairs):");
+  await expect(ex).toContainText("#7 (20) × #0 (18) cut 7 → 77736044 (23), 12307007 (19)");
+  await expect(lab.locator("[data-ga-table]")).toHaveAttribute("data-ga-table", "ga:16/35/54/60;mut:9/22/30/42;hc:35/89/100/100");
+});

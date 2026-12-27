@@ -9,6 +9,7 @@ import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/csp
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 import { BnbExplorer, BnbTable, SoftCspLab } from "@/labs/constraints/SoftCspLab";
+import { GaExplorer, GaLab, GaTable } from "@/labs/constraints/GaLab";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
 // variable names are the problem's own identifiers
@@ -74,5 +75,22 @@ describe("soft constraints in Chinese mode", () => {
     const table = visible(createElement(BnbTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("而下界又把它减半（41,550）");
+  });
+});
+
+describe("genetic algorithms in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(GaLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("遗传算法（genetic algorithm）");
+    for (const initialCrossover of [true, false]) {
+      const ex = visible(createElement(GaExplorer, { initialCrossover }));
+      expect(leftovers(ex, keep)).toEqual([]);
+    }
+    expect(visible(createElement(GaExplorer, {}))).toContain("用了 799 次适应度评估");
+    const table = visible(createElement(GaTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("同样预算下为 89%");
   });
 });

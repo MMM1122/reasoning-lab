@@ -10,6 +10,7 @@ import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TreeCspLab } from "./TreeCspLab";
 import { BackjumpLab } from "./BackjumpLab";
 import { SoftCspLab } from "./SoftCspLab";
+import { GaLab } from "./GaLab";
 import { australia, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
 
 export function CSPPage() {
@@ -113,6 +114,8 @@ export function CSPPage() {
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Genetic algorithms: breeding n-queens boards", "遗传算法：繁殖 n 皇后棋盘")}</h3>
+        <GaLab />
       </Section>
       <Section id="predict">
         <Predict

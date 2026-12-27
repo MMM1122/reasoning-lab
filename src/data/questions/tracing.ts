@@ -360,6 +360,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The lower bound is admissible: it never exceeds the true cheapest cost of completing the assignment.", "下界是可采纳的：它从不超过补全该赋值的真实最低代价。"),
     misconception: B("To prove a solution optimal, every alternative must be completed and costed. Bounds show that whole subtrees cannot win without exploring them.", "要证明一个解最优，必须把每个备选都补全并算出代价。实际上，界可以不探索就说明整棵子树赢不了。"),
   },
+  {
+    id: "constraints-13",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "8-queens boards are written as the row (0–7) of the queen in each column; fitness is the number of non-attacking pairs, 28 for a solution. Parent A = 0 4 7 5 1 1 3 6 has fitness 24 and parent B = 3 6 0 3 2 6 1 3 has fitness 21. One-point crossover with cut point 4 gives a first child made of A's first four columns and B's last four. What is that child's fitness?",
+      "8 皇后棋盘写成每列皇后所在的行（0–7）；适应度是互不攻击的皇后对数，解为 28。父代 A = 0 4 7 5 1 1 3 6 的适应度为 24，父代 B = 3 6 0 3 2 6 1 3 的适应度为 21。切点为 4 的单点交叉得到的第一个子代由 A 的前四列和 B 的后四列组成。这个子代的适应度是多少？",
+    ),
+    options: [B("28: the child 0 4 7 5 2 6 1 3 is a solution", "28：子代 0 4 7 5 2 6 1 3 是一个解"), B("24, the fitter parent's", "24，与较适应的父代相同"), B("22.5, the parents' average", "22.5，父代的平均"), B("21, since B's tail brings B's conflicts", "21，因为 B 的尾部带来 B 的冲突")],
+    answer: 0,
+    why: B(
+      "The child is 0 4 7 5 | 2 6 1 3. Checking all 28 pairs, no two queens share a row (the rows are a permutation of 0–7) or a diagonal, so the fitness is 28. Every attacking pair in A involves one of its last four columns and every attacking pair in B involves one of its first four, so the child keeps the conflict-free half of each, and the 16 pairs across the cut happen to be free of attacks too.",
+      "子代是 0 4 7 5 | 2 6 1 3。检查全部 28 对，没有两个皇后同行（各行是 0–7 的一个排列）或同对角线，所以适应度为 28。A 中每个攻击对都涉及它后四列中的某一列，B 中每个攻击对都涉及它前四列中的某一列，所以子代保留了各自没有冲突的那一半，而跨越切点的 16 对也恰好没有攻击。",
+    ),
+    whyNot: B(
+      "A child's fitness is not inherited from either parent or averaged: it has to be counted on the new board, because pairs that cross the cut are new pairs. B's conflicts involve its left half, which this child does not take.",
+      "子代的适应度不是从某个父代继承的，也不是平均值：必须在新棋盘上重新计数，因为跨越切点的皇后对是新的对。B 的冲突涉及它的左半部分，而这个子代没有取那部分。",
+    ),
+    assumption: B("One queen per column, so only row and diagonal attacks count.", "每列一个皇后，所以只计同行和同对角线的攻击。"),
+    misconception: B("Crossover of two imperfect parents gives something in between. It can give a child better than both, or worse than both, because the pairs across the cut are new.", "两个不完美父代的交叉得到介于两者之间的结果。实际上子代可能比两者都好，也可能比两者都差，因为跨越切点的皇后对是新的。"),
+  },
 
 
   /* ---------------- Bayesian ---------------- */

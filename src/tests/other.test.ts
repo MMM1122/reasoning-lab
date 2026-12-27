@@ -23,6 +23,7 @@ import { best as mautBest, bestMargin, dominates, normalise as mautNorm, PROJECT
 import { bottomUpConflicts as buConflicts, COMPONENTS, conflictsBrute, diagnoses as diagnosesOf, diagnosisTable, toComponents, type Observation } from "@/lib/algorithms/diagnosis";
 import { bestCe, CE_GAMES, ceTable, ceVertices, CHICKEN, drawRecommendations, expectedPayoffs, incentiveChecks as ceChecks, isCorrelatedEq, normalize as normalizeDist, productDist } from "@/lib/algorithms/correlated";
 import { mixedNash as mixedNashOf } from "@/lib/algorithms/games";
+import { crossover as gaCross, fitness as gaFit, GA_DEFAULT, GA_RECORDED, gaTable, restartHillClimb, roulette, runGa } from "@/lib/algorithms/genetic";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1424,4 +1425,27 @@ describe("correlated equilibria", () => {
     expect(d.counts).toEqual([0, 342, 344, 314]);
     expect(d.avg).toEqual([4.966, 4.976]);
   });
+});
+
+describe("genetic algorithm on n-queens", () => {
+  it("roulette picks in proportion to fitness, crossover swaps tails, and the run keeps its elite and counts evaluations", () => {
+    expect([0, 0.24, 0.25, 0.99].map((u) => roulette([1, 2, 1], u))).toEqual([0, 0, 1, 2]);
+    expect(gaCross([1, 2, 3, 4], [5, 6, 7, 8], 1)).toEqual([[1, 6, 7, 8], [5, 2, 3, 4]]);
+    const r = runGa(GA_DEFAULT, 1, 3000);
+    expect(r.solvedAt).toBe(799);
+    expect(gaFit(r.solution!)).toBe(28);
+    for (let k = 0; k + 1 < r.generations.length; k++) {
+      const g = r.generations[k],
+        next = r.generations[k + 1];
+      expect(next.pop.slice(0, 2)).toEqual(g.elite.map((i) => g.pop[i]));
+      expect(next.best).toBeGreaterThanOrEqual(g.best);
+      expect(next.fitness).toEqual(next.pop.map(gaFit));
+    }
+    const off = runGa({ ...GA_DEFAULT, crossover: false, pMutate: 0 }, 2, 200);
+    for (const p of off.generations[0].pairings) expect(p.children).toEqual([off.generations[0].pop[p.a], off.generations[0].pop[p.b]].slice(0, p.children.length));
+    expect(restartHillClimb(8, 1, 30000).solvedAt).not.toBeNull();
+  });
+  it("the recorded table matches a fresh computation", () => {
+    expect(gaTable()).toEqual(GA_RECORDED);
+  }, 120000);
 });
