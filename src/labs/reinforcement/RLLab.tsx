@@ -2,6 +2,7 @@
 import { ShapingLab } from "./ShapingLab";
 import { ApproxQLab } from "./ApproxQLab";
 import { TdPrediction } from "./TdPrediction";
+import { BatchTdLab } from "./BatchTdLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
@@ -405,7 +406,12 @@ export function RLTabs() {
             <ShapingLab />
             <ApproxQLab />
           </div>
-        ) : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : tab === "td" ? <TdPrediction /> : <DynaLab />}</Fade>
+        ) : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : tab === "td" ? (
+          <div className="space-y-6">
+            <TdPrediction />
+            <BatchTdLab />
+          </div>
+        ) : <DynaLab />}</Fade>
     </div>
   );
 }

@@ -4666,3 +4666,29 @@ test("the Decision Lab compares myopic and planned sequences of tests", async ({
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-voiseq-table]")).toHaveAttribute("data-voiseq-table", "0.02@0.5 0.08@0.5 0.15@0.5 0.3@0.5 0.04@1 0.15@1 0.3@1 0.08@2 0.3@2");
 });
+
+test("the Reinforcement Learning Lab compares batch TD with batch Monte Carlo", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "TD vs Monte Carlo prediction", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-batch-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-batch-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-batch]");
+  await expect(ex).toHaveAttribute("data-batch", "two|5|0.600,0.600|0.000,0.600|0.000,0.600|178");
+  await ex.getByRole("combobox", { name: /^episodes/ }).selectOption("fork");
+  await expect(ex).toHaveAttribute("data-batch", "fork|5|0.400,0.400,0.400|1.000,0.400,0.000|1.000,0.400,0.000|178");
+  await ex.getByRole("textbox", { name: "episodes, one per line" }).fill("X 0 Y 1\nX 0 Y 0\nY 1\nY 1\nY 1\nY 0");
+  await expect(ex).toHaveAttribute("data-batch", /^custom\|6\|0\.667,0\.667\|0\.500,0\.667\|0\.500,0\.667\|/);
+  await ex.getByRole("textbox", { name: "episodes, one per line" }).fill("X 0 Y");
+  await expect(ex).toHaveAttribute("data-batch", "error");
+  await expect(ex.getByText("line 1: each state needs a reward after it")).toBeVisible();
+  await ex.getByRole("combobox", { name: /^episodes/ }).selectOption("walk");
+  await expect(ex).toHaveAttribute("data-batch", "walk|1/10|0.115,0.308,0.500,0.647,0.824|0.000,0.250,0.467,0.591,0.800|0.000,0.375,0.500,0.625,0.833|394");
+  await lab.getByRole("button", { name: "Batch TD(0)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-batch-table]")).toHaveAttribute("data-batch-table", "td:0.409/0.175/0.117/0.072/0.053/0.037:0 mcEvery:0.409/0.245/0.170/0.112/0.079/0.057:23 mcFirst:0.409/0.216/0.147/0.090/0.064/0.046:25");
+});

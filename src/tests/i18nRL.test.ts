@@ -11,6 +11,7 @@ import { ThompsonPredict, ThompsonView } from "@/labs/reinforcement/ThompsonView
 import { GradientBandit, GradientChart, GradientRun } from "@/labs/reinforcement/GradientBandit";
 import { LambdaView, TraceBlock } from "@/labs/reinforcement/TraceLab";
 import { TdExplorer, TdPrediction, TdTable } from "@/labs/reinforcement/TdPrediction";
+import { BatchExplorer, BatchTable, BatchTdLab } from "@/labs/reinforcement/BatchTdLab";
 import { ShapingExplorer, ShapingLab, ShapingTable } from "@/labs/reinforcement/ShapingLab";
 import { ApproxExplorer, ApproxQLab, ApproxTable } from "@/labs/reinforcement/ApproxQLab";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
@@ -202,4 +203,18 @@ describe("Q-learning with features in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("致命三元组");
   }, 60000);
+});
+
+describe("batch TD and batch Monte Carlo in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set([...ALLOWED, "MC", "V", "X", "Y", "P", "Q", "L", "A", "B", "C", "D", "E"]);
+    const intro = visible(createElement(BatchTdLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("确定性等价估计，certainty equivalence");
+    for (const [initialSource, initialCount] of [["two", 10], ["fork", 10], ["loop", 10], ["walk", 1], ["walk", 100]] as const) expect(leftovers(visible(createElement(BatchExplorer, { initialSource, initialCount })), keep)).toEqual([]);
+    expect(visible(createElement(BatchExplorer))).toContain("琥珀色的格子");
+    const table = visible(createElement(BatchTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("100 个回合后，它的误差为 0.037");
+  });
 });

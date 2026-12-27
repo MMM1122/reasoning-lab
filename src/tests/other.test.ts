@@ -24,6 +24,8 @@ import { filter as hmmFilter, machineHMM as machine } from "@/lib/algorithms/hmm
 import { beliefResult as vacResult, initialBelief as vacStart, isGoalBelief, result as vacStep, sensorlessBfs, unpack as vacUnpack, VAC_ACTIONS, worstObservableLength } from "@/lib/algorithms/sensorless";
 import { FAMILY_KBS, forwardChainVars, lineTable, parseProgram, parseTerm as folTerm, showSubst, showTerm as folShow, substitute as folSub, unify, UNIFY_PRESETS } from "@/lib/algorithms/fol";
 import { LINE_RECORDED } from "@/labs/logic/FolLab";
+import { batchMc, batchMcSweeps, batchTable, batchTdSweeps, certaintyEquivalence, EPISODE_PRESETS, parseEpisodes, visitReturns, walkEpisodes } from "@/lib/algorithms/batchTd";
+import { BATCH_TD_RECORDED } from "@/labs/reinforcement/BatchTdLab";
 import { errorCurve, mcEpisode as mcStep, predictionRun, predictionTable, rms, tdEpisode as tdStep, trueValues, walkEpisode } from "@/lib/algorithms/tdPrediction";
 import { mulberry32 as tdRng } from "@/lib/random/rng";
 import { configurations, coughNet, COUGH_DEFAULT, fitNoisyOr, interactionTable, noisyOr, noisyOrCpt } from "@/lib/algorithms/noisyOr";
@@ -1351,6 +1353,56 @@ describe("unification and forward chaining with variables", () => {
     expect(lineTable()).toEqual(LINE_RECORDED);
     for (const r of LINE_RECORDED) expect(r.facts).toBe(r.n - 1 + (r.n * (r.n - 1)) / 2);
   }, 120000);
+});
+
+describe("batch TD(0) and batch Monte Carlo", () => {
+  const parse = (text: string) => {
+    const r = parseEpisodes(text);
+    if ("error" in r) throw new Error(r.error);
+    return r;
+  };
+  it("parses episodes and rejects bad lines", () => {
+    const r = parse("X 0 Y 1\n\nY 0");
+    expect(r.names).toEqual(["X", "Y"]);
+    expect(r.episodes).toEqual([[{ s: 0, r: 0, next: 1 }, { s: 1, r: 1, next: null }], [{ s: 1, r: 0, next: null }]]);
+    expect(parseEpisodes("X 0 Y")).toEqual({ error: "odd", line: 1 });
+    expect(parseEpisodes("X 0\n1 0")).toEqual({ error: "state", line: 2 });
+    expect(parseEpisodes("X a")).toEqual({ error: "reward", line: 1 });
+    expect(parseEpisodes(" \n")).toEqual({ error: "empty", line: 0 });
+    expect(visitReturns(parse("L 0 L 1 M 2").episodes[0])).toEqual([{ s: 0, g: 3, first: true }, { s: 0, g: 3, first: false }, { s: 1, g: 2, first: true }]);
+  });
+  it("the presets settle where the hand calculation says", () => {
+    const [two, fork, loop] = EPISODE_PRESETS.map((p) => parse(p.text));
+    // Y's five returns are 0, 1, 1, 1, 0; X's only return is 0, but TD gives X the value of Y
+    expect(batchMc(two.episodes, 2, false)).toEqual([0, 0.6]);
+    expect(certaintyEquivalence(two.episodes, 2).map((x) => +x.toFixed(12))).toEqual([0.6, 0.6]);
+    expect(batchMc(fork.episodes, 3, true)).toEqual([1, 0.4, 0]);
+    expect(certaintyEquivalence(fork.episodes, 3).map((x) => +x.toFixed(12))).toEqual([0.4, 0.4, 0.4]);
+    // one state with a self-loop: TD = total reward / episodes = first-visit MC; every visit weights long episodes more
+    expect(batchMc(loop.episodes, 1, true)[0]).toBeCloseTo(0.6, 12);
+    expect(batchMc(loop.episodes, 1, false)[0]).toBeCloseTo(0.5, 12);
+    expect(certaintyEquivalence(loop.episodes, 1)[0]).toBeCloseTo(0.6, 12);
+  });
+  it("replaying by sweeps reaches the same fixed points as the closed forms", () => {
+    for (const eps of [...EPISODE_PRESETS.map((p) => parse(p.text)), { names: ["A", "B", "C", "D", "E"], episodes: walkEpisodes(3, 20) }]) {
+      const n = eps.names.length;
+      const a = 0.5 / Math.max(...eps.episodes.flat().reduce((c, x) => (c[x.s]++, c), Array(n).fill(0)));
+      const td = batchTdSweeps(eps.episodes, n, a);
+      expect(td.sweeps).toBeLessThan(200000);
+      td.v.forEach((x, s) => expect(x).toBeCloseTo(certaintyEquivalence(eps.episodes, n)[s], 7));
+      for (const first of [false, true]) batchMcSweeps(eps.episodes, n, first, a).v.forEach((x, s) => expect(x).toBeCloseTo(batchMc(eps.episodes, n, first)[s], 7));
+    }
+    // a step size too large for the batch makes the sweeps blow up rather than settle
+    const big = batchTdSweeps(walkEpisodes(3, 20), 5, 0.5, 1e-10, 2000);
+    expect(big.sweeps).toBe(2000);
+  });
+  it("on the random walk unvisited states keep 0.5 and the recorded table is what the methods produce", () => {
+    const one = walkEpisodes(1, 1);
+    const seen = new Set(one[0].map((x) => x.s));
+    certaintyEquivalence(one, 5).forEach((x, s) => (seen.has(s) ? null : expect(x).toBe(0.5)));
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    expect(batchTable().rows.map((r) => ({ method: r.method, at: r.at.map(r3), beatsTd: r.beatsTd }))).toEqual(BATCH_TD_RECORDED);
+  });
 });
 
 describe("TD(0) and Monte Carlo prediction on the random walk", () => {

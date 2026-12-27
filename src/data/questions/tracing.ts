@@ -2870,6 +2870,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Each action has its own row and column weights, the target treats the next cell's q̂ as fixed (semi-gradient), and the step is normalised by the number of active features.", "每个动作有自己的行权重和列权重，目标把下一格的 q̂ 当作固定的（半梯度），步长按激活特征的个数归一化。"),
     misconception: B("A function approximator updates only the state that was visited. Every state sharing a feature with it moves too, for better or worse.", "函数逼近器只更新被访问的状态。实际上与它共享特征的每个状态都会跟着动，可能变好也可能变坏。"),
   },
+  {
+    id: "reinforcement-26",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "Six episodes, no discounting, each written as state, reward on leaving it, next state, …: (1) X 0 Y 1; (2) X 0 Y 0; (3) Y 1; (4) Y 1; (5) Y 1; (6) Y 0. Batch TD(0) replays all six until its values stop changing. What value does it give X? (Two decimals.)",
+      "六个回合，不打折，每个写成：状态、离开它时的回报、下一个状态……：(1) X 0 Y 1；(2) X 0 Y 0；(3) Y 1；(4) Y 1；(5) Y 1；(6) Y 0。批量 TD(0) 把六个回合全部重放，直到价值不再变化。它给 X 的价值是多少？（保留两位小数。）",
+    ),
+    answer: 0.67,
+    why: B(
+      "Batch TD(0) settles where, for each state, the TD errors over its observed transitions sum to zero, so V(s) is the average of r + V(s′) over the transitions out of s. Y is visited six times (in every episode) and each visit ends the episode, with rewards 1, 0, 1, 1, 1, 0, so V(Y) = 4/6 ≈ 0.667. X has two transitions, both to Y with reward 0, so V(X) = 0 + V(Y) ≈ 0.67. This is the value of the Markov model counted from the data: X always leads to Y, and Y pays 1 two times in three.",
+      "批量 TD(0) 停在这样的位置：对每个状态，它所有观察到的转移上的 TD 误差之和为零，所以 V(s) 是从 s 出发的转移上 r + V(s′) 的平均。Y 被访问六次（每个回合各一次），每次访问都结束回合，回报为 1、0、1、1、1、0，所以 V(Y) = 4/6 ≈ 0.667。X 有两次转移，都以回报 0 到 Y，所以 V(X) = 0 + V(Y) ≈ 0.67。这正是从数据数出的马尔可夫模型的价值：X 总是到 Y，而 Y 三次中有两次给 1。",
+    ),
+    whyNot: B(
+      "0.5 is what batch Monte Carlo gives X: the returns after X were 1 and 0. 0.75 uses only the four episodes that start at Y and forgets the two visits to Y that came after X. 0.6 averages all eight visits' returns without separating the states.",
+      "0.5 是批量蒙特卡洛给 X 的值：X 之后的回报是 1 和 0。0.75 只用了从 Y 开始的四个回合，忘了 X 之后的两次 Y 访问。0.6 把全部八次访问的回报平均，而没有区分状态。",
+    ),
+    assumption: B("No discounting, and the step size small enough that the batch sweeps converge; the answer does not depend on it.", "不打折，步长小到批量扫描能够收敛；答案与步长无关。"),
+    misconception: B("With all the data replayed, TD and Monte Carlo must agree. They converge to different things: Monte Carlo to the average observed returns, TD to the value of the estimated Markov model.", "全部数据都重放后，TD 和蒙特卡洛必然一致。实际上它们收敛到不同的东西：蒙特卡洛收敛到观察到的平均回报，TD 收敛到估计出的马尔可夫模型的价值。"),
+  },
 
 
 ];

@@ -19,6 +19,7 @@ import { isTabu, type TabuEntry } from "@/lib/algorithms/tabu";
 import { initialRelations, joinRelations, project } from "@/lib/algorithms/cspElim";
 import { factsOf, tryHorizon } from "@/lib/algorithms/planCsp";
 import { actNow, oneTestValue } from "@/lib/algorithms/voiSequence";
+import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
@@ -552,6 +553,15 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("reinforcement-26: batch TD's value for X", () => {
+      const r = parseEpisodes("X 0 Y 1\nX 0 Y 0\nY 1\nY 1\nY 1\nY 0");
+      if ("error" in r) throw new Error(r.error);
+      expect(certaintyEquivalence(r.episodes, 2)[0]).toBeCloseTo(4 / 6, 12);
+      expect(certaintyEquivalence(r.episodes, 2)[0]).toBeCloseTo(ans("reinforcement-26"), 2);
+      expect(batchTdSweeps(r.episodes, 2, 0.05).v[0]).toBeCloseTo(4 / 6, 7);
+      // the batch Monte Carlo distractor
+      expect(batchMc(r.episodes, 2, false)[0]).toBeCloseTo(0.5, 12);
     });
     it("reinforcement-25: one semi-gradient update with row and column features", () => {
       const m = approxMdp(approxGrid("open"));
