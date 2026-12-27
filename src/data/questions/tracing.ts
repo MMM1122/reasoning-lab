@@ -1140,7 +1140,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("A discounted MDP with γ < 1, so each sweep is a γ-contraction in the largest-difference norm.", "折扣 MDP 且 γ < 1，因此每次扫描在最大差范数下都是 γ-压缩。"),
     misconception: B("When the values stop changing much, they are almost exactly right. With γ = 0.99 the same θ would only guarantee 0.099.", "值不怎么变了，就说明几乎完全正确。若 γ = 0.99，同样的 θ 只能保证 0.099。"),
+  },  {
+    id: "mdp-13",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0.001,
+    prompt: B(
+      "A corridor of three cells A, B, G from west to east. G is terminal and entering it gives +10; every move also costs −1 (so entering G gives 9 in all). Moves are deterministic, bumping the outer wall leaves you in place, and γ = 0.9. With 2 steps left, what is the best expected return V₂(A)?",
+      "一条由西向东的三格走廊 A、B、G。G 是终止格，进入它得 +10；每次移动另付 −1（所以进入 G 总共得 9）。移动是确定的，撞到外墙则原地不动，γ = 0.9。还剩 2 步时，最优期望回报 V₂(A) 是多少？",
+    ),
+    answer: 7.1,
+    why: B(
+      "Work backwards from V₀ = 0. With 1 step left: V₁(B) = −1 + 10 = 9 (move east into G), and V₁(A) = −1 (every move just costs 1). With 2 steps left from A: east gives −1 + 0.9 × V₁(B) = −1 + 8.1 = 7.1, while west bumps the wall and gives −1 + 0.9 × V₁(A) = −1.9. So V₂(A) = 7.1.",
+      "从 V₀ = 0 倒推。还剩 1 步：V₁(B) = −1 + 10 = 9（向东进入 G），V₁(A) = −1（任何移动都只付出 1）。还剩 2 步、从 A 出发：向东得 −1 + 0.9 × V₁(B) = −1 + 8.1 = 7.1，向西撞墙得 −1 + 0.9 × V₁(A) = −1.9。所以 V₂(A) = 7.1。",
+    ),
+    whyNot: B(
+      "8 adds −1 and 9 without discounting the second step. 9 is V₁(B), the value one cell further on. −1 is V₁(A): with a single step left, G is out of reach from A.",
+      "8 是把 −1 和 9 相加而没有对第二步打折。9 是 V₁(B)，即再往前一格的价值。−1 是 V₁(A)：只剩一步时，从 A 够不着 G。",
+    ),
+    assumption: B("Rewards are received on entering a cell and the next step's value is discounted by γ; a terminal cell is worth 0 once entered.", "奖励在进入格子时获得，下一步的价值按 γ 折扣；进入终止格后其价值为 0。"),
+    misconception: B("The finite-horizon value is the infinite-horizon value cut short. Here it happens to agree for A at 2 steps, but with fewer steps left (V₁(A) = −1) the goal is simply out of reach, and the best action can change.", "有限时域的价值就是把无限时域的价值截短。这里 A 在剩 2 步时恰好一致，但剩余步数更少时（V₁(A) = −1）目标根本够不着，最优动作也可能改变。"),
   },
+
   {
     id: "reinforcement-9",
     module: "reinforcement",

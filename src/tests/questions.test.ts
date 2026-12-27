@@ -7,7 +7,7 @@ import { runSearch } from "@/lib/algorithms/search";
 import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@/lib/algorithms/csp";
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
-import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
+import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon } from "@/lib/algorithms/mdp";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -384,6 +384,13 @@ describe("question bank", () => {
       expect(s.weighted).toEqual([expect.closeTo(0.44, 12), expect.closeTo(0.135, 12)]);
       expect(s.belief[0]).toBeCloseTo(ans("bayesian-14"), 3);
       expect(0.5 * 0.8 / (0.5 * 0.8 + 0.5 * 0.3)).toBeCloseTo(0.727, 3);
+    });
+    it("mdp-13: a two-step finite-horizon backup", () => {
+      const m = parseGrid(["..G"], { G: 10 }, { gamma: 0.9, pIntended: 1, stepReward: -1 });
+      const fh = finiteHorizon(m, 2);
+      expect(fh.steps[0].V[0]).toEqual([-1, 9, 0]);
+      expect(fh.steps[1].V[0][0]).toBeCloseTo(ans("mdp-13"), 12);
+      expect(fh.steps[1].policy[0][0]).toBe("E");
     });
     it("mdp-12: the stopping rule's guarantee, and value iteration staying inside it on every preset", () => {
       const bound = (g: number, th: number) => (g * th) / (1 - g);

@@ -410,3 +410,58 @@ export function prioritizedValueIteration(m: GridMDP, theta = 1e-6, maxUpdates =
   }
   return { V, updates, backups };
 }
+
+/* ---------------- Finite horizon ---------------- */
+
+export interface HorizonStep {
+  /** steps left */
+  k: number;
+  /** V_k: the best expected return with k steps left (V_0 = 0) */
+  V: Values;
+  /** the best action with k steps left, greedy on V_{k−1}; null where every action ties (nothing reachable matters yet) */
+  policy: Policy;
+  /** states whose best action with k steps left is not the infinite-horizon one (ties count as different) */
+  differ: number;
+}
+
+/** Greedy on V, but null where all actions tie. */
+function strictGreedy(m: GridMDP, V: Values): Policy {
+  return m.cells.map((row, r) =>
+    row.map((cell, c) => {
+      if (cell.wall || cell.terminal) return null;
+      const qs = ACTIONS.map((a) => qValue(m, V, r, c, a));
+      const hi = Math.max(...qs);
+      if (hi - Math.min(...qs) < 1e-12) return null;
+      return ACTIONS[qs.findIndex((q) => q > hi - 1e-12)];
+    }),
+  );
+}
+
+/**
+ * With k steps left, the agent maximises the expected (discounted) reward of its next k transitions, and nothing after.
+ * V_k is exactly value iteration's k-th iterate from V_0 = 0, and the best action with k steps left is greedy on V_{k−1},
+ * so the optimal policy depends on the time left as well as the state.
+ */
+export function finiteHorizon(m: GridMDP, H: number): { steps: HorizonStep[]; infinite: Policy; settledAt: number | null } {
+  const vi = valueIteration(m, 1e-9, 2000);
+  const infinite = greedyPolicy(m, vi[vi.length - 1].V);
+  const steps: HorizonStep[] = [];
+  let prev = zeros(m);
+  for (let k = 1; k <= H; k++) {
+    const policy = strictGreedy(m, prev);
+    const V = zeros(m);
+    for (let r = 0; r < m.rows; r++)
+      for (let c = 0; c < m.cols; c++) {
+        const cell = m.cells[r][c];
+        if (cell.wall || cell.terminal) continue;
+        V[r][c] = Math.max(...ACTIONS.map((a) => qValue(m, prev, r, c, a)));
+      }
+    let differ = 0;
+    for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) if (infinite[r][c] && policy[r][c] !== infinite[r][c]) differ++;
+    steps.push({ k, V, policy, differ });
+    prev = V;
+  }
+  let settledAt: number | null = null;
+  for (let i = steps.length - 1; i >= 0 && steps[i].differ === 0; i--) settledAt = steps[i].k;
+  return { steps, infinite, settledAt };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy, valueIterationInPlace, modifiedPolicyIteration, sweepCosts, bellmanResidual, prioritizedValueIteration } from "@/lib/algorithms/mdp";
+import { MDP_PRESETS, parseGrid, policyIteration, presetMDP, qValue, valueIteration, policyEvaluation, greedyPolicy, valueIterationInPlace, modifiedPolicyIteration, sweepCosts, bellmanResidual, prioritizedValueIteration, finiteHorizon } from "@/lib/algorithms/mdp";
 import { cheapestKind } from "@/labs/mdp/SweepCosts";
 import { armPosterior, selectArm, THOMPSON_PRIOR_SD } from "@/lib/algorithms/rl";
 import { averageRegret, THOMPSON_RECORDED } from "@/labs/reinforcement/ThompsonView";
@@ -7,6 +7,23 @@ import { mulberry32 } from "@/lib/random/rng";
 import { emptyQ, qLearning, qUpdate, runBandit, sarsa, sarsaUpdate, cliffComparison, greedyPath, expectedSarsa, expectedSarsaUpdate, epsilonAt, cliffSweep, nStepSarsa, cliffNStep, cliffGrid, CLIFF, maxBiasExperiment, MAX_BIAS, dynaQ, cliffDyna, MAX_BIAS_ACTIONS, shortcutExperiment, DYNA_PLUS_KAPPA, prioritizedSweeping, sweepingComparison, SHORTCUT_MAZE, blockingExperiment, kappaSweep, slipperyModels, optimisticModels, slipperyCurves, slipperyStart, exploreRow, exploreSummary, slipperyTruth, qGreedyPolicy } from "@/lib/algorithms/rl";
 
 describe("MDP", () => {
+  it("finite horizon: V_k is value iteration's k-th iterate, the policy depends on the steps left, and it settles on the infinite-horizon one", () => {
+    const m = presetMDP("shortVsLong");
+    const fh = finiteHorizon(m, 30);
+    const vi = valueIteration(m, 0, 30);
+    fh.steps.forEach((s, i) => expect(s.V).toEqual(vi[i + 1].V));
+    // two cells east of S: nothing in reach with 1 step, west to S for 2 to 5, east to L from 6 on
+    const at = (k: number) => fh.steps[k - 1].policy[0][2];
+    expect([1, 2, 3, 4, 5, 6, 7, 10].map(at)).toEqual([null, "W", "W", "W", "W", "E", "E", "E"]);
+    expect(fh.infinite[0][2]).toBe("E");
+    expect(fh.steps.map((s) => s.differ).slice(0, 9)).toEqual([23, 18, 13, 8, 4, 2, 1, 1, 0]);
+    expect(fh.settledAt).toBe(9);
+    const settled = Object.keys(MDP_PRESETS).map((p) => finiteHorizon(presetMDP(p as keyof typeof MDP_PRESETS), 30).settledAt);
+    expect(settled).toEqual([5, 9, 9, 15, 4, 12]);
+    // the count can rise again before it settles (safe detour, 5 → 6 steps left)
+    const sd = finiteHorizon(presetMDP("safeDetour"), 30).steps.map((s) => s.differ);
+    expect(sd[5]).toBeGreaterThan(sd[4]);
+  });
   it("value iteration converges and agrees with policy iteration", () => {
     const m = presetMDP("classic");
     const vi = valueIteration(m, 1e-9, 2000);

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { SweepCostView, SweepCosts } from "@/labs/mdp/SweepCosts";
-import { presetMDP, sweepCosts } from "@/lib/algorithms/mdp";
+import { finiteHorizon, presetMDP, sweepCosts } from "@/lib/algorithms/mdp";
+import { FiniteHorizon, HorizonChart, HorizonGrid } from "@/labs/mdp/FiniteHorizon";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -26,4 +27,16 @@ describe("the cost of solving an MDP, in Chinese mode", () => {
     expect(leftovers(det, new Set(["max"]))).toEqual([]);
     expect(det).toContain("仍少于完整扫描的 1,100 次");
   }, 60000);
+  it("finite-horizon planning leaves no English outside parentheses", () => {
+    const intro = visible(createElement(FiniteHorizon));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("有限时域规划");
+    const m = presetMDP("shortVsLong");
+    const fh = finiteHorizon(m, 30);
+    for (const k of [1, 5, 20]) expect(leftovers(visible(createElement(HorizonGrid, { m, step: fh.steps[k - 1], infinite: fh.infinite })), new Set())).toEqual([]);
+    expect(visible(createElement(HorizonGrid, { m, step: fh.steps[4], infinite: fh.infinite }))).toContain("有 4 个状态");
+    const chart = visible(createElement(HorizonChart, { steps: fh.steps, settledAt: fh.settledAt }));
+    expect(leftovers(chart, new Set())).toEqual([]);
+    expect(chart).toContain("从剩余 9 步起");
+  });
 });

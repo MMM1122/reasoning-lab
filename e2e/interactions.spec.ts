@@ -3235,6 +3235,29 @@ test("the MDP Lab counts the work of value iteration, in place and not, and of m
   await expect(sw.locator("[data-mdp-pvi-note]")).toContainText("still fewer than full sweeps' 1,100");
 });
 
+test("the MDP Lab plans with a deadline: the best action depends on the steps left", async ({ page }) => {
+  await page.goto("/mdp");
+  const fh = page.locator("[data-horizon]");
+  await expect(fh.locator("[data-horizon-grid]")).toHaveCount(0);
+  await fh.getByRole("button", { name: "West, to the small reward" }).click();
+  await fh.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(fh.getByText(/^Correct\./)).toBeVisible();
+  const grid = fh.locator("[data-horizon-grid]");
+  await expect(grid).toHaveAttribute("data-horizon-grid", ".WWEEEEE./NNNNNNNNN/NNNN.NNNN");
+  await expect(fh).toContainText("4 states (outlined) act differently");
+  await fh.getByLabel("steps left k").fill("6");
+  await expect(grid).toHaveAttribute("data-horizon-grid", ".WEEEEEE./NNNNNNNNN/NNNNNNNNN");
+  const chart = fh.locator("[data-horizon-differ]");
+  await expect(chart).toHaveAttribute("data-horizon-differ", /^23,18,13,8,4,2,1,1,0,0,/);
+  await expect(chart).toHaveAttribute("data-horizon-settled", "9");
+  await expect(fh).toContainText("From 9 steps left on, every state acts as it would with no deadline");
+  await expect(fh.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("States acting differently from the infinite-horizon policy");
+  await fh.getByLabel("Preset").selectOption("classic");
+  await expect(chart).toHaveAttribute("data-horizon-differ", /^8,6,4,1,0,/);
+  await expect(chart).toHaveAttribute("data-horizon-settled", "5");
+  await expect(grid).toHaveAttribute("data-horizon-grid", "EEE./N.N./NENW");
+});
+
 test("Dyna-Q plans with a learned model, and misses a shortcut that opens later", async ({ page }) => {
   await page.goto("/reinforcement");
   // the reading guide lists the five tabs and opens one
