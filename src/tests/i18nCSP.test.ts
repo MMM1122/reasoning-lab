@@ -10,6 +10,8 @@ import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/csp
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 import { BnbExplorer, BnbTable, SoftCspLab } from "@/labs/constraints/SoftCspLab";
 import { GaExplorer, GaLab, GaTable } from "@/labs/constraints/GaLab";
+import { PathConsistencyLab, PcCompareTable, PcExplorer } from "@/labs/constraints/PathConsistencyLab";
+import { PC_PROBLEM_KEYS } from "@/lib/algorithms/pathConsistency";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
 // variable names are the problem's own identifiers
@@ -92,5 +94,19 @@ describe("genetic algorithms in Chinese mode", () => {
     const table = visible(createElement(GaTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("同样预算下为 89%");
+  });
+});
+
+describe("path consistency in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["AC", "PC"]);
+    const intro = visible(createElement(PathConsistencyLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("路径一致性（path consistency）");
+    for (const initialProblem of PC_PROBLEM_KEYS) for (const initialStep of [0, 1, 2, 5, 999]) expect(leftovers(visible(createElement(PcExplorer, { initialProblem, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(PcExplorer, { initialProblem: "cycle5", initialStep: 999 }))).toContain("R(A,D) 为空");
+    const table = visible(createElement(PcCompareTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("4-一致性, 4-consistency");
   });
 });

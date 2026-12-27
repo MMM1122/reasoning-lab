@@ -409,6 +409,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("One queen per column, so only row and diagonal attacks count.", "每列一个皇后，所以只计同行和同对角线的攻击。"),
     misconception: B("Crossover of two imperfect parents gives something in between. It can give a child better than both, or worse than both, because the pairs across the cut are new.", "两个不完美父代的交叉得到介于两者之间的结果。实际上子代可能比两者都好，也可能比两者都差，因为跨越切点的皇后对是新的。"),
   },
+  {
+    id: "constraints-14",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0,
+    prompt: B(
+      "X, Y and Z take values 1–4, with constraints X < Y and Y < Z and no constraint between X and Z, so R(X,Z) starts with all 16 pairs. Path consistency revises R(X,Z) through Y, keeping a pair (a, b) only if some value c of Y has a < c and c < b. How many pairs of R(X,Z) are left?",
+      "X、Y、Z 取值 1–4，约束为 X < Y 和 Y < Z，X 与 Z 之间没有约束，所以 R(X,Z) 一开始有全部 16 个值对。路径一致性经过 Y 修订 R(X,Z)：只有当 Y 的某个值 c 满足 a < c 且 c < b 时，才保留值对 (a, b)。R(X,Z) 还剩多少个值对？",
+    ),
+    answer: 3,
+    why: B(
+      "A value c strictly between a and b exists only when b ≥ a + 2: (1,3) through c = 2, (1,4) through c = 2 or 3, and (2,4) through c = 3. That is 3 pairs, the relation X < Z − 1, a constraint nobody stated.",
+      "只有当 b ≥ a + 2 时，才存在严格介于 a 与 b 之间的 c：(1,3) 经过 c = 2，(1,4) 经过 c = 2 或 3，(2,4) 经过 c = 3。共 3 个值对，即关系 X < Z − 1，这是一个没人写出的约束。",
+    ),
+    whyNot: B(
+      "6 counts the pairs with a < b, forgetting that Y needs room between them. 16 assumes an unconstrained pair can never change, but path consistency tightens it through Y.",
+      "6 是 a < b 的值对数，忘了 Y 需要夹在两者之间。16 假定没有约束的变量对永远不变，但路径一致性会经过 Y 收紧它。",
+    ),
+    assumption: B("Path consistency keeps a relation for every pair of variables, including pairs with no stated constraint.", "路径一致性为每一对变量保存一个关系，包括没有写出约束的变量对。"),
+    misconception: B("Consistency algorithms only remove values. Path consistency removes pairs of values, and can create a constraint where there was none.", "一致性算法只删去值。实际上路径一致性删去的是值对，并能在原本没有约束的地方产生约束。"),
+  },
 
 
   /* ---------------- Bayesian ---------------- */

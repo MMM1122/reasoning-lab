@@ -11,6 +11,7 @@ import { TreeCspLab } from "./TreeCspLab";
 import { BackjumpLab } from "./BackjumpLab";
 import { SoftCspLab } from "./SoftCspLab";
 import { GaLab } from "./GaLab";
+import { PathConsistencyLab } from "./PathConsistencyLab";
 import { australia, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
 
 export function CSPPage() {
@@ -109,6 +110,8 @@ export function CSPPage() {
         <CSPLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tree-structured problems and cutset conditioning", "树结构问题与割集条件化")}</h3>
         <TreeCspLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Path consistency: checking pairs of values against a third variable", "路径一致性：用第三个变量检查值对")}</h3>
+        <PathConsistencyLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Backjumping: going back to the cause of a dead end", "回跳：退回到死路的原因")}</h3>
         <BackjumpLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>

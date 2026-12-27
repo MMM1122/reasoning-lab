@@ -4085,3 +4085,23 @@ test("the Search Lab steps through recursive best-first search and compares memo
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-memory-table]")).toHaveAttribute("data-memory-table", /^8:9\.8\/20\.6\/11\.6\/9\/9\.5\/17\.4;.*;24:791\.8\/1272\.5\/2147\.3\/25\/2118\.2\/47\.6$/);
 });
+
+test("the Constraint Satisfaction Lab steps through path consistency and compares it with arc consistency", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-pc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pc]");
+  await expect(ex).toHaveAttribute("data-pc", "cycle5|1/9|2,4,4,2,2,4,4,2,4,2");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after revision", exact: true }).fill("9");
+    await expect(ex).toHaveAttribute("data-pc", "cycle5|9/9|2,2,0,2,2,4,4,2,4,2", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.locator("[data-pc-verdict]")).toHaveAttribute("data-pc-verdict", "empty");
+  await expect(ex).toContainText("R(A,D) is empty");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("queens4");
+  await expect(ex).toHaveAttribute("data-pc", /^queens4\|1\/22\|/);
+  await lab.getByRole("button", { name: "Removes nothing at all" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pc-table]")).toHaveAttribute("data-pc-table", "triangle:0/2/6/1/0;cycle5:0/6/10/1/0;chain:6/19/6/0/4;k4:0/0/0/0/0;queens4:0/32/8/0/2;australia:0/0/0/0/18;queens5:0/40/0/0/10");
+});

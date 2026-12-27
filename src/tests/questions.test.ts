@@ -54,6 +54,7 @@ import { deferredAcceptance, MATCH_PRESETS, parseMatching } from "@/lib/algorith
 import { explain } from "@/lib/algorithms/abduction";
 import { COMMIT_GAME, optimalCommitment } from "@/lib/algorithms/stackelberg";
 import { RBFS_BOARDS, rbfs8 } from "@/lib/algorithms/rbfs";
+import { pathConsistency, PC_PROBLEMS } from "@/lib/algorithms/pathConsistency";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -648,6 +649,12 @@ describe("question bank", () => {
       for (const e of run.trace) if (e.kind === "descend") expect(e.limit).toBe(Math.min(e.limit, e.alternative));
       const kids = [11, 13, 11].sort((a, b) => a - b);
       expect(ans("search-21")).toBe(kids[0] <= 12 && Math.min(12, kids[1]) === 11 ? 0 : -1);
+    });
+    it("constraints-14: path consistency derives X < Z − 1", () => {
+      const run = pathConsistency(PC_PROBLEMS.chain());
+      const r = run.revisions.find((v) => v.pair.join() === "X,Z" && v.via === "Y")!;
+      expect(16 - r.removed.length).toBe(ans("constraints-14"));
+      expect(run.relations["X|Z"]).toHaveLength(3);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);
