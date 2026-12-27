@@ -1813,6 +1813,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Severity is the only common cause of treatment and recovery, so adjusting for it blocks every back-door path.", "病情是治疗与康复唯一的共同原因，所以按它调整就阻断了所有后门路径。"),
     misconception: B("P(R | do(T = 1)) is the recovery rate among treated patients. That is P(R | T = 1); intervening removes the dependence of treatment on severity, so each severity group counts in proportion to the whole population.", "P(R | do(T = 1)) 就是治疗者的康复率。那是 P(R | T = 1)；干预去掉了治疗对病情的依赖，所以每个病情组按其在全体人群中的比例计入。"),
   },
+  {
+    id: "bayesian-20",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0.001,
+    prompt: B(
+      "Chain X → Y with P(x) = 0.3, P(y | x) = 0.9 and P(y | ¬x) = 0.2, and no evidence. In belief propagation, X sends the factor f(Y, X) = P(Y | X) the message (0.3, 0.7) for (true, false). What is the value for Y = true of the factor's message to Y?",
+      "链 X → Y，P(x) = 0.3，P(y | x) = 0.9，P(y | ¬x) = 0.2，没有证据。在信念传播中，X 向因子 f(Y, X) = P(Y | X) 发送消息 (0.3, 0.7)，依次对应（真，假）。因子发给 Y 的消息在 Y = 真处的值是多少？",
+    ),
+    answer: 0.41,
+    why: B(
+      "The factor multiplies its table by the incoming message and sums X out: for Y = true, 0.9 × 0.3 + 0.2 × 0.7 = 0.27 + 0.14 = 0.41; for Y = false, 0.1 × 0.3 + 0.8 × 0.7 = 0.59. The two already add to 1, and with no evidence below Y this is P(y).",
+      "因子把它的表乘以传入的消息，再把 X 求和消去：Y = 真时为 0.9 × 0.3 + 0.2 × 0.7 = 0.27 + 0.14 = 0.41；Y = 假时为 0.1 × 0.3 + 0.8 × 0.7 = 0.59。两者已经加起来为 1，而且 Y 下方没有证据，所以这就是 P(y)。",
+    ),
+    whyNot: B(
+      "0.27 forgets the ¬x term of the sum; 0.9 is P(y | x), which would be the message only if X were known to be true; 0.3 passes X's own message on unchanged.",
+      "0.27 漏掉了求和中的 ¬x 项；0.9 是 P(y | x)，只有在已知 X 为真时才是这条消息；0.3 是把 X 自己的消息原样传了下去。",
+    ),
+    assumption: B("The factor sums over every variable except the receiver, weighting each value by the message that variable sent.", "因子对除接收者外的每个变量求和，每个取值按该变量发来的消息加权。"),
+    misconception: B("A message is a conditional probability copied from the table. It is the table combined with what the factor's other variables report, summed over them.", "消息就是从表中抄来的条件概率。实际上它是表与因子其他变量报告的信息结合后、再对这些变量求和的结果。"),
+  },
 
 
 

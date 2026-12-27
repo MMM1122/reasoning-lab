@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likelihoodWeighting, makeNode, markovBlanketProbability, rejectionSampling, validate, variableElimination, type BayesNet } from "@/lib/algorithms/bayes";
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
+import { BP_CASES, BP_KEYS, bpTable, factorGraph, fvKey, hasLoop, loopyBp, treeBp } from "@/lib/algorithms/bp";
+import { posteriorMarginals } from "@/lib/algorithms/bayes";
 
 // Classic burglary network (numbers from the widely used textbook example)
 const burglary: BayesNet = {
@@ -125,5 +127,61 @@ describe("learning network tables from data", () => {
     expect(b[0].laplace).toBeGreaterThan(b[0].ml);
     expect(b.at(-1)!.mlCertain).toBe(19);
     expect(pin(learningCurve(net("medical")))).toBe("10:0.2008/0.2126/20 30:0.1586/0.1667/20 100:0.1331/0.1443/19 300:0.0625/0.0740/19 1000:0.0356/0.0357/13 3000:0.0174/0.0188/3");
+  });
+});
+
+describe("belief propagation", () => {
+  it("is exact on polytrees, sends two messages per edge, and uses the presets' tables", () => {
+    for (const key of ["burglary", "medical", "chain"]) {
+      const { net, evidence } = BP_CASES[key]();
+      const preset = BN_PRESETS.find((p) => p.id === key)!;
+      expect(net.nodes.map((n) => [n.id, n.parents, n.cpt])).toEqual(preset.net.nodes.map((n) => [n.id, n.parents, n.cpt]));
+      const g = factorGraph(net, evidence);
+      expect(hasLoop(g)).toBe(false);
+      const run = treeBp(g);
+      expect(run.messages).toHaveLength(2 * g.edges.length);
+      const exact = posteriorMarginals(net, evidence);
+      for (const v of g.vars) expect(run.beliefs[v]).toBeCloseTo(exact[v], 12);
+      // the same holds for every single-variable evidence pattern
+      for (const v of g.vars)
+        for (const x of [true, false]) {
+          const ev = { [v]: x };
+          const r = treeBp(factorGraph(net, ev)).beliefs;
+          const ex = posteriorMarginals(net, ev);
+          for (const w of g.vars) expect(r[w]).toBeCloseTo(ex[w], 10);
+        }
+    }
+    // each message is sent only after its sender has heard from all its other neighbours
+    const { net, evidence } = BP_CASES.burglary();
+    const run = treeBp(factorGraph(net, evidence));
+    const sent = new Set<string>();
+    const g = factorGraph(net, evidence);
+    for (const m of run.messages) {
+      if (m.kind === "vf") for (const [fi, w] of g.edges) if (w === m.from && g.factors[fi].id !== m.to) expect(sent.has(`${g.factors[fi].id}>${w}`)).toBe(true);
+      if (m.kind === "fv") for (const w of g.factors.find((f) => f.id === m.from)!.scope) if (w !== m.to) expect(sent.has(`${w}>${m.from}`)).toBe(true);
+      sent.add(`${m.from}>${m.to}`);
+    }
+    expect(fvKey(2, "Alarm")).toBe("f2>Alarm");
+    expect(() => treeBp(factorGraph(BP_CASES.credit().net, {}))).toThrow(/loop/);
+  });
+
+  it("finds loopy belief propagation close on the credit network and off on the diamond", () => {
+    const credit = BP_CASES.credit();
+    const r = loopyBp(factorGraph(credit.net, credit.evidence));
+    expect(r.converged).toBe(true);
+    const exact = posteriorMarginals(credit.net, credit.evidence);
+    expect(Math.abs(r.history.at(-1)!.Default - exact.Default)).toBeGreaterThan(0.003);
+    expect(Math.abs(r.history.at(-1)!.Default - exact.Default)).toBeLessThan(0.01);
+    expect(r.history[0].Economy).toBe(0.5);
+    const d = BP_CASES.diamond();
+    expect(posteriorMarginals(d.net, d.evidence).A).toBeCloseTo(0.905, 12);
+    expect(BP_KEYS).toEqual(["burglary", "medical", "chain", "credit", "diamond"]);
+    expect(bpTable().map((x) => `${x.key}:${+x.loop}/${x.iterations}/${x.maxError.toFixed(4)}/${x.worst}`)).toEqual([
+      "burglary:0/6/0.0000/Earthquake",
+      "medical:0/5/0.0000/Test2",
+      "chain:0/6/0.0000/Y",
+      "credit:1/20/0.0039/Default",
+      "diamond:1/69/0.0908/C",
+    ]);
   });
 });

@@ -11,6 +11,8 @@ import { InterventionExplorer, InterventionLab, InterventionTable } from "@/labs
 import { withConfounding } from "@/lib/algorithms/intervention";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { learningCurve } from "@/lib/algorithms/bnLearn";
+import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/BeliefPropLab";
+import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -96,5 +98,20 @@ describe("interventions in Chinese mode", () => {
     expect(leftovers(visible(createElement(InterventionExplorer, { initial: withConfounding(0.4) })), keep)).toEqual([]);
     const table = visible(createElement(InterventionTable));
     expect(leftovers(table, keep)).toEqual([]);
+  });
+});
+
+describe("belief propagation in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Burglary", "Earthquake", "Alarm", "JohnCalls", "MaryCalls", "John", "Mary", "Disease", "Test", "Economy", "IncomeStable", "DebtBurden", "Default", "RiskAlert"]);
+    const intro = visible(createElement(BeliefPropLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("信念传播（belief propagation，即和积算法 sum-product）");
+    for (const initialCase of BP_TREE_KEYS) for (const initialStep of [0, 1, 2, 5, 999]) expect(leftovers(visible(createElement(BpExplorer, { initialCase, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(BpExplorer, { initialStep: 999 }))).toContain("全部 18 条消息已发出");
+    for (const initialCase of BP_LOOPY_KEYS) expect(leftovers(visible(createElement(LoopyChart, { initialCase })), keep)).toEqual([]);
+    const table = visible(createElement(BpTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("误差为 0.0908");
   });
 });

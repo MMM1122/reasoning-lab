@@ -57,6 +57,7 @@ import { RBFS_BOARDS, rbfs8 } from "@/lib/algorithms/rbfs";
 import { pathConsistency, PC_PROBLEMS } from "@/lib/algorithms/pathConsistency";
 import { makeGame, shapley } from "@/lib/algorithms/shapley";
 import { ruleChoice, ruleScores } from "@/lib/algorithms/ignorance";
+import { BP_CASES, factorGraph, treeBp } from "@/lib/algorithms/bp";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { bottomUpConflicts, CIRCUIT } from "@/lib/algorithms/diagnosis";
@@ -667,6 +668,14 @@ describe("question bank", () => {
       const p = { actions: ["A", "B", "C"], states: ["1", "2", "3"], outcomes: [[50, 20, -10], [30, 30, 10], [20, 25, 30]] };
       expect(ruleChoice(p, "regret")).toEqual([1]);
       expect(-Math.max(...ruleScores(p, "regret"))).toBe(ans("decision-12"));
+    });
+    it("bayesian-20: one factor-to-variable message", () => {
+      const { net } = BP_CASES.chain();
+      const two = { nodes: net.nodes.slice(0, 2) };
+      const run = treeBp(factorGraph(two, {}));
+      const m = run.messages.find((x) => x.kind === "fv" && x.from === "fY" && x.to === "Y")!;
+      expect(m.value[0]).toBeCloseTo(0.41, 12);
+      expect(Math.abs(m.value[0] - ans("bayesian-20"))).toBeLessThan(0.001);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

@@ -4146,3 +4146,26 @@ test("the Decision Theory Lab compares rules for deciding without probabilities"
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-ignorance-table]")).toHaveAttribute("data-ignorance-table", "investment:1=2,0,1,1,1|0.529;research:1,0,0,0,0|0.300;information:1,0,0,0,0|0.400;medical:0,0,0,0,0|;twoPlans:1,0,0,0,0|0.333;threePlans:1,2,2,1,2|0.250");
 });
+
+test("the Bayesian Universe passes belief propagation messages and compares loopy beliefs with exact ones", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bp]");
+  await expect(ex).toHaveAttribute("data-bp", "burglary|1/18|-,-,-,-,-");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after message", exact: true }).fill("18");
+    await expect(ex).toHaveAttribute("data-bp", "burglary|18/18|0.284,0.176,0.761,1.000,1.000", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Every belief matches enumeration exactly");
+  const loopy = lab.locator("[data-loopy]");
+  await expect(loopy).toHaveAttribute("data-loopy", "credit|Default|20|0.5899|0.5859");
+  await loopy.getByRole("combobox", { name: /^variable/ }).selectOption("Economy");
+  await expect(loopy).toHaveAttribute("data-loopy", "credit|Economy|20|0.6123|0.6123");
+  await loopy.getByRole("combobox", { name: /^network/ }).selectOption("diamond");
+  await expect(loopy).toHaveAttribute("data-loopy", "diamond|A|69|0.8147|0.9050");
+  await lab.getByRole("button", { name: "Within 0.01, but not exact" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bp-table]")).toHaveAttribute("data-bp-table", "burglary:0/6/0.0000/Earthquake;medical:0/5/0.0000/Test2;chain:0/6/0.0000/Y;credit:1/20/0.0039/Default;diamond:1/69/0.0908/C");
+});
