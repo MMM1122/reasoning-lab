@@ -10,6 +10,7 @@ import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minima
 import { TeX } from "@/components/mathematics/TeX";
 import { DominanceLab } from "./DominanceLab";
 import { ReplicatorLab } from "./ReplicatorLab";
+import { Expectimax } from "./Expectimax";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
@@ -371,7 +372,12 @@ export function GamesTabs() {
           {t("Dominance & fictitious play", "占优与虚拟博弈")}
         </button>
       </div>
-      <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? <GameTreeLab /> : tab === "pd" ? (
+      <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? (
+          <div className="space-y-6">
+            <GameTreeLab />
+            <Expectimax />
+          </div>
+        ) : tab === "pd" ? (
           <div className="space-y-4">
             <RepeatedPDLab />
             <ReplicatorLab />

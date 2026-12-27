@@ -3105,6 +3105,25 @@ test("the Logic Lab proves a query top-down, step by step, and compares it with 
   await expect(cmp.locator("[data-chaining-table]")).toContainText("did not finish (stopped at 200)");
 });
 
+test("the Multi-Agent Lab compares expectimax with minimax against an adversary and a random opponent", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta" }).click();
+  const ex = page.locator("[data-expectimax]");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveCount(0);
+  await ex.getByRole("button", { name: "1: it plays middle and the opponent picks the 1" }).click();
+  await ex.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ex.getByText(/^Correct\./)).toBeVisible();
+  await expect(ex.locator("[data-expectimax-moves]")).toHaveAttribute("data-expectimax-moves", "3/3.33|1/7|2/2");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveAttribute("data-expectimax-score", "3,3.33|1,7");
+  await expect(ex.locator("[data-expectimax-note]")).toContainText("Minimax plays left and expectimax plays middle");
+  await ex.getByLabel("Tree").selectOption("lab");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveAttribute("data-expectimax-score", "3,7.67|3,7.67");
+  await expect(ex.locator("[data-expectimax-note]")).toContainText("both rules pick the left move");
+  await ex.getByLabel("Tree").selectOption("deep");
+  await expect(ex.locator("[data-expectimax-moves]")).toHaveAttribute("data-expectimax-moves", "6/7.50|4/8");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveAttribute("data-expectimax-score", "6,7.50|4,8");
+});
+
 test("the Multi-Agent Lab runs replicator dynamics on the repeated Prisoner's Dilemma strategies", async ({ page }) => {
   await page.goto("/multi-agent");
   await page.getByRole("button", { name: "Repeated Prisoner's Dilemma" }).click();

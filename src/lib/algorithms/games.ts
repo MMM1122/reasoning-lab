@@ -191,6 +191,65 @@ export function alphaBeta(
   return { value: v, trace };
 }
 
+/** Expectimax: MAX levels take the best child, the opponent's levels are chance nodes that average their children (uniform). */
+export function expectimax(node: GameTreeNode, maximizing: boolean, values: Record<string, number> = {}): { value: number; values: Record<string, number> } {
+  if (!node.children?.length) {
+    values[node.id] = node.value!;
+    return { value: node.value!, values };
+  }
+  const vals = node.children.map((c) => expectimax(c, !maximizing, values).value);
+  const v = maximizing ? Math.max(...vals) : vals.reduce((a, b) => a + b, 0) / vals.length;
+  values[node.id] = v;
+  return { value: v, values };
+}
+
+export type TreePlayer = "minimax" | "expectimax";
+export type TreeOpponent = "adversary" | "random";
+
+/** The child a MAX player picks by its own model of the opponent (the first on ties). */
+export function pickMove(node: GameTreeNode, player: TreePlayer): number {
+  const vals = node.children!.map((c) => (player === "minimax" ? minimax(c, false).value : expectimax(c, false).value));
+  return vals.indexOf(Math.max(...vals));
+}
+
+/**
+ * What MAX actually scores when it plays by `player`'s model and the opponent is either an adversary that knows MAX's
+ * strategy and minimises its score, or picks uniformly at random (an expected score).
+ */
+export function playValue(node: GameTreeNode, player: TreePlayer, opponent: TreeOpponent, maximizing = true): number {
+  if (!node.children?.length) return node.value!;
+  if (maximizing) return playValue(node.children[pickMove(node, player)], player, opponent, false);
+  const vals = node.children.map((c) => playValue(c, player, opponent, true));
+  return opponent === "adversary" ? Math.min(...vals) : vals.reduce((a, b) => a + b, 0) / vals.length;
+}
+
+export interface ExpectimaxReport {
+  /** For each root move: its value if the opponent minimises, and if it picks at random. */
+  moves: { minimax: number; expectimax: number }[];
+  minimaxMove: number;
+  expectimaxMove: number;
+  /** score[player][opponent] */
+  score: Record<TreePlayer, Record<TreeOpponent, number>>;
+}
+
+export function expectimaxReport(tree: GameTreeNode): ExpectimaxReport {
+  const players: TreePlayer[] = ["minimax", "expectimax"];
+  const score = Object.fromEntries(players.map((p) => [p, { adversary: playValue(tree, p, "adversary"), random: playValue(tree, p, "random") }])) as ExpectimaxReport["score"];
+  return {
+    moves: tree.children!.map((c) => ({ minimax: minimax(c, false).value, expectimax: expectimax(c, false).value })),
+    minimaxMove: pickMove(tree, "minimax"),
+    expectimaxMove: pickMove(tree, "expectimax"),
+    score,
+  };
+}
+
+/** Trees for the expectimax comparison: leaves left to right and the branching factor. */
+export const EXPECTIMAX_TREES = {
+  gamble: { leaves: [3, 3, 4, 1, 10, 10, 2, 2, 2], branching: 3 },
+  lab: { leaves: [3, 12, 8, 2, 4, 6, 14, 5, 2], branching: 3 },
+  deep: { leaves: [5, 6, 1, 9, 4, 4, 0, 12], branching: 2 },
+} as const;
+
 /** Build a complete tree of given branching factor from a flat list of leaf values. */
 export function buildTree(leaves: number[], branching: number): GameTreeNode {
   let level: GameTreeNode[] = leaves.map((v, i) => ({ id: `L${i}`, value: v }));

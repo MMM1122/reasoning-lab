@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold, outcomeLevels, linearShare, elicitedUtility, allaisChoices } from "@/lib/algorithms/decision";
-import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, pdExpected, pdPayoffMatrix, replicator, replicatorStep, invasionThreshold, PD_STRATEGIES, type NormalFormGame } from "@/lib/algorithms/games";
+import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, regretMatching, regretMatchingStrategy, averageRegret, gapToEquilibria, pdExpected, pdPayoffMatrix, replicator, replicatorStep, invasionThreshold, PD_STRATEGIES, expectimax, expectimaxReport, playValue, EXPECTIMAX_TREES, type NormalFormGame } from "@/lib/algorithms/games";
 import { driftCurve, filter, machineHMM, MACHINE_SEQUENCE, stationary, particleFilter, particleError, PARTICLE_COUNTS } from "@/lib/algorithms/hmm";
 import { PARTICLE_ERROR_RECORDED, PF_SEEDS } from "@/labs/bayesian/ParticleFilter";
 import { australiaWithoutSA, CUTSET_FEWER_RECORDED, cutsetComparison, orderingChain, solveTree } from "@/lib/algorithms/cspTree";
@@ -718,5 +718,33 @@ describe("meta-reasoning sweeps over the environment generator", () => {
     expect(withParam(ep, ap, "size", 16).ep.size).toBe(16);
     expect(withParam(ep, ap, "wallDensity", 0.3).ep.wallDensity).toBe(0.3);
     expect(withParam(ep, ap, "wallDensity", 0.3).ap).toEqual(ap);
+  });
+});
+
+describe("expectimax", () => {
+  it("averages at chance nodes, can choose a different move from minimax, and each rule is best against the opponent it assumes", () => {
+    const tree = (id: keyof typeof EXPECTIMAX_TREES) => buildTree([...EXPECTIMAX_TREES[id].leaves], EXPECTIMAX_TREES[id].branching);
+    const g = expectimaxReport(tree("gamble"));
+    expect(g.moves.map((m) => m.minimax)).toEqual([3, 1, 2]);
+    expect(g.moves.map((m) => m.expectimax)).toEqual([10 / 3, 7, 2]);
+    expect([g.minimaxMove, g.expectimaxMove]).toEqual([0, 1]);
+    expect(g.score).toEqual({ minimax: { adversary: 3, random: 10 / 3 }, expectimax: { adversary: 1, random: 7 } });
+    // against an adversary, the minimax player scores exactly the minimax value; against a random opponent, the expectimax player scores the expectimax value
+    for (const id of Object.keys(EXPECTIMAX_TREES) as (keyof typeof EXPECTIMAX_TREES)[]) {
+      const tr = tree(id);
+      const r = expectimaxReport(tr);
+      expect(r.score.minimax.adversary).toBe(minimax(tr, true).value);
+      expect(r.score.expectimax.random).toBeCloseTo(expectimax(tr, true).value, 12);
+      expect(r.score.minimax.adversary).toBeGreaterThanOrEqual(r.score.expectimax.adversary);
+      expect(r.score.expectimax.random).toBeGreaterThanOrEqual(r.score.minimax.random - 1e-12);
+    }
+    // the lab's default tree: both rules play left; three plies: they split (6 vs 4 against an adversary, 7.5 vs 8 against random)
+    const lab = expectimaxReport(tree("lab"));
+    expect([lab.minimaxMove, lab.expectimaxMove]).toEqual([0, 0]);
+    const deep = expectimaxReport(tree("deep"));
+    expect([deep.minimaxMove, deep.expectimaxMove]).toEqual([0, 1]);
+    expect(deep.score).toEqual({ minimax: { adversary: 6, random: 7.5 }, expectimax: { adversary: 4, random: 8 } });
+    // a leaf is its own value
+    expect(playValue({ id: "x", value: 5 }, "minimax", "random")).toBe(5);
   });
 });

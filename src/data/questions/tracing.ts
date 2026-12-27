@@ -468,7 +468,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("The population is large and well mixed, so each strategy meets the others in proportion to their shares, and shares grow in proportion to relative fitness.", "群体很大且充分混合，所以每种策略按份额比例遇到其他策略，份额按相对适应度成比例增长。"),
     misconception: B("A strategy that beats another head to head must spread. Always Defect beats Tit for Tat in every match (1.4 against 0.9), yet here Tit for Tat grows, because it does much better against itself than Always Defect does against itself.", "在正面交锋中击败另一策略的策略一定会扩散。总是背叛在每场对局中都胜过以牙还牙（1.4 对 0.9），但这里以牙还牙在增长，因为它和自己对局的收益远高于总是背叛和自己对局的收益。"),
+  },  {
+    id: "multi-agent-11",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "MAX moves first and has two moves. After move A the opponent picks one of two leaves, worth 2 and 8; after move B it picks one of three leaves, worth 0, 12 and 6. The opponent picks uniformly at random, so its nodes are chance nodes. What is the expectimax value of the root?",
+      "MAX 先走，有两步可选。走 A 后，对手从价值为 2 和 8 的两个叶子中选一个；走 B 后，它从价值为 0、12 和 6 的三个叶子中选一个。对手均匀随机地选，所以它的节点是机会节点。根节点的 expectimax 值是多少？",
+    ),
+    answer: 6,
+    why: B(
+      "A chance node averages its children: A is worth (2 + 8) / 2 = 5 and B is worth (0 + 12 + 6) / 3 = 6. The root is a MAX node, so it takes the larger, 6, and MAX plays B.",
+      "机会节点取子节点的平均：A 的价值是 (2 + 8) / 2 = 5，B 的价值是 (0 + 12 + 6) / 3 = 6。根是 MAX 节点，取较大者 6，MAX 走 B。",
+    ),
+    whyNot: B(
+      "5 is A's average, the smaller of the two. 2 is the minimax value (A's worst leaf beats B's 0), which assumes an opponent that minimises. 12 is the best leaf, which only an opponent helping MAX would give.",
+      "5 是 A 的平均，是两者中较小的。2 是 minimax 值（A 最差的叶子好于 B 的 0），它假定对手取最小。12 是最好的叶子，只有帮 MAX 的对手才会给出。",
+    ),
+    assumption: B("The opponent really moves at random with the stated (uniform) probabilities; against an adversary the expectimax choice B can score 0.", "对手确实按给定的（均匀）概率随机走子；面对对抗者，expectimax 所选的 B 可能只得 0。"),
+    misconception: B("Expectimax is a safer minimax. It is more optimistic: it maximises the average outcome and gives up the worst-case guarantee.", "Expectimax 是更稳妥的 minimax。其实它更乐观：它最大化平均结果，放弃了最坏情况的保证。"),
   },
+
 
 
   /* ---------------- Logic ---------------- */

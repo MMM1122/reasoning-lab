@@ -8,7 +8,7 @@ import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon } from "@/lib/algorithms/mdp";
-import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected } from "@/lib/algorithms/games";
+import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
@@ -276,6 +276,13 @@ describe("question bank", () => {
       ]);
       expect([e.rows, e.cols]).toEqual([[0], [2]]);
       expect(ans("multi-agent-8")).toBe(0);
+    });
+    it("multi-agent-11: one expectimax backup", () => {
+      const tree = { id: "root", children: [{ id: "A", children: [{ id: "a1", value: 2 }, { id: "a2", value: 8 }] }, { id: "B", children: [{ id: "b1", value: 0 }, { id: "b2", value: 12 }, { id: "b3", value: 6 }] }] };
+      expect(expectimax(tree, true).value).toBeCloseTo(ans("multi-agent-11"), 12);
+      expect(pickMove(tree, "expectimax")).toBe(1);
+      expect(minimax(tree, true).value).toBe(2);
+      expect(playValue(tree, "expectimax", "adversary")).toBe(0);
     });
     it("multi-agent-10: one replicator step with Tit for Tat and Always Defect", () => {
       const M = [

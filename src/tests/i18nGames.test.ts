@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { DominanceLab, ElimView, FictitiousView, RegretView } from "@/labs/multi-agent/DominanceLab";
-import { GAMES_3X3, iteratedElimination, pdPayoffMatrix, replicator } from "@/lib/algorithms/games";
+import { buildTree, EXPECTIMAX_TREES, expectimaxReport, GAMES_3X3, iteratedElimination, pdPayoffMatrix, replicator } from "@/lib/algorithms/games";
 import { PayoffMatrixView, ReplicatorLab, ReplicatorView, startMix } from "@/labs/multi-agent/ReplicatorLab";
+import { Expectimax, ExpectimaxView } from "@/labs/multi-agent/Expectimax";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -39,5 +40,21 @@ describe("dominance and fictitious play in Chinese mode", () => {
     const m = visible(createElement(PayoffMatrixView, { M }));
     expect(leftovers(m, new Set())).toEqual([]);
     expect(m).toContain("2.175");
+  });
+});
+
+describe("expectimax in Chinese mode", () => {
+  it("leaves no English outside parentheses except the algorithm names", () => {
+    const NAMES = new Set(["minimax", "Minimax", "expectimax", "Expectimax", "MAX", "alpha", "beta"]);
+    const intro = visible(createElement(Expectimax));
+    expect(leftovers(intro, NAMES)).toEqual([]);
+    expect(intro).toContain("机会节点（chance node）");
+    for (const id of Object.keys(EXPECTIMAX_TREES) as (keyof typeof EXPECTIMAX_TREES)[]) {
+      const tree = buildTree([...EXPECTIMAX_TREES[id].leaves], EXPECTIMAX_TREES[id].branching);
+      const view = visible(createElement(ExpectimaxView, { tree, rep: expectimaxReport(tree) }));
+      expect(leftovers(view, NAMES)).toEqual([]);
+    }
+    const g = buildTree([...EXPECTIMAX_TREES.gamble.leaves], 3);
+    expect(visible(createElement(ExpectimaxView, { tree: g, rep: expectimaxReport(g) }))).toContain("Minimax 走左边，expectimax 走中间");
   });
 });
