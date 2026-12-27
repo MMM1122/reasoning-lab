@@ -8,6 +8,7 @@ import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
 import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, tournament, type GameTreeNode, type MixedEquilibrium, type NormalFormGame, type PDStrategy } from "@/lib/algorithms/games";
 import { TeX } from "@/components/mathematics/TeX";
+import { DominanceLab } from "./DominanceLab";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
@@ -344,7 +345,7 @@ export function RepeatedPDLab() {
 
 export function GamesTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"nf" | "tree" | "pd">("nf");
+  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn">("nf");
   const [init, setInit] = useState<{ k: number; g?: NormalFormGame }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<NormalFormGame>("multi-agent");
@@ -365,8 +366,11 @@ export function GamesTabs() {
         <button className={tab === "pd" ? btnActive : buttonClass} onClick={() => setTab("pd")}>
           {t("Repeated Prisoner's Dilemma", "重复囚徒困境")}
         </button>
+        <button className={tab === "dyn" ? btnActive : buttonClass} onClick={() => setTab("dyn")}>
+          {t("Dominance & fictitious play", "占优与虚拟博弈")}
+        </button>
       </div>
-      <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? <GameTreeLab /> : <RepeatedPDLab />}</Fade>
+      <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? <GameTreeLab /> : tab === "pd" ? <RepeatedPDLab /> : <DominanceLab />}</Fade>
     </div>
   );
 }

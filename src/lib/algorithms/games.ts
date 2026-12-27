@@ -335,3 +335,154 @@ export function mixedNash(g: NormalFormGame): MixedEquilibrium[] {
       }
   return found;
 }
+
+/* ---------------- Iterated elimination of strictly dominated strategies ---------------- */
+
+export interface EliminationStep {
+  player: "row" | "col";
+  /** the action removed, as an index into the original game */
+  removed: number;
+  /** a remaining action of the same player that does strictly better against every remaining opponent action */
+  by: number;
+}
+
+/**
+ * Iterated elimination of strictly dominated (pure) strategies, one action per step: look for a dominated row
+ * action first, then a column action, among the actions still in play. The order of removal does not change
+ * what survives when only strict dominance is used.
+ */
+export function iteratedElimination(g: NormalFormGame): { steps: EliminationStep[]; rows: number[]; cols: number[] } {
+  let rows = g.rowActions.map((_, i) => i);
+  let cols = g.colActions.map((_, j) => j);
+  const steps: EliminationStep[] = [];
+  const dominated = (player: "row" | "col"): EliminationStep | null => {
+    const mine = player === "row" ? rows : cols;
+    const other = player === "row" ? cols : rows;
+    const pay = (a: number, o: number) => (player === "row" ? g.payoffs[a][o][0] : g.payoffs[o][a][1]);
+    for (const a of mine) for (const b of mine) if (a !== b && other.every((o) => pay(b, o) > pay(a, o))) return { player, removed: a, by: b };
+    return null;
+  };
+  for (;;) {
+    const s = dominated("row") ?? dominated("col");
+    if (!s) break;
+    steps.push(s);
+    if (s.player === "row") rows = rows.filter((i) => i !== s.removed);
+    else cols = cols.filter((j) => j !== s.removed);
+  }
+  return { steps, rows, cols };
+}
+
+/** 3 × 3 games for the dominance and learning experiments. */
+export const GAMES_3X3: Record<string, NormalFormGame> = {
+  solvable: {
+    name: "Solvable by dominance",
+    rowActions: ["Up", "Middle", "Down"],
+    colActions: ["Left", "Centre", "Right"],
+    payoffs: [
+      [
+        [4, 3],
+        [5, 1],
+        [6, 2],
+      ],
+      [
+        [2, 1],
+        [8, 4],
+        [3, 6],
+      ],
+      [
+        [3, 0],
+        [9, 6],
+        [2, 8],
+      ],
+    ],
+  },
+  rps: {
+    name: "Rock-paper-scissors",
+    rowActions: ["Rock", "Paper", "Scissors"],
+    colActions: ["Rock", "Paper", "Scissors"],
+    payoffs: [
+      [
+        [0, 0],
+        [-1, 1],
+        [1, -1],
+      ],
+      [
+        [1, -1],
+        [0, 0],
+        [-1, 1],
+      ],
+      [
+        [-1, 1],
+        [1, -1],
+        [0, 0],
+      ],
+    ],
+  },
+  cyclic: {
+    name: "Cyclic coordination",
+    rowActions: ["A", "B", "C"],
+    colActions: ["A", "B", "C"],
+    payoffs: [
+      [
+        [1, 0],
+        [0, 0],
+        [0, 1],
+      ],
+      [
+        [0, 1],
+        [1, 0],
+        [0, 0],
+      ],
+      [
+        [0, 0],
+        [0, 1],
+        [1, 0],
+      ],
+    ],
+  },
+};
+
+/* ---------------- Fictitious play ---------------- */
+
+export interface FictitiousRound {
+  round: number;
+  row: number;
+  col: number;
+  /** empirical frequency of each player's actions after this round */
+  rowFreq: number[];
+  colFreq: number[];
+}
+
+/**
+ * Fictitious play: both players start with their first actions; from then on each best-responds to the
+ * frequencies of the other's past actions (ties go to the lowest index). Returns every round.
+ */
+export function fictitiousPlay(g: NormalFormGame, rounds: number): FictitiousRound[] {
+  const m = g.rowActions.length,
+    n = g.colActions.length;
+  const rc = Array(m).fill(0),
+    cc = Array(n).fill(0);
+  const out: FictitiousRound[] = [];
+  let row = 0,
+    col = 0;
+  for (let t = 1; t <= rounds; t++) {
+    if (t > 1) {
+      const rowVal = (i: number) => cc.reduce((s, c, j) => s + c * g.payoffs[i][j][0], 0);
+      const colVal = (j: number) => rc.reduce((s, c, i) => s + c * g.payoffs[i][j][1], 0);
+      row = 0;
+      for (let i = 1; i < m; i++) if (rowVal(i) > rowVal(row) + 1e-12) row = i;
+      col = 0;
+      for (let j = 1; j < n; j++) if (colVal(j) > colVal(col) + 1e-12) col = j;
+    }
+    rc[row]++;
+    cc[col]++;
+    out.push({ round: t, row, col, rowFreq: rc.map((c) => c / t), colFreq: cc.map((c) => c / t) });
+  }
+  return out;
+}
+
+/** The largest gap between the empirical frequencies after `round` rounds and the nearest equilibrium found by support enumeration. */
+export function distanceToEquilibrium(g: NormalFormGame, r: FictitiousRound): number {
+  const eqs = mixedNash(g);
+  return Math.min(...eqs.map((e) => Math.max(...e.p.map((x, i) => Math.abs(x - r.rowFreq[i])), ...e.q.map((x, j) => Math.abs(x - r.colFreq[j])))));
+}

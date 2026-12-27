@@ -319,6 +319,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("In a mixed equilibrium each player is indifferent among the actions it mixes over.", "在混合均衡中，每个玩家对其混合的各个行动无差异。"),
     misconception: B("A player mixes to maximise its own expected payoff directly. It mixes so the opponent cannot exploit it.", "玩家混合是为了直接最大化自己的期望收益。实际上是为了让对手无法利用自己。"),
   },
+  {
+    id: "multi-agent-8",
+    module: "multi-agent",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Row chooses T, M or B; Column chooses L, C or R. Payoffs (row, col): T row (4, 1), (2, 0), (3, 2); M row (1, 3), (3, 1), (0, 0); B row (2, 2), (1, 4), (1, 3). Apply iterated elimination of strictly dominated strategies. Which cell survives?",
+      "行玩家选 T、M 或 B；列玩家选 L、C 或 R。收益（行, 列）：T 行 (4, 1)、(2, 0)、(3, 2)；M 行 (1, 3)、(3, 1)、(0, 0)；B 行 (2, 2)、(1, 4)、(1, 3)。进行重复剔除严格劣势策略。哪个格子留下？",
+    ),
+    options: [B("T, R", "T、R"), B("T, L", "T、L"), B("M, C", "M、C"), B("More than one cell survives", "留下不止一个格子")],
+    answer: 0,
+    why: B(
+      "Round 1: T beats B for Row in every column (4 > 2, 2 > 1, 3 > 1), so B goes; nothing else is dominated yet. Round 2: against T and M only, L beats C for Column (1 > 0, 3 > 1), so C goes. Round 3: against L and R, T beats M (4 > 1, 3 > 0), so M goes. Round 4: against T alone, R beats L for Column (2 > 1). T, R survives, with payoffs (3, 2).",
+      "第 1 轮：对行玩家，T 在每一列都胜过 B（4 > 2、2 > 1、3 > 1），去掉 B；此时别的都还不是劣势。第 2 轮：只剩 T 和 M 时，对列玩家 L 胜过 C（1 > 0、3 > 1），去掉 C。第 3 轮：只剩 L 和 R 时，T 胜过 M（4 > 1、3 > 0），去掉 M。第 4 轮：只剩 T 时，对列玩家 R 胜过 L（2 > 1）。留下 T、R，收益 (3, 2)。",
+    ),
+    whyNot: B(
+      "T, L has Row's best payoff, 4, but Column prefers R once only T is left. M, C needs C, which falls as soon as B is gone. And strict dominance happens to remove all but one action of each player here; in games without dominated actions, such as rock-paper-scissors, nothing at all is removed.",
+      "T、L 有行玩家最好的收益 4，但只剩 T 时列玩家更喜欢 R。M、C 需要 C，而 B 一去掉 C 就被剔除了。这里严格占优恰好让每个玩家只剩一个动作；在没有劣势动作的博弈里（例如石头剪刀布），什么也去不掉。",
+    ),
+    assumption: B("Each player is rational and knows the other is, so actions removed in earlier rounds can be ignored in later ones.", "每个玩家都理性，并知道对方也理性，所以前几轮去掉的动作在后面可以不再考虑。"),
+    misconception: B("A dominated action must be dominated from the start. C is not dominated in the full game (against B it is Column's best); it becomes dominated only after B is removed.", "劣势动作必须从一开始就是劣势的。C 在完整博弈中并非劣势（对 B 它是列玩家的最好选择）；只有去掉 B 之后它才成为劣势。"),
+  },
 
   /* ---------------- Logic ---------------- */
   {

@@ -2919,6 +2919,30 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the Multi-Agent Lab eliminates dominated strategies step by step and runs fictitious play", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Dominance & fictitious play" }).click();
+  const dl = page.locator("[data-dominance]");
+  const el = dl.locator("[data-dominance-elim]");
+  await el.getByRole("button", { name: "Up, Left" }).click();
+  await el.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(el.getByText(/^Correct\./)).toBeVisible();
+  await expect(el.locator("[data-dominance-matrix]")).toHaveAttribute("data-dominance-matrix", "3x3");
+  await el.getByLabel("steps shown").fill("4");
+  await expect(el.locator("[data-dominance-matrix]")).toHaveAttribute("data-dominance-matrix", "1x1");
+  await expect(el.locator("[data-dominance-steps]")).toContainText("Column player: Right beats Centre against every remaining row");
+
+  const fp = dl.locator("[data-dominance-fp]");
+  await fp.getByRole("button", { name: "No, they keep cycling" }).click();
+  await fp.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(fp.getByText(/^Correct\./)).toBeVisible();
+  await expect(fp.locator("[data-dominance-fp-dist]")).toHaveAttribute("data-dominance-fp-dist", "0.000|0.000|0.000");
+  await dl.getByLabel("Game").selectOption("cyclic");
+  await expect(fp.locator("[data-dominance-fp-dist]")).toHaveAttribute("data-dominance-fp-dist", "0.227|0.179|0.191");
+  await expect(fp.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Row player's action frequencies under fictitious play");
+  await expect(el.locator("[data-dominance-steps]")).toHaveAttribute("data-dominance-steps", "0");
+});
+
 test("the Decision Theory Lab prices an imperfect test next to perfect information", async ({ page }) => {
   await page.goto("/decision");
   const ev = page.locator("[data-decision-evsi]");

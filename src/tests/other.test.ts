@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bestAction, DECISION_PRESETS, expectedUtility, expectedValue, evpi, sampleInformation, evsiCurve, evsiThreshold } from "@/lib/algorithms/decision";
-import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses } from "@/lib/algorithms/games";
+import { alphaBeta, buildTree, colBestResponses, dominantStrategy, GAMES, GAMES_3X3, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, iteratedElimination, fictitiousPlay, distanceToEquilibrium, type NormalFormGame } from "@/lib/algorithms/games";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
@@ -48,6 +48,38 @@ describe("decision theory", () => {
     // a test that cannot change the decision is worth nothing
     expect(evsiThreshold({ actions: ["A", "B"], states: ["s", "t"], probs: [0.5, 0.5], outcomes: [[10, 10], [0, 0]] })).toBeNull();
     expect(() => sampleInformation(DECISION_PRESETS.investment, 0.9, 0.9)).toThrow();
+  });
+});
+
+describe("games: dominance and fictitious play", () => {
+  it("iterated elimination: the 3 × 3 game down to Up, Left; the Prisoner's Dilemma to Defect, Defect; nothing removed in rock-paper-scissors; survivors include every pure equilibrium", () => {
+    const s = iteratedElimination(GAMES_3X3.solvable);
+    expect(s.steps.map((x) => `${x.player}:${x.removed}<${x.by}`)).toEqual(["col:1<2", "row:1<0", "row:2<0", "col:2<0"]);
+    expect([s.rows, s.cols]).toEqual([[0], [0]]);
+    expect(iteratedElimination(GAMES.prisoners)).toMatchObject({ rows: [1], cols: [1] });
+    expect(iteratedElimination(GAMES_3X3.rps).steps).toEqual([]);
+    for (const g of [...Object.values(GAMES), ...Object.values(GAMES_3X3)]) {
+      const e = iteratedElimination(g);
+      for (const [i, j] of pureNash(g)) expect(e.rows.includes(i) && e.cols.includes(j)).toBe(true);
+    }
+  });
+  it("fictitious play: close to the equilibrium in zero-sum games, cycling in the 3 × 3 cyclic game, best responses every round", () => {
+    const dist = (g: NormalFormGame, n: number) => distanceToEquilibrium(g, fictitiousPlay(g, n).at(-1)!);
+    expect(dist(GAMES.pennies, 5000)).toBeLessThan(0.01);
+    expect(dist(GAMES_3X3.rps, 5000)).toBeLessThan(0.01);
+    expect(dist(GAMES.prisoners, 5000)).toBeLessThan(0.001);
+    expect(dist(GAMES_3X3.cyclic, 1000)).toBeGreaterThan(0.1);
+    expect(dist(GAMES_3X3.cyclic, 5000)).toBeGreaterThan(0.1);
+    expect([1000, 5000].map((n) => dist(GAMES_3X3.cyclic, n).toFixed(3))).toEqual(["0.179", "0.191"]);
+    // each move from round 2 on is a best response to the opponent's frequencies before it
+    const g = GAMES_3X3.cyclic;
+    const fp = fictitiousPlay(g, 200);
+    for (let t = 1; t < fp.length; t++) {
+      const prev = fp[t - 1];
+      const rowVal = (i: number) => prev.colFreq.reduce((s, q, j) => s + q * g.payoffs[i][j][0], 0);
+      expect(rowVal(fp[t].row)).toBeCloseTo(Math.max(...[0, 1, 2].map(rowVal)), 12);
+    }
+    expect(fp[0]).toMatchObject({ row: 0, col: 0 });
   });
 });
 

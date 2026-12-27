@@ -6,7 +6,7 @@ import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace } from "@/lib/algorithms/mdp";
-import { buildTree, minimax } from "@/lib/algorithms/games";
+import { buildTree, minimax, iteratedElimination } from "@/lib/algorithms/games";
 import { emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
 
@@ -196,6 +196,22 @@ describe("question bank", () => {
       const kb = parseHornKB("A\nB\nA & B -> C\nC -> D\nE -> F\nD & F -> G");
       expect(kb.errors).toEqual([]);
       expect(forwardChain(kb.facts, kb.rules).inferred.size).toBe(ans("logic-9"));
+    });
+    it("multi-agent-8: iterated elimination leaves T, R", () => {
+      const pay: [number, number][][] = [
+        [[4, 1], [2, 0], [3, 2]],
+        [[1, 3], [3, 1], [0, 0]],
+        [[2, 2], [1, 4], [1, 3]],
+      ];
+      const e = iteratedElimination({ name: "q", rowActions: ["T", "M", "B"], colActions: ["L", "C", "R"], payoffs: pay });
+      expect(e.steps).toEqual([
+        { player: "row", removed: 2, by: 0 },
+        { player: "col", removed: 1, by: 0 },
+        { player: "row", removed: 1, by: 0 },
+        { player: "col", removed: 0, by: 2 },
+      ]);
+      expect([e.rows, e.cols]).toEqual([[0], [2]]);
+      expect(ans("multi-agent-8")).toBe(0);
     });
     it("decision-7: the value of an imperfect forecast", () => {
       const p = { actions: ["Invest", "Safe"], states: ["Up", "Down"], probs: [0.4, 0.6], outcomes: [[100, -50], [20, 20]] };
