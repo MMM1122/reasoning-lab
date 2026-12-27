@@ -4821,3 +4821,20 @@ test("the MDP Lab solves a grid as a linear program", async ({ page }) => {
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mdplp-table]")).toHaveAttribute("data-mdplp-table", /^classic0\.5:65\/22\/14 .* riskyShortcut0\.99:152\/55\/146 .* discount0\.99:19\/11\/5$/);
 });
+
+test("the Decision Lab shows which scoring rules reward honest forecasts", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-scoring-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-scoring]");
+  await expect(ex).toHaveAttribute("data-scoring", /^0\.70\|0\.90\|log:0\.70:[0-9.]+;quadratic:0\.70:0\.0400;linear:1\.00:0\.0400;spherical:0\.70:[0-9.]+$/);
+  const run = lab.locator("[data-forecast]");
+  await expect(run).toHaveAttribute("data-forecast", /^20\|1\|\d+\|log:\w+;quadratic:\w+;linear:extreme;spherical:\w+$/);
+  await run.getByRole("combobox", { name: /^events per run/ }).selectOption("500");
+  await expect(run).toHaveAttribute("data-forecast", /^500\|1\|\d+\|log:honest;quadratic:honest;linear:extreme;spherical:honest$/);
+  await lab.getByRole("button", { name: "1", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-scoring-table]")).toHaveAttribute("data-scoring-table", /^0\.5log:0\.5-0\.5\/0 .* 0\.7linear:1-1\/0\.12 .* 0\.95spherical:0\.95-0\.95\/0$/);
+  await expect(lab.locator("[data-scoring-wins]")).toHaveAttribute("data-scoring-wins", /^log20:173\/199\/159 .* quadratic20:155\/186\/155 .* linear500:0\/0\/200 .* spherical500:200\/200\/200$/);
+});

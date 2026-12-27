@@ -25,6 +25,7 @@ import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
 import { countColourings } from "@/lib/algorithms/symmetry";
 import { posteriorAt, sensitivity } from "@/lib/algorithms/cptSensitivity";
 import { solveMdpLp } from "@/lib/algorithms/mdpLp";
+import { bestReport, expectedScore as scoreExpected } from "@/lib/algorithms/scoringRules";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
@@ -923,6 +924,11 @@ describe("question bank", () => {
       expect(ve.steps[0].multiplied).toEqual(["f(B)", "f(B,A)", "f(B,C,D)", "f(B,E)"]);
       expect([...ve.steps[0].result.vars].sort()).toEqual(["A", "C", "D", "E"]);
       expect(ve.steps[0].result.values.length).toBe(ans("bayesian-34"));
+    });
+    it("decision-16: the expected Brier loss of an honest report", () => {
+      expect(1 - scoreExpected("quadratic", 0.7, 0.7)).toBeCloseTo(ans("decision-16"), 12);
+      expect(1 - scoreExpected("quadratic", 0.7, 1)).toBeCloseTo(0.3, 12);
+      expect(bestReport("quadratic", 0.7).first).toBeCloseTo(0.7, 12);
     });
     it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
       const r = solveMdpLp(presetMDP("discount"));

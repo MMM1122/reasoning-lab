@@ -8,6 +8,7 @@ import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/Decisio
 import { ControlExplorer, ControlLab, ControlTable } from "@/labs/decision/ControlLab";
 import { VoiExplorer, VoiSequenceLab, VoiTable } from "@/labs/decision/VoiSequenceLab";
 import { DominanceExplorer, DominanceLab, DominanceTable } from "@/labs/decision/DominanceLab";
+import { ForecastRun, ScoreExplorer, ScoringRulesLab, ScoringTable } from "@/labs/decision/ScoringRulesLab";
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
 import { SensExplorer, SensitivityLab, SensTable } from "@/labs/decision/SensitivityLab";
@@ -152,4 +153,16 @@ describe("stochastic dominance in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("一阶占优是唯一对所有风险态度都成立的结论");
   });
+});
+
+describe("proper scoring rules in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from formal names", () => {
+    const keep = new Set(["S", "E", "Brier", "ln"]);
+    const intro = visible(createElement(ScoringRulesLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("恰当评分规则（proper scoring rules）");
+    for (const [initialP, initialQ] of [[0.5, 0.5], [0.7, 0.9], [0.3, 0], [0.95, 1]]) expect(leftovers(visible(createElement(ScoreExplorer, { initialP, initialQ })), keep)).toEqual([]);
+    for (const initialN of [20, 100, 500]) expect(leftovers(visible(createElement(ForecastRun, { initialN, initialSeed: 7 })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(ScoringTable)), keep)).toEqual([]);
+  }, 60000);
 });

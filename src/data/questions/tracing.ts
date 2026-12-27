@@ -1212,6 +1212,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Finite outcomes, so both CDFs are step functions that are 0 below the smallest outcome and 1 from the largest.", "结果有限，所以两条 CDF 都是阶梯函数，在最小结果以下为 0，从最大结果起为 1。"),
     misconception: B("First-order dominance is about the means. A higher mean is necessary but not enough: dominance needs F_A ≤ F_B at every amount, and here it holds, so every increasing utility prefers A.", "一阶占优只看均值。更高的均值是必要的但不够：占优要求在每个数额上 F_A ≤ F_B，这里成立，所以每个递增的效用都偏好 A。"),
   },
+  {
+    id: "decision-16",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "You believe it will rain tomorrow with probability 0.7 and report exactly 0.7. You are scored by the Brier loss (outcome − report)², with outcome 1 for rain and 0 for none. What is your expected Brier loss?",
+      "你认为明天下雨的概率是 0.7，并如实报告 0.7。你按 Brier 损失 (结果 − 报告)² 计分，下雨时结果为 1，不下雨为 0。你的期望 Brier 损失是多少？",
+    ),
+    answer: 0.21,
+    why: B(
+      "With probability 0.7 it rains and the loss is (1 − 0.7)² = 0.09; with probability 0.3 it does not and the loss is (0 − 0.7)² = 0.49. Expected loss = 0.7 × 0.09 + 0.3 × 0.49 = 0.063 + 0.147 = 0.21. That equals p(1 − p) = 0.21, the smallest expected loss any report can get when you believe 0.7; reporting q instead adds (0.7 − q)².",
+      "以 0.7 的概率下雨，损失为 (1 − 0.7)² = 0.09；以 0.3 的概率不下雨，损失为 (0 − 0.7)² = 0.49。期望损失 = 0.7 × 0.09 + 0.3 × 0.49 = 0.063 + 0.147 = 0.21。它等于 p(1 − p) = 0.21，这是你相信 0.7 时任何报告能得到的最小期望损失；改报 q 会再多出 (0.7 − q)²。",
+    ),
+    whyNot: B(
+      "0.09 is the loss only if it rains. 0.3 is the expected loss of reporting 1, which is larger. 0.58 is the expected linear score of the honest report, not a Brier loss.",
+      "0.09 只是下雨时的损失。0.3 是报告 1 的期望损失，更大。0.58 是如实报告时的期望线性得分，不是 Brier 损失。",
+    ),
+    assumption: B("The expectation is taken under your own belief, and the Brier loss here is for one binary event.", "期望是在你自己的信念下计算的，这里的 Brier 损失针对单个二元事件。"),
+    misconception: B("An honest forecast should have zero expected loss. Even a perfectly calibrated forecaster loses p(1 − p) per event, because the outcome is uncertain; properness only says no other report does better.", "诚实的预报应该期望损失为零。即使完全校准的预报者，每个事件也要损失 p(1 − p)，因为结果本身不确定；恰当性只是说没有其他报告做得更好。"),
+  },
 
 
   /* ---------------- Planning ---------------- */
