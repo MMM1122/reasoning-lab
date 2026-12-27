@@ -20,6 +20,13 @@ test("search lab: playback runs to the end, steps back and resets", async ({ pag
   // Play advances on its own.
   await page.getByRole("button", { name: "Play" }).first().click();
   await expect(counter).not.toHaveText(`step 0/${total}`);
+
+  // iterative deepening has its own pseudocode and shows its depth limit
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("iddfs");
+  await expect(page.getByText("Iterative deepening (goal test on pop)")).toBeVisible();
+  await page.getByRole("button", { name: "Run to end" }).first().click();
+  await expect(page.getByText("depth limit", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-iddfs-overhead]")).toHaveAttribute("data-iddfs-overhead", "123456|111111");
 });
 
 test("saved experiment can be reopened from the notebook with the same configuration", async ({ page }) => {
@@ -2068,10 +2075,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: forty-one checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: forty-two checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(41);
+  await expect(page.locator("fieldset")).toHaveCount(42);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2089,7 +2096,7 @@ test("the Exam Lab's research-methods topic: forty-one checked questions on powe
   await expect(page.locator("fieldset")).toHaveCount(17);
   await expect(page.locator("[data-exam-section-link]")).toHaveCount(0);
   await page.getByLabel("Walkthrough section").selectOption("all");
-  await expect(page.locator("fieldset")).toHaveCount(41);
+  await expect(page.locator("fieldset")).toHaveCount(42);
   const large = page.locator("fieldset", { hasText: "What does p = 0.69 support?" });
   await large.getByRole("button", { name: /probably do not differ by as much as 0\.3/ }).click();
   await large.getByRole("button", { name: "Check answer" }).click();

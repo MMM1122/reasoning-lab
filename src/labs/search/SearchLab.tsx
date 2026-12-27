@@ -15,6 +15,7 @@ import {
   gridToGraph,
   runSearch,
   SEARCH_PSEUDOCODE,
+  IDDFS_PSEUDOCODE,
   trueCostToGoal,
   type Cell,
   type GridHeuristic,
@@ -35,13 +36,14 @@ import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { clamp, freeSpot, keyAction, moveCursor } from "@/components/visualization/keyboard";
 
-const SHORT_NAMES: Record<SearchAlgorithm, string> = { bfs: "BFS", dfs: "DFS", ucs: "UCS", greedy: "Greedy", astar: "A*" };
+const SHORT_NAMES: Record<SearchAlgorithm, string> = { bfs: "BFS", dfs: "DFS", ucs: "UCS", greedy: "Greedy", astar: "A*", iddfs: "IDDFS" };
 export const ALGO_NAMES: Record<SearchAlgorithm, { en: string; zh: string }> = {
   bfs: { en: "Breadth-First (BFS)", zh: "广度优先 (BFS)" },
   dfs: { en: "Depth-First (DFS)", zh: "深度优先 (DFS)" },
   ucs: { en: "Uniform-Cost (UCS)", zh: "一致代价 (UCS)" },
   greedy: { en: "Greedy Best-First", zh: "贪婪最佳优先 (Greedy)" },
   astar: { en: "A*", zh: "A* 搜索" },
+  iddfs: { en: "Iterative Deepening (IDDFS)", zh: "迭代加深 (IDDFS)" },
 };
 const ALGOS = Object.keys(ALGO_NAMES) as SearchAlgorithm[];
 
@@ -766,14 +768,18 @@ export function SearchLab() {
         <Metric label={t("frontier", "前沿")} value={s.frontier.length} />
         <Metric label={t("max frontier", "最大前沿")} value={s.maxFrontier} />
         <Metric label={t("generated", "已生成")} value={s.generated} />
-        <Metric label={t("reopened", "重新打开")} value={s.reopened} tone={s.reopened ? "warn" : undefined} />
+        {cfg.algorithm === "iddfs" ? <Metric label={t("depth limit", "深度限制")} value={s.depthLimit ?? 0} /> : <Metric label={t("reopened", "重新打开")} value={s.reopened} tone={s.reopened ? "warn" : undefined} />}
         <Metric label={t("path cost", "路径代价")} value={s.solutionCost ?? (s.current ? `g=${fmt(s.current.g)}` : "—")} tone="accent" />
         <Metric label={t("optimal cost", "最优代价")} value={optimal === Infinity ? "∞" : fmt(optimal)} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Pseudocode lines={SEARCH_PSEUDOCODE} active={f.activeLine} title={t("Generic search (goal test on pop)", "通用搜索（弹出时目标测试）")} />
-        <Panel title={t(`Frontier — next pop first (${cfg.algorithm === "bfs" ? "FIFO queue" : cfg.algorithm === "dfs" ? "LIFO stack" : "priority queue"})`, `前沿 — 最先弹出者在前（${cfg.algorithm === "bfs" ? "FIFO 队列" : cfg.algorithm === "dfs" ? "LIFO 栈" : "优先队列"}）`)}>
+        {cfg.algorithm === "iddfs" ? (
+          <Pseudocode lines={IDDFS_PSEUDOCODE} active={f.activeLine} title={t("Iterative deepening (goal test on pop)", "迭代加深（弹出时目标测试）")} />
+        ) : (
+          <Pseudocode lines={SEARCH_PSEUDOCODE} active={f.activeLine} title={t("Generic search (goal test on pop)", "通用搜索（弹出时目标测试）")} />
+        )}
+        <Panel title={t(`Frontier — next pop first (${cfg.algorithm === "bfs" ? "FIFO queue" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" ? "LIFO stack" : "priority queue"})`, `前沿 — 最先弹出者在前（${cfg.algorithm === "bfs" ? "FIFO 队列" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" ? "LIFO 栈" : "优先队列"}）`)}>
           <div className="max-h-60 overflow-y-auto">
             <table className="w-full font-mono text-[11.5px]">
               <thead className="text-muted">

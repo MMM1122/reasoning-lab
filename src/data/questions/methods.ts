@@ -1052,4 +1052,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("Under no difference, each tower where the choices differ is equally likely to favour either one.", "在没有差异时，每座两种选择结果不同的塔偏向任何一方的可能性相同。"),
     misconception: B("Every tower should count in a paired comparison, including those where both choices did the same.", "在配对比较中每座塔都应计入，包括两种选择结果相同的塔。"),
   },
+  {
+    id: "meta-reasoning-42",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "failure"],
+    prompt: B(
+      "The pre-registered replication on seeds 781–1380 went 16 rescued against 6 lost. Its plan used the two-sided sign test at 5%, which gives p ≈ 0.052, so it did not pass. A one-sided test (\"the rule is better\") would give p ≈ 0.026 and pass. The study hoped for gains in one direction only. May the report switch to the one-sided p?",
+      "种子 781–1380 上的预注册复现结果是挽救 16 座、损失 6 座。它的计划使用 5% 水平的双侧符号检验，得到 p ≈ 0.052，因此没有通过。单侧检验（“规则更好”）会得到 p ≈ 0.026 并通过。这项研究只希望看到一个方向上的增益。报告可以改用单侧 p 吗？",
+    ),
+    options: [
+      B("No: the side was not fixed in the plan, and choosing it after seeing which way the counts went halves p, so the real false-alarm rate is no longer the stated 5%; a one-sided test is fair only if planned in advance, and it then cannot detect a rule that does harm", "不可以：计划里没有确定方向，在看到计数偏向哪一边之后再选，会把 p 减半，实际误报率就不再是声明的 5%；单侧检验只有事先计划才公平，而且那样它就无法发现有害的规则"),
+      B("Yes: the study only cared about gains, so the one-sided p is the right one whatever the plan said", "可以：研究只关心增益，所以不论计划怎么写，单侧 p 才是对的"),
+      B("Yes, as long as both p-values are reported side by side", "可以，只要把两个 p 值并列报告"),
+      B("No, because one-sided tests are never valid", "不可以，因为单侧检验从来都不成立"),
+    ],
+    answer: 0,
+    why: B(
+      "Picking the tail after the data are in means testing on whichever side looks better, which doubles the chance of passing when there is no effect: a 5% one-sided test chosen after the fact is a 10% two-sided test in disguise. The plan's choice of two sides is part of what the 5% refers to, so the verdict stays \"did not pass\". A one-sided test written into the plan beforehand would have been legitimate, at the price of treating any harm as \"no gain\".",
+      "在数据出来之后再选尾部，等于在看起来更好的那一侧做检验，这会使没有效应时通过的机会加倍：事后选定的 5% 单侧检验实际上是伪装的 10% 双侧检验。计划选择双侧是这 5% 所指的内容的一部分，所以结论仍是“没有通过”。事先写进计划的单侧检验本来是正当的，代价是把任何危害都当作“没有增益”。",
+    ),
+    whyNot: B(
+      "What the study cared about does not change what its stated error rate refers to; that is fixed by the plan. Reporting both p-values side by side invites readers to pick the passing one, which is the same switch. And one-sided tests are valid when they are planned: they put the whole 5% on the direction of interest.",
+      "研究关心什么并不会改变它所声明的误差率指的是什么；那是由计划确定的。把两个 p 值并列报告会让读者挑那个通过的，这是同样的切换。而单侧检验在事先计划时是成立的：它把全部 5% 放在关心的方向上。",
+    ),
+    assumption: B("A test's stated false-alarm rate holds only for the test as planned, tail included.", "检验所声明的误报率只对按计划进行的检验成立，包括所选的尾部。"),
+    misconception: B("The tail of a test can be chosen after seeing which way the data went.", "检验的尾部可以在看到数据偏向哪一边之后再选。"),
+  },
 ];

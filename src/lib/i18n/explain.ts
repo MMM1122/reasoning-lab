@@ -11,6 +11,11 @@ const d = (x: string) => DIR_ZH[x] ?? x;
 
 const RULES: Rule[] = [
   // ---------- search ----------
+  [/Depth limit (\d+): initialize frontier with the start node (\S+?)\.(?=\s|$)/g, "深度限制 (depth limit) $1：以起点 $2 初始化前沿 (frontier)。"],
+  [/Depth limit (\d+) cut paths off without reaching the goal\. Restart from (\S+) with depth limit (\d+)\./g, "深度限制 $1 截断了一些路径而没有到达目标。从 $2 以深度限制 $3 重新开始。"],
+  [/Depth limit (\d+) cut nothing off and the goal was not reached: no deeper path exists\. No solution exists\./g, "深度限制 $1 没有截断任何路径，也没有到达目标：不存在更深的路径。不存在解。"],
+  [/(\S+) is at the depth limit (\d+): do not expand it\./g, "$1 位于深度限制 $2：不扩展它。"],
+  [/, depth (\d+) of limit (\d+)/g, "，深度 $1（限制为 $2）"],
   [/Initialize frontier with the start node (\S+?)\.(?=\s|$)/g, "以起点 $1 初始化前沿 (frontier)。"],
   [/Frontier is empty: every reachable path has been considered\. No solution exists\./g, "前沿为空：所有可达路径都已考虑过。不存在解。"],
   [/Expansion budget of (\d+) reached\. The search was stopped \(it may never terminate\)\./g, "已达到 $1 次扩展的预算。搜索被停止（它可能永远不会终止）。"],

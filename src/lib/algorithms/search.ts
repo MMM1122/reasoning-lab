@@ -4,7 +4,7 @@
  */
 import type { SimulationFrame } from "@/lib/simulation/types";
 
-export type SearchAlgorithm = "bfs" | "dfs" | "ucs" | "greedy" | "astar";
+export type SearchAlgorithm = "bfs" | "dfs" | "ucs" | "greedy" | "astar" | "iddfs";
 export type SearchMode = "graph" | "tree";
 
 export interface GraphNode {
@@ -61,6 +61,8 @@ export interface SearchState {
   solution: string[] | null;
   solutionCost: number | null;
   justAdded: string[];
+  /** iterative deepening only: the current depth limit (edges from the start) */
+  depthLimit?: number;
 }
 
 export const SEARCH_PSEUDOCODE = [
@@ -74,6 +76,20 @@ export const SEARCH_PSEUDOCODE = [
   "    for each neighbor m of n:",
   "        frontier.push(⟨path, m⟩)",
   "return failure",
+];
+
+/** Iterative deepening: depth-limited DFS restarted with limits 0, 1, 2, … (goal test on pop, like the generic loop). */
+export const IDDFS_PSEUDOCODE = [
+  "for limit ← 0, 1, 2, …:",
+  "    frontier ← { ⟨start⟩ };  cut ← false",
+  "    while frontier is not empty:",
+  "        path ← frontier.pop()          // newest first (LIFO)",
+  "        n ← last node of path",
+  "        if n is a goal: return path",
+  "        if depth(path) = limit: cut ← cut or n has successors; continue",
+  "        for each neighbor m of n (graph search: not already on path):",
+  "            frontier.push(⟨path, m⟩)",
+  "    if not cut: return failure        // nothing lies deeper",
 ];
 
 export function neighbors(graph: SearchGraph, id: string): { to: string; cost: number }[] {
@@ -105,7 +121,7 @@ function popIndex(alg: SearchAlgorithm, frontier: FrontierEntry[]): number {
     for (let i = 1; i < frontier.length; i++) if (frontier[i].order < frontier[best].order) best = i;
     return best;
   }
-  if (alg === "dfs") {
+  if (alg === "dfs" || alg === "iddfs") {
     let best = 0;
     for (let i = 1; i < frontier.length; i++) if (frontier[i].order > frontier[best].order) best = i;
     return best;
@@ -123,11 +139,12 @@ function popIndex(alg: SearchAlgorithm, frontier: FrontierEntry[]): number {
 export function displayFrontier(alg: SearchAlgorithm, frontier: FrontierEntry[]): FrontierEntry[] {
   const f = frontier.slice();
   if (alg === "bfs") return f.sort((a, b) => a.order - b.order);
-  if (alg === "dfs") return f.sort((a, b) => b.order - a.order);
+  if (alg === "dfs" || alg === "iddfs") return f.sort((a, b) => b.order - a.order);
   return f.sort((a, b) => priority(alg, a) - priority(alg, b) || a.order - b.order);
 }
 
 export function runSearch(cfg: SearchConfig): SimulationFrame<SearchState>[] {
+  if (cfg.algorithm === "iddfs") return runIterativeDeepening(cfg);
   const { graph, start, goal, algorithm, heuristic, mode } = cfg;
   const maxExp = cfg.maxExpansions ?? 400;
   const reopen = cfg.allowReopen ?? (algorithm === "astar" || algorithm === "ucs");
@@ -254,6 +271,111 @@ export function runSearch(cfg: SearchConfig): SimulationFrame<SearchState>[] {
   }
   return frames;
 }
+
+/**
+ * Iterative deepening depth-first search. Each iteration is a depth-limited DFS from the start; a path at the limit is
+ * not expanded, and if any such path could have gone further the limit grows by one and the search restarts. Graph mode
+ * prunes only cycles along the current path (an explored set would wrongly cut off shallower paths found later), tree
+ * mode prunes nothing. Expansions add up across iterations, so the repeated shallow work is counted.
+ */
+function runIterativeDeepening(cfg: SearchConfig): SimulationFrame<SearchState>[] {
+  const { graph, start, goal, heuristic, mode } = cfg;
+  const maxExp = cfg.maxExpansions ?? 400;
+  const h = (n: string) => heuristic[n] ?? 0;
+  const frames: SimulationFrame<SearchState>[] = [];
+  let order = 0;
+  const entry = (node: string, path: string[], g: number): FrontierEntry => ({ node, path, g, h: h(node), f: g + h(node), order: order++ });
+  let limit = 0;
+  let cut = false;
+  let state: SearchState = {
+    frontier: [entry(start, [start], 0)],
+    explored: {},
+    current: null,
+    parents: { [start]: null },
+    expanded: 0,
+    maxFrontier: 1,
+    reopened: 0,
+    generated: 1,
+    status: "running",
+    solution: null,
+    solutionCost: null,
+    justAdded: [start],
+    depthLimit: 0,
+  };
+  const push = (activeLine: number, explanation: string) => {
+    frames.push({
+      step: frames.length,
+      state,
+      activeLine,
+      explanation,
+      metrics: { expanded: state.expanded, frontier: state.frontier.length, maxFrontier: state.maxFrontier, generated: state.generated, reopened: 0, depthLimit: limit },
+    });
+  };
+  const successors = (cur: FrontierEntry) => neighbors(graph, cur.node).filter(({ to }) => mode === "tree" || !cur.path.includes(to));
+  push(1, `Depth limit 0: initialize frontier with the start node ${start}.`);
+
+  while (true) {
+    if (state.frontier.length === 0) {
+      if (!cut) {
+        state = { ...state, current: null, status: "failed", justAdded: [] };
+        push(9, `Depth limit ${limit} cut nothing off and the goal was not reached: no deeper path exists. No solution exists.`);
+        break;
+      }
+      limit++;
+      cut = false;
+      state = { ...state, frontier: [entry(start, [start], 0)], explored: {}, current: null, parents: { [start]: null }, generated: state.generated + 1, justAdded: [start], depthLimit: limit };
+      push(1, `Depth limit ${limit - 1} cut paths off without reaching the goal. Restart from ${start} with depth limit ${limit}.`);
+      continue;
+    }
+    if (state.expanded >= maxExp) {
+      state = { ...state, status: "limit", justAdded: [] };
+      push(2, `Expansion budget of ${maxExp} reached. The search was stopped (it may never terminate).`);
+      break;
+    }
+    const idx = popIndex("iddfs", state.frontier);
+    const cur = state.frontier[idx];
+    const frontier = state.frontier.filter((_, i) => i !== idx);
+    const depth = cur.path.length - 1;
+    state = { ...state, frontier, current: cur, justAdded: [] };
+    push(3, `Pop path ending at ${cur.node}: newest entry (LIFO stack), depth ${depth} of limit ${limit}.`);
+
+    if (cur.node === goal) {
+      state = { ...state, status: "found", solution: cur.path, solutionCost: cur.g };
+      push(5, `${cur.node} is the goal. Return path ${cur.path.join(" → ")} with cost ${fmt(cur.g)}.`);
+      break;
+    }
+    if (depth >= limit) {
+      if (successors(cur).length > 0) cut = true;
+      push(6, `${cur.node} is at the depth limit ${limit}: do not expand it.`);
+      continue;
+    }
+    // push in reverse so the first-listed neighbour is expanded first, as in DFS
+    const added = successors(cur)
+      .slice()
+      .reverse()
+      .map(({ to, cost }) => entry(to, [...cur.path, to], cur.g + cost));
+    const parents = { ...state.parents };
+    for (const a of added) parents[a.node] = cur.node;
+    const newFrontier = [...frontier, ...added];
+    state = {
+      ...state,
+      explored: { ...state.explored, [cur.node]: cur.g },
+      parents,
+      frontier: newFrontier,
+      expanded: state.expanded + 1,
+      generated: state.generated + added.length,
+      maxFrontier: Math.max(state.maxFrontier, newFrontier.length),
+      justAdded: added.map((a) => a.node),
+    };
+    push(8, added.length ? `Expand ${cur.node}: add ${added.map((a) => `${a.node}(g=${fmt(a.g)})`).join(", ")}.` : `Expand ${cur.node}: no new paths to add.`);
+  }
+  return frames;
+}
+
+/** Nodes generated by BFS on a uniform tree with branching factor b down to depth d (the start counts once). */
+export const bfsGenerated = (b: number, d: number) => Array.from({ length: d + 1 }, (_, k) => b ** k).reduce((x, y) => x + y, 0);
+/** The same for iterative deepening with limits 0 … d: a node at depth k is generated in each of the d − k + 1 iterations that reach it. */
+export const iddfsGenerated = (b: number, d: number) => Array.from({ length: d + 1 }, (_, k) => (d - k + 1) * b ** k).reduce((x, y) => x + y, 0);
 
 export function fmt(x: number): string {
   return Number.isInteger(x) ? String(x) : x.toFixed(2);

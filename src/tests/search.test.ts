@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId } from "@/lib/algorithms/search";
+import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId, bfsGenerated, iddfsGenerated } from "@/lib/algorithms/search";
+import { GRAPH_PRESETS } from "@/data/presets/search";
+import { mulberry32 } from "@/lib/random/rng";
 
 const N = (id: string, x = 0, y = 0) => ({ id, x, y });
 // S—A—G costs 10+10 ; S—B—C—G costs 1+1+1
@@ -63,7 +65,7 @@ describe("search", () => {
   });
   it("reports failure for an unreachable goal", () => {
     const g: SearchGraph = { nodes: [N("S"), N("A"), N("G")], edges: [{ from: "S", to: "A", cost: 1 }] };
-    for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar"] as const) {
+    for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar", "iddfs"] as const) {
       expect(last(runSearch({ graph: g, start: "S", goal: "G", heuristic: {}, mode: "graph", algorithm })).state.status).toBe("failed");
     }
   });
@@ -90,6 +92,60 @@ describe("search", () => {
     const astar = last(runSearch({ graph, start, goal, heuristic: gridHeuristic(grid, "manhattan"), mode: "graph", algorithm: "astar" })).state;
     expect(astar.solutionCost).toBe(ucs.solutionCost);
     expect(astar.expanded).toBeLessThanOrEqual(ucs.expanded);
+  });
+  it("iterative deepening finds a minimum-edge path, like BFS, on the presets and on random graphs", () => {
+    const edges = (x: string[] | null) => (x ? x.length - 1 : null);
+    const cases: { graph: SearchGraph; start: string; goal: string }[] = GRAPH_PRESETS.map((p) => ({ graph: p.graph, start: p.start, goal: p.goal }));
+    const rng = mulberry32(90);
+    for (let k = 0; k < 40; k++) {
+      const n = 6 + Math.floor(rng() * 6);
+      const nodes = Array.from({ length: n }, (_, i) => N(`n${i}`));
+      const es: SearchGraph["edges"] = [];
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (rng() < 0.3) es.push({ from: `n${i}`, to: `n${j}`, cost: 1 + Math.floor(rng() * 5) });
+      cases.push({ graph: { nodes, edges: es }, start: "n0", goal: `n${n - 1}` });
+    }
+    let found = 0;
+    for (const c of cases) {
+      const bfs = last(runSearch({ ...c, heuristic: {}, mode: "graph", algorithm: "bfs", maxExpansions: 5000 })).state;
+      const id = last(runSearch({ ...c, heuristic: {}, mode: "graph", algorithm: "iddfs", maxExpansions: 5000 })).state;
+      expect(id.status).toBe(bfs.status);
+      expect(edges(id.solution)).toBe(edges(bfs.solution));
+      if (id.status === "found") found++;
+    }
+    expect(found).toBeGreaterThan(20);
+    // it is not cost-optimal: on the weighted graph it returns the 2-edge path costing 20, not UCS's 3
+    const w = last(runSearch({ ...base, algorithm: "iddfs" })).state;
+    expect([w.solution, w.solutionCost, w.depthLimit]).toEqual([["S", "A", "G"], 20, 2]);
+  });
+  it("iterative deepening repeats shallow expansions but keeps a DFS-sized frontier", () => {
+    // a complete binary tree of depth 5, goal at the last leaf
+    const nodes = Array.from({ length: 63 }, (_, i) => N(`t${i}`));
+    const edges = Array.from({ length: 62 }, (_, i) => ({ from: `t${Math.floor(i / 2)}`, to: `t${i + 1}`, cost: 1 }));
+    const tree: SearchGraph = { nodes, edges, directed: true };
+    const cfg = { graph: tree, start: "t0", goal: "t62", heuristic: {}, mode: "graph" as const, maxExpansions: 5000 };
+    const bfs = last(runSearch({ ...cfg, algorithm: "bfs" })).state;
+    const frames = runSearch({ ...cfg, algorithm: "iddfs" });
+    const id = last(frames).state;
+    expect(id.solution).toEqual(bfs.solution);
+    // limit L expands the nodes above depth L: none, then 1, 3, 7, 15, and at limit 5 all 31 internal nodes before the last leaf
+    expect(id.expanded).toBe(0 + 1 + 3 + 7 + 15 + 31);
+    expect(bfs.expanded).toBe(62);
+    expect(id.maxFrontier).toBe(6);
+    expect(bfs.maxFrontier).toBe(32);
+    expect(frames.filter((f) => f.explanation.startsWith("Depth limit") && f.explanation.includes("Restart")).length).toBe(5);
+    expect(frames.every((f) => f.metrics.depthLimit === f.state.depthLimit)).toBe(true);
+  });
+  it("iterative deepening in tree mode stops on a cycle only at the budget when the goal is unreachable", () => {
+    const g: SearchGraph = { nodes: [N("S"), N("A"), N("G")], edges: [{ from: "S", to: "A", cost: 1 }, { from: "A", to: "S", cost: 1 }], directed: true };
+    expect(last(runSearch({ graph: g, start: "S", goal: "G", heuristic: {}, mode: "tree", algorithm: "iddfs", maxExpansions: 50 })).state.status).toBe("limit");
+    expect(last(runSearch({ graph: g, start: "S", goal: "G", heuristic: {}, mode: "graph", algorithm: "iddfs", maxExpansions: 50 })).state.status).toBe("failed");
+  });
+  it("counts generations for BFS and iterative deepening on a uniform tree", () => {
+    expect(bfsGenerated(10, 5)).toBe(111111);
+    expect(iddfsGenerated(10, 5)).toBe(6 + 50 + 400 + 3000 + 20000 + 100000);
+    expect(iddfsGenerated(10, 5)).toBe(123456);
+    expect(Math.round(100 * (iddfsGenerated(10, 5) / bfsGenerated(10, 5) - 1))).toBe(11);
+    expect(iddfsGenerated(2, 0)).toBe(1);
   });
   it("playback frames are immutable snapshots", () => {
     const frames = runSearch({ ...base, algorithm: "ucs" });

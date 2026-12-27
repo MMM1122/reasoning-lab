@@ -8,7 +8,7 @@ import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { SearchLab } from "./SearchLab";
 import { GRAPH_PRESETS } from "@/data/presets/search";
-import { runSearch, euclidHeuristic } from "@/lib/algorithms/search";
+import { runSearch, euclidHeuristic, iddfsGenerated, bfsGenerated } from "@/lib/algorithms/search";
 
 export function SearchPage() {
   const { t } = useT();
@@ -139,6 +139,7 @@ export function SearchPage() {
               ["BFS", t("yes (finite b)", "是（有限 b）"), t("for unit costs", "单位代价时"), "O(b^d)", "O(b^d)"],
               ["DFS", t("no (cycles, infinite depth)", "否（环、无限深度）"), t("no", "否"), "O(b^m)", "O(bm)"],
               ["UCS", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("yes", "是"), "O(b^{1+⌊C*/ε⌋})", "O(b^{1+⌊C*/ε⌋})"],
+              ["IDDFS", t("yes (finite b)", "是（有限 b）"), t("for unit costs", "单位代价时"), "O(b^d)", "O(bd)"],
               ["Greedy", t("graph search on finite graphs", "有限图上的图搜索"), t("no", "否"), "O(b^m)", "O(b^m)"],
               ["A*", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("h admissible (tree) / consistent (graph)", "h 可采纳（树）/一致（图）"), t("depends on h", "取决于 h"), t("depends on h", "取决于 h")],
             ].map((r) => (
@@ -153,6 +154,12 @@ export function SearchPage() {
           </tbody>
         </table>
         <p className="text-xs text-muted">{t("b: branching factor, d: depth of the shallowest goal, m: maximum depth, C*: optimal cost, ε: smallest edge cost.", "b：分支因子，d：最浅目标深度，m：最大深度，C*：最优代价，ε：最小边代价。")}</p>
+        <p className="mt-2 text-sm" data-iddfs-overhead={`${iddfsGenerated(10, 5)}|${bfsGenerated(10, 5)}`}>
+          {t(
+            `Iterative deepening runs depth-limited DFS with limits 0, 1, 2, … until a goal appears, so it keeps DFS's small frontier and still finds the shallowest goal first. It repeats the shallow work: a node at depth k is generated once in every iteration whose limit is k or more, that is d − k + 1 times. With b = 10 and d = 5 that makes ${iddfsGenerated(10, 5).toLocaleString("en-US")} generations against ${bfsGenerated(10, 5).toLocaleString("en-US")} for BFS, about ${Math.round(100 * (iddfsGenerated(10, 5) / bfsGenerated(10, 5) - 1))}% more, because most nodes sit at the deepest level.`,
+            `迭代加深以限制 0、1、2、… 运行深度受限的 DFS，直到出现目标，因此它保留了 DFS 的小前沿，又仍能最先找到最浅的目标。它会重复浅层的工作：深度为 k 的节点在每一次限制不小于 k 的迭代中各生成一次，即 d − k + 1 次。当 b = 10、d = 5 时共生成 ${iddfsGenerated(10, 5).toLocaleString("en-US")} 次，而 BFS 为 ${bfsGenerated(10, 5).toLocaleString("en-US")} 次，约多 ${Math.round(100 * (iddfsGenerated(10, 5) / bfsGenerated(10, 5) - 1))}%，因为大多数节点位于最深的一层。`,
+          )}
+        </p>
       </Section>
 
       <Section id="experiment" title={t("D–E · Interactive Experiment & Algorithm Explorer", "D–E · 交互实验与算法探索器")}>

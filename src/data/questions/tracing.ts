@@ -63,6 +63,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Greedy ignores g(n). Even an admissible h does not make greedy optimal.", "贪婪搜索忽略 g(n)。即使 h 可采纳，贪婪搜索也不保证最优。"),
     misconception: B("“An admissible heuristic guarantees optimality for any best-first search.” Only when it is combined with g, as in A*.", "“可采纳启发式保证任何最佳优先搜索最优。”只有与 g 结合（如 A*）时才成立。"),
   },
+  {
+    id: "search-13",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing", "comparison"],
+    prompt: B(
+      `${G1.en} Iterative deepening runs depth-limited DFS with limits 0, 1, 2, …, pushing neighbours so the first-listed one is expanded first and pruning only cycles on the current path. Counting repeats, in which order does it expand nodes before it pops G?`,
+      `${G1.zh} 迭代加深以限制 0、1、2、… 运行深度受限的 DFS，压入邻居时让先列出的邻居先被扩展，并且只剪除当前路径上的环。把重复也算上，它在弹出 G 之前按什么顺序扩展节点？`,
+    ),
+    options: [B("S, S, A", "S, S, A"), B("S, A, B, C", "S, A, B, C"), B("S, S, A, B", "S, S, A, B"), B("S, S, A, S, A, B", "S, S, A, S, A, B")],
+    answer: 0,
+    why: B(
+      "Limit 0: S is popped at the limit, so it is goal-tested but not expanded. Limit 1: S is expanded, pushing B and then A, so A is on top; A and B are at the limit and are not expanded. Limit 2: S is expanded again, then A, which pushes G and then C; C is at the limit, and G is popped next as the goal. That is three expansions, one fewer than BFS (S, A, B, C), because the last iteration reaches G before it gets to B. Both return S–A–G, the fewest edges, with cost 9.",
+      "限制 0：S 在限制处被弹出，只做目标测试而不扩展。限制 1：扩展 S，先压入 B 再压入 A，所以 A 在栈顶；A 和 B 都在限制处，不扩展。限制 2：再次扩展 S，然后扩展 A，A 先压入 G 再压入 C；C 在限制处，接着弹出 G，它是目标。共三次扩展，比 BFS（S, A, B, C）少一次，因为最后一次迭代在到达 B 之前就到达了 G。两者都返回边数最少的 S–A–G，代价为 9。",
+    ),
+    whyNot: B(
+      "S, A, B, C is BFS's order. S, S, A, B would expand B in the last iteration, but G is popped first. S, S, A, S, A, B would expand A at limit 1, where A is already at the limit.",
+      "S, A, B, C 是 BFS 的顺序。S, S, A, B 会在最后一次迭代中扩展 B，但 G 会先被弹出。S, S, A, S, A, B 会在限制 1 时扩展 A，而那时 A 已在限制处。",
+    ),
+    assumption: B("Goal test when a path is popped; a path at the depth limit is not expanded.", "路径弹出时做目标测试；位于深度限制处的路径不扩展。"),
+    misconception: B("Iterative deepening always expands more nodes than BFS. It repeats the shallow levels, but its last iteration can stop before it finishes the goal's level.", "迭代加深总是比 BFS 扩展更多节点。它会重复浅层，但最后一次迭代可能在走完目标所在层之前就停下。"),
+  },
 
   /* ---------------- CSP ---------------- */
   {

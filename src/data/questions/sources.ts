@@ -29,6 +29,7 @@ export const METHOD_SOURCES: Record<string, string> = {
   "meta-reasoning-39": "decision-1",
   "meta-reasoning-40": "alpha",
   "meta-reasoning-41": "decision-2",
+  "meta-reasoning-42": "decision-2",
 };
 export const STUDY_PATH = "/meta-reasoning/study";
 /** The walkthrough-page link for a question, or null when its numbers do not come from the study. */
