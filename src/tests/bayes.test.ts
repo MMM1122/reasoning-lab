@@ -3,6 +3,7 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { biasVariance, bvBest, bvFit, bvGrid, bvSet, bvTable, bvTrue, growRegTree, knnRegress, regTreePredict, BV_SIGMA } from "@/lib/algorithms/biasVariance";
 import { bagCurves, bagPredict, bagRow, bagTrees, growCart, singleTreeFresh, treeLeaves, treePredict, BAG_DEPTHS } from "@/lib/algorithms/bagging";
 import { adaboost, boostCurves, boostData, boostTable, ensemblePredict, stumpPredict, BOOST_KEYS } from "@/lib/algorithms/adaboost";
 import { knn, knnData, knnRegions, knnTable, KNN_KEYS } from "@/lib/algorithms/knn";
@@ -639,5 +640,87 @@ describe("bagging decision trees", () => {
     expect(singleTreeFresh("box", 1).acc).toBe(0.84);
     expect(boostCurves("box", adaboost(boostData("box"))).test[99]).toBe(0.9875);
     expect((1 - (1 - 1 / 100) ** 100).toFixed(3)).toBe("0.634");
+  }, 60000);
+});
+
+describe("the bias-variance decomposition", () => {
+  it("regression trees and k-NN fit as described, and bias² + variance equals the mean squared distance from the truth", () => {
+    const d = bvSet(3);
+    // a tree with no depth limit and 1-NN both reproduce the training targets
+    const full = growRegTree(d.x, d.y, Infinity);
+    d.x.forEach((x, i) => {
+      expect(regTreePredict(full, x)).toBeCloseTo(d.y[i], 12);
+      expect(knnRegress(d, 1, x)).toBe(d.y[i]);
+    });
+    // depth 0 and k = n both predict the mean
+    const m = d.y.reduce((a, b) => a + b, 0) / d.y.length;
+    expect(bvFit(d, "tree", 0, [0.2, 0.7])).toEqual([m, m]);
+    expect(knnRegress(d, 30, 0.5)).toBeCloseTo(m, 12);
+    // a depth-1 tree's split is the best single split by squared error
+    const one = growRegTree(d.x, d.y, 1);
+    expect(one.leaf).toBe(false);
+    const sse = (k: number) => {
+      const l = d.y.slice(0, k),
+        r = d.y.slice(k);
+      const ml = l.reduce((a, b) => a + b, 0) / l.length,
+        mr = r.reduce((a, b) => a + b, 0) / r.length;
+      return l.reduce((a, v) => a + (v - ml) ** 2, 0) + r.reduce((a, v) => a + (v - mr) ** 2, 0);
+    };
+    const bestK = Array.from({ length: 29 }, (_, i) => i + 1).reduce((b, k) => (sse(k) < sse(b) ? k : b));
+    if (!one.leaf) expect(one.threshold).toBeCloseTo((d.x[bestK - 1] + d.x[bestK]) / 2, 12);
+    // the decomposition identity, recomputed directly over 40 training sets
+    const r = biasVariance("knn", 4, 40);
+    const grid = bvGrid();
+    let mse = 0;
+    for (let s = 1; s <= 40; s++) {
+      const p = bvFit(bvSet(s), "knn", 4, grid);
+      grid.forEach((x, j) => (mse += (p[j] - bvTrue(x)) ** 2 / 40 / grid.length));
+    }
+    expect(r.bias2 + r.variance).toBeCloseTo(mse, 10);
+    // and against fresh noisy targets, the error approaches noise + bias² + variance
+    let fresh = 0,
+      cnt = 0;
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    for (let s = 1; s <= 40; s++) {
+      const p = bvFit(bvSet(s), "knn", 4, grid);
+      grid.forEach((x, j) => {
+        for (let rep = 0; rep < 20; rep++) {
+          const z = Math.sqrt(-2 * Math.log(rnd() || 1e-12)) * Math.cos(2 * Math.PI * rnd());
+          fresh += (bvTrue(x) + BV_SIGMA * z - p[j]) ** 2;
+          cnt++;
+        }
+      });
+    }
+    expect(Math.abs(fresh / cnt - r.total)).toBeLessThan(0.01);
+  });
+  it("the recorded table: U-shaped test error, training error falling to 0, and the two extremes equal", () => {
+    const rows = bvTable();
+    const f = (x: number) => x.toFixed(4);
+    expect(rows.map((r) => `${r.family}-${r.level}:${f(r.train)}/${f(r.bias2)}/${f(r.variance)}/${f(r.total)}`)).toEqual([
+      "tree-0:0.5677/0.5000/0.0193/0.6093",
+      "tree-1:0.1597/0.0686/0.0533/0.2120",
+      "tree-2:0.0980/0.0226/0.0737/0.1863",
+      "tree-3:0.0532/0.0036/0.0695/0.1631",
+      "tree-4:0.0308/0.0017/0.0789/0.1706",
+      "tree-6:0.0064/0.0016/0.0979/0.1895",
+      "tree-Infinity:0.0000/0.0016/0.1029/0.1945",
+      "knn-30:0.5677/0.5000/0.0193/0.6093",
+      "knn-15:0.1774/0.0872/0.0291/0.2063",
+      "knn-8:0.1165/0.0380/0.0260/0.1540",
+      "knn-4:0.0797/0.0115/0.0353/0.1368",
+      "knn-2:0.0496/0.0036/0.0547/0.1483",
+      "knn-1:0.0000/0.0016/0.1029/0.1945",
+    ]);
+    expect(bvBest(rows, "tree").level).toBe(3);
+    expect(bvBest(rows, "knn").level).toBe(4);
+    const byKey = (fam: string, l: number) => rows.find((r) => r.family === fam && r.level === l)!;
+    expect(byKey("tree", Infinity).total).toBeCloseTo(byKey("knn", 1).total, 12);
+    expect(byKey("tree", 0).total).toBeCloseTo(byKey("knn", 30).total, 12);
+    for (const fam of ["tree", "knn"]) {
+      const tr = rows.filter((r) => r.family === fam).map((r) => r.train);
+      for (let i = 1; i < tr.length; i++) expect(tr[i]).toBeLessThan(tr[i - 1]);
+      for (const r of rows) expect(r.total).toBeGreaterThan(BV_SIGMA ** 2);
+    }
   }, 60000);
 });

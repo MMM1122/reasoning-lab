@@ -773,6 +773,15 @@ describe("question bank", () => {
       expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
       expect(r.alpha).toBeCloseTo(Math.log(2), 12);
     });
+    it("bayesian-30: the bias-variance decomposition at one input", () => {
+      // build predictions with mean 1.7 and variance 0.05 exactly, and noise ±√0.1 with equal probability
+      const preds = [1.7 - Math.sqrt(0.05), 1.7 + Math.sqrt(0.05)];
+      const noise = [-Math.sqrt(0.1), Math.sqrt(0.1)];
+      let e = 0;
+      for (const p of preds) for (const n of noise) e += (2.0 + n - p) ** 2 / 4;
+      expect(e).toBeCloseTo(0.24, 12);
+      expect(Math.abs(e - ans("bayesian-30"))).toBeLessThan(0.001);
+    });
     it("bayesian-29: the chance a point is out of bag", () => {
       expect(Math.abs(0.9 ** 10 - ans("bayesian-29"))).toBeLessThan(0.001);
       // the same probability by counting: out of 10^10 equally likely samples, 9^10 miss a given point

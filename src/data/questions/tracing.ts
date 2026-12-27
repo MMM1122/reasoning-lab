@@ -2055,6 +2055,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Bootstrap draws are independent and uniform over the training points, with replacement.", "自助抽样的各次抽取相互独立，在训练点上均匀，并且有放回。"),
     misconception: B("A bootstrap sample of n points from n points is just the training set reshuffled. Drawing with replacement repeats some points and leaves about a third out.", "从 n 个点中抽 n 个点的自助样本只是把训练集重新排列。实际上有放回抽样会重复一些点，并漏掉大约三分之一。"),
   },
+  {
+    id: "bayesian-30",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "At one input the true value is f(x) = 2.0. Over many training sets, a learner's prediction there averages 1.7 with variance 0.05. Fresh targets are f(x) plus noise with variance 0.1. What is the expected squared error of the learner's prediction on a fresh target at this input?",
+      "在某个输入处真实值 f(x) = 2.0。在许多训练集上，学习器在这里的预测平均为 1.7，方差为 0.05。新目标是 f(x) 加上方差为 0.1 的噪声。在这个输入处，学习器的预测对一个新目标的期望平方误差是多少？",
+    ),
+    answer: 0.24,
+    why: B(
+      "Noise + bias² + variance. The bias is 1.7 − 2.0 = −0.3, so bias² = 0.09, and 0.1 + 0.09 + 0.05 = 0.24. The three parts add with no cross terms because the fresh noise has mean 0 and is independent of the training set, and the prediction's deviations from its own average have mean 0.",
+      "噪声 + 偏差² + 方差。偏差是 1.7 − 2.0 = −0.3，所以偏差² = 0.09，0.1 + 0.09 + 0.05 = 0.24。三部分直接相加、没有交叉项，因为新噪声均值为 0 且与训练集独立，而预测偏离自身平均值的量均值为 0。",
+    ),
+    whyNot: B(
+      "0.45 adds the bias, 0.3, without squaring it. 0.14 leaves out the noise, which no learner can predict. 0.15 leaves out the bias.",
+      "0.45 加的是没平方的偏差 0.3。0.14 漏掉了噪声，而任何学习器都无法预测噪声。0.15 漏掉了偏差。",
+    ),
+    assumption: B("Squared error, with fresh noise that has mean 0 and is independent of the training set.", "平方误差，新噪声均值为 0 且与训练集独立。"),
+    misconception: B("A learner whose average prediction is close to the truth has low error. Its error also includes how much its prediction varies between training sets, and the noise in the target.", "平均预测接近真相的学习器误差就小。实际上它的误差还包括预测在不同训练集之间的变动，以及目标本身的噪声。"),
+  },
 
 
 

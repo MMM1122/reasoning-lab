@@ -22,6 +22,7 @@ import { EmExplorer, EmLab, EmTable } from "@/labs/bayesian/EmLab";
 import { KnnExplorer, KnnLab, KnnTable } from "@/labs/bayesian/KnnLab";
 import { BoostExplorer, BoostLab, BoostTable } from "@/labs/bayesian/BoostLab";
 import { BagExplorer, BagLab, BagTable } from "@/labs/bayesian/BagLab";
+import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarianceLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -249,5 +250,19 @@ describe("bagging in Chinese mode", () => {
     const table = visible(createElement(BagTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("94.00%");
+  }, 60000);
+});
+
+describe("bias and variance in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["x", "y", "f", "E", "Var", "k", "sin"]);
+    const intro = visible(createElement(BiasVarianceLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("偏差²（bias²）");
+    for (const initialFamily of ["tree", "knn"] as const) for (const initialIndex of [0, 3, 6]) expect(leftovers(visible(createElement(BvExplorer, { initialFamily, initialIndex })), keep)).toEqual([]);
+    expect(visible(createElement(BvExplorer, { initialFamily: "tree", initialIndex: 3 }))).toContain("期望平方误差为 0.1631");
+    const table = visible(createElement(BvTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("k 近邻最好的设置是 k = 4（0.1368）");
   }, 60000);
 });

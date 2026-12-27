@@ -4393,3 +4393,21 @@ test("the Bayesian Universe bags decision trees and compares fresh with out-of-b
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-bag-table]")).toHaveAttribute("data-bag-table", /^box-1:84\.00%\/84\.00%\/84\.00%\/84\.00%\/87\.00%;.*diagonal-full:87\.50%\/89\.45%\/93\.75%\/92\.10%\/89\.80%;.*overlap-full:82\.75%\/79\.55%\/84\.95%\/84\.65%\/83\.00%$/);
 });
+
+test("the Bayesian Universe splits test error into bias and variance", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bv-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bv]");
+  await expect(ex).toHaveAttribute("data-bv", "tree|1|0.0686|0.0533|0.2120|0.1597");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "complexity", exact: true }).fill("3");
+    await expect(ex).toHaveAttribute("data-bv", "tree|3|0.0036|0.0695|0.1631|0.0532", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^learner/ }).selectOption("knn");
+  await expect(ex).toHaveAttribute("data-bv", "knn|15|0.0872|0.0291|0.2063|0.1774");
+  await lab.getByRole("button", { name: "Depth 3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bv-table]")).toHaveAttribute("data-bv-table", /^tree-0:0\.5677\/0\.5000\/0\.0193\/0\.6093;.*tree-3:0\.0532\/0\.0036\/0\.0695\/0\.1631;.*knn-1:0\.0000\/0\.0016\/0\.1029\/0\.1945$/);
+});
