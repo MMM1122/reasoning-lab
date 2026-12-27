@@ -2099,6 +2099,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The proposal is symmetric, q(θ′ | θ) = q(θ | θ′), so the Hastings correction is 1 and only the density ratio matters.", "提议是对称的，q(θ′ | θ) = q(θ | θ′)，所以 Hastings 修正为 1，只有密度比起作用。"),
     misconception: B("Metropolis–Hastings only ever moves uphill, like hill climbing. Downhill moves are accepted with probability equal to the density ratio, which is what makes the samples spread out in proportion to π.", "Metropolis–Hastings 像爬山法一样只往上坡走。实际上下坡移动以等于密度比的概率被接受，正是这一点让样本按 π 的比例散开。"),
   },
+  {
+    id: "bayesian-32",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A Kalman filter's predicted belief about a position is Gaussian with mean 2 and variance 3. The sensor's noise has variance 1, and it reads 6. What is the mean of the updated belief?",
+      "卡尔曼滤波对某个位置的预测信念是均值 2、方差 3 的高斯分布。传感器噪声的方差为 1，读数为 6。更新后信念的均值是多少？",
+    ),
+    answer: 5,
+    why: B(
+      "The gain is K = P⁻/(P⁻ + r) = 3/(3 + 1) = 0.75, so μ = 2 + 0.75 × (6 − 2) = 5. The updated variance is (1 − 0.75) × 3 = 0.75, smaller than either the prediction's 3 or the sensor's 1. Equivalently, the mean is a precision-weighted average: (2/3 + 6/1)/(1/3 + 1/1) = 5.",
+      "增益 K = P⁻/(P⁻ + r) = 3/(3 + 1) = 0.75，所以 μ = 2 + 0.75 × (6 − 2) = 5。更新后的方差为 (1 − 0.75) × 3 = 0.75，比预测的 3 和传感器的 1 都小。等价地，均值是按精度加权的平均：(2/3 + 6/1)/(1/3 + 1/1) = 5。",
+    ),
+    whyNot: B(
+      "4 is the plain average of 2 and 6, which ignores that the reading is three times more precise. 6 trusts the reading completely, as if the prediction had infinite variance. 3 swaps the weights, using K = 0.25.",
+      "4 是 2 和 6 的简单平均，忽略了读数的精度是预测的三倍。6 完全相信读数，好像预测的方差无穷大。3 把权重弄反了，用了 K = 0.25。",
+    ),
+    assumption: B("The prediction and the reading are independent Gaussian sources of information about the same position.", "预测和读数是关于同一位置的、相互独立的高斯信息来源。"),
+    misconception: B("Combining two estimates means averaging them equally. Bayes' rule weights each by its precision, and the result is more certain than either.", "合并两个估计就是把它们等权平均。贝叶斯法则按各自的精度加权，结果比任何一个都更确定。"),
+  },
 
 
 

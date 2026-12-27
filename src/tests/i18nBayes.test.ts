@@ -24,6 +24,7 @@ import { BoostExplorer, BoostLab, BoostTable } from "@/labs/bayesian/BoostLab";
 import { BagExplorer, BagLab, BagTable } from "@/labs/bayesian/BagLab";
 import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarianceLab";
 import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
+import { KalmanLab, KfExplorer, KfTable } from "@/labs/bayesian/KalmanLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -280,5 +281,19 @@ describe("Metropolis-Hastings in Chinese mode", () => {
     const table = visible(createElement(MhTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("10 个种子中有 8 个的链从没离开出发时所在的峰");
+  }, 60000);
+});
+
+describe("the Kalman filter in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["x", "w", "v", "z", "q", "r", "t", "N", "K", "P"]);
+    const intro = visible(createElement(KalmanLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("增益（gain）K = P⁻/(P⁻ + r)");
+    for (const initialQ of [0, 0.1, 10]) for (const initialStep of [1, 50]) expect(leftovers(visible(createElement(KfExplorer, { initialQ, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(KfExplorer, { initialStep: 50 }))).toContain("增益最终稳定在 0.2702");
+    const table = visible(createElement(KfTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("样本贫化，sample impoverishment");
   }, 60000);
 });

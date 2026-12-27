@@ -4430,3 +4430,21 @@ test("the Bayesian Universe steps through a Metropolis-Hastings chain and compar
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mh-table]")).toHaveAttribute("data-mh-table", /^coin-0\.01:0\.9755\/12\.3\/.*coin-0\.2:0\.5965\/966\.5\/.*modes-0\.1:0\.9680\/13\.3\/3\.5444\/0\.1067;.*modes-10:0\.2085\/507\.4\/0\.1028\/0\.6957$/);
 });
+
+test("the Bayesian Universe steps through a Kalman filter and compares it with a particle filter", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-kf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-kf]");
+  await expect(ex).toHaveAttribute("data-kf", "0.1|1|1|-1.481|0.5238|-0.776|0.5238|0.4501|0.9611");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("50");
+    await expect(ex).toHaveAttribute("data-kf", "0.1|1|50|0.849|0.2702|0.367|0.2702|0.4501|0.9611", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^motion noise/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-kf", "0|1|50|1.449|0.0196|0.453|0.0196|0.1983|0.9611");
+  await lab.getByRole("button", { name: "It settles at a positive value and stays there" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-kf-table]")).toHaveAttribute("data-kf-table", "0:0.0000/0.2318/0.9936/0.2598/2.4;0.01:0.0951/0.3285/0.9936/0.3476/63.5;0.1:0.2702/0.4958/0.9936/0.5068/61.1;1:0.6180/0.7494/0.9936/0.7600/50.3;10:0.9161/0.9343/0.9936/0.9788/28.8");
+});

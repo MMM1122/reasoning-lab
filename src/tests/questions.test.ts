@@ -11,6 +11,7 @@ import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, v
 import { rtdpBackup } from "@/lib/algorithms/rtdp";
 import { bagTrees } from "@/lib/algorithms/bagging";
 import { mhLogDensity } from "@/lib/algorithms/metropolis";
+import { kalman } from "@/lib/algorithms/kalman";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -773,6 +774,15 @@ describe("question bank", () => {
       expect(r.error).toBeCloseTo(0.2, 12);
       expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
       expect(r.alpha).toBeCloseTo(Math.log(2), 12);
+    });
+    it("bayesian-32: one Kalman update", () => {
+      // variance 3 after predicting from variance 3 − q; with q = 1 and P₀ = 2, the first predicted variance is 3
+      const [s] = kalman([6], 1, 1, 2, 2);
+      expect(s.priorMean).toBe(2);
+      expect(s.priorVar).toBe(3);
+      expect(s.gain).toBe(0.75);
+      expect(s.mean).toBeCloseTo(ans("bayesian-32"), 12);
+      expect(s.variance).toBeCloseTo(0.75, 12);
     });
     it("bayesian-31: one Metropolis-Hastings acceptance probability", () => {
       const ratio = Math.exp(mhLogDensity("coin", 0.5) - mhLogDensity("coin", 0.6));

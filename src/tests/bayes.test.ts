@@ -3,6 +3,7 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { kalman, kfTable, kfTrack, particleTrack, steadyGain, KF_STEPS } from "@/lib/algorithms/kalman";
 import { autocorr, effectiveSize, metropolis, mhDensity, mhLogDensity, mhTable, MH_STEPS } from "@/lib/algorithms/metropolis";
 import { biasVariance, bvBest, bvFit, bvGrid, bvSet, bvTable, bvTrue, growRegTree, knnRegress, regTreePredict, BV_SIGMA } from "@/lib/algorithms/biasVariance";
 import { bagCurves, bagPredict, bagRow, bagTrees, growCart, singleTreeFresh, treeLeaves, treePredict, BAG_DEPTHS } from "@/lib/algorithms/bagging";
@@ -774,5 +775,48 @@ describe("Metropolis-Hastings", () => {
       expect(c.xs.filter((x, j) => j > 0 && x > 0 !== c.xs[j - 1] > 0).length).toBeGreaterThan(100);
     }
     expect(MH_STEPS).toBe(5000);
+  }, 60000);
+});
+
+describe("the Kalman filter", () => {
+  it("matches Bayes' rule for two Gaussians, settles at the steady gain, and agrees with a large particle filter", () => {
+    const tr = kfTrack(0.1, 3);
+    expect(tr.x).toHaveLength(KF_STEPS);
+    const ks = kalman(tr.z, 0.1);
+    let mu = 0,
+      P = 1;
+    ks.forEach((s, i) => {
+      const pm = mu,
+        pv = P + 0.1;
+      // precision-weighted average of the prediction and the reading
+      expect(s.mean).toBeCloseTo((pm / pv + tr.z[i] / 1) / (1 / pv + 1), 10);
+      expect(s.variance).toBeCloseTo(1 / (1 / pv + 1), 12);
+      mu = s.mean;
+      P = s.variance;
+    });
+    expect(ks[KF_STEPS - 1].gain).toBeCloseTo(steadyGain(0.1), 6);
+    expect(steadyGain(1)).toBeCloseTo((Math.sqrt(5) - 1) / 2, 12);
+    expect(steadyGain(0)).toBe(0);
+    // with q = 0 the gain is 1/(t + 1): a running average of the prior and the readings
+    const still = kfTrack(0, 2);
+    kalman(still.z, 0).forEach((s, i) => {
+      expect(s.gain).toBeCloseTo(1 / (i + 2), 12);
+      expect(s.mean).toBeCloseTo(still.z.slice(0, i + 1).reduce((a, b) => a + b, 0) / (i + 2), 10);
+    });
+    // a particle filter with many particles approaches the exact posterior mean
+    const pf = particleTrack(tr.z, 0.1, 3000, 1);
+    const gap = Math.max(...pf.mean.map((m, i) => Math.abs(m - ks[i].mean)));
+    expect(gap).toBeLessThan(0.1);
+  });
+  it("the recorded table", () => {
+    const f = (x: number) => x.toFixed(4);
+    expect(kfTable().map((r) => `${r.q}:${f(r.steady)}/${f(r.kalman)}/${f(r.reading)}/${f(r.particle)}/${r.distinct.toFixed(1)}`)).toEqual([
+      "0:0.0000/0.2318/0.9936/0.2598/2.4",
+      "0.01:0.0951/0.3285/0.9936/0.3476/63.5",
+      "0.1:0.2702/0.4958/0.9936/0.5068/61.1",
+      "1:0.6180/0.7494/0.9936/0.7600/50.3",
+      "10:0.9161/0.9343/0.9936/0.9788/28.8",
+    ]);
+    expect(kalman(kfTrack(0.1, 1).z, 0.1).slice(0, 5).map((s) => s.gain.toFixed(3))).toEqual(["0.524", "0.384", "0.326", "0.299", "0.285"]);
   }, 60000);
 });

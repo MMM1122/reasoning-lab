@@ -9,6 +9,7 @@ import { BayesLab } from "./BayesLab";
 import { BaseRate } from "./BaseRate";
 import { HmmLab } from "./HmmLab";
 import { ParticleFilter } from "./ParticleFilter";
+import { KalmanLab } from "./KalmanLab";
 import { SmoothingLab } from "./SmoothingLab";
 import { LearnCpt } from "./LearnCpt";
 import { BeliefPropLab } from "./BeliefPropLab";
@@ -123,6 +124,7 @@ export function BayesPage() {
         <HmmLab />
         <SmoothingLab />
         <ParticleFilter />
+        <KalmanLab />
         <LearnCpt />
         <NaiveBayesLab />
         <DecisionTreeLab />
