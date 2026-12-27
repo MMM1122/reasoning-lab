@@ -15,6 +15,7 @@ import { CdclChoicePanel } from "./CdclChoicePanel";
 import { SensorlessPanel } from "./SensorlessPanel";
 import { RegressionPrunePanel } from "./RegressionPrunePanel";
 import { HtnPanel } from "./HtnPanel";
+import { PlanCspPanel } from "./PlanCspPanel";
 import { MergeShrinkPanel } from "./MergeShrinkPanel";
 import { FindingsPanel } from "@/labs/meta-reasoning/FindingsPanel";
 
@@ -125,6 +126,9 @@ export function PlanningPage() {
         </div>
         <div className="mt-4">
           <HtnPanel />
+        </div>
+        <div className="mt-4">
+          <PlanCspPanel />
         </div>
       </Section>
       <Section id="predict">

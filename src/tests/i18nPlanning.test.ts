@@ -6,6 +6,7 @@ import { SensorlessPanel, SensorlessRun, SensorlessTable } from "@/labs/planning
 import { RegressionPrunePanel, RegressionStepper, RegressionTable } from "@/labs/planning/RegressionPrunePanel";
 import { REGRESSION_PRESETS } from "@/lib/algorithms/regressionPrune";
 import { HtnExplorer, HtnPanel, HtnTable } from "@/labs/planning/HtnPanel";
+import { PlanCspExplorer, PlanCspPanel, PlanCspTable } from "@/labs/planning/PlanCspPanel";
 import { HTN_DOMAINS, htnPlan } from "@/lib/algorithms/htn";
 import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
 import { pilotSizeCurves, reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
@@ -115,5 +116,19 @@ describe("HTN planning in Chinese mode", () => {
     const table = visible(createElement(HtnTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("13 个节点");
+  });
+});
+
+describe("planning as a CSP in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from facts, actions and variable names", () => {
+    const keep = new Set(["CSP", "SAT", "k", "f", "p", "g", "A", "T", "F", "Sussman"]);
+    const strip = (s: string) => s.replace(/[A-Za-z]+\([^)]*\)(@\d+)?/g, "").replace(/\b(?:HasKey|DoorOpen|KeyLost|PickUpKey|Unlock)\b/g, "").replace(/\b[A-Za-z]@(?:t\+1|t|k|0|\d+)\b/g, "");
+    const intro = visible(createElement(PlanCspPanel));
+    expect(leftovers(strip(intro), keep)).toEqual([]);
+    expect(intro).toContain("约束满足问题（constraint satisfaction problem）");
+    for (const initialPreset of ["sussman", "robot", "key", "delivery"] as const) for (const initialHorizon of [0, 1, 3, 7]) expect(leftovers(strip(visible(createElement(PlanCspExplorer, { initialPreset, initialHorizon }))), keep)).toEqual([]);
+    const table = visible(createElement(PlanCspTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("1,475");
   });
 });

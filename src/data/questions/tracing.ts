@@ -1519,6 +1519,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An HTN planner returns an optimal plan. It returns whatever its methods produce, which can be longer than the shortest plan.", "分层任务网络规划器返回最优规划。实际上它返回的是其方法产生的规划，可能比最短规划长。"),
   },
   {
+    id: "planning-26",
+    module: "planning",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "A STRIPS problem mentions 12 facts and has 18 actions. It is encoded as a CSP for horizon 3: a true/false variable for every fact at every time 0, 1, 2, 3, and one action variable for each step whose domain is all 18 actions. How many variables does the CSP have?",
+      "一个 STRIPS 问题涉及 12 个事实，有 18 个动作。把它编码为视界 3 的 CSP：每个事实在时刻 0、1、2、3 各有一个真/假变量，每一步有一个以全部 18 个动作为定义域的动作变量。这个 CSP 有多少个变量？",
+    ),
+    answer: 51,
+    why: B(
+      "A horizon of 3 has 4 times (0 to 3), so the facts give 12 × 4 = 48 variables, and 3 steps give 3 action variables: 48 + 3 = 51. The 18 actions do not add variables; they are the values of each action variable. This is the size of the Sussman anomaly's CSP, which has 12 facts (six On, three OnTable, three Clear) and needs 3 actions.",
+      "视界 3 有 4 个时刻（0 到 3），所以事实给出 12 × 4 = 48 个变量，3 步给出 3 个动作变量：48 + 3 = 51。18 个动作不增加变量；它们是每个动作变量的取值。这正是 Sussman 异常的 CSP 的规模，它有 12 个事实（六个 On、三个 OnTable、三个 Clear），需要 3 个动作。",
+    ),
+    whyNot: B(
+      "39 forgets the time-0 copy of the facts (12 × 3 + 3); 52 adds an action variable at time 3, after the last step (12 × 4 + 4); 102 counts one Boolean per action per step (48 + 54), which is the SAT encoding, not the CSP's single action variable per step.",
+      "39 漏掉了时刻 0 的事实副本（12 × 3 + 3）；52 在最后一步之后的时刻 3 多加了一个动作变量（12 × 4 + 4）；102 是每一步每个动作一个布尔变量（48 + 54），那是 SAT 编码，而不是 CSP 每步一个动作变量。",
+    ),
+    assumption: B("One action per step, and facts are copied at every time from the initial state to the horizon.", "每步一个动作，事实从初始状态到视界的每个时刻都有一份副本。"),
+    misconception: B("Each action needs its own variable at every step. In the CSP encoding the choice of action is one variable whose domain is the set of actions.", "每个动作在每一步都需要自己的变量。实际上在 CSP 编码中，动作的选择是一个以动作集合为定义域的变量。"),
+  },
+  {
     id: "multi-agent-16",
     module: "multi-agent",
     kind: "mcq",

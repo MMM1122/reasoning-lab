@@ -4629,3 +4629,23 @@ test("the Constraint Satisfaction Lab solves problems by variable elimination", 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-cspelim-table]")).toHaveAttribute("data-cspelim-table", "australia:24/72,12/60,12/60,96/192 australia2:2/4,2/4,2/4,2/4 schedule:162/262,36/109,36/105,180/475 queens4:28/38,28/38,28/38,28/38 queens6:5768/6616,5768/6616,5768/6616,5768/6616");
 });
+
+test("the Planning Lab plans by solving a CSP for each horizon", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-plancsp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-plancsp]");
+  await expect(ex).toHaveAttribute("data-plancsp", "robot|2|17|26|plan|23");
+  const slider = ex.getByRole("slider", { name: "horizon k", exact: true });
+  await expect(async () => {
+    await slider.fill("1");
+    await expect(ex).toHaveAttribute("data-plancsp", "robot|1|11|16|none|6", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("key");
+  await expect(ex).toHaveAttribute("data-plancsp", "key|6|62|93|plan|159");
+  await expect(lab.getByText("0: Go(Start→Shelf) · 1: PickUpKey")).toBeVisible();
+  await lab.getByRole("button", { name: "As much or more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-plancsp-table]")).toHaveAttribute("data-plancsp-table", "sussman:3/51/86/126/49 robot:2/17/26/23/6 key:6/62/93/159/292 delivery:6/83/145/1475/1238");
+});

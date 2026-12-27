@@ -17,6 +17,7 @@ import { domainSplit } from "@/lib/algorithms/domainSplit";
 import { dlChoose, openLines } from "@/lib/algorithms/depthLimited";
 import { isTabu, type TabuEntry } from "@/lib/algorithms/tabu";
 import { initialRelations, joinRelations, project } from "@/lib/algorithms/cspElim";
+import { factsOf, tryHorizon } from "@/lib/algorithms/planCsp";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
@@ -658,6 +659,11 @@ describe("question bank", () => {
       expect(r.kind === "ok" && r.result).toEqual(["Clear(B)", "Clear(C)", "On(A,B)", "On(B,Table)"]);
       expect(r.kind === "ok" && impossible(r.result, invariantsOf(p))).toEqual({ kind: "mutex", pair: ["Clear(B)", "On(A,B)"] });
       expect(ans("planning-24")).toBe(0);
+    });
+    it("planning-26: variables of the planning CSP for 12 facts at horizon 3", () => {
+      const p = sussmanAnomaly();
+      expect([factsOf(p).length, p.actions.length]).toEqual([12, 18]);
+      expect(tryHorizon(p, 3).variables).toBe(ans("planning-26"));
     });
     it("planning-25: the length of the HTN delivery plan", () => {
       const r = htnPlan(HTN_DOMAINS.find((d) => d.id === "delivery")!);

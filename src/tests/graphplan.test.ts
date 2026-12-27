@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { graphPlan, mutexLevel, pairKey } from "@/lib/algorithms/graphplan";
 import { validLinearization } from "@/lib/algorithms/pop";
 import { applicable, apply, blocksState, blocksWorld, keyAndDoor, packageDelivery, plan, regressionPlan, relaxedPlanningGraph, robotNavigation, satisfiesGoal, simulatePlan, stateKey, sussmanAnomaly, type PlanningProblem, type StripsAction } from "@/lib/algorithms/planning";
+import { factsOf, planCsp, planCspProblem, PLAN_CSP_PRESETS, raiseHorizon, solvePlanCsp, tryHorizon } from "@/lib/algorithms/planCsp";
+import { PLAN_CSP_RECORDED } from "@/labs/planning/PlanCspPanel";
 import { HTN_DOMAINS, HTN_RECORDED, htnPlan, htnTable, leaves } from "@/lib/algorithms/htn";
 import { directionTable, impossible, invariantsOf, REG_RECORDED, REGRESSION_PRESETS, regressionSearch, regressStep } from "@/lib/algorithms/regressionPrune";
 
@@ -210,5 +212,59 @@ describe("hierarchical task network planning", () => {
     const plan = r.plan!;
     expect(simulatePlan(problem.init, plan).at(-1)!.sort()).toEqual(r.trace.at(-1)!.state);
     for (const s of HTN_DOMAINS.flatMap((d) => htnPlan(d).trace)) if (s.event.kind === "method") expect(s.agenda.length).toBeGreaterThanOrEqual(s.event.subtasks.length);
+  });
+});
+
+describe("planning as a CSP", () => {
+  it("the first solvable horizon is the breadth-first plan length, and the plan found is valid", () => {
+    for (const k of PLAN_CSP_PRESETS) {
+      const p = planCspProblem(k);
+      const tries = raiseHorizon(p);
+      const last = tries.at(-1)!;
+      expect(last.solvable).toBe(true);
+      expect(tries.slice(0, -1).every((r) => !r.solvable)).toBe(true);
+      expect(last.horizon).toBe(plan(p, "bfs").plan!.length);
+      const byName = new Map(p.actions.map((a) => [a.name, a]));
+      let state = new Set(p.init);
+      last.plan!.forEach((name, t) => {
+        const a = byName.get(name)!;
+        expect(applicable(state, a)).toBe(true);
+        state = apply(state, a);
+        // the CSP's state at t + 1 is exactly the state reached by applying the plan
+        expect(factsOf(p).filter((_, i) => last.states![t + 1][i]).sort()).toEqual([...state].sort());
+      });
+      expect(satisfiesGoal(state, p.goal)).toBe(true);
+    }
+  });
+  it("variables and constraints follow the formulas, and one more step than the shortest plan is still solvable", () => {
+    const p = planCspProblem("sussman");
+    const F = factsOf(p).length;
+    const needed = factsOf(p).filter((f) => p.actions.some((a) => a.pre.includes(f))).length;
+    for (const k of [0, 1, 3]) {
+      const c = planCsp(p, k);
+      expect(c.vars.length).toBe(F * (k + 1) + k);
+      expect(c.constraints.length).toBe(F + p.goal.length + k * (needed + F));
+    }
+    for (const k of PLAN_CSP_PRESETS) expect(tryHorizon(planCspProblem(k), PLAN_CSP_RECORDED.find((r) => r.preset === k)!.horizon + 1).solvable).toBe(true);
+  });
+  it("a successor constraint carries an untouched fact over and applies add and delete effects", () => {
+    const p = planCspProblem("robot");
+    const c = planCsp(p, 1);
+    const succ = c.constraints.filter((x) => x.kind === "successor");
+    const at = (f: string) => succ.find((x) => x.scope[1] === c.factVar(f, 0))!;
+    expect(at("At(Office)").test(["Go(Hall→Office)", "F", "T"])).toBe(true);
+    expect(at("At(Hall)").test(["Go(Hall→Office)", "T", "T"])).toBe(false);
+    expect(at("At(Lab)").test(["Go(Hall→Office)", "F", "F"])).toBe(true);
+    expect(at("At(Lab)").test(["Go(Hall→Office)", "F", "T"])).toBe(false);
+    expect(solvePlanCsp(planCsp(p, 1)).solution).toBeNull();
+  });
+  it("the recorded table is what the solver produces", () => {
+    const rows = PLAN_CSP_PRESETS.map((preset) => {
+      const p = planCspProblem(preset);
+      const tries = raiseHorizon(p);
+      const last = tries.at(-1)!;
+      return { preset, facts: factsOf(p).length, actions: p.actions.length, horizon: last.horizon, variables: last.variables, constraints: last.constraints, nodes: last.nodes, failNodes: tries.slice(0, -1).reduce((a, r) => a + r.nodes, 0) };
+    });
+    expect(rows).toEqual(PLAN_CSP_RECORDED);
   });
 });
