@@ -1380,6 +1380,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The state is Markov and each check depends only on the state in its own hour.", "状态是马尔可夫的，每次检查只取决于当小时的状态。"),
     misconception: B("A later observation is about a later hour only. Because states persist, it is also evidence about earlier hours, which is what the backward message carries.", "之后的观测只关于之后的小时。由于状态会持续，它也是关于之前小时的证据，这正是后向消息携带的内容。"),
   },
+  {
+    id: "bayesian-18",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "An effect has two causes modelled by noisy-OR: cause A produces it with probability 0.7, cause B with probability 0.4, and the leak is 0.1. What is P(effect | A and B both present)?",
+      "一个结果有两个原因，用噪声或（noisy-OR）建模：原因 A 以概率 0.7 产生它，原因 B 以概率 0.4 产生它，泄漏为 0.1。P（结果 | A 与 B 都出现）是多少？",
+    ),
+    answer: 0.838,
+    why: B(
+      "The effect is absent only if the leak, A and B all fail: (1 − 0.1)(1 − 0.7)(1 − 0.4) = 0.9 × 0.3 × 0.6 = 0.162. So P(effect | A, B) = 1 − 0.162 = 0.838.",
+      "只有当泄漏、A 和 B 都失败时结果才不出现：(1 − 0.1)(1 − 0.7)(1 − 0.4) = 0.9 × 0.3 × 0.6 = 0.162。所以 P（结果 | A, B）= 1 − 0.162 = 0.838。",
+    ),
+    whyNot: B(
+      "Adding 0.7 + 0.4 + 0.1 = 1.2 is not a probability: it counts the cases where several causes act more than once. 0.82 ignores the leak (1 − 0.3 × 0.6). 0.028 is the chance that all three act together.",
+      "相加 0.7 + 0.4 + 0.1 = 1.2 不是概率：它把几个原因同时起作用的情形重复计算了。0.82 忽略了泄漏（1 − 0.3 × 0.6）。0.028 是三者同时起作用的概率。",
+    ),
+    assumption: B("Each cause, and the leak, fails independently of the others.", "每个原因以及泄漏的失败彼此独立。"),
+    misconception: B("Probabilities of separate causes add. They combine through the chance that all of them fail, so two causes together always give less than the sum.", "不同原因的概率可以相加。实际上它们通过“全部失败”的概率组合，所以两个原因同时出现时总是小于两者之和。"),
+  },
 
 
 

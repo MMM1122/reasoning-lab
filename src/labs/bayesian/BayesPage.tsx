@@ -11,6 +11,7 @@ import { HmmLab } from "./HmmLab";
 import { ParticleFilter } from "./ParticleFilter";
 import { SmoothingLab } from "./SmoothingLab";
 import { LearnCpt } from "./LearnCpt";
+import { NoisyOrLab } from "./NoisyOrLab";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { enumerationAsk } from "@/lib/algorithms/bayes";
 
@@ -110,6 +111,7 @@ export function BayesPage() {
         <SmoothingLab />
         <ParticleFilter />
         <LearnCpt />
+        <NoisyOrLab />
       </Section>
       <Section id="predict">
         <Predict

@@ -49,6 +49,7 @@ import { lrtaStep } from "@/lib/algorithms/lrta";
 import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
+import { noisyOr } from "@/lib/algorithms/noisyOr";
 import { parseTerm, showSubst, showTerm, substitute, unify, type Term } from "@/lib/algorithms/fol";
 import { machineHMM } from "@/lib/algorithms/hmm";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
@@ -490,6 +491,10 @@ describe("question bank", () => {
       expect(st.newH).toBe(3);
       expect(st.next).toEqual([0, 1]);
       expect(ans("search-20")).toBe(0);
+    });
+    it("bayesian-18: a noisy-OR probability with two causes and a leak", () => {
+      expect(Math.abs(noisyOr([0.7, 0.4], 0.1, [true, true]) - ans("bayesian-18"))).toBeLessThan(0.001);
+      expect(noisyOr([0.7, 0.4], 0, [true, true])).toBeCloseTo(0.82, 12);
     });
     it("bayesian-17: one backward message and the smoothed belief", () => {
       const h = machineHMM();

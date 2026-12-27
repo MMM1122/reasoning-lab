@@ -14,6 +14,8 @@ import { FAMILY_KBS, forwardChainVars, lineTable, parseProgram, parseTerm as fol
 import { LINE_RECORDED } from "@/labs/logic/FolLab";
 import { errorCurve, mcEpisode as mcStep, predictionRun, predictionTable, rms, tdEpisode as tdStep, trueValues, walkEpisode } from "@/lib/algorithms/tdPrediction";
 import { mulberry32 as tdRng } from "@/lib/random/rng";
+import { configurations, coughNet, COUGH_DEFAULT, fitNoisyOr, interactionTable, noisyOr, noisyOrCpt } from "@/lib/algorithms/noisyOr";
+import { enumerationAsk as bnAsk, fullJoint } from "@/lib/algorithms/bayes";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1210,5 +1212,42 @@ describe("TD(0) and Monte Carlo prediction on the random walk", () => {
     const mc = rows.filter((r) => r.method === "mc");
     expect(Math.max(...td.map((r) => r.at100))).toBeLessThan(Math.min(...mc.map((r) => r.at100)));
     expect(errorCurve("td", 0.1)[10]).toBeLessThan(errorCurve("mc", 0.1)[10]);
+  });
+});
+
+describe("noisy-OR tables", () => {
+  it("the table equals the probability that not every present cause and the leak fail, simulated by brute force over which ones act", () => {
+    const probs = [0.6, 0.5, 0.3];
+    const leak = 0.05;
+    const cpt = noisyOrCpt(probs, leak);
+    configurations(3).forEach((present, row) => {
+      // sum over every pattern of which causes (and the leak) would act
+      let pEffect = 0;
+      for (let m = 0; m < 16; m++) {
+        const acts = [0, 1, 2, 3].map((i) => Boolean((m >> i) & 1));
+        const pr = [...probs, leak].reduce((a, p, i) => a * (acts[i] ? p : 1 - p), 1);
+        if (acts[3] || acts.slice(0, 3).some((x, i) => x && present[i])) pEffect += pr;
+      }
+      expect(cpt[row]).toBeCloseTo(pEffect, 12);
+    });
+    expect(cpt[0]).toBeCloseTo(leak, 12);
+    // adding a cause never lowers the probability
+    configurations(3).forEach((c, row) => c.forEach((x, i) => { if (!x) expect(cpt[row | (1 << (2 - i))]).toBeGreaterThanOrEqual(cpt[row]); }));
+  });
+  it("fitting recovers the parameters of a noisy-OR table, and the interaction examples differ only in the both row", () => {
+    const fit = fitNoisyOr(noisyOrCpt([0.6, 0.5, 0.3], 0.05), 3)!;
+    fit.probs.forEach((p, i) => expect(p).toBeCloseTo([0.6, 0.5, 0.3][i], 12));
+    expect(fit.leak).toBeCloseTo(0.05, 12);
+    expect(interactionTable().map((r) => `${r.id}:${r.fittedBoth.toFixed(3)}/${r.maxError.toFixed(3)}`)).toEqual(["independent:0.772/0.000", "synergy:0.147/0.753", "saturation:0.958/0.158"]);
+  });
+  it("the cough network normalises and shows explaining away", () => {
+    const bn = coughNet(COUGH_DEFAULT.probs, COUGH_DEFAULT.leak);
+    expect(fullJoint(bn).reduce((a, r) => a + r.p, 0)).toBeCloseTo(1, 12);
+    const flu = bnAsk(bn, "flu", { cough: true }).posterior;
+    const fluCold = bnAsk(bn, "flu", { cough: true, cold: true }).posterior;
+    expect(flu.toFixed(3)).toBe("0.290");
+    expect(fluCold.toFixed(3)).toBe("0.143");
+    expect(fluCold).toBeLessThan(flu);
+    expect(noisyOr(COUGH_DEFAULT.probs, COUGH_DEFAULT.leak, [true, true, false])).toBeCloseTo(0.81, 12);
   });
 });

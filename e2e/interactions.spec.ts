@@ -3706,3 +3706,23 @@ test("the RL Lab compares TD(0) and Monte Carlo prediction on a random walk", as
   await expect(lab.locator("[data-td-table]")).toHaveAttribute("data-td-table", "td0.05:0.175/0.035/90;td0.1:0.128/0.054/45;td0.15:0.094/0.069/25;mc0.01:0.212/0.094/100;mc0.02:0.196/0.079/87;mc0.04:0.177/0.103/87");
   await expect(lab.locator("[data-td-chart]")).toHaveAttribute("data-td-chart", "0.035,0.069,0.079,0.103");
 });
+
+test("the Bayesian Universe builds a noisy-OR table and shows explaining away", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-noisyor-lab]");
+  await expect(lab.locator("[data-noisyor]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "0.81", exact: true }).click();
+    await expect(lab.getByRole("button", { name: "Commit & reveal" })).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-noisyor]");
+  await expect(ex).toHaveAttribute("data-noisyor", "0.6,0.5,0.3|0.05|110|0.810|0.290|0.143");
+  await ex.getByRole("checkbox", { name: "allergy present" }).check();
+  await expect(ex).toHaveAttribute("data-noisyor", "0.6,0.5,0.3|0.05|111|0.867|0.290|0.143");
+  await ex.getByRole("slider", { name: "leak λ", exact: true }).fill("0");
+  await expect(ex).toHaveAttribute("data-noisyor", /^0\.6,0\.5,0\.3\|0\|111\|0\.860\|/);
+  await expect(ex).toContainText("= 1 − (1 − 0) × (1 − 0.6) × (1 − 0.5) × (1 − 0.3) = 0.860");
+  await expect(lab.locator("[data-noisyor-table]")).toHaveAttribute("data-noisyor-table", "independent:0.772/0.772;synergy:0.900/0.147;saturation:0.800/0.958");
+});

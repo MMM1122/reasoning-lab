@@ -6,6 +6,7 @@ import { ParticleErrorChart, ParticleFilter, ParticleRun } from "@/labs/bayesian
 import { SmoothExplorer, SmoothingLab } from "@/labs/bayesian/SmoothingLab";
 import { filter, machineHMM, MACHINE_SEQUENCE } from "@/lib/algorithms/hmm";
 import { CountTable, LearnCpt, LearnCurveView } from "@/labs/bayesian/LearnCpt";
+import { NoisyOrExplorer, NoisyOrLab, NoisyOrTable } from "@/labs/bayesian/NoisyOrLab";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { learningCurve } from "@/lib/algorithms/bnLearn";
 
@@ -64,5 +65,18 @@ describe("smoothing and Viterbi in Chinese mode", () => {
     expect(intro).toContain("前向–后向算法（forward–backward）");
     for (const initial of [MACHINE_SEQUENCE, [0, 0, 1, 1, 1, 0, 1, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]]) expect(leftovers(visible(createElement(SmoothExplorer, { initial })), keep)).toEqual([]);
     expect(visible(createElement(SmoothExplorer))).toContain("一台全天正常、只是检查运气不好的机器");
+  });
+});
+
+describe("noisy-OR in Chinese mode", () => {
+  it("leaves no English outside the cause names", () => {
+    const keep = new Set(["flu", "cold", "allergy"]);
+    const intro = visible(createElement(NoisyOrLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("噪声或（noisy-OR）");
+    for (const initialPresent of [[true, true, false], [false, false, false]]) expect(leftovers(visible(createElement(NoisyOrExplorer, { initialPresent })), keep)).toEqual([]);
+    const table = visible(createElement(NoisyOrTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("0.147 对 0.900");
   });
 });
