@@ -5307,3 +5307,24 @@ test("the Bayesian Universe measures how fast lazy random walks mix", async ({ p
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mix-table]")).toHaveAttribute("data-mix-table", "path4:4 path8:19 path16:86 path32:365 cycle4:1 cycle8:6 cycle16:25 cycle32:98 complete4:2 complete8:2 complete16:2 complete32:2");
 });
+
+test("the Bayesian Universe draws exact samples by coupling from the past", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cftp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cftp]");
+  await expect(ex).toHaveAttribute("data-cftp", "8|834001|8/8|128|true|1|510");
+  await expect(ex.getByText("so every starting state would end at 1: that is the exact draw", { exact: false })).toBeVisible();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "attempt", exact: true }).fill("2");
+    await ex.getByRole("slider", { name: "attempt", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-cftp", "8|834001|1/8|1|false|1|510", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("At time 0 they are at 7 and 0", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "draw" }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-cftp", "8|834002|8/8|128|true|3|510");
+  await lab.getByRole("button", { name: "Every time", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cftp-table]")).toHaveAttribute("data-cftp-table", "direct:0/0 cftp:0/0 coalescence:0.75/0.875 fixedN:0.4815/0.6074 fixedN2:0.0524/0.0536");
+});

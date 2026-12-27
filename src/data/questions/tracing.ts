@@ -2612,6 +2612,28 @@ export const TRACING_QUESTIONS: Question[] = [
 
   /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */
   {
+    id: "bayesian-40",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["tracing"],
+    tolerance: 0,
+    prompt: B(
+      "A lazy walk on states 0 to 4 moves down (D), up (U) or stays (S); a move off an end becomes a stay. Two copies start at 0 and at 4 and use the same moves: D, D, S, U, D, D, D, D. After how many moves are they in the same state for the first time?",
+      "状态 0 到 4 上的懒惰游走可以向下（D）、向上（U）或不动（S）；越过端点的移动变成不动。两个副本分别从 0 和 4 出发，并使用同样的移动序列：D, D, S, U, D, D, D, D。它们在第几次移动之后第一次处于同一状态？",
+    ),
+    answer: 7,
+    why: B(
+      "The top copy goes 4 → 3 → 2 → 2 → 3 → 2 → 1 → 0 and the bottom copy goes 0 → 0 → 0 → 0 → 1 → 0 → 0 → 0, so they first agree (both at 0) after the 7th move. The gap of 4 shrinks only on the moves where the bottom copy is held at 0: moves 1, 2, 6 and 7. On move 4 both go up and on move 5 both go down, so the gap stays at 2.",
+      "上方副本依次为 4 → 3 → 2 → 2 → 3 → 2 → 1 → 0，下方副本为 0 → 0 → 0 → 0 → 1 → 0 → 0 → 0，所以它们在第 7 次移动后第一次一致（都在 0）。距离 4 只在下方副本被卡在 0 的那些移动上缩小：第 1、2、6、7 次。第 4 次两者都向上，第 5 次两者都向下，所以距离保持为 2。",
+    ),
+    whyNot: B(
+      "4 assumes the copies close in from both sides at once, but sharing a move means they move the same way. 5 counts only the down moves among the first five without checking that the bottom copy has left 0 on move 4. 8 is the length of the whole sequence: the copies have already met by then and stay together.",
+      "4 以为两个副本同时从两边靠拢，但共享移动意味着它们朝同一方向移动。5 只数了前五次中的向下移动，没有注意到下方副本在第 4 次移动时离开了 0。8 是整个序列的长度：到那时副本早已相遇并一起移动。",
+    ),
+    assumption: B("Both copies apply the same move at each step, and the update keeps their order, so the copy that starts higher is never below the other.", "两个副本每一步都执行同样的移动，而且更新保持它们的顺序，所以起点较高的副本永远不会低于另一个。"),
+    misconception: B("Once the two extreme copies meet, the meeting state is a fair sample from the stationary distribution. Run forward like this, they can only meet at an end, so the meeting state is biased; coupling from the past reads the state at a fixed time, 0, instead.", "两个极端副本一旦相遇，相遇的状态就是平稳分布的公平样本。像这样向前运行，它们只可能在端点相遇，所以相遇状态是有偏的；从过去耦合读取的是固定时刻 0 的状态。"),
+  },
+  {
     id: "bayesian-39",
     module: "bayesian",
     kind: "numeric",

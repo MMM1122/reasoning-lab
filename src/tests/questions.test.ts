@@ -7,6 +7,7 @@ import { tabled } from "@/lib/algorithms/tabling";
 import { magicEval } from "@/lib/algorithms/magic";
 import { parseLinks, prStep, type LinkGraph } from "@/lib/algorithms/pagerank";
 import { eigenvalues } from "@/lib/algorithms/mixing";
+import { update as cftpUpdate } from "@/lib/algorithms/cftp";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
 import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
@@ -1012,6 +1013,18 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-40: when two coupled copies first meet", () => {
+      const u = { D: 0.1, S: 0.5, U: 0.9 } as const;
+      let top = 4,
+        bottom = 0,
+        met = 0;
+      (["D", "D", "S", "U", "D", "D", "D", "D"] as const).forEach((m, i) => {
+        top = cftpUpdate(top, u[m], 5);
+        bottom = cftpUpdate(bottom, u[m], 5);
+        if (!met && top === bottom) met = i + 1;
+      });
+      expect(met).toBe(ans("bayesian-40"));
     });
     it("bayesian-39: stationary distribution of a two-state chain", () => {
       const P = [

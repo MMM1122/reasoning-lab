@@ -28,6 +28,7 @@ import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarian
 import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
 import { PageRankExplorer, PageRankLab, PageRankTable } from "@/labs/bayesian/PageRankLab";
 import { MixingExplorer, MixingLab, MixingTable } from "@/labs/bayesian/MixingLab";
+import { CftpExplorer, CftpLab, CftpTable } from "@/labs/bayesian/CftpLab";
 import { KalmanLab, KfExplorer, KfTable } from "@/labs/bayesian/KalmanLab";
 import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian/StructureLab";
 import { CptSensExplorer, CptSensTable, CptSensitivityLab, SENS_PRESETS } from "@/labs/bayesian/CptSensitivityLab";
@@ -395,5 +396,18 @@ describe("mixing times in Chinese mode", () => {
     const table = visible(createElement(MixingTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("扩散");
+  }, 120000);
+});
+
+describe("coupling from the past in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["MCMC", "CFTP", "T", "n", "u", "coupling", "from", "the", "past"]);
+    const intro = visible(createElement(CftpLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("从过去耦合（coupling from the past）");
+    for (const initialN of [3, 8]) for (const initialAttempt of [0, -1]) expect(leftovers(visible(createElement(CftpExplorer, { initialN, initialSample: 2, initialAttempt })), keep)).toEqual([]);
+    const table = visible(createElement(CftpTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("从过去耦合是精确的");
   }, 120000);
 });
