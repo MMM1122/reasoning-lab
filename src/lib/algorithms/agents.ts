@@ -271,3 +271,104 @@ export function defaultAgentEnv(): AgentEnvConfig {
     seed: 7,
   };
 }
+
+/* ---------------- Batch comparison on seeded random grids ---------------- */
+
+/** A random 8 × 10 grid: about 18% walls and 6% hazards, start and goal at least 8 steps apart, goal reachable. */
+export function randomAgentEnv(seed: number): AgentEnvConfig {
+  const rng = mulberry32(seed * 7919 + 17);
+  const base = defaultAgentEnv();
+  for (let attempt = 0; ; attempt++) {
+    const terrain: Terrain[][] = Array.from({ length: base.rows }, () => Array.from({ length: base.cols }, () => {
+      const u = rng();
+      return u < 0.18 ? "wall" : u < 0.24 ? "hazard" : "free";
+    }));
+    const free: [number, number][] = [];
+    for (let r = 0; r < base.rows; r++) for (let c = 0; c < base.cols; c++) if (terrain[r][c] === "free") free.push([r, c]);
+    const agent = free[Math.floor(rng() * free.length)];
+    const far = free.filter((g) => manhattan(g, agent) >= 8);
+    if (!far.length) continue;
+    const goal = far[Math.floor(rng() * far.length)];
+    // reachable without walls (hazards are passable)
+    const seen = new Set([k(...agent)]);
+    const queue: [number, number][] = [agent];
+    while (queue.length) {
+      const [r, c] = queue.shift()!;
+      for (const d of DIRS) {
+        const nr = r + D[d][0],
+          nc = c + D[d][1];
+        if (inside(base, nr, nc) && terrain[nr][nc] !== "wall" && !seen.has(k(nr, nc))) {
+          seen.add(k(nr, nc));
+          queue.push([nr, nc]);
+        }
+      }
+    }
+    if (!seen.has(k(...goal))) continue;
+    return { ...base, terrain, agent, goal, seed: seed + attempt * 1000 };
+  }
+}
+
+export const AGENT_TYPES: AgentType[] = ["reflex", "model", "goal", "utility"];
+
+export interface BatchCell {
+  type: AgentType;
+  /** runs that reached the goal within the step budget */
+  successes: number;
+  runs: number;
+  /** mean steps over the successful runs (NaN when none) */
+  meanSteps: number;
+  /** mean total reward over all runs: −1 a step, minus the hazard penalty for each hazard entered */
+  meanReward: number;
+}
+
+export function agentBatch(settings: { fullyObservable: boolean; slip: number }, seeds: number[]): BatchCell[] {
+  const envs = seeds.map((s) => ({ ...randomAgentEnv(s), ...settings }));
+  return AGENT_TYPES.map((type) => {
+    let successes = 0;
+    let steps = 0;
+    let reward = 0;
+    for (const env of envs) {
+      const f = runAgent(type, env);
+      const last = f[f.length - 1];
+      const ok = last.pos[0] === last.goal[0] && last.pos[1] === last.goal[1];
+      if (ok) {
+        successes++;
+        steps += last.t;
+      }
+      reward += last.totalReward;
+    }
+    return { type, successes, runs: envs.length, meanSteps: successes ? steps / successes : NaN, meanReward: reward / envs.length };
+  });
+}
+
+export const BATCH_SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
+export const BATCH_SETTINGS = [
+  { id: "full-det", fullyObservable: true, slip: 0 },
+  { id: "partial-det", fullyObservable: false, slip: 0 },
+  { id: "full-slip", fullyObservable: true, slip: 0.2 },
+  { id: "partial-slip", fullyObservable: false, slip: 0.2 },
+] as const;
+export const SLIP_LEVELS = [0, 0.1, 0.2, 0.3, 0.4];
+
+/** Goals reached (of 30) per agent type, reflex/model/goal/utility, as agentBatch counts them: checked by a unit test, used for predictions so the page need not run the batch first. */
+export const BATCH_RECORDED: Record<string, number[]> = {
+  "full-det": [17, 25, 30, 30],
+  "partial-det": [8, 24, 30, 30],
+  "full-slip": [18, 24, 30, 30],
+  "partial-slip": [11, 23, 30, 30],
+  "slip-0.4": [9, 19, 27, 26],
+};
+
+export interface SlipPoint {
+  slip: number;
+  successes: Record<AgentType, number>;
+  reward: Record<AgentType, number>;
+}
+
+/** The four agent types on the 30 grids, partially observable, at each slip probability. */
+export function slipSweep(levels = SLIP_LEVELS, seeds = BATCH_SEEDS): SlipPoint[] {
+  return levels.map((slip) => {
+    const cells = agentBatch({ fullyObservable: false, slip }, seeds);
+    return { slip, successes: Object.fromEntries(cells.map((c) => [c.type, c.successes])) as Record<AgentType, number>, reward: Object.fromEntries(cells.map((c) => [c.type, c.meanReward])) as Record<AgentType, number> };
+  });
+}

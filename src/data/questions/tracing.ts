@@ -805,7 +805,34 @@ export const TRACING_QUESTIONS: Question[] = [
     whyNot: B("2 assumes the agent knows where the goal is. A reflex agent has no memory and no map, only the current percept.", "2 假设智能体知道目标位置。反射智能体没有记忆也没有地图，只有当前感知。"),
     assumption: B("Partial observability: the agent's percept does not contain the goal until it is within the radius.", "部分可观察：目标进入半径之前不在智能体的感知中。"),
     misconception: B("A fixed rule order is harmless. In this grid it sends the agent the long way round.", "固定的规则顺序无害。在这个网格中它让智能体绕了远路。"),
+  },  {
+    id: "agents-8",
+    module: "agents",
+    kind: "mcq",
+    tags: ["failure"],
+    prompt: B(
+      "Two planning agents share a grid with hazards and an 80-step budget. Agent U maximises expected utility (−1 a step, −10 for each hazard entered); agent G takes the shortest path and ignores hazards. Each move slips sideways with probability 0.4. Which statement is right?",
+      "两个规划型智能体在一个有危险区、步数上限为 80 的网格中。智能体 U 最大化期望效用（每步 −1，每进入一次危险区 −10）；智能体 G 走最短路径，忽略危险区。每次移动以 0.4 的概率向侧面打滑。哪个说法正确？",
+    ),
+    options: [
+      B("U must reach the goal at least as often as G, since it is the more sophisticated agent", "U 到达目标的次数一定不少于 G，因为它是更复杂的智能体"),
+      B("U can collect more reward and still reach the goal less often: its detours make runs longer, and more of them hit the step budget", "U 可能奖励更多，却更少到达目标：它绕路使回合更长，更多回合碰到步数上限"),
+      B("G must collect more reward, since shorter paths cost fewer −1 steps", "G 的奖励一定更多，因为更短的路径少付 −1"),
+      B("Slipping affects both equally, so their success counts must be equal", "打滑对两者影响相同，所以它们的成功次数一定相等"),
+    ],
+    answer: 1,
+    why: B(
+      "U's objective is expected utility, not the chance of arriving. Avoiding hazards means longer routes, and with slips a longer route takes even more steps, so some runs exhaust the budget. In the Intelligent Agent Lab's 30 partially observable grids at slip 0.4, U reaches the goal 26 times and G 27, while U's mean reward is higher (−64.2 against −77.8).",
+      "U 的目标是期望效用，而不是到达的概率。避开危险区意味着路线更长，而打滑会让长路线花更多步，所以有些回合用完了步数上限。在智能体实验室的 30 个部分可观测网格上、打滑概率 0.4 时，U 到达目标 26 次，G 27 次，而 U 的平均奖励更高（−64.2 对 −77.8）。",
+    ),
+    whyNot: B(
+      "Sophistication does not guarantee a better score on a measure the agent is not optimising. G's shorter paths save steps but walk through hazards, which cost 10 each, so its reward is lower. Slipping costs more on longer routes, so it does not affect both equally.",
+      "复杂并不保证在智能体没有优化的度量上得分更好。G 的路径更短、省了步数，却会穿过每次扣 10 的危险区，所以奖励更低。打滑在长路线上代价更大，所以对两者的影响并不相同。",
+    ),
+    assumption: B("Each agent is judged by a performance measure; reaching the goal and total reward are two different measures.", "每个智能体都按某个性能度量评判；到达目标与累计奖励是两个不同的度量。"),
+    misconception: B("A utility-maximising agent is better on every measure. It is best only on the utility it maximises, and only under its own model of the world.", "最大化效用的智能体在所有度量上都更好。它只在自己最大化的效用上最好，而且只是在它自己的世界模型之下。"),
   },
+
 
   /* ---------------- Variable elimination ---------------- */
   {

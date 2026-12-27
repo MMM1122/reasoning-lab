@@ -5,6 +5,7 @@ import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { AgentsLab } from "./AgentsLab";
+import { AgentBatch } from "./AgentBatch";
 
 export function AgentsPage() {
   const { t } = useT();
@@ -65,6 +66,8 @@ export function AgentsPage() {
       </Section>
       <Section id="experiment" title={t("D–E · Agent Environment", "D–E · 智能体环境")}>
         <AgentsLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Which architecture for which environment: 30 seeded grids", "哪种架构适合哪种环境：30 个带种子的网格")}</h3>
+        <AgentBatch />
         <Callout kind="example">{t("Experiments to try: (1) the default partially observable world: the reflex agent oscillates along the wall; (2) fully observable: the model-based agent knows where the goal is but its greedy rule traps it at the wall, while planning agents succeed; (3) turn on stochasticity and raise the hazard penalty: watch the utility-based agent keep further from hazards.", "可尝试：(1) 默认部分可观测世界：反射智能体沿墙来回摆动；(2) 完全可观测：基于模型的智能体知道目标在哪，但其贪心规则使它被困在墙边，而规划型智能体成功；(3) 打开随机性并提高危险惩罚：观察基于效用的智能体如何远离危险区。")}</Callout>
       </Section>
       <Section id="predict">

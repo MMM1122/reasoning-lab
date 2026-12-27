@@ -29,6 +29,7 @@ function bfsPathLength(m: GridMDP, start: [number, number]): number {
 }
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { solveTree } from "@/lib/algorithms/cspTree";
+import { agentBatch, BATCH_SEEDS } from "@/lib/algorithms/agents";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -158,6 +159,12 @@ describe("question bank", () => {
       expect(d).toEqual({ X: ["1"], Y: ["2"], Z: ["3"] });
       expect(Object.values(d).flat().length).toBe(ans("constraints-8"));
     });
+    it("agents-8: the numbers in the explanation are the lab's", () => {
+      const c = agentBatch({ fullyObservable: false, slip: 0.4 }, BATCH_SEEDS);
+      expect([c[3].successes, c[2].successes]).toEqual([26, 27]);
+      expect([c[3].meanReward.toFixed(1), c[2].meanReward.toFixed(1)]).toEqual(["-64.2", "-77.8"]);
+      expect(ans("agents-8")).toBe(1);
+    }, 60000);
     it("constraints-9: directed arc consistency at a root with two children", () => {
       const dom = ["1", "2", "3", "4"];
       const csp: CSP = { variables: ["A", "B", "C"], domains: { A: dom, B: dom, C: dom }, constraints: [

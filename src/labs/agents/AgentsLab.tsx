@@ -11,7 +11,7 @@ import { Explanation, Metric, Panel, Slider, Toggle } from "@/components/simulat
 import { takeReopen } from "@/store/notebook";
 import { useEasterEggs } from "@/store/eastereggs";
 
-const AGENT_NAMES: Record<AgentType, { en: string; zh: string }> = {
+export const AGENT_NAMES: Record<AgentType, { en: string; zh: string }> = {
   reflex: { en: "Simple Reflex", zh: "简单反射 (Simple Reflex)" },
   model: { en: "Model-Based", zh: "基于模型 (Model-Based)" },
   goal: { en: "Goal-Based", zh: "基于目标 (Goal-Based)" },

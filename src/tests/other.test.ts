@@ -8,7 +8,7 @@ import { mulberry32 } from "@/lib/random/rng";
 import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
-import { defaultAgentEnv, runAgent } from "@/lib/algorithms/agents";
+import { defaultAgentEnv, runAgent, randomAgentEnv, agentBatch, slipSweep, AGENT_TYPES, BATCH_RECORDED, BATCH_SEEDS, BATCH_SETTINGS } from "@/lib/algorithms/agents";
 
 describe("decision theory", () => {
   it("expected utility is computed correctly", () => {
@@ -53,6 +53,34 @@ describe("decision theory", () => {
     expect(evsiThreshold({ actions: ["A", "B"], states: ["s", "t"], probs: [0.5, 0.5], outcomes: [[10, 10], [0, 0]] })).toBeNull();
     expect(() => sampleInformation(DECISION_PRESETS.investment, 0.9, 0.9)).toThrow();
   });
+});
+
+describe("agents: batch comparison on seeded random grids", () => {
+  it("random grids keep start and goal apart with the goal reachable, and the batch matches the recorded counts", () => {
+    for (const s of BATCH_SEEDS) {
+      const env = randomAgentEnv(s);
+      expect(Math.abs(env.agent[0] - env.goal[0]) + Math.abs(env.agent[1] - env.goal[1])).toBeGreaterThanOrEqual(8);
+      expect(env.terrain[env.agent[0]][env.agent[1]]).toBe("free");
+      expect(JSON.stringify(randomAgentEnv(s))).toBe(JSON.stringify(env));
+    }
+    const rows = BATCH_SETTINGS.map((st) => ({ id: st.id, cells: agentBatch(st, BATCH_SEEDS) }));
+    for (const r of rows) expect(r.cells.map((c) => c.successes)).toEqual(BATCH_RECORDED[r.id]);
+    expect(rows.map((r) => r.cells.map((c) => c.meanReward.toFixed(1)).join(","))).toEqual(["-44.6,-37.8,-16.3,-10.7", "-77.2,-66.2,-40.7,-24.9", "-61.8,-55.1,-20.2,-15.8", "-89.9,-76.5,-50.4,-41.4"]);
+    // an episode that does not reach the goal always ends at the step budget
+    const env = { ...randomAgentEnv(1), fullyObservable: false };
+    const f = runAgent("reflex", env);
+    const last = f.at(-1)!;
+    if (!(last.pos[0] === last.goal[0] && last.pos[1] === last.goal[1])) expect(last.t).toBe(env.maxSteps);
+  }, 120000);
+  it("the slip sweep: every agent loses reward, utility ahead on reward, goal-based ahead on goals reached at 0.4", () => {
+    const pts = slipSweep();
+    expect(pts.map((p) => AGENT_TYPES.map((a) => p.successes[a]).join(","))).toEqual(["8,24,30,30", "8,23,30,30", "11,23,30,30", "9,16,30,30", "9,19,27,26"]);
+    expect(AGENT_TYPES.map((a) => pts.at(-1)!.successes[a])).toEqual(BATCH_RECORDED["slip-0.4"]);
+    for (const p of pts) expect(p.reward.utility).toBeGreaterThan(p.reward.goal);
+    for (const a of ["goal", "utility"] as const) for (let i = 1; i < pts.length; i++) expect(pts[i].reward[a]).toBeLessThan(pts[i - 1].reward[a]);
+    const at04 = agentBatch({ fullyObservable: false, slip: 0.4 }, BATCH_SEEDS);
+    expect([at04[2].meanSteps.toFixed(1), at04[3].meanSteps.toFixed(1), at04[3].meanReward.toFixed(1), at04[2].meanReward.toFixed(1)]).toEqual(["38.6", "42.5", "-64.2", "-77.8"]);
+  }, 120000);
 });
 
 describe("tree-structured CSPs and cutset conditioning", () => {

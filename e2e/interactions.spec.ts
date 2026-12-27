@@ -2919,6 +2919,20 @@ test("the maximisation-bias example compares Q-learning with Double Q-learning a
   await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
 });
 
+test("the Intelligent Agent Lab compares the four architectures on 30 seeded grids and against slip probability", async ({ page }) => {
+  await page.goto("/agents");
+  const lab = page.locator("[data-agent-batchlab]");
+  await lab.getByRole("button", { name: "Fewer than a third" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).nth(0).click();
+  await expect(lab.getByText(/^Correct\. Fewer than a third/)).toBeVisible();
+  await expect(lab.locator("[data-agent-batch]")).toHaveAttribute("data-agent-batch", "17/-44.6,25/-37.8,30/-16.3,30/-10.7|8/-77.2,24/-66.2,30/-40.7,30/-24.9|18/-61.8,24/-55.1,30/-20.2,30/-15.8|11/-89.9,23/-76.5,30/-50.4,30/-41.4", { timeout: 20000 });
+  await lab.getByRole("button", { name: "The goal-based agent" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).nth(1).click();
+  await expect(lab.getByText(/^Correct\. The goal-based agent/)).toBeVisible();
+  await expect(lab.locator("[data-agent-slip]")).toHaveAttribute("data-agent-slip", "8,24,30,30|8,23,30,30|11,23,30,30|9,16,30,30|9,19,27,26", { timeout: 20000 });
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Mean reward against slip probability");
+});
+
 test("the Constraint Satisfaction Lab solves tree-structured problems without backtracking and compares cutset conditioning", async ({ page }) => {
   await page.goto("/constraints");
   const tree = page.locator("[data-tree]");
