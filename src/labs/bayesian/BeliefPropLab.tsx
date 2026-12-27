@@ -51,9 +51,9 @@ export function BpExplorer({ initialCase = "burglary", initialStep }: { initialC
   return (
     <div className="space-y-2 border border-line p-3" data-bp={`${key}|${at}/${run.messages.length}|${beliefs.map((b) => (b === null ? "-" : f3(b))).join(",")}`}>
       <div className="flex flex-wrap items-end gap-3 text-xs">
-        <label className="flex flex-col gap-0.5">
+        <label className="flex min-w-0 max-w-full flex-col gap-0.5">
           <span className="font-mono text-muted">{t("network", "网络")}</span>
-          <select className={selectClass} value={key} onChange={(e) => (setKey(e.target.value), setStep(1))}>
+          <select className={`${selectClass} max-w-full`} value={key} onChange={(e) => (setKey(e.target.value), setStep(1))}>
             {BP_TREE_KEYS.map((k) => (
               <option key={k} value={k}>
                 {t(...CASE_NAMES[k])}
@@ -139,9 +139,9 @@ export function LoopyChart({ initialCase = "credit" }: { initialCase?: string })
   return (
     <div className="space-y-2 border border-line p-3" data-loopy={`${key}|${v}|${run.iterations}|${last.toFixed(4)}|${exact.toFixed(4)}`}>
       <div className="flex flex-wrap items-end gap-3 text-xs">
-        <label className="flex flex-col gap-0.5">
+        <label className="flex min-w-0 max-w-full flex-col gap-0.5">
           <span className="font-mono text-muted">{t("network", "网络")}</span>
-          <select className={selectClass} value={key} onChange={(e) => (setKey(e.target.value), setPick(null))}>
+          <select className={`${selectClass} max-w-full`} value={key} onChange={(e) => (setKey(e.target.value), setPick(null))}>
             {BP_LOOPY_KEYS.map((k) => (
               <option key={k} value={k}>
                 {t(...CASE_NAMES[k])}
@@ -149,9 +149,9 @@ export function LoopyChart({ initialCase = "credit" }: { initialCase?: string })
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-0.5">
+        <label className="flex min-w-0 max-w-full flex-col gap-0.5">
           <span className="font-mono text-muted">{t("variable", "变量")}</span>
-          <select className={selectClass} value={v} onChange={(e) => setPick(e.target.value)}>
+          <select className={`${selectClass} max-w-full`} value={v} onChange={(e) => setPick(e.target.value)}>
             {hidden.map((h) => (
               <option key={h} value={h}>
                 {h}

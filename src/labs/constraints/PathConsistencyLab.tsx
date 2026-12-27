@@ -36,9 +36,9 @@ export function PcExplorer({ initialProblem = "cycle5", initialStep }: { initial
   return (
     <div className="space-y-2 border border-line p-3" data-pc={`${key}|${at}/${run.revisions.length}|${sizes.join(",")}`}>
       <div className="flex flex-wrap items-end gap-3 text-xs">
-        <label className="flex flex-col gap-0.5">
+        <label className="flex min-w-0 max-w-full flex-col gap-0.5">
           <span className="font-mono text-muted">{t("problem", "问题")}</span>
-          <select className={selectClass} value={key} onChange={(e) => (setKey(e.target.value as PcProblem), setStep(1))}>
+          <select className={`${selectClass} max-w-full`} value={key} onChange={(e) => (setKey(e.target.value as PcProblem), setStep(1))}>
             {PC_PROBLEM_KEYS.map((k) => (
               <option key={k} value={k}>
                 {t(...NAMES[k])}

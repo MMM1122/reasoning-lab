@@ -52,6 +52,8 @@ function bfsPathLength(m: GridMDP, start: [number, number]): number {
   return -1;
 }
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
+import { implicationPath, litNode, parseTwoCnf, solveTwoSat } from "@/lib/algorithms/twoSat";
+import { satisfies } from "@/lib/algorithms/sat";
 import { solveTree } from "@/lib/algorithms/cspTree";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
@@ -940,6 +942,23 @@ describe("question bank", () => {
       const h = mStep(TRUE_HMM, { logLik: 0, gamma: [[0.5, 0.5]], transCounts: [[30, 3], [3, 34]], emitCounts: [[27, 3], [15, 25]] });
       expect(h.emit[1][1]).toBeCloseTo(ans("bayesian-36"), 12);
       expect(h.emit[1][0]).toBeCloseTo(0.375, 12);
+    });
+    it("logic-18: variables fixed in every model of a small 2-CNF formula", () => {
+      const p = parseTwoCnf("¬a ∨ b\n¬b ∨ c\n¬c ∨ ¬a\na ∨ d\n¬d ∨ e");
+      if ("error" in p) throw new Error(p.error);
+      const n = p.names.length;
+      const models: boolean[][] = [];
+      for (let k = 0; k < 1 << n; k++) {
+        const m = [false, ...Array.from({ length: n }, (_, i) => ((k >> i) & 1) === 1)];
+        if (satisfies(m, p.clauses)) models.push(m);
+      }
+      const fixed = p.names.filter((_, i) => models.every((m) => m[i + 1] === models[0][i + 1]));
+      expect(fixed).toEqual(["a", "d", "e"]);
+      expect(fixed.length).toBe(ans("logic-18"));
+      const r = solveTwoSat(n, p.clauses);
+      expect(r.sat).toBe(true);
+      expect(r.forced.map((l) => (l > 0 ? p.names[l - 1] : `¬${p.names[-l - 1]}`)).sort()).toEqual(["a", "¬d", "¬e"]);
+      expect(implicationPath(r.adj, litNode(1), litNode(-1))!.length - 1).toBe(3);
     });
     it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
       const r = solveMdpLp(presetMDP("discount"));

@@ -97,7 +97,7 @@ export function AndOrExplorer({ initialPreset = "corridor", initialStep }: { ini
       <div className="grid gap-3 md:grid-cols-2">
         <div className="font-mono text-[11px]">
           <div className="text-muted">{t(`depth-first AND-OR search, step ${at} of ${r.events.length}`, `深度优先与或搜索，第 ${at} 步，共 ${r.events.length} 步`)}</div>
-          <ul className="max-h-64 overflow-y-auto">
+          <ul className="max-h-64 overflow-y-auto" tabIndex={0} aria-label={t("search trace", "搜索轨迹")}>
             {shown.slice(-14).map((e, k) => (
               <li key={k} className={`flex gap-2 ${e.kind === "loop" || e.kind === "fail" ? "text-err" : e.kind === "goal" || e.kind === "ok" ? "text-accent" : ""}`}>
                 <span className="w-6 shrink-0 text-right text-muted">{shown.length - Math.min(14, shown.length) + k + 1}</span>

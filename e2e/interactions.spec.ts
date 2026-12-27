@@ -4876,3 +4876,25 @@ test("the Bayesian Lab learns the machine's HMM with Baum–Welch", async ({ pag
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-bw-table]")).toHaveAttribute("data-bw-table", /^50near:158\/-27\.058 .* 200identical:2\/-109\.05 .* 1000random1:1000\/-612\.529 .* 1000identical:2\/-612\.549$/);
 });
+
+test("the Logic Lab solves 2-SAT through the implication graph", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const lab = page.locator("[data-twosat-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-twosat]");
+  await expect(ex).toHaveAttribute("data-twosat", "4|4|sat|8|16|0111");
+  await ex.getByRole("combobox").selectOption("cycle");
+  await expect(ex).toHaveAttribute("data-twosat", "2|4|unsat|1|12|a");
+  await expect(ex.getByText("a → b → ¬a shows a cannot be true")).toBeVisible();
+  await ex.getByRole("combobox").selectOption("schedule");
+  await expect(ex).toHaveAttribute("data-twosat", "4|6|sat|4|20|1101");
+  await ex.getByRole("textbox", { name: "2-CNF formula, one clause per line" }).fill("a ∨ b\n¬a");
+  await expect(ex).toHaveAttribute("data-twosat", "2|2|sat|4|7|01");
+  await ex.getByRole("textbox", { name: "2-CNF formula, one clause per line" }).fill("a ∨ b ∨ c");
+  await expect(lab.locator("[data-twosat]")).toHaveAttribute("data-twosat", "error");
+  await lab.getByRole("button", { name: "a must be false in every model", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-twosat-table]")).toHaveAttribute("data-twosat-table", "0.5:50/600/52 0.8:50/720/54 1:48/800/54 1.2:35/880/48 1.5:3/1000/18 2:0/1200/2");
+});

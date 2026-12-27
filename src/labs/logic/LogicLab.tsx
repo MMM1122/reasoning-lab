@@ -10,6 +10,7 @@ import { useT } from "@/hooks/useT";
 import { ResolutionLab } from "./ResolutionLab";
 import { PhaseTransition } from "./PhaseTransition";
 import { WalkSat } from "./WalkSat";
+import { TwoSatLab } from "./TwoSatLab";
 import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
@@ -337,6 +338,7 @@ export function LogicTabs() {
             <DpllLab />
             <PhaseTransition />
             <WalkSat />
+            <TwoSatLab />
           </div>
         ) : tab === "res" ? <ResolutionLab /> : tab === "fol" ? <FolLab /> : tab === "diag" ? (
           <div className="space-y-6">

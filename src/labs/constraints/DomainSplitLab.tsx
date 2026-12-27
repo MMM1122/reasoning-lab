@@ -81,7 +81,7 @@ export function SplitExplorer({ initialProblem = "queens4", initialStep }: { ini
           </tbody>
         </table>
       </div>
-      <div className="max-h-56 overflow-auto border border-line p-2 font-mono text-[11px] leading-5" aria-label={t("split tree so far", "到目前为止的分裂树")}>
+      <div className="max-h-56 overflow-auto border border-line p-2 font-mono text-[11px] leading-5" tabIndex={0} role="region" aria-label={t("split tree so far", "到目前为止的分裂树")}>
         {shown.map((n) => (
           <div key={n.id} style={{ paddingLeft: `${n.depth * 1.1}rem` }} className={n.id === node.id ? "text-accent" : n.status === "fail" ? "text-err" : n.status === "solution" ? "text-solution" : ""}>
             {n.id + 1}. {n.split ? `${n.split.variable} ∈ {${n.split.half.join(",")}}` : t("root", "根")} → {n.status === "fail" ? t("empty domain", "定义域为空") : n.status === "solution" ? t("solution", "解") : t(`split ${n.splitVar}`, `分裂 ${n.splitVar}`)}

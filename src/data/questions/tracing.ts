@@ -3091,5 +3091,27 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The ratio needs the environment's transition probabilities. It does not: they appear in both the π and b probabilities of the episode and cancel, leaving only the policies' action probabilities.", "比率需要环境的转移概率。实际上不需要：它们同时出现在回合在 π 和 b 下的概率中并相互抵消，只剩下策略的动作概率。"),
   },
 
+  {
+    id: "logic-18",
+    module: "logic",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "A 2-CNF formula over a, b, c, d, e has the clauses (¬a ∨ b), (¬b ∨ c), (¬c ∨ ¬a), (a ∨ d) and (¬d ∨ e). Follow arrows in its implication graph. How many of the five variables take the same value in every model?",
+      "一个关于 a、b、c、d、e 的 2-CNF 公式有子句 (¬a ∨ b)、(¬b ∨ c)、(¬c ∨ ¬a)、(a ∨ d) 和 (¬d ∨ e)。沿它的蕴涵图中的箭头走。五个变量中有几个在每个模型中取值都相同？",
+    ),
+    answer: 3,
+    why: B(
+      "The first three clauses give the arrows a → b, b → c and c → ¬a, so a reaches ¬a: making a true forces a false, and a is false in every model. Then (a ∨ d) gives ¬a → d and (¬d ∨ e) gives d → e, so d and e are forced true. There is no path from ¬a back to a, so the formula is satisfiable. With a false, only (¬b ∨ c) still constrains b and c, which allows b = c = false, b false with c true, and both true; neither is fixed. That leaves a, d and e: 3.",
+      "前三个子句给出箭头 a → b、b → c 和 c → ¬a，所以 a 能到达 ¬a：令 a 为真会迫使 a 为假，所以 a 在每个模型中都为假。接着 (a ∨ d) 给出 ¬a → d，(¬d ∨ e) 给出 d → e，所以 d 和 e 被迫为真。没有从 ¬a 回到 a 的路径，所以公式可满足。a 为假后，只有 (¬b ∨ c) 仍约束 b 和 c，它允许 b = c = 假、b 假 c 真、两者都真；两者都不固定。剩下 a、d 和 e：3 个。",
+    ),
+    whyNot: B(
+      "1 stops at a and forgets that a false then pushes along ¬a → d → e. 5 assumes the path a → b → c also fixes b and c, but it only says what happens if a were true, which it is not. 0 reads the path a ⇝ ¬a as a contradiction that makes the formula unsatisfiable; that needs a path back from ¬a to a as well.",
+      "1 停在 a，忘了 a 为假后还会沿 ¬a → d → e 推下去。5 以为路径 a → b → c 也固定了 b 和 c，但它只说明 a 为真时会怎样，而 a 并不为真。0 把路径 a ⇝ ¬a 当成让公式不可满足的矛盾；那还需要一条从 ¬a 回到 a 的路径。",
+    ),
+    assumption: B("Each clause (x ∨ y) is read as the two implications ¬x → y and ¬y → x, and a literal that reaches its own negation must be false.", "每个子句 (x ∨ y) 读作两条蕴涵 ¬x → y 和 ¬y → x，能到达自己否定的文字必须为假。"),
+    misconception: B("A path from a literal to its negation means the formula is unsatisfiable. It only fixes that literal false; unsatisfiability needs the paths in both directions, a and ¬a in one strongly connected component.", "从一个文字到其否定的路径意味着公式不可满足。实际上它只把这个文字固定为假；不可满足需要两个方向的路径，即 a 与 ¬a 在同一个强连通分量中。"),
+  },
 
 ];

@@ -14,6 +14,7 @@ import { DiagnosisExplorer, DiagnosisLab, DiagnosisTable } from "@/labs/logic/Di
 import { DIAGNOSIS_CASES } from "@/lib/algorithms/diagnosis";
 import { NafExplorer, NafLab, NafTable } from "@/labs/logic/NafLab";
 import { AbductionExplorer, AbductionLab, AbductionTable } from "@/labs/logic/AbductionLab";
+import { TwoSatExplorer, TwoSatLab, TwoSatTable, TWOSAT_PRESETS } from "@/labs/logic/TwoSatLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -147,5 +148,20 @@ describe("abduction in Chinese mode", () => {
     const table = visible(createElement(AbductionTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("没有损坏");
+  });
+});
+
+describe("2-SAT through the implication graph in Chinese mode", () => {
+  it("the lab, every example and the table leave no English outside variable names and algorithm names", () => {
+    // the presets' variable names, and the names Tarjan, DPLL, CNF and SAT
+    const keep = new Set(["a", "b", "c", "d", "x", "p", "q", "r", "s", "mon", "tue", "ann", "bob", "Tarjan", "DPLL", "CNF", "SAT", "n", "m"]);
+    const intro = visible(createElement(TwoSatLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("强连通分量（strongly connected component）");
+    for (const p of TWOSAT_PRESETS) expect(leftovers(visible(createElement(TwoSatExplorer, { initialText: p.text })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(TwoSatExplorer, { initialText: "a ∨ b ∨ c" })), keep)).toEqual([]);
+    const table = visible(createElement(TwoSatTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("答案一致");
   });
 });
