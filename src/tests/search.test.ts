@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId, bfsGenerated, iddfsGenerated } from "@/lib/algorithms/search";
+import { analyzeHeuristic, emptyGrid, gridHeuristic, gridToGraph, runSearch, trueCostToGoal, type SearchGraph, cellId, bfsGenerated, iddfsGenerated, frontierGrowth, uniformTree } from "@/lib/algorithms/search";
 import { GRAPH_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
 
@@ -65,7 +65,7 @@ describe("search", () => {
   });
   it("reports failure for an unreachable goal", () => {
     const g: SearchGraph = { nodes: [N("S"), N("A"), N("G")], edges: [{ from: "S", to: "A", cost: 1 }] };
-    for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar", "iddfs"] as const) {
+    for (const algorithm of ["bfs", "dfs", "ucs", "greedy", "astar", "iddfs", "idastar"] as const) {
       expect(last(runSearch({ graph: g, start: "S", goal: "G", heuristic: {}, mode: "graph", algorithm })).state.status).toBe("failed");
     }
   });
@@ -146,6 +146,55 @@ describe("search", () => {
     expect(iddfsGenerated(10, 5)).toBe(123456);
     expect(Math.round(100 * (iddfsGenerated(10, 5) / bfsGenerated(10, 5) - 1))).toBe(11);
     expect(iddfsGenerated(2, 0)).toBe(1);
+  });
+  it("IDA* returns a cheapest path with admissible heuristics, like UCS, on the presets and on random graphs", () => {
+    const cases: { graph: SearchGraph; start: string; goal: string }[] = GRAPH_PRESETS.map((p) => ({ graph: p.graph, start: p.start, goal: p.goal }));
+    const rng = mulberry32(91);
+    for (let k = 0; k < 30; k++) {
+      const n = 6 + Math.floor(rng() * 5);
+      const nodes = Array.from({ length: n }, (_, i) => N(`n${i}`));
+      const es: SearchGraph["edges"] = [];
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (rng() < 0.35) es.push({ from: `n${i}`, to: `n${j}`, cost: 1 + Math.floor(rng() * 4) });
+      cases.push({ graph: { nodes, edges: es }, start: "n0", goal: `n${n - 1}` });
+    }
+    let found = 0;
+    for (const c of cases) {
+      const ucs = last(runSearch({ ...c, heuristic: {}, mode: "graph", algorithm: "ucs", maxExpansions: 50_000 })).state;
+      const perfect = trueCostToGoal(c.graph, c.goal);
+      for (const heuristic of [{}, perfect]) {
+        const ida = last(runSearch({ ...c, heuristic, mode: "graph", algorithm: "idastar", maxExpansions: 50_000 })).state;
+        expect(ida.status).toBe(ucs.status);
+        expect(ida.solutionCost).toBe(ucs.solutionCost);
+      }
+      if (ucs.status === "found") {
+        found++;
+        // with the perfect heuristic the first bound is already the optimal cost: one pass
+        const frames = runSearch({ ...c, heuristic: perfect, mode: "graph", algorithm: "idastar", maxExpansions: 50_000 });
+        expect(new Set(frames.map((f) => f.state.fBound)).size).toBe(1);
+      }
+    }
+    expect(found).toBeGreaterThan(15);
+  });
+  it("IDA* raises its bound to the smallest f that went over it, and can be wrong with an inadmissible heuristic", () => {
+    const fr = runSearch({ ...base, algorithm: "idastar", heuristic: { S: 0, A: 0, B: 0, C: 0, G: 0 } });
+    // with h = 0 the bounds are the distinct path costs reached in order: 0, 1, 2, 3
+    expect([...new Set(fr.map((f) => f.state.fBound))]).toEqual([0, 1, 2, 3]);
+    expect(last(fr).state.solutionCost).toBe(3);
+    expect(fr.every((f) => f.metrics.fBound === f.state.fBound)).toBe(true);
+    // h(B) = 50 hides the cheap route: IDA* returns the 20-cost path
+    const bad = last(runSearch({ ...base, algorithm: "idastar", heuristic: { S: 0, A: 0, B: 50, C: 0, G: 0 } })).state;
+    expect(bad.solutionCost).toBe(20);
+  });
+  it("frontier growth on binary trees: BFS's frontier doubles with depth, DFS and iterative deepening grow by one", () => {
+    const rows = frontierGrowth(2, 8);
+    expect(rows.map((r) => r.bfs)).toEqual([2, 4, 8, 16, 32, 64, 128, 256]);
+    expect(rows.map((r) => r.dfs)).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(rows.map((r) => r.iddfs)).toEqual(rows.map((r) => r.dfs));
+    // BFS generates every node once; iterative deepening regenerates each level in every later pass
+    expect(rows.map((r) => r.bfsGenerated)).toEqual(rows.map((r) => 2 ** (r.depth + 1) - 1));
+    expect(rows.map((r) => r.iddfsGenerated)).toEqual(rows.map((r) => Array.from({ length: r.depth + 1 }, (_, L) => 2 ** (L + 1) - 1).reduce((a, b) => a + b, 0)));
+    expect(rows.map((r) => r.iddfsGenerated)).toEqual(rows.map((r) => iddfsGenerated(2, r.depth)));
+    expect(uniformTree(3, 2).nodes).toHaveLength(13);
   });
   it("playback frames are immutable snapshots", () => {
     const frames = runSearch({ ...base, algorithm: "ucs" });

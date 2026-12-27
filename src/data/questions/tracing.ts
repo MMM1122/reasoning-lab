@@ -85,6 +85,33 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Goal test when a path is popped; a path at the depth limit is not expanded.", "路径弹出时做目标测试；位于深度限制处的路径不扩展。"),
     misconception: B("Iterative deepening always expands more nodes than BFS. It repeats the shallow levels, but its last iteration can stop before it finishes the goal's level.", "迭代加深总是比 BFS 扩展更多节点。它会重复浅层，但最后一次迭代可能在走完目标所在层之前就停下。"),
   },
+  {
+    id: "search-14",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing", "comparison"],
+    prompt: B(
+      `${G1.en} IDA* starts with the bound h(S) on f = g + h, does not expand a path whose f is over the bound, and then restarts with the smallest f that went over it. Neighbours are pushed so the first-listed one is expanded first. Which bounds does it use, and how many expansions in all, before it returns S–B–C–G?`,
+      `${G1.zh} IDA* 以 h(S) 作为 f = g + h 的初始界限，不扩展 f 超过界限的路径，然后用超过界限的最小 f 重新开始。压入邻居时让先列出的邻居先被扩展。在返回 S–B–C–G 之前，它用了哪些界限，一共扩展多少次？`,
+    ),
+    options: [
+      B("Bounds 5 then 6; 4 expansions (S, then S, B, C)", "界限 5 然后 6；4 次扩展（S，然后 S、B、C）"),
+      B("Bounds 5, 6 then 7; 6 expansions", "界限 5、6 然后 7；6 次扩展"),
+      B("A single bound of 6; 3 expansions (S, B, C)", "单一界限 6；3 次扩展（S、B、C）"),
+      B("Bounds 5 then 7; 5 expansions", "界限 5 然后 7；5 次扩展"),
+    ],
+    answer: 0,
+    why: B(
+      "Pass 1, bound h(S) = 5: S (f = 5) is expanded, pushing B (f = 2 + 4 = 6) and A (f = 1 + 6 = 7) with A on top; both are over 5, and the smallest f over the bound is 6. Pass 2, bound 6: S is expanded again; A (f = 7) is over; B (f = 6) is expanded, pushing C (f = 3 + 3 = 6); C is expanded, pushing G (f = 6 + 0 = 6) and A (f = 7 + 6 = 13); A is over, and G is popped within the bound as the goal, at cost 6. That is 4 expansions, one more than A*'s 3, because S is expanded once in each pass.",
+      "第 1 轮，界限 h(S) = 5：扩展 S（f = 5），压入 B（f = 2 + 4 = 6）和 A（f = 1 + 6 = 7），A 在栈顶；两者都超过 5，超过界限的最小 f 为 6。第 2 轮，界限 6：再次扩展 S；A（f = 7）超过界限；扩展 B（f = 6），压入 C（f = 3 + 3 = 6）；扩展 C，压入 G（f = 6 + 0 = 6）和 A（f = 7 + 6 = 13）；A 超过界限，G 在界限内被弹出，是目标，代价为 6。共 4 次扩展，比 A* 的 3 次多一次，因为每一轮都要扩展一次 S。",
+    ),
+    whyNot: B(
+      "A third bound of 7 is never needed: the goal is found within 6. A single bound of 6 would skip the first pass, but IDA* starts from h(S) = 5, not from the answer. Bounds 5 then 7 would take the largest f over the bound instead of the smallest, which can overshoot the optimal cost.",
+      "永远不需要第三个界限 7：在 6 之内就找到了目标。单一界限 6 会跳过第一轮，但 IDA* 从 h(S) = 5 开始，而不是从答案开始。界限 5 然后 7 是取了超过界限的最大 f 而不是最小 f，那样可能越过最优代价。",
+    ),
+    assumption: B("Each new bound is the smallest f that went over the old one, so with an admissible h no cheaper goal is skipped.", "每个新界限都是超过旧界限的最小 f，因此在 h 可采纳时不会跳过更便宜的目标。"),
+    misconception: B("IDA* does exactly the work of A*. It repeats the shallow part of each pass, in exchange for a frontier no bigger than DFS's.", "IDA* 的工作量和 A* 完全一样。它会重复每一轮的浅层部分，换来不超过 DFS 的前沿。"),
+  },
 
   /* ---------------- CSP ---------------- */
   {

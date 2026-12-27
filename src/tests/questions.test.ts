@@ -82,7 +82,7 @@ describe("question bank", () => {
     const nodes = (ids: string[]) => ids.map((id) => ({ id, x: 0, y: 0 }));
     const g1 = { nodes: nodes(["S", "A", "B", "C", "G"]), edges: edges([["S", "A", 1], ["S", "B", 2], ["A", "C", 4], ["B", "C", 1], ["C", "G", 3], ["A", "G", 8]]) };
     const h1 = { S: 5, A: 6, B: 4, C: 3, G: 0 };
-    const run = (algorithm: "astar" | "ucs" | "greedy" | "iddfs" | "bfs", graph = g1, heuristic: Record<string, number> = h1) => runSearch({ graph, start: "S", goal: "G", algorithm, heuristic, mode: "graph" });
+    const run = (algorithm: "astar" | "ucs" | "greedy" | "iddfs" | "bfs" | "idastar", graph = g1, heuristic: Record<string, number> = h1) => runSearch({ graph, start: "S", goal: "G", algorithm, heuristic, mode: "graph" });
     const expansionOrder = (frames: ReturnType<typeof run>) => {
       const out: string[] = [];
       let last = 0;
@@ -107,6 +107,15 @@ describe("question bank", () => {
       expect(expansionOrder(bfs).join(", ")).toBe("S, A, B, C");
       expect([id.at(-1)!.state.solution, id.at(-1)!.state.solutionCost]).toEqual([["S", "A", "G"], 9]);
       expect(bfs.at(-1)!.state.solution).toEqual(["S", "A", "G"]);
+    });
+    it("search-14: IDA*'s bounds and expansions against A*", () => {
+      const ida = run("idastar"), a = run("astar");
+      expect([...new Set(ida.map((f) => f.state.fBound))]).toEqual([5, 6]);
+      expect(expansionOrder(ida).join(", ")).toBe("S, S, B, C");
+      expect(expansionOrder(a).length).toBe(3);
+      expect([ida.at(-1)!.state.solution, ida.at(-1)!.state.solutionCost]).toEqual([["S", "B", "C", "G"], 6]);
+      const q = QUESTIONS.find((x) => x.id === "search-14")!;
+      expect(q.options![q.answer as number].en).toBe(`Bounds 5 then 6; ${ida.at(-1)!.state.expanded} expansions (S, then S, B, C)`);
     });
     it("search-12: greedy returns the expensive path", () => {
       const g = { nodes: nodes(["S", "A", "B", "G"]), edges: edges([["S", "A", 1], ["A", "G", 10], ["S", "B", 3], ["B", "G", 3]]) };

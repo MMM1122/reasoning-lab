@@ -27,6 +27,14 @@ test("search lab: playback runs to the end, steps back and resets", async ({ pag
   await page.getByRole("button", { name: "Run to end" }).first().click();
   await expect(page.getByText("depth limit", { exact: true })).toBeVisible();
   await expect(page.locator("[data-iddfs-overhead]")).toHaveAttribute("data-iddfs-overhead", "123456|111111");
+  await expect(page.locator("[data-frontier-growth]")).toHaveAttribute("data-frontier-growth", /^1:2\/2\/2\|.*\|8:256\/9\/9$/);
+  await expect(page.locator("[data-frontier-growth-table] tbody tr")).toHaveCount(8);
+
+  // IDA* shows its f bound
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("idastar");
+  await expect(page.getByText("IDA* (bound on f, goal test on pop)")).toBeVisible();
+  await page.getByRole("button", { name: "Run to end" }).first().click();
+  await expect(page.getByText("f bound", { exact: true })).toBeVisible();
 });
 
 test("saved experiment can be reopened from the notebook with the same configuration", async ({ page }) => {

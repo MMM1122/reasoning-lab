@@ -4,7 +4,7 @@
  */
 import type { SimulationFrame } from "@/lib/simulation/types";
 
-export type SearchAlgorithm = "bfs" | "dfs" | "ucs" | "greedy" | "astar" | "iddfs";
+export type SearchAlgorithm = "bfs" | "dfs" | "ucs" | "greedy" | "astar" | "iddfs" | "idastar";
 export type SearchMode = "graph" | "tree";
 
 export interface GraphNode {
@@ -63,6 +63,8 @@ export interface SearchState {
   justAdded: string[];
   /** iterative deepening only: the current depth limit (edges from the start) */
   depthLimit?: number;
+  /** IDA* only: the current bound on f = g + h */
+  fBound?: number;
 }
 
 export const SEARCH_PSEUDOCODE = [
@@ -90,6 +92,20 @@ export const IDDFS_PSEUDOCODE = [
   "        for each neighbor m of n (graph search: not already on path):",
   "            frontier.push(⟨path, m⟩)",
   "    if not cut: return failure        // nothing lies deeper",
+];
+
+/** IDA*: depth-first search bounded by f = g + h, restarted with the smallest f that went over the bound. */
+export const IDASTAR_PSEUDOCODE = [
+  "bound ← h(start)",
+  "loop:  frontier ← { ⟨start⟩ };  next ← ∞",
+  "    while frontier is not empty:",
+  "        path ← frontier.pop()          // newest first (LIFO)",
+  "        n ← last node of path;  f ← g(path) + h(n)",
+  "        if f > bound: next ← min(next, f); continue",
+  "        if n is a goal: return path",
+  "        for each neighbor m of n (graph search: not already on path):",
+  "            frontier.push(⟨path, m⟩)",
+  "    if next = ∞: return failure;  bound ← next",
 ];
 
 export function neighbors(graph: SearchGraph, id: string): { to: string; cost: number }[] {
@@ -121,7 +137,7 @@ function popIndex(alg: SearchAlgorithm, frontier: FrontierEntry[]): number {
     for (let i = 1; i < frontier.length; i++) if (frontier[i].order < frontier[best].order) best = i;
     return best;
   }
-  if (alg === "dfs" || alg === "iddfs") {
+  if (alg === "dfs" || alg === "iddfs" || alg === "idastar") {
     let best = 0;
     for (let i = 1; i < frontier.length; i++) if (frontier[i].order > frontier[best].order) best = i;
     return best;
@@ -139,12 +155,13 @@ function popIndex(alg: SearchAlgorithm, frontier: FrontierEntry[]): number {
 export function displayFrontier(alg: SearchAlgorithm, frontier: FrontierEntry[]): FrontierEntry[] {
   const f = frontier.slice();
   if (alg === "bfs") return f.sort((a, b) => a.order - b.order);
-  if (alg === "dfs" || alg === "iddfs") return f.sort((a, b) => b.order - a.order);
+  if (alg === "dfs" || alg === "iddfs" || alg === "idastar") return f.sort((a, b) => b.order - a.order);
   return f.sort((a, b) => priority(alg, a) - priority(alg, b) || a.order - b.order);
 }
 
 export function runSearch(cfg: SearchConfig): SimulationFrame<SearchState>[] {
   if (cfg.algorithm === "iddfs") return runIterativeDeepening(cfg);
+  if (cfg.algorithm === "idastar") return runIdaStar(cfg);
   const { graph, start, goal, algorithm, heuristic, mode } = cfg;
   const maxExp = cfg.maxExpansions ?? 400;
   const reopen = cfg.allowReopen ?? (algorithm === "astar" || algorithm === "ucs");
@@ -370,6 +387,137 @@ function runIterativeDeepening(cfg: SearchConfig): SimulationFrame<SearchState>[
     push(8, added.length ? `Expand ${cur.node}: add ${added.map((a) => `${a.node}(g=${fmt(a.g)})`).join(", ")}.` : `Expand ${cur.node}: no new paths to add.`);
   }
   return frames;
+}
+
+/**
+ * IDA*: depth-first search that does not expand a path whose f = g + h is over the bound. The bound starts at h(start)
+ * and, after each pass, becomes the smallest f that went over it, so with an admissible h the first goal popped within
+ * the bound is a cheapest one. Like iterative deepening, graph mode prunes only cycles on the current path, and
+ * expansions add up across passes.
+ */
+function runIdaStar(cfg: SearchConfig): SimulationFrame<SearchState>[] {
+  const { graph, start, goal, heuristic, mode } = cfg;
+  const maxExp = cfg.maxExpansions ?? 400;
+  const h = (n: string) => heuristic[n] ?? 0;
+  const frames: SimulationFrame<SearchState>[] = [];
+  let order = 0;
+  const entry = (node: string, path: string[], g: number): FrontierEntry => ({ node, path, g, h: h(node), f: g + h(node), order: order++ });
+  let bound = h(start);
+  let next = Infinity;
+  let state: SearchState = {
+    frontier: [entry(start, [start], 0)],
+    explored: {},
+    current: null,
+    parents: { [start]: null },
+    expanded: 0,
+    maxFrontier: 1,
+    reopened: 0,
+    generated: 1,
+    status: "running",
+    solution: null,
+    solutionCost: null,
+    justAdded: [start],
+    fBound: bound,
+  };
+  const push = (activeLine: number, explanation: string) => {
+    frames.push({
+      step: frames.length,
+      state,
+      activeLine,
+      explanation,
+      metrics: { expanded: state.expanded, frontier: state.frontier.length, maxFrontier: state.maxFrontier, generated: state.generated, reopened: 0, fBound: bound },
+    });
+  };
+  push(1, `f bound ${fmt(bound)} = h(${start}): initialize frontier with the start node ${start}.`);
+
+  while (true) {
+    if (state.frontier.length === 0) {
+      if (next === Infinity) {
+        state = { ...state, current: null, status: "failed", justAdded: [] };
+        push(9, `No path went over the f bound ${fmt(bound)} and the goal was not reached. No solution exists.`);
+        break;
+      }
+      const old = bound;
+      bound = next;
+      next = Infinity;
+      state = { ...state, frontier: [entry(start, [start], 0)], explored: {}, current: null, parents: { [start]: null }, generated: state.generated + 1, justAdded: [start], fBound: bound };
+      push(9, `The smallest f over the bound ${fmt(old)} was ${fmt(bound)}. Restart from ${start} with f bound ${fmt(bound)}.`);
+      continue;
+    }
+    if (state.expanded >= maxExp) {
+      state = { ...state, status: "limit", justAdded: [] };
+      push(2, `Expansion budget of ${maxExp} reached. The search was stopped (it may never terminate).`);
+      break;
+    }
+    const idx = popIndex("idastar", state.frontier);
+    const cur = state.frontier[idx];
+    const frontier = state.frontier.filter((_, i) => i !== idx);
+    state = { ...state, frontier, current: cur, justAdded: [] };
+    push(4, `Pop path ending at ${cur.node}: newest entry (LIFO stack), f = g + h = ${fmt(cur.g)} + ${fmt(cur.h)} = ${fmt(cur.f)}, bound ${fmt(bound)}.`);
+
+    if (cur.f > bound + 1e-12) {
+      next = Math.min(next, cur.f);
+      push(5, `${cur.node} has f = ${fmt(cur.f)} > bound ${fmt(bound)}: do not expand it (smallest f over the bound so far: ${fmt(next)}).`);
+      continue;
+    }
+    if (cur.node === goal) {
+      state = { ...state, status: "found", solution: cur.path, solutionCost: cur.g };
+      push(6, `${cur.node} is the goal. Return path ${cur.path.join(" → ")} with cost ${fmt(cur.g)}.`);
+      break;
+    }
+    const added = neighbors(graph, cur.node)
+      .filter(({ to }) => mode === "tree" || !cur.path.includes(to))
+      .reverse()
+      .map(({ to, cost }) => entry(to, [...cur.path, to], cur.g + cost));
+    const parents = { ...state.parents };
+    for (const a of added) parents[a.node] = cur.node;
+    const newFrontier = [...frontier, ...added];
+    state = {
+      ...state,
+      explored: { ...state.explored, [cur.node]: cur.g },
+      parents,
+      frontier: newFrontier,
+      expanded: state.expanded + 1,
+      generated: state.generated + added.length,
+      maxFrontier: Math.max(state.maxFrontier, newFrontier.length),
+      justAdded: added.map((a) => a.node),
+    };
+    push(8, added.length ? `Expand ${cur.node}: add ${added.map((a) => `${a.node}(g=${fmt(a.g)}, h=${fmt(a.h)})`).join(", ")}.` : `Expand ${cur.node}: no new paths to add.`);
+  }
+  return frames;
+}
+
+/** A complete tree with branching factor b and depth d, edges pointing away from the root t0, children in order. */
+export function uniformTree(b: number, d: number): SearchGraph {
+  const n = (b ** (d + 1) - 1) / (b - 1);
+  const nodes = Array.from({ length: n }, (_, i) => ({ id: `t${i}`, x: 0, y: 0 }));
+  const edges = Array.from({ length: n - 1 }, (_, i) => ({ from: `t${Math.floor(i / b)}`, to: `t${i + 1}`, cost: 1 }));
+  return { nodes, edges, directed: true };
+}
+
+export interface GrowthRow {
+  depth: number;
+  bfs: number;
+  dfs: number;
+  iddfs: number;
+  bfsGenerated: number;
+  dfsGenerated: number;
+  iddfsGenerated: number;
+}
+
+/**
+ * Largest frontier and nodes generated (pushed onto the frontier, the start once per pass) by BFS, DFS and iterative deepening on complete trees of branching factor b, depth
+ * 1 to maxDepth, with the goal at the last leaf (the worst case for all three), measured by running each search.
+ */
+export function frontierGrowth(b = 2, maxDepth = 8): GrowthRow[] {
+  return Array.from({ length: maxDepth }, (_, k) => {
+    const depth = k + 1;
+    const graph = uniformTree(b, depth);
+    const goal = graph.nodes[graph.nodes.length - 1].id;
+    const run = (algorithm: SearchAlgorithm) => runSearch({ graph, start: "t0", goal, algorithm, heuristic: {}, mode: "graph", maxExpansions: 100_000 }).at(-1)!.state;
+    const [bfs, dfs, id] = (["bfs", "dfs", "iddfs"] as const).map(run);
+    return { depth, bfs: bfs.maxFrontier, dfs: dfs.maxFrontier, iddfs: id.maxFrontier, bfsGenerated: bfs.generated, dfsGenerated: dfs.generated, iddfsGenerated: id.generated };
+  });
 }
 
 /** Nodes generated by BFS on a uniform tree with branching factor b down to depth d (the start counts once). */

@@ -16,6 +16,7 @@ import {
   runSearch,
   SEARCH_PSEUDOCODE,
   IDDFS_PSEUDOCODE,
+  IDASTAR_PSEUDOCODE,
   trueCostToGoal,
   type Cell,
   type GridHeuristic,
@@ -36,7 +37,7 @@ import { toCSV } from "@/lib/statistics/stats";
 import { download } from "@/lib/persistence/download";
 import { clamp, freeSpot, keyAction, moveCursor } from "@/components/visualization/keyboard";
 
-const SHORT_NAMES: Record<SearchAlgorithm, string> = { bfs: "BFS", dfs: "DFS", ucs: "UCS", greedy: "Greedy", astar: "A*", iddfs: "IDDFS" };
+const SHORT_NAMES: Record<SearchAlgorithm, string> = { bfs: "BFS", dfs: "DFS", ucs: "UCS", greedy: "Greedy", astar: "A*", iddfs: "IDDFS", idastar: "IDA*" };
 export const ALGO_NAMES: Record<SearchAlgorithm, { en: string; zh: string }> = {
   bfs: { en: "Breadth-First (BFS)", zh: "广度优先 (BFS)" },
   dfs: { en: "Depth-First (DFS)", zh: "深度优先 (DFS)" },
@@ -44,6 +45,7 @@ export const ALGO_NAMES: Record<SearchAlgorithm, { en: string; zh: string }> = {
   greedy: { en: "Greedy Best-First", zh: "贪婪最佳优先 (Greedy)" },
   astar: { en: "A*", zh: "A* 搜索" },
   iddfs: { en: "Iterative Deepening (IDDFS)", zh: "迭代加深 (IDDFS)" },
+  idastar: { en: "Iterative Deepening A* (IDA*)", zh: "迭代加深 A* (IDA*)" },
 };
 const ALGOS = Object.keys(ALGO_NAMES) as SearchAlgorithm[];
 
@@ -485,7 +487,7 @@ export function SearchLab() {
 
   const selNode = selected?.kind === "node" ? cfg.graph.nodes.find((n) => n.id === selected.id) : null;
   const selEdge = selected?.kind === "edge" ? cfg.graph.edges.find((e) => `${e.from}|${e.to}` === selected.id) : null;
-  const showH = cfg.algorithm === "astar" || cfg.algorithm === "greedy" || cfg.compareWith === "astar" || cfg.compareWith === "greedy";
+  const showH = [cfg.algorithm, cfg.compareWith].some((a) => a === "astar" || a === "greedy" || a === "idastar");
   const preset = GRAPH_PRESETS.find((p) => p.id === presetId);
   const gp = GRID_PRESETS.find((p) => p.id === gridPresetId);
   const frontierList = displayFrontier(cfg.algorithm, s.frontier);
@@ -768,7 +770,7 @@ export function SearchLab() {
         <Metric label={t("frontier", "前沿")} value={s.frontier.length} />
         <Metric label={t("max frontier", "最大前沿")} value={s.maxFrontier} />
         <Metric label={t("generated", "已生成")} value={s.generated} />
-        {cfg.algorithm === "iddfs" ? <Metric label={t("depth limit", "深度限制")} value={s.depthLimit ?? 0} /> : <Metric label={t("reopened", "重新打开")} value={s.reopened} tone={s.reopened ? "warn" : undefined} />}
+        {cfg.algorithm === "iddfs" ? <Metric label={t("depth limit", "深度限制")} value={s.depthLimit ?? 0} /> : cfg.algorithm === "idastar" ? <Metric label={t("f bound", "f 界限")} value={fmt(s.fBound ?? 0)} /> : <Metric label={t("reopened", "重新打开")} value={s.reopened} tone={s.reopened ? "warn" : undefined} />}
         <Metric label={t("path cost", "路径代价")} value={s.solutionCost ?? (s.current ? `g=${fmt(s.current.g)}` : "—")} tone="accent" />
         <Metric label={t("optimal cost", "最优代价")} value={optimal === Infinity ? "∞" : fmt(optimal)} />
       </div>
@@ -776,10 +778,12 @@ export function SearchLab() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {cfg.algorithm === "iddfs" ? (
           <Pseudocode lines={IDDFS_PSEUDOCODE} active={f.activeLine} title={t("Iterative deepening (goal test on pop)", "迭代加深（弹出时目标测试）")} />
+        ) : cfg.algorithm === "idastar" ? (
+          <Pseudocode lines={IDASTAR_PSEUDOCODE} active={f.activeLine} title={t("IDA* (bound on f, goal test on pop)", "IDA*（f 的界限，弹出时目标测试）")} />
         ) : (
           <Pseudocode lines={SEARCH_PSEUDOCODE} active={f.activeLine} title={t("Generic search (goal test on pop)", "通用搜索（弹出时目标测试）")} />
         )}
-        <Panel title={t(`Frontier — next pop first (${cfg.algorithm === "bfs" ? "FIFO queue" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" ? "LIFO stack" : "priority queue"})`, `前沿 — 最先弹出者在前（${cfg.algorithm === "bfs" ? "FIFO 队列" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" ? "LIFO 栈" : "优先队列"}）`)}>
+        <Panel title={t(`Frontier — next pop first (${cfg.algorithm === "bfs" ? "FIFO queue" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" || cfg.algorithm === "idastar" ? "LIFO stack" : "priority queue"})`, `前沿 — 最先弹出者在前（${cfg.algorithm === "bfs" ? "FIFO 队列" : cfg.algorithm === "dfs" || cfg.algorithm === "iddfs" || cfg.algorithm === "idastar" ? "LIFO 栈" : "优先队列"}）`)}>
           <div className="max-h-60 overflow-y-auto">
             <table className="w-full font-mono text-[11.5px]">
               <thead className="text-muted">
