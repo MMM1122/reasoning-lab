@@ -5287,3 +5287,23 @@ test("the Bayesian Universe runs PageRank power iteration and shows when it neve
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-pr-table]")).toHaveAttribute("data-pr-table", "web-spread:15/30/38/42/42 dangling-spread:13/21/24/26/26 dangling-drop:99/82/90/96/98 traps-spread:22/91/284/1445/x cycle-spread:22/91/284/1445/x");
 });
+
+test("the Bayesian Universe measures how fast lazy random walks mix", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mix-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mix]");
+  await expect(ex).toHaveAttribute("data-mix", "path|12|0/92|46|49.37|0.9545|0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step t", exact: true }).fill("45");
+    await ex.getByRole("slider", { name: "step t", exact: true }).fill("46");
+    await expect(ex).toHaveAttribute("data-mix", "path|12|46/92|46|49.37|0.2492|0", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("first drops to 0.25 or below at step 46", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "graph" }).selectOption("cycle");
+  await expect(ex).toHaveAttribute("data-mix", "cycle|12|0/28|14|14.93|0.9167|0");
+  await lab.getByRole("button", { name: "About four times as long", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mix-table]")).toHaveAttribute("data-mix-table", "path4:4 path8:19 path16:86 path32:365 cycle4:1 cycle8:6 cycle16:25 cycle32:98 complete4:2 complete8:2 complete16:2 complete32:2");
+});

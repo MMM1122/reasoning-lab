@@ -27,6 +27,7 @@ import { BagExplorer, BagLab, BagTable } from "@/labs/bayesian/BagLab";
 import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarianceLab";
 import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
 import { PageRankExplorer, PageRankLab, PageRankTable } from "@/labs/bayesian/PageRankLab";
+import { MixingExplorer, MixingLab, MixingTable } from "@/labs/bayesian/MixingLab";
 import { KalmanLab, KfExplorer, KfTable } from "@/labs/bayesian/KalmanLab";
 import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian/StructureLab";
 import { CptSensExplorer, CptSensTable, CptSensitivityLab, SENS_PRESETS } from "@/labs/bayesian/CptSensitivityLab";
@@ -381,5 +382,18 @@ describe("PageRank in Chinese mode", () => {
     const table = visible(createElement(PageRankTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("不收敛");
+  }, 120000);
+});
+
+describe("mixing times in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["PageRank", "Metropolis", "Hastings", "d", "t", "n", "x", "y", "P", "pi", "max", "min", "tfrac", "sum", "big", "le", "text", "mix", "rel", "lambda", "frac", "qquad", "ln", "t_mix", "t_rel", "π_min", "mixing", "time"]);
+    const intro = visible(createElement(MixingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("混合时间（mixing time）");
+    for (const initialFamily of ["path", "cycle", "complete"] as const) for (const initialT of [0, 5, 1000]) expect(leftovers(visible(createElement(MixingExplorer, { initialFamily, initialN: 9, initialT })), keep)).toEqual([]);
+    const table = visible(createElement(MixingTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("扩散");
   }, 120000);
 });

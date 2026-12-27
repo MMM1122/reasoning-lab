@@ -6,6 +6,7 @@ import { sld } from "@/lib/algorithms/sld";
 import { tabled } from "@/lib/algorithms/tabling";
 import { magicEval } from "@/lib/algorithms/magic";
 import { parseLinks, prStep, type LinkGraph } from "@/lib/algorithms/pagerank";
+import { eigenvalues } from "@/lib/algorithms/mixing";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
 import { linUcbScore } from "@/lib/algorithms/linucb";
 import { solveMatrixGame } from "@/lib/algorithms/stochasticGame";
@@ -1011,6 +1012,17 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-39: stationary distribution of a two-state chain", () => {
+      const P = [
+        [0.8, 0.2],
+        [0.6, 0.4],
+      ];
+      let mu = [1, 0];
+      for (let k = 0; k < 200; k++) mu = [mu[0] * P[0][0] + mu[1] * P[1][0], mu[0] * P[0][1] + mu[1] * P[1][1]];
+      expect(Math.abs(mu[0] - ans("bayesian-39"))).toBeLessThan(1e-9);
+      // the chain is reversible with respect to (0.75, 0.25), so the eigenvalue routine applies: 1 and 1 − 0.2 − 0.6
+      expect(eigenvalues(P, [0.75, 0.25]).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([1, 0.2]);
     });
     it("bayesian-38: one power-iteration step of PageRank", () => {
       const g = parseLinks("A: B C\nB: C\nC: A") as LinkGraph;

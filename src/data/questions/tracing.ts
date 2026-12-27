@@ -2612,6 +2612,28 @@ export const TRACING_QUESTIONS: Question[] = [
 
   /* ---------------- Policy evaluation, policy iteration, Q-learning ---------------- */
   {
+    id: "bayesian-39",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "A two-state Markov chain moves from A to B with probability 0.2 per step (otherwise it stays at A) and from B to A with probability 0.6 (otherwise it stays at B). What is the stationary probability of A? Give three decimals.",
+      "一个两状态马尔可夫链每步以概率 0.2 从 A 转到 B（否则留在 A），以概率 0.6 从 B 转到 A（否则留在 B）。A 的平稳概率是多少？保留三位小数。",
+    ),
+    answer: 0.75,
+    why: B(
+      "At stationarity the probability flowing from A to B equals the flow back: π(A) × 0.2 = π(B) × 0.6. With π(A) + π(B) = 1, π(A) = 0.6 / (0.2 + 0.6) = 0.750. The chain leaves A less often than it leaves B, so it spends more time at A.",
+      "平稳时从 A 流向 B 的概率等于流回的概率：π(A) × 0.2 = π(B) × 0.6。再加上 π(A) + π(B) = 1，得 π(A) = 0.6 / (0.2 + 0.6) = 0.750。链离开 A 的频率低于离开 B，所以它在 A 停留的时间更多。",
+    ),
+    whyNot: B(
+      "0.25 swaps the roles, taking the share of the probability of leaving A. 0.5 assumes both states are visited equally, which holds only for a symmetric chain. 0.8 is the probability of staying at A for one step, not the long-run share.",
+      "0.25 把角色弄反了，用的是离开 A 的概率所占的份额。0.5 以为两个状态被访问得一样多，这只对对称的链成立。0.8 是在 A 停留一步的概率，不是长期份额。",
+    ),
+    assumption: B("The chain is irreducible and aperiodic (both states can be reached and both have a positive chance of staying), so it has a unique stationary distribution that it converges to from any start.", "链是不可约且非周期的（两个状态都能到达，且都有正的停留概率），所以它有唯一的平稳分布，并且从任何起点都会收敛到它。"),
+    misconception: B("The stationary distribution favours the state that is easier to enter. It is about balance: what matters is the ratio of the leaving probabilities, and the state that is harder to leave holds more probability.", "平稳分布偏向更容易进入的状态。实际上它关乎平衡：重要的是离开概率之比，更难离开的状态持有更多概率。"),
+  },
+  {
     id: "bayesian-38",
     module: "bayesian",
     kind: "numeric",
