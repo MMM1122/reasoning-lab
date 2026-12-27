@@ -3650,3 +3650,38 @@ test("the Planning Lab plans for a sensorless vacuum robot over belief states", 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sensorless-table]")).toHaveAttribute("data-sensorless-table", /^2n:4\/3\/11;2p:3\/3\/7;2d:4\/3\/13;3n:7\/6\/62;/);
 });
+
+test("the Logic Lab unifies atoms and chains forward with variables", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Variables: unification and chaining" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-fol-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-fol-lab]");
+  const uni = lab.locator("[data-unify]");
+  await expect(uni).toHaveAttribute("data-unify", "Y/john, X/mother(john)|4|4");
+  await uni.getByRole("combobox", { name: /^example/ }).selectOption("occurs");
+  await expect(uni).toHaveAttribute("data-unify", "fail:occurs|4|4");
+  await expect(uni).toContainText("occurs check");
+  await uni.getByRole("textbox", { name: "second atom" }).fill("p(Y, g(Y))");
+  await expect(uni).toHaveAttribute("data-unify", "fail:clash|3|3");
+  await uni.getByRole("textbox", { name: "second atom" }).fill("p(a, Y)");
+  await expect(uni).toHaveAttribute("data-unify", "X/a, Y/f(a)|4|4");
+  await expect(lab.locator("[data-fol-chain]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Round 4", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const chain = lab.locator("[data-fol-chain]");
+  await expect(chain).toHaveAttribute("data-fol-chain", "linear|naive|9/9,4/13,2/15,1/16,0/16|4|5");
+  await chain.getByRole("combobox", { name: /^evaluation/ }).selectOption("semi-naive");
+  await expect(chain).toHaveAttribute("data-fol-chain", "linear|semi-naive|9/9,4/4,2/2,1/1,0/0|4|5");
+  await chain.getByRole("combobox", { name: /^knowledge base/ }).selectOption("doubling");
+  await expect(chain).toHaveAttribute("data-fol-chain", "doubling|semi-naive|9/9,4/4,3/5,0/2|3|4");
+  await chain.getByRole("slider", { name: "after round", exact: true }).fill("3");
+  await expect(chain).toContainText("ancestor(ann, eve) ← ancestor(ann, cal) ∧ ancestor(cal, eve)");
+  await chain.getByRole("textbox", { name: "knowledge base" }).fill("parent(a, b).\nparent(b, c).\nancestor(X, Y) :- parent(X, Y).\nancestor(X, Z) :- parent(X, Y), ancestor(Y, Z).");
+  await chain.getByRole("textbox", { name: "query" }).fill("ancestor(a, c)");
+  await expect(chain).toHaveAttribute("data-fol-chain", "custom|semi-naive|2/2,1/1,0/0|2|3");
+  await expect(lab.locator("[data-fol-table]")).toHaveAttribute("data-fol-table", /;32:32\/10912\/496\/7\/11067\/4991$/);
+});

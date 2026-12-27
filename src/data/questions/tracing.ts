@@ -1146,6 +1146,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Actions are deterministic, so each physical state in the belief has exactly one successor, and no observations are received.", "动作是确定的，所以信念中每个物理状态恰有一个后继，且收不到任何观测。"),
     misconception: B("Without sensors an agent can never reduce its uncertainty. Actions whose outcome is the same from many states, like moving into a wall, shrink the belief state.", "没有传感器，智能体就永远无法减少不确定性。实际上，从许多状态出发结果相同的动作（例如撞墙）会缩小信念状态。"),
   },
+  {
+    id: "logic-14",
+    module: "logic",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Names starting with a capital letter are variables. What is the most general unifier of p(X, f(Y)) and p(g(Z), f(X))?",
+      "以大写字母开头的名字是变量。p(X, f(Y)) 与 p(g(Z), f(X)) 的最一般合一子（most general unifier）是什么？",
+    ),
+    options: [B("{X/g(Z), Y/g(Z)}", "{X/g(Z), Y/g(Z)}"), B("{X/g(Z), Y/Z}", "{X/g(Z), Y/Z}"), B("{X/g(Y), Z/Y}", "{X/g(Y), Z/Y}"), B("They do not unify: g and f clash", "不能合一：g 与 f 冲突")],
+    answer: 0,
+    why: B(
+      "Decompose into X = g(Z) and f(Y) = f(X). Eliminate X: bind X to g(Z) and substitute, leaving f(Y) = f(g(Z)). Decompose to Y = g(Z) and eliminate Y. Both atoms become p(g(Z), f(g(Z))), and Z is left free because nothing forced it.",
+      "分解为 X = g(Z) 和 f(Y) = f(X)。消去 X：把 X 绑定为 g(Z) 并代入，剩下 f(Y) = f(g(Z))。分解得到 Y = g(Z) 并消去 Y。两个原子都变成 p(g(Z), f(g(Z)))，Z 保持自由，因为没有任何东西约束它。",
+    ),
+    whyNot: B(
+      "{X/g(Z), Y/Z} gives p(g(Z), f(Z)) and p(g(Z), f(g(Z))), which differ. {X/g(Y), Z/Y} gives p(g(Y), f(Y)) and p(g(Y), f(g(Y))), which also differ. g and f never meet: decomposition pairs X with g(Z) and f(Y) with f(X).",
+      "{X/g(Z), Y/Z} 得到 p(g(Z), f(Z)) 与 p(g(Z), f(g(Z)))，两者不同。{X/g(Y), Z/Y} 得到 p(g(Y), f(Y)) 与 p(g(Y), f(g(Y)))，同样不同。g 与 f 从未相遇：分解把 X 与 g(Z) 配对，把 f(Y) 与 f(X) 配对。",
+    ),
+    assumption: B("A binding is applied to every remaining equation and to the earlier bindings, so the unifier ends in solved form.", "每个绑定都会代入其余所有方程以及先前的绑定，所以合一子最终处于已解形式。"),
+    misconception: B("Unification matches arguments position by position and stops there, forgetting that a variable bound in one position must take the same value in every other position.", "合一只是逐个位置匹配参数就结束，忘了在一个位置上被绑定的变量在其他所有位置上也必须取同样的值。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

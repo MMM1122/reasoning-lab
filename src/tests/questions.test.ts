@@ -48,6 +48,7 @@ import { preferenceUpdate } from "@/lib/algorithms/gradientBandit";
 import { lrtaStep } from "@/lib/algorithms/lrta";
 import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
+import { parseTerm, showSubst, showTerm, substitute, unify, type Term } from "@/lib/algorithms/fol";
 import { machineHMM } from "@/lib/algorithms/hmm";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
@@ -491,6 +492,20 @@ describe("question bank", () => {
       expect(beta[1]).toBeCloseTo(0.5, 12);
       const w = [0.7 * beta[0], 0.3 * beta[1]];
       expect(Math.abs(w[1] / (w[0] + w[1]) - ans("bayesian-17"))).toBeLessThan(0.001);
+    });
+    it("logic-14: the most general unifier of p(X, f(Y)) and p(g(Z), f(X))", () => {
+      const a = parseTerm("p(X, f(Y))");
+      const b = parseTerm("p(g(Z), f(X))");
+      const r = unify(a, b);
+      expect(showSubst(r.mgu!)).toBe("{X/g(Z), Y/g(Z)}");
+      const apply = (s: string, x: Term) => {
+        const m = unify(parseTerm(`w(${s.slice(1, -1).split(", ").map((p) => p.split("/")[0]).join(", ")})`), parseTerm(`w(${s.slice(1, -1).split(", ").map((p) => p.split("/")[1]).join(", ")})`)).mgu!;
+        return showTerm(substitute(x, m));
+      };
+      const opts = ["{X/g(Z), Y/g(Z)}", "{X/g(Z), Y/Z}", "{X/g(Y), Z/Y}"];
+      const work = opts.map((o) => apply(o, a) === apply(o, b));
+      expect(work).toEqual([true, false, false]);
+      expect(ans("logic-14")).toBe(0);
     });
     it("planning-23: the belief after Right then Suck in the two-square vacuum world", () => {
       const b0 = initialBelief(2, { pos: null, dirt: null });

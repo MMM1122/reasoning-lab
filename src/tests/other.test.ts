@@ -10,6 +10,8 @@ import { GRADIENT_RECORDED } from "@/labs/reinforcement/GradientBandit";
 import { backward as hmmBackward, jointProbability as hmmJoint, smooth as hmmSmooth, viterbi } from "@/lib/algorithms/hmmSmooth";
 import { filter as hmmFilter, machineHMM as machine } from "@/lib/algorithms/hmm";
 import { beliefResult as vacResult, initialBelief as vacStart, isGoalBelief, result as vacStep, sensorlessBfs, unpack as vacUnpack, VAC_ACTIONS, worstObservableLength } from "@/lib/algorithms/sensorless";
+import { FAMILY_KBS, forwardChainVars, lineTable, parseProgram, parseTerm as folTerm, showSubst, showTerm as folShow, substitute as folSub, unify, UNIFY_PRESETS } from "@/lib/algorithms/fol";
+import { LINE_RECORDED } from "@/labs/logic/FolLab";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1126,4 +1128,43 @@ describe("sensorless vacuum planning", () => {
     expect([2, 3, 4, 5].map((n) => sensorlessBfs(n, { pos: null, dirt: null }).generated)).toEqual([11, 62, 386, 2678]);
     expect([2, 3, 4, 5].map((n) => worstObservableLength(n, { pos: null, dirt: null }))).toEqual([3, 6, 8, 11]);
   });
+});
+
+describe("unification and forward chaining with variables", () => {
+  it("every preset either unifies both atoms into the same atom or fails for the stated reason", () => {
+    const out = UNIFY_PRESETS.map((p) => {
+      const a = folTerm(p.a);
+      const b = folTerm(p.b);
+      const r = unify(a, b);
+      if (r.mgu) expect(folShow(folSub(a, r.mgu))).toBe(folShow(folSub(b, r.mgu)));
+      return r.mgu ? showSubst(r.mgu) : r.failure;
+    });
+    expect(out).toEqual(["{Y/john, X/mother(john)}", "clash", "occurs", "{X/a, Y/a, Z/a}", "{X/a, Z/b, Y/g(b)}"]);
+  });
+  it("the unifier is most general: unifying an instance of the two atoms succeeds, and X = f(X) is rejected by the occurs check", () => {
+    const r = unify(folTerm("p(X, Y)"), folTerm("p(Y, X)"));
+    expect(showSubst(r.mgu!)).toBe("{X/Y}");
+    expect(unify(folTerm("X"), folTerm("f(X)")).failure).toBe("occurs");
+    expect(unify(folTerm("f(a, b)"), folTerm("f(a)")).failure).toBe("clash");
+    expect(() => parseProgram("ancestor(X, Z) :- parent(X, Y).")).toThrow(/unsafe/);
+    expect(() => parseProgram("parent(X, bob).")).toThrow(/variable/);
+  });
+  it("the family knowledge base: rounds, new facts per round, and naive and semi-naive evaluation agree on the facts", () => {
+    for (const k of ["linear", "doubling"] as const) {
+      const naive = forwardChainVars(parseProgram(FAMILY_KBS[k]), "naive");
+      const semi = forwardChainVars(parseProgram(FAMILY_KBS[k]), "semi-naive");
+      expect([...semi.facts].sort()).toEqual([...naive.facts].sort());
+      expect(semi.rounds.map((r) => r.added.length)).toEqual(naive.rounds.map((r) => r.added.length));
+      expect(naive.fixpoint).toBe(true);
+    }
+    const lin = forwardChainVars(parseProgram(FAMILY_KBS.linear));
+    expect(lin.rounds.map((r) => r.added.length)).toEqual([9, 4, 2, 1, 0]);
+    expect(lin.derivedIn.get("ancestor(ann, eve)")).toBe(4);
+    expect(forwardChainVars(parseProgram(FAMILY_KBS.doubling)).derivedIn.get("ancestor(ann, eve)")).toBe(3);
+    expect(lin.facts.filter((f) => f.startsWith("ancestor")).length).toBe(12);
+  });
+  it("the recorded line table matches a fresh run", () => {
+    expect(lineTable()).toEqual(LINE_RECORDED);
+    for (const r of LINE_RECORDED) expect(r.facts).toBe(r.n - 1 + (r.n * (r.n - 1)) / 2);
+  }, 120000);
 });

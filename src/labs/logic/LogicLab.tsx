@@ -1,4 +1,5 @@
 "use client";
+import { FolLab } from "./FolLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
@@ -294,7 +295,7 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
 
 export function LogicTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"expr" | "eq" | "dpll" | "fc" | "res">("expr");
+  const [tab, setTab] = useState<"expr" | "eq" | "dpll" | "fc" | "fol" | "res">("expr");
   const [init, setInit] = useState<{ k: number; text?: string }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<{ text: string }>("logic");
@@ -318,6 +319,9 @@ export function LogicTabs() {
         <button className={tab === "fc" ? btnActive : buttonClass} onClick={() => setTab("fc")}>
           {t("Horn KB: forward and top-down", "Horn 知识库：前向与自顶向下")}
         </button>
+        <button className={tab === "fol" ? btnActive : buttonClass} onClick={() => setTab("fol")}>
+          {t("Variables: unification and chaining", "变量：合一与链接")}
+        </button>
         <button className={tab === "res" ? btnActive : buttonClass} onClick={() => setTab("res")}>
           {t("Resolution proofs", "归结证明（resolution）")}
         </button>
@@ -328,7 +332,7 @@ export function LogicTabs() {
             <PhaseTransition />
             <WalkSat />
           </div>
-        ) : tab === "res" ? <ResolutionLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
+        ) : tab === "res" ? <ResolutionLab /> : tab === "fol" ? <FolLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
     </div>
   );
 }

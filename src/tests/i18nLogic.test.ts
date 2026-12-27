@@ -8,6 +8,8 @@ import { RESOLUTION_EXAMPLES } from "@/lib/algorithms/logic";
 import { PhaseTransition, PhaseView } from "@/labs/logic/PhaseTransition";
 import { phaseTransition } from "@/lib/algorithms/satPhase";
 import { WalkRun, WalkSat, WalkTable, WALK_RECORDED } from "@/labs/logic/WalkSat";
+import { ChainExplorer, FolLab, LineTable, UnifyExplorer } from "@/labs/logic/FolLab";
+import { UNIFY_PRESETS } from "@/lib/algorithms/fol";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -82,4 +84,19 @@ describe("WalkSAT in Chinese mode", () => {
     expect(leftovers(run, keep)).toEqual([]);
     expect(run).toContain("找到了这 180 个子句的模型");
   }, 60000);
+});
+
+describe("unification and chaining with variables in Chinese mode", () => {
+  it("leaves no English outside the knowledge base's own names", () => {
+    // predicate, function and constant names of the examples are identifiers, as are the atoms above
+    const keep = new Set(["knows", "john", "elizabeth", "mother", "parent", "ancestor", "grandparent", "ann", "bob", "cal", "dee", "eve", "fay"]);
+    const intro = visible(createElement(FolLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("最一般合一子（most general unifier）");
+    for (const p of UNIFY_PRESETS) expect(leftovers(visible(createElement(UnifyExplorer, { initial: p.id })), keep)).toEqual([]);
+    for (const initialRule of ["linear", "doubling"] as const) for (const initialRound of [1, 99]) expect(leftovers(visible(createElement(ChainExplorer, { initialRule, initialRound })), keep)).toEqual([]);
+    const table = visible(createElement(LineTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("496 对 4,991");
+  });
 });
