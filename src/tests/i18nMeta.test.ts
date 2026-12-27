@@ -10,7 +10,7 @@ import { SIZE_TEST, SIZE_LOOK_TEST, AWARE_TEST, THREEWAY2_TEST, THREEWAY325_TEST
 import { PATTERN_BOUNDS, AGREE_POWER_DETECTED, WINDOW_ROWS, RUNS_ROWS, FIXED_RULE_ROWS, GROWTH_ROWS, FITTED_LOOK_ROWS, BOTTOM_LOOK_ROWS, SIZE7_META, LOWTAIL_META, LOWTAIL_ROWS, SIZE10_META, SIZE10_ROWS, SIZE10_BYFF, DEFER_LOOK_ROWS, SIZE_LOOK_BYFF, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_ROWS, IMPROVED_CURVE_ROWS } from "@/data/findings";
 import { GLOSSARY, StudyPage, studyDecisions, studyMarkdown, alphaGroups } from "@/labs/meta-reasoning/StudyPage";
 import { StudySummaryPage, studySummary, summaryMarkdown } from "@/labs/meta-reasoning/StudySummary";
-import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref } from "@/data/questions/sources";
+import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQuestions } from "@/data/questions/sources";
 import { QUESTIONS } from "@/data/questions/bank";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -601,6 +601,24 @@ describe("the meta lab's replication in Chinese mode", () => {
     const en = studyMarkdown();
     expect(en).toContain("- [Statistics used here](#glossary)");
     expect(en).toContain("- **Exact sign test**: Counts only the towers where exactly one of two choices succeeded.");
+  });
+
+  it("practice links on the walkthrough page, and the glossary on the one-page summary", () => {
+    const html = renderToStaticMarkup(createElement(StudyPage));
+    const linked = [...html.matchAll(/data-study-practice="([^"]+)"/g)].map((m) => m[1]);
+    expect([...linked].sort()).toEqual([...new Set(Object.values(METHOD_SOURCES))].sort());
+    expect(linked).toHaveLength(20);
+    // each link comes after the anchor of the section it practises
+    for (const a of linked) expect(html.indexOf(`id="${a}"`)).toBeLessThan(html.indexOf(`data-study-practice="${a}"`));
+    expect(html).toContain(`href="${practiceHref("windows").replace(/&/g, "&amp;")}"`);
+    expect(sectionQuestions("windows")).toEqual(["meta-reasoning-32", "meta-reasoning-33"]);
+    expect(visible(createElement(StudyPage))).toContain("练习这一节（2 道题）");
+    const page = renderToStaticMarkup(createElement(StudySummaryPage));
+    expect(page).toContain(`data-summary-glossary="${GLOSSARY.length}"`);
+    expect(page.match(/data-summary-term=/g)).toHaveLength(GLOSSARY.length);
+    for (const g of GLOSSARY) expect(page).toContain(`href="/meta-reasoning/study#term-${g.id}"`);
+    expect(summaryMarkdown()).toContain("## Statistics used here\n\n- **Exact sign test**: ");
+    expect(summaryMarkdown((_, z) => z)).toContain("## 这里用到的统计方法");
   });
 
   it("bounds under three patterns of gaps, and the one-page summary in Markdown, in both languages", () => {

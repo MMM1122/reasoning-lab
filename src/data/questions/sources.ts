@@ -24,13 +24,19 @@ export const METHOD_SOURCES: Record<string, string> = {
   "meta-reasoning-36": "gap-bound",
   "meta-reasoning-37": "patterns",
   "meta-reasoning-38": "agree",
+  "meta-reasoning-39": "decision-1",
 };
 export const STUDY_PATH = "/meta-reasoning/study";
 /** The walkthrough-page link for a question, or null when its numbers do not come from the study. */
 export const methodSourceHref = (id: string) => (METHOD_SOURCES[id] ? `${STUDY_PATH}#${METHOD_SOURCES[id]}` : null);
+/** The questions that quote one walkthrough section, in question order. */
+export const sectionQuestions = (section: string) => Object.keys(METHOD_SOURCES).filter((q) => METHOD_SOURCES[q] === section);
+/** The Exam Lab link that practises one walkthrough section's questions. */
+export const practiceHref = (section: string) => `/exam?topic=meta-reasoning&section=${section}`;
 
 /** The walkthrough sections that questions quote, in page order, with their titles (decision titles match the page's). */
 export const SECTION_LABEL: Record<string, { en: string; zh: string }> = {
+  "decision-1": { en: "1. Fit a rule, then look at new seeds", zh: "1. 拟合一条规则，然后看新种子" },
   "decision-4": { en: "4. A new budget for the improved rule", zh: "4. 为改进规则开一份新预算" },
   "decision-5": { en: "5. Estimate first, then ask again", zh: "5. 先估计，再问一次" },
   "decision-6": { en: "6. A mechanism from one cell", zh: "6. 从一格里找到的机制" },

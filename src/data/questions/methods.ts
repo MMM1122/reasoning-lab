@@ -971,4 +971,31 @@ export const METHODS_QUESTIONS: Question[] = [
     assumption: B("The χ² approximation needs reasonably large expected counts in every cell; exact tests do not.", "χ² 近似要求每格的期望计数足够大；精确检验不需要。"),
     misconception: B("The χ² p-value is accurate whatever the counts.", "无论计数多少，χ² 的 p 值都是准确的。"),
   },
+  {
+    id: "meta-reasoning-39",
+    module: "meta-reasoning",
+    kind: "mcq",
+    tags: ["assumption", "failure"],
+    prompt: B(
+      "The first rule was fitted on seeds 1–90, where it went 10 wins to 0 losses, and then checked unchanged on seeds 91–180, where it went 4 to 2. Suppose someone then tries several other split points on seeds 91–180, keeps whichever does best there, and reports that split's record on seeds 91–180 as how well it works. What is wrong with the reported record?",
+      "第一条规则在种子 1–90 上拟合，在那里是 10 胜 0 负，然后不加改动地在种子 91–180 上检查，结果是 4 对 2。假设有人接着在种子 91–180 上试了几个别的切分点，保留在那里表现最好的一个，并把这个切分在种子 91–180 上的记录当作它的效果来报告。报告的记录有什么问题？",
+    ),
+    options: [
+      B("Seeds 91–180 helped choose the split, so they are now training seeds for it: its record there is inflated by the choice, as 10 to 0 was on seeds 1–90, and only seeds not used in any choice can check it", "种子 91–180 参与了切分的选择，所以它们现在是这个切分的训练种子：它在那里的记录被选择抬高了，就像种子 1–90 上的 10 对 0 一样，只有没参与任何选择的种子才能检验它"),
+      B("Nothing, because seeds 91–180 were not used to fit the first rule", "没有问题，因为种子 91–180 没有被用来拟合第一条规则"),
+      B("Nothing, as long as the new split is close to the old one", "没有问题，只要新切分离旧切分很近"),
+      B("Nothing, as long as an exact sign test on seeds 91–180 is reported with it", "没有问题，只要同时报告种子 91–180 上的精确符号检验"),
+    ],
+    answer: 0,
+    why: B(
+      "A set of seeds can check a rule only if nothing about the rule was chosen by looking at it. Picking the best of several splits on seeds 91–180 rewards whichever split happened to fit those towers' luck, so its record there overstates what it would do on new towers, the same way the tuned 10 to 0 shrank to 4 to 2. That is why each planned test in the study used a fresh, unused range of seeds, recorded in the seed ledger.",
+      "一组种子只有在规则的任何部分都没有参照它来选择时，才能检验这条规则。在种子 91–180 上从几个切分中挑最好的，会奖励恰好契合这些塔的运气的那个切分，所以它在那里的记录夸大了它在新塔上的表现，就像调过的 10 对 0 缩成了 4 对 2。这就是为什么研究中的每次计划检验都用了一段新的、没用过的种子，并记在种子台账里。",
+    ),
+    whyNot: B(
+      "Seeds stop being fresh as soon as they influence a choice, whatever rule they were first used for. A small change of split is still a choice made on those seeds. And a sign test computed on the seeds that chose the split inherits the same bias: its p-value assumes the split was fixed before the data were seen.",
+      "种子一旦影响了某个选择就不再是新的，无论它们最初是为哪条规则使用的。切分的小改动仍然是在这些种子上做出的选择。在选出切分的种子上计算的符号检验也继承了同样的偏差：它的 p 值假设切分是在看到数据之前就固定的。",
+    ),
+    assumption: B("A check is unbiased only on data that played no part in choosing what is checked.", "只有在没有参与选择被检验对象的数据上，检验才是无偏的。"),
+    misconception: B("Seeds held out from the first fit stay fresh for every later choice.", "第一次拟合时留出的种子对之后的每一次选择都仍然是新的。"),
+  },
 ];

@@ -10,7 +10,8 @@ import { runsTest } from "@/lib/statistics/runs";
 import { gapBound, pearsonChi2 } from "@/lib/statistics/heterogeneity";
 import { SEED_LEDGER, ledgerClashes } from "@/data/seedLedger";
 import { RUNS_ROWS, preregRows } from "@/data/findings";
-import { HABITS, VERDICT, rowVerdict, studyDecisions } from "./StudyPage";
+import { GLOSSARY, HABITS, VERDICT, rowVerdict, studyDecisions } from "./StudyPage";
+import { STUDY_PATH } from "@/data/questions/sources";
 import { agreeInputs, plannedAgreement, sizeSummary } from "./ReplicationViews";
 
 const fmtP = (p: number) => (p < 0.001 ? "< 0.001" : `${round(p, p < 0.1 ? 3 : 2)}`);
@@ -64,6 +65,10 @@ export function summaryMarkdown(t: Tr = (en) => en): string {
     t("## Habits worth keeping", "## 值得保留的习惯"),
     "",
     ...HABITS.map((h) => `- ${tb(h)}`),
+    "",
+    t("## Statistics used here", "## 这里用到的统计方法"),
+    "",
+    ...GLOSSARY.map((g) => `- **${tb(g.term)}**: ${tb(g.def)}`),
     "",
   ];
   return out.join("\n");
@@ -162,6 +167,22 @@ export function StudySummaryPage() {
             <li key={i}>{tb(h)}</li>
           ))}
         </ul>
+      </section>
+      <section className="space-y-1" data-summary-glossary={GLOSSARY.length}>
+        <h2 className="font-serif text-lg text-fg">{t("Statistics used here", "这里用到的统计方法")}</h2>
+        <dl className="space-y-1">
+          {GLOSSARY.map((g) => (
+            <div key={g.id} data-summary-term={g.id}>
+              <dt className="inline font-medium text-fg">
+                <Link href={`${STUDY_PATH}#term-${g.id}`} className="hover:text-accent hover:underline print:no-underline">
+                  {tb(g.term)}
+                </Link>
+                {lang === "zh" ? "：" : ": "}
+              </dt>
+              <dd className="inline">{tb(g.def)}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </article>
   );

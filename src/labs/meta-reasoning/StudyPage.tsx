@@ -4,7 +4,7 @@ import { useT } from "@/hooks/useT";
 import { Callout, ModuleHeader } from "@/components/learning/Section";
 import { buttonClass } from "@/components/simulation/Controls";
 import { download } from "@/lib/persistence/download";
-import { SECTION_LABEL } from "@/data/questions/sources";
+import { SECTION_LABEL, practiceHref, sectionQuestions } from "@/data/questions/sources";
 import { signTestP } from "@/lib/algorithms/portfolio";
 import { round } from "@/lib/statistics/stats";
 import { PATTERN_LABEL, PatternBoundsView, GapBoundView, plannedGapBound, AgreePowerView, agreePowerRows, agreeInputs, windowHeterogeneity, WindowHeterogeneityView, plannedAgreement, PlannedAgreementView, windowIntervals, WindowIntervalsView, windowSpread, WindowSpreadView, lowEndSplit, LowEndSplitView, RunsView, ORDER_LABEL, LEDGER_KIND, SeedLedgerView, ruleLabel, GrowthView, SizesSummaryView, sizeSummary, ffSetLabel, LowTailSplitView, lowTailNarrowing, BottomShareView, AwareTable, DeferLookView, FFPositionView, LowTailView, NextTestView, SizeByFFView, SizesComparedView, nextTestCandidates, sizesAcross } from "./ReplicationViews";
@@ -492,6 +492,20 @@ export const VERDICT: Record<ReturnType<typeof rowVerdict>, Text> = {
   estimate: { en: "an estimate, not a test", zh: "估计，不是检验" },
 };
 
+/** A link to the Exam Lab questions that quote one section; nothing when no question does. */
+export function PracticeLink({ section }: { section: string }) {
+  const { t } = useT();
+  const n = sectionQuestions(section).length;
+  if (n === 0) return null;
+  return (
+    <p className="text-[12.5px] print:hidden">
+      <Link href={practiceHref(section)} className="text-accent hover:underline" data-study-practice={section}>
+        {t(`Practise this section (${n} question${n === 1 ? "" : "s"}) →`, `练习这一节（${n} 道题）→`)}
+      </Link>
+    </p>
+  );
+}
+
 export function StudyPage() {
   const { t, tb, lang } = useT();
   const decisions = studyDecisions();
@@ -604,6 +618,7 @@ export function StudyPage() {
               <span className="mr-2 font-mono text-[10px] uppercase tracking-widest text-accent-2">{t("What we learned", "学到了什么")}</span>
               {tb(d.learned)}
             </p>
+            <PracticeLink section={`decision-${i + 1}`} />
           </li>
         ))}
       </ol>
@@ -620,6 +635,7 @@ export function StudyPage() {
           )}
         </p>
         <AwareTable rows={AWARE_ROWS} />
+        <PracticeLink section="aware" />
       </section>
       <section className="scroll-mt-20 space-y-2" id="open" data-study-open>
         <h2 className="font-serif text-xl text-fg">{t("An open question: other tower sizes", "一个开放问题：其他积木塔尺寸")}</h2>
@@ -636,10 +652,13 @@ export function StudyPage() {
         <LowTailSplitView />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="bottom">{tb(BOTTOM_TEXT)}</p>
         <BottomShareView looks={BOTTOM_LOOK_ROWS} />
+        <PracticeLink section="bottom" />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="fitted">{tb(FITTED_TEXT)}</p>
         <BottomShareView looks={FITTED_LOOK_ROWS} kind="fitted" />
+        <PracticeLink section="fitted" />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="growth">{tb(GROWTH_TEXT)}</p>
         <GrowthView rows={GROWTH_ROWS} />
+        <PracticeLink section="growth" />
         <p className="max-w-3xl text-[13.5px]">{tb(FIXED_TEXT)}</p>
         <div data-study-fixed>
           <GrowthView rows={FIXED_RULE_ROWS} />
@@ -649,12 +668,15 @@ export function StudyPage() {
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="windows">{tb(WINDOW_TEXT)}</p>
         <WindowSpreadView rows={WINDOW_ROWS} />
         <WindowIntervalsView rows={WINDOW_ROWS} />
+        <PracticeLink section="windows" />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="hetero">{tb(HETERO_TEXT)}</p>
         <WindowHeterogeneityView rows={WINDOW_ROWS} />
+        <PracticeLink section="hetero" />
       </section>
       <section className="scroll-mt-20 space-y-2" id="sizes" data-study-sizes>
         <h2 className="font-serif text-xl text-fg">{t("What the size results support", "尺寸结果支持什么")}</h2>
         <SizesSummaryView />
+        <PracticeLink section="sizes" />
       </section>
       <section className="scroll-mt-20 space-y-2" id="ledger" data-study-ledger>
         <h2 className="font-serif text-xl text-fg">{t("Seed ledger", "种子台账")}</h2>
@@ -662,19 +684,25 @@ export function StudyPage() {
         <SeedLedgerView />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="runs">{tb(RUNS_TEXT)}</p>
         <RunsView rows={RUNS_ROWS} />
+        <PracticeLink section="runs" />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="agree">{tb(AGREE_TEXT)}</p>
         <PlannedAgreementView rows={RUNS_ROWS} />
+        <PracticeLink section="agree" />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="agree-power">{tb(AGREE_POWER_TEXT)}</p>
         <AgreePowerView rows={agreePowerRows(RUNS_ROWS, AGREE_POWER_DETECTED)} sizes={agreeInputs(RUNS_ROWS).sizes} />
+        <PracticeLink section="agree-power" />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="gap-bound">{tb(BOUND_TEXT)}</p>
         <GapBoundView bound={plannedGapBound(RUNS_ROWS)} />
+        <PracticeLink section="gap-bound" />
         <p className="max-w-3xl scroll-mt-20 text-[13.5px]" id="patterns">{tb(PATTERN_TEXT)}</p>
         <PatternBoundsView rows={RUNS_ROWS} bounds={PATTERN_BOUNDS} />
+        <PracticeLink section="patterns" />
       </section>
       <section className="scroll-mt-20 space-y-2" id="next" data-study-next>
         <h2 className="font-serif text-xl text-fg">{t("What to test next", "接下来检验什么")}</h2>
         <p className="max-w-3xl text-[13.5px]">{tb(NEXT_TEXT)}</p>
         <NextTestView />
+        <PracticeLink section="next" />
       </section>
       <section className="scroll-mt-20 space-y-2" id="glossary" data-study-glossary={GLOSSARY.length}>
         <h2 className="font-serif text-xl text-fg">{tb(sectionTitle("glossary").title)}</h2>

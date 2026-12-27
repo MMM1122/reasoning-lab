@@ -2068,10 +2068,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: thirty-eight checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: thirty-nine checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(38);
+  await expect(page.locator("fieldset")).toHaveCount(39);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -2089,7 +2089,7 @@ test("the Exam Lab's research-methods topic: thirty-eight checked questions on p
   await expect(page.locator("fieldset")).toHaveCount(17);
   await expect(page.locator("[data-exam-section-link]")).toHaveCount(0);
   await page.getByLabel("Walkthrough section").selectOption("all");
-  await expect(page.locator("fieldset")).toHaveCount(38);
+  await expect(page.locator("fieldset")).toHaveCount(39);
   const large = page.locator("fieldset", { hasText: "What does p = 0.69 support?" });
   await large.getByRole("button", { name: /probably do not differ by as much as 0\.3/ }).click();
   await large.getByRole("button", { name: "Check answer" }).click();
@@ -2098,6 +2098,14 @@ test("the Exam Lab's research-methods topic: thirty-eight checked questions on p
   await large.locator('[data-question-source="meta-reasoning-35"]').click();
   await expect(page).toHaveURL(/\/meta-reasoning\/study#agree-power$/);
   await expect(page.locator("#agree-power")).toBeInViewport();
+  await expect(page.locator("[data-study-practice]")).toHaveCount(20);
+  const practice = page.locator('[data-study-practice="windows"]');
+  await expect(practice).toHaveAttribute("href", "/exam?topic=meta-reasoning&section=windows");
+  await expect(practice).toHaveText("Practise this section (2 questions) →");
+  await practice.click();
+  await expect(page).toHaveURL(/\/exam\?topic=meta-reasoning&section=windows$/);
+  await expect(page.getByLabel("Walkthrough section")).toHaveValue("windows");
+  await expect(page.locator("fieldset")).toHaveCount(2);
 });
 
 test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sample size, then one pre-registered test", async ({ page }) => {
@@ -2772,6 +2780,8 @@ test("the selection study on one page: the planned tests, the checks, and a link
   await expect(s.locator("[data-summary-row]")).toHaveCount(17);
   await expect(s.locator("[data-summary-alpha]")).toHaveAttribute("data-summary-alpha", "55|12|16");
   await expect(s.locator("[data-summary-checks]")).toHaveAttribute("data-summary-checks", "0.6|0.69|0.14");
+  await expect(s.locator("[data-summary-glossary]")).toHaveAttribute("data-summary-glossary", "9");
+  await expect(s.locator("[data-summary-term]")).toHaveCount(9);
   const dl = page.waitForEvent("download");
   await page.locator("[data-summary-md]").click();
   expect((await dl).suggestedFilename()).toBe("selection-study-summary.md");

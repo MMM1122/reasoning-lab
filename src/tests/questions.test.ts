@@ -20,9 +20,10 @@ import { variableElimination } from "@/lib/algorithms/bayes";
 import { runsTest } from "@/lib/statistics/runs";
 import { gapBound, heterogeneity, patternBounds, pearsonChi2 } from "@/lib/statistics/heterogeneity";
 import { GROWTH_TEST, FITTED_LOOK_TEST, LOWTAIL_TEST, LOWTAIL_TEST_BUDGET, THREEWAY325_BUDGET, THREEWAY_BUDGET, THREEWAY2_BUDGET, SIZE_TEST_BUDGET, AWARE_TEST, THREEWAY325_TEST, signTestP, signTestPower, seedsForPower, sequentialSignTest } from "@/lib/algorithms/portfolio";
-import { AGREE_POWER_DETECTED, RUNS_ROWS, WINDOW_ROWS, GROWTH_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, LOWTAIL_ROWS, SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
+import { SELECTION_TESTS, AGREE_POWER_DETECTED, RUNS_ROWS, WINDOW_ROWS, GROWTH_ROWS, FITTED_TRAIN_CELLS, BOTTOM_LOOK_ROWS, LOWTAIL_ROWS, SIZE7_ROWS, IMPROVED_TESTS, SIZE_LOOK_ROWS, AWARE_ROWS, CURVE_FF7, holmAdjust } from "@/data/findings";
 import { ratioTestSize } from "@/lib/simulation/planJobs";
 import { COURSE_QUESTIONS } from "@/data/questions/bank";
+import { METHOD_SOURCES } from "@/data/questions/sources";
 import { round, wilson } from "@/lib/statistics/stats";
 import { lockPrereg, planSensitivity, registeredReport, sprtBounds } from "@/lib/persistence/prereg";
 import { marginTestSize, ratioPower } from "@/lib/statistics/power";
@@ -242,8 +243,8 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
   });
 
   const methods = QUESTIONS.filter((q) => q.module === "meta-reasoning");
-  it("are thirty-eight, kept out of the course pool, and each says it is checked here", () => {
-    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38].map((n) => `meta-reasoning-${n}`));
+  it("are thirty-nine, kept out of the course pool, and each says it is checked here", () => {
+    expect(methods.map((q) => q.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39].map((n) => `meta-reasoning-${n}`));
     expect(COURSE_QUESTIONS.some((q) => q.module === "meta-reasoning")).toBe(false);
     expect(QUESTIONS.length).toBe(COURSE_QUESTIONS.length + methods.length);
   });
@@ -403,6 +404,10 @@ describe("research-methods questions (meta-reasoning sandbox)", () => {
     const six = heterogeneity(RUNS_ROWS.map((r): [number, number] => [r.won, r.lost]));
     expect([round(six.pApprox, 2), round(six.pExact, 2)]).toEqual([0.68, 0.69]);
     expect(QUESTIONS.find((q) => q.id === "meta-reasoning-38")!.answer).toBe(0);
+    // question 39: the tuned and fresh records it quotes, and the walkthrough section it links to
+    expect(["tuned", "fresh"].map((id) => SELECTION_TESTS.find((r) => r.id === id)).map((r) => [r!.rescued, r!.lost])).toEqual([[10, 0], [4, 2]]);
+    expect(METHOD_SOURCES["meta-reasoning-39"]).toBe("decision-1");
+    expect(QUESTIONS.find((q) => q.id === "meta-reasoning-39")!.answer).toBe(0);
     // the lab's unrounded pilot asked for 59; the question's rounded values give 58
     expect(marginTestSize(0.034, 0.166, 0.1, "noninferiority")).toBe(58);
     expect(ratioPower(0.034, 0.166, 59, 0.1, "noninferiority")).toBeCloseTo(0.81, 2);
