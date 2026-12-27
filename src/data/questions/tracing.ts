@@ -2143,6 +2143,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The prediction and the reading are independent Gaussian sources of information about the same position.", "预测和读数是关于同一位置的、相互独立的高斯信息来源。"),
     misconception: B("Combining two estimates means averaging them equally. Bayes' rule weights each by its precision, and the result is more certain than either.", "合并两个估计就是把它们等权平均。贝叶斯法则按各自的精度加权，结果比任何一个都更确定。"),
   },
+  {
+    id: "bayesian-33",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.01,
+    prompt: B(
+      "Three binary variables, 100 cases. The graph A → C ← B fits them with maximum log-likelihood −199.23 (natural logarithms). What is its BIC score, LL − (ln N / 2) × (number of free CPT parameters)? Give two decimals.",
+      "三个二值变量，100 个样本。图 A → C ← B 对它们的最大对数似然为 −199.23（自然对数）。它的 BIC 分数 LL − (ln N / 2) × （自由 CPT 参数的个数）是多少？保留两位小数。",
+    ),
+    answer: -213.05,
+    why: B(
+      "A and B have no parents, one parameter each; C has two parents, so 2² = 4 parameters, one per parent configuration: 6 in all. The penalty is (ln 100 / 2) × 6 = 2.3026 × 6 = 13.82, so BIC = −199.23 − 13.82 = −213.05. On the same sample the chain A → B → C has log-likelihood −188.46 and 5 parameters, BIC −199.97, so BIC prefers the chain, which generated the data.",
+      "A 和 B 没有父节点，各 1 个参数；C 有两个父节点，所以有 2² = 4 个参数，每种父节点取值一个：共 6 个。惩罚为 (ln 100 / 2) × 6 = 2.3026 × 6 = 13.82，所以 BIC = −199.23 − 13.82 = −213.05。在同一份样本上，链 A → B → C 的对数似然为 −188.46、5 个参数，BIC 为 −199.97，所以 BIC 更偏好这条链，而数据正是由它生成的。",
+    ),
+    whyNot: B(
+      "−205.23 subtracts 1 per parameter, which is AIC. −208.44 counts 2 parameters for C, one per parent, instead of one per parent configuration. −226.86 uses ln N rather than (ln N)/2.",
+      "−205.23 每个参数减 1，那是 AIC。−208.44 给 C 算了 2 个参数（每个父节点一个），而不是每种父节点取值一个。−226.86 用了 ln N 而不是 (ln N)/2。",
+    ),
+    assumption: B("The CPTs are set to their maximum-likelihood values from the counts, and the penalty counts one free probability per parent configuration of each binary variable.", "CPT 取由计数得到的最大似然值，惩罚对每个二值变量的每种父节点取值计一个自由概率。"),
+    misconception: B("The graph with the highest likelihood is the best explanation of the data. Adding an edge never lowers the likelihood, so a score has to charge for parameters, and BIC's charge grows with ln N.", "似然最高的图就是对数据最好的解释。加边从不降低似然，所以评分必须为参数收费，而 BIC 的收费随 ln N 增长。"),
+  },
 
 
 

@@ -12,6 +12,7 @@ import { rtdpBackup } from "@/lib/algorithms/rtdp";
 import { bagTrees } from "@/lib/algorithms/bagging";
 import { mhLogDensity } from "@/lib/algorithms/metropolis";
 import { kalman } from "@/lib/algorithms/kalman";
+import { scoreAll, slCounts, slTruth } from "@/lib/algorithms/structure";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
 import type { GridMDP } from "@/lib/algorithms/mdp";
@@ -781,6 +782,16 @@ describe("question bank", () => {
       expect(r.error).toBeCloseTo(0.2, 12);
       expect(Math.abs(r.alpha - ans("bayesian-28"))).toBeLessThan(0.001);
       expect(r.alpha).toBeCloseTo(Math.log(2), 12);
+    });
+    it("bayesian-33: one BIC score", () => {
+      const scored = scoreAll(slCounts(slTruth("chain"), 100, 1));
+      const collider = scored.find((g) => g.label === "A→C, B→C")!;
+      expect(collider.params).toBe(6);
+      expect(collider.ll.toFixed(2)).toBe("-199.23");
+      expect(Math.abs(-199.23 - (Math.log(100) / 2) * 6 - ans("bayesian-33"))).toBeLessThan(0.01);
+      expect(Math.abs(collider.bic - ans("bayesian-33"))).toBeLessThan(0.01);
+      const chain = scored.find((g) => g.label === "A→B, B→C")!;
+      expect([chain.params, chain.ll.toFixed(2), chain.bic.toFixed(2)]).toEqual([5, "-188.46", "-199.97"]);
     });
     it("bayesian-32: one Kalman update", () => {
       // variance 3 after predicting from variance 3 − q; with q = 1 and P₀ = 2, the first predicted variance is 3

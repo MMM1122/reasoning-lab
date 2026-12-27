@@ -4464,3 +4464,20 @@ test("the Decision Theory lab compares the value of information with the value o
   }).toPass();
   await expect(lab.locator("[data-control-table]")).toHaveAttribute("data-control-table", /^default-0\.01:99\.00\/0\.70\/1\.00\/0\.00;.*default-0\.1:92\.50\/4\.50\/7\.50\/4\.50;.*accurate-0\.5:82\.60\/2\.40\/17\.40\/4\.60$/);
 });
+
+test("the Bayesian Universe learns a network's structure by scoring every graph", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-structure-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-structure]");
+  await expect(ex).toHaveAttribute("data-structure", "chain|100|1|A→B, A→C, B→C|A→B, B→C|A→B, B→C|-188.46|-199.97|1");
+  await expect(ex.locator("tbody tr")).toHaveCount(25);
+  await ex.getByRole("combobox", { name: /^true network/ }).selectOption("collider");
+  await expect(ex).toHaveAttribute("data-structure", /^collider\|100\|1\|A→B, A→C, B→C\|C→A, B→C\|C→A, B→C\|-\d+\.\d\d\|-\d+\.\d\d\|4$/);
+  await ex.getByRole("combobox", { name: /^cases N/ }).selectOption("500");
+  await expect(ex).toHaveAttribute("data-structure", /^collider\|500\|1\|[^|]+\|[^|]+\|A→C, B→C\|-\d+\.\d\d\|-\d+\.\d\d\|1$/);
+  await lab.getByRole("button", { name: "BIC: a penalty of (ln N)/2 per parameter", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-structure-table]")).toHaveAttribute("data-structure-table", /^chain-20:0\/6\/6\/10\/1;.*collider-500:0\/20\/20\/0\/0;.*weak-5000:0\/16\/20\/0\/4$/);
+});

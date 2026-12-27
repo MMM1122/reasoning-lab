@@ -25,6 +25,7 @@ import { BagExplorer, BagLab, BagTable } from "@/labs/bayesian/BagLab";
 import { BiasVarianceLab, BvExplorer, BvTable } from "@/labs/bayesian/BiasVarianceLab";
 import { MetropolisLab, MhExplorer, MhTable } from "@/labs/bayesian/MetropolisLab";
 import { KalmanLab, KfExplorer, KfTable } from "@/labs/bayesian/KalmanLab";
+import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian/StructureLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -295,5 +296,19 @@ describe("the Kalman filter in Chinese mode", () => {
     const table = visible(createElement(KfTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("样本贫化，sample impoverishment");
+  }, 60000);
+});
+
+describe("structure learning in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A", "B", "C", "N", "LL", "G", "AIC", "BIC", "CPT", "N_jk", "N_j", "ln", "k", "j", "n", "jk"]);
+    const intro = visible(createElement(StructureLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("马尔可夫等价（Markov equivalent）");
+    for (const initialTruth of ["chain", "collider", "weak"] as const) for (const initialN of [20, 5000]) expect(leftovers(visible(createElement(StructureExplorer, { initialTruth, initialN })), keep)).toEqual([]);
+    expect(visible(createElement(StructureExplorer, { initialN: 20, initialSeed: 2 }))).toContain("选");
+    const table = visible(createElement(StructureTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("卡方（chi-squared）");
   }, 60000);
 });

@@ -3,6 +3,7 @@ import { addEdge, dSeparated, enumerationAsk, fullJoint, gibbsSampling, likeliho
 import { countRows, cptError, hasFalseCertainty, laplaceEstimate, learnNet, learningCurve, mlEstimate, sampleCases } from "@/lib/algorithms/bnLearn";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { agreement, kmeans, kmLabels, kmPoints, kmTable, means, nearest, startIndices, KM_KEYS } from "@/lib/algorithms/kmeans";
+import { allDags, classKey, edgeCount, logLik, paramCount, pick, scoreAll, slCounts, slTable, SL_TRUTHS, type SlGraph } from "@/lib/algorithms/structure";
 import { kalman, kfTable, kfTrack, particleTrack, steadyGain, KF_STEPS } from "@/lib/algorithms/kalman";
 import { autocorr, effectiveSize, metropolis, mhDensity, mhLogDensity, mhTable, MH_STEPS } from "@/lib/algorithms/metropolis";
 import { biasVariance, bvBest, bvFit, bvGrid, bvSet, bvTable, bvTrue, growRegTree, knnRegress, regTreePredict, BV_SIGMA } from "@/lib/algorithms/biasVariance";
@@ -818,5 +819,94 @@ describe("the Kalman filter", () => {
       "10:0.9161/0.9343/0.9936/0.9788/28.8",
     ]);
     expect(kalman(kfTrack(0.1, 1).z, 0.1).slice(0, 5).map((s) => s.gain.toFixed(3))).toEqual(["0.524", "0.384", "0.326", "0.299", "0.285"]);
+  }, 60000);
+});
+
+describe("structure learning by score", () => {
+  const sub = (g: SlGraph, h: SlGraph) => (["A", "B", "C"] as const).every((v) => g[v].every((p) => h[v].includes(p)));
+  it("enumerates the 25 DAGs over three variables in 11 equivalence classes", () => {
+    const dags = allDags();
+    expect(dags.length).toBe(25);
+    expect(new Set(dags.map(classKey)).size).toBe(11);
+    // class sizes: the empty graph 1, each single edge 2 (×3), each chain-or-fork skeleton 3 (×3), each collider 1 (×3), the complete graph 6
+    const sizes = new Map<string, number>();
+    for (const g of dags) sizes.set(classKey(g), (sizes.get(classKey(g)) ?? 0) + 1);
+    expect([...sizes.values()].sort((a, b) => a - b)).toEqual([1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 6]);
+    expect(dags.map(edgeCount)).toEqual([...dags.map(edgeCount)].sort((a, b) => a - b));
+  });
+  it("log-likelihood: matches the case-by-case sum, never drops when an edge is added, and is equal across an equivalence class", () => {
+    for (const truth of SL_TRUTHS)
+      for (const n of [20, 200]) {
+        const counts = slCounts(truth, n, 3);
+        expect(counts.reduce((a, b) => a + b, 0)).toBe(n);
+        const dags = allDags();
+        for (const g of dags) {
+          // brute force: estimate each CPT entry from the counts, then add ln P̂(case) over all cases
+          const est = (v: "A" | "B" | "C", row: number) => {
+            const bit = (x: string) => 2 - ["A", "B", "C"].indexOf(x);
+            const match = (r: number) => g[v].every((p) => ((r >> bit(p)) & 1) === ((row >> bit(p)) & 1));
+            let nj = 0,
+              nt = 0;
+            counts.forEach((c, r) => {
+              if (match(r)) {
+                nj += c;
+                if ((r >> bit(v)) & 1) nt += c;
+              }
+            });
+            return (row >> bit(v)) & 1 ? nt / nj : 1 - nt / nj;
+          };
+          let brute = 0;
+          counts.forEach((c, row) => {
+            if (c) brute += c * Math.log(est("A", row) * est("B", row) * est("C", row));
+          });
+          expect(logLik(g, counts)).toBeCloseTo(brute, 9);
+          for (const h of dags) if (sub(g, h)) expect(logLik(h, counts)).toBeGreaterThanOrEqual(logLik(g, counts) - 1e-9);
+        }
+        const scored = scoreAll(counts);
+        for (const a of scored)
+          for (const b of scored)
+            if (a.cls === b.cls) {
+              expect(a.ll).toBeCloseTo(b.ll, 9);
+              expect(a.params).toBe(b.params);
+            }
+        // the likelihood's pick always has all three edges, or ties with the graph it picks
+        const full = scored.filter((s) => edgeCount(s.graph) === 3)[0];
+        expect(pick(scored, "ll").ll).toBeCloseTo(full.ll, 9);
+        expect(pick(scored, "bic").bic).toBe(Math.max(...scored.map((s) => s.bic)));
+        expect(scored.every((s) => s.params === paramCount(s.graph))).toBe(true);
+      }
+  });
+  it("cases are nested: a seed's first 20 cases are part of its first 50", () => {
+    const a = slCounts(SL_TRUTHS[1], 20, 5),
+      b = slCounts(SL_TRUTHS[1], 50, 5);
+    a.forEach((c, i) => expect(b[i]).toBeGreaterThanOrEqual(c));
+  });
+  it("the recorded table", () => {
+    expect(slTable().map((r) => `${r.truth}-${r.n}:${r.ll}/${r.aic}/${r.bic}/${r.bicFewer}/${r.aicMore}`)).toEqual([
+      "chain-20:0/6/6/10/1",
+      "chain-50:0/17/18/1/0",
+      "chain-100:0/15/19/0/4",
+      "chain-200:0/19/20/0/1",
+      "chain-500:0/17/20/0/3",
+      "chain-1000:0/15/20/0/5",
+      "chain-2000:0/16/20/0/4",
+      "chain-5000:0/16/20/0/4",
+      "collider-20:2/5/2/14/0",
+      "collider-50:0/9/7/8/2",
+      "collider-100:1/15/13/0/2",
+      "collider-200:1/18/17/0/1",
+      "collider-500:0/20/20/0/0",
+      "collider-1000:0/18/20/0/2",
+      "collider-2000:0/17/20/0/3",
+      "collider-5000:0/15/20/0/5",
+      "weak-20:1/3/2/16/0",
+      "weak-50:0/8/7/12/0",
+      "weak-100:0/9/10/8/0",
+      "weak-200:0/12/10/9/0",
+      "weak-500:0/15/16/2/1",
+      "weak-1000:0/13/18/1/5",
+      "weak-2000:0/17/20/0/2",
+      "weak-5000:0/16/20/0/4",
+    ]);
   }, 60000);
 });

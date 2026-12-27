@@ -12,6 +12,7 @@ import { ParticleFilter } from "./ParticleFilter";
 import { KalmanLab } from "./KalmanLab";
 import { SmoothingLab } from "./SmoothingLab";
 import { LearnCpt } from "./LearnCpt";
+import { StructureLab } from "./StructureLab";
 import { BeliefPropLab } from "./BeliefPropLab";
 import { NaiveBayesLab } from "./NaiveBayesLab";
 import { DecisionTreeLab } from "./DecisionTreeLab";
@@ -126,6 +127,7 @@ export function BayesPage() {
         <ParticleFilter />
         <KalmanLab />
         <LearnCpt />
+        <StructureLab />
         <NaiveBayesLab />
         <DecisionTreeLab />
         <LogisticLab />
