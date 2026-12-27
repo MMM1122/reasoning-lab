@@ -8,6 +8,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
 import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TabuLab } from "./TabuLab";
+import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
 import { BackjumpLab } from "./BackjumpLab";
 import { SoftCspLab } from "./SoftCspLab";
@@ -116,6 +117,8 @@ export function CSPPage() {
         <PathConsistencyLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Domain splitting: halve a domain, restore arc consistency, repeat", "域分裂：把定义域减半，恢复弧一致性，重复")}</h3>
         <DomainSplitLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Variable elimination: removing variables instead of assigning them", "变量消元：消去变量而不是给它赋值")}</h3>
+        <CspElimLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Backjumping: going back to the cause of a dead end", "回跳：退回到死路的原因")}</h3>
         <BackjumpLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>

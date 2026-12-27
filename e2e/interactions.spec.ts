@@ -4608,3 +4608,24 @@ test("the Multi-Agent Lab compares move orders for alpha-beta pruning", async ({
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-order-table]")).toHaveAttribute("data-order-table", "0:549946/18297/5535/2312/198837 1:549945/30709/13085/5943/233371 2:549936/61578/37963/19706/288188 3:274932/67150/47065/23867/182190");
 });
+
+test("the Constraint Satisfaction Lab solves problems by variable elimination", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-cspelim-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cspelim]");
+  await expect(ex).toHaveAttribute("data-cspelim", "australia|given|1/7|WA|12|9|solvable");
+  const step = ex.getByRole("slider", { name: "step", exact: true });
+  await expect(async () => {
+    await step.fill("3");
+    await expect(ex).toHaveAttribute("data-cspelim", "australia|given|3/7|SA|24|21|solvable", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("maxDegree");
+  await expect(ex).toHaveAttribute("data-cspelim", "australia|maxDegree|1/7|SA|96|93|solvable");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australia2");
+  await expect(ex).toHaveAttribute("data-cspelim", "australia2|maxDegree|1/7|SA|2|2|none");
+  await lab.getByRole("button", { name: "Eight times or more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cspelim-table]")).toHaveAttribute("data-cspelim-table", "australia:24/72,12/60,12/60,96/192 australia2:2/4,2/4,2/4,2/4 schedule:162/262,36/109,36/105,180/475 queens4:28/38,28/38,28/38,28/38 queens6:5768/6616,5768/6616,5768/6616,5768/6616");
+});

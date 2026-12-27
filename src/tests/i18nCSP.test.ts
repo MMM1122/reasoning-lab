@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CutsetTable, TreeCspLab, TreeStepView } from "@/labs/constraints/TreeCspLab";
 import { BackjumpLab, JumpChart, JumpExplorer, JumpTable } from "@/labs/constraints/BackjumpLab";
+import { CspElimLab, ElimCspTable, ElimExplorer } from "@/labs/constraints/CspElimLab";
 import { TabuExplorer, TabuLab, TabuTable } from "@/labs/constraints/TabuLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
@@ -140,4 +141,19 @@ describe("tabu search in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("禁忌搜索，禁忌期 10");
   });
+});
+
+describe("variable elimination for CSPs in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from variable names and values", () => {
+    const keep = new Set(["WA", "NT", "SA", "Q", "NSW", "V", "T", "AI", "Logic", "Stats", "Algo", "ML", "Ethics", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "red", "green", "blue", "R_WA", "R_NT", "R_SA", "R_Q", "R_NSW", "R_V", "R_T", "R_AI", "R_Logic", "R_Stats", "R_Algo", "R_ML", "R_Ethics", "R_Q1", "R_Q2", "R_Q3", "R_Q4", "R_Q5", "R_Q6", "R_X", "X", "NP"]);
+    const intro = visible(createElement(CspElimLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("变量消元（variable elimination）");
+    for (const initialProblem of ["australia", "australia2", "schedule", "queens4", "queens6"] as const)
+      for (const initialOrder of ["given", "minDegree", "minFill", "maxDegree"] as const) for (const initialStep of [1, 3, 99]) expect(leftovers(visible(createElement(ElimExplorer, { initialProblem, initialOrder, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(ElimExplorer, { initialProblem: "australia2", initialStep: 99 }))).toContain("问题无解");
+    const table = visible(createElement(ElimCspTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("5,768 (6,616)");
+  }, 60000);
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { activeConstraints, australia, check, countSolutions, courseScheduling, isSolution, minConflicts, neighborsOf, nQueens, revise, runAC3, solveCSP, violations, type CSP } from "@/lib/algorithms/csp";
 import { arcConsistency, domainSplit, halves, splitProblem, splitTable, SPLIT_PROBLEMS } from "@/lib/algorithms/domainSplit";
+import { eliminate, elimProblem, elimTable, initialRelations, joinRelations, project, ELIM_ORDERS, ELIM_PROBLEMS } from "@/lib/algorithms/cspElim";
+import { CSP_ELIM_RECORDED } from "@/labs/constraints/CspElimLab";
 import { hillScans, isTabu, restartScans, tabuSearch, tabuTable } from "@/lib/algorithms/tabu";
 import { attackingPairs, conflictsAt, randomBoard } from "@/lib/algorithms/localSearch";
 import { TABU_RECORDED } from "@/labs/constraints/TabuLab";
@@ -230,4 +232,46 @@ describe("tabu search on n-queens", () => {
     const rows = tabuTable().map((r) => ({ method: r.method, solved: r.solved, meanScans: r.meanScans.map((x) => Math.round(x * 10) / 10) }));
     expect(rows).toEqual(TABU_RECORDED);
   }, 120000);
+});
+
+describe("variable elimination for CSPs", () => {
+  it("every order agrees with search on solvability, and the recovered assignment is a solution", () => {
+    for (const p of ELIM_PROBLEMS) {
+      const csp = elimProblem(p);
+      const count = countSolutions(csp).count;
+      for (const o of ELIM_ORDERS) {
+        const r = eliminate(csp, o);
+        expect(r.solvable).toBe(count > 0);
+        expect([...r.order].sort()).toEqual([...csp.variables].sort());
+        if (r.solvable) expect(isSolution(csp, r.solution!)).toBe(true);
+        else expect(r.solution).toBeNull();
+      }
+    }
+  });
+  it("a join keeps exactly the assignments that satisfy every joined relation, and projection keeps the extendable ones", () => {
+    const csp = elimProblem("australia");
+    const rels = initialRelations(csp);
+    expect(rels.length).toBe(9);
+    expect(rels.every((r) => r.rows.length === 6)).toBe(true);
+    const on = rels.filter((r) => r.scope.includes("SA"));
+    const j = joinRelations(on, csp.domains, csp.variables);
+    expect(j.scope).toEqual(["WA", "NT", "SA", "Q", "NSW", "V"]);
+    expect(j.rows.length).toBe(3 * 2 ** 5);
+    const pr = project(j, "SA");
+    expect(pr.scope).toEqual(["WA", "NT", "Q", "NSW", "V"]);
+    // any colouring of the five neighbours that leaves a colour free for SA: all but those using all three colours
+    expect(pr.rows.length).toBe(3 ** 5 - (3 ** 5 - 3 * 2 ** 5 + 3));
+  });
+  it("the first step of the problem's own order on the map joins WA's two constraints into 12 rows and leaves 9", () => {
+    const s = eliminate(elimProblem("australia"), "given").steps[0];
+    expect(s.variable).toBe("WA");
+    // nine constraints, and T, which is in none, keeps its domain as a relation of its own
+    expect(s.before.length).toBe(10);
+    expect(s.join.rows.length).toBe(12);
+    expect(s.result.rows.length).toBe(9);
+  });
+  it("the recorded table is what elimination produces", () => {
+    const rows = elimTable().map((r) => ({ problem: r.problem, solvable: r.solvable, byOrder: Object.fromEntries(ELIM_ORDERS.map((o) => [o, [r.byOrder[o].largest, r.byOrder[o].total]])) }));
+    expect(rows).toEqual(CSP_ELIM_RECORDED);
+  });
 });

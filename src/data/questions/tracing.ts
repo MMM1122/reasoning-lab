@@ -501,6 +501,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("The tabu attribute is a (column, row) pair that a queen has just left, and the tenure counts the steps after the move.", "禁忌属性是皇后刚离开的（列，行）对，禁忌期从移动之后的步数算起。"),
     misconception: B("Tabu search forbids moving a recently moved queen at all, or forbids a move for ever. It forbids only the specific return move, and only for the tenure.", "禁忌搜索完全禁止移动最近动过的皇后，或者永远禁止某个移动。实际上它只禁止那个特定的返回移动，而且只在禁忌期内。"),
   },
+  {
+    id: "constraints-17",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "Variables A, B and X each have the domain {red, green}, with constraints X ≠ A and X ≠ B and no others on X. Variable elimination removes X: it joins the two constraints into a relation on (A, B, X) and projects X out. How many rows does the resulting relation on (A, B) have?",
+      "变量 A、B 和 X 的定义域都是 {red, green}，约束为 X ≠ A 和 X ≠ B，X 没有其他约束。变量消元去掉 X：把两个约束连接成 (A, B, X) 上的关系，再把 X 投影掉。得到的 (A, B) 上的关系有多少行？",
+    ),
+    answer: 2,
+    why: B(
+      "The join keeps the assignments where X differs from both A and B. With two colours that forces A and B to be the same colour as each other: (red, red, green) and (green, green, red). Projecting X out leaves (red, red) and (green, green), 2 rows. The new relation says A = B, a constraint that was nowhere in the original problem but follows from it.",
+      "连接保留 X 与 A、B 都不同的赋值。只有两种颜色时，这迫使 A 和 B 同色：(red, red, green) 和 (green, green, red)。把 X 投影掉剩下 (red, red) 和 (green, green)，共 2 行。新关系表示 A = B，这个约束在原问题里并不存在，但可以从原问题推出。",
+    ),
+    whyNot: B(
+      "4 counts every pair (A, B), as if eliminating X added no restriction; that would be true with three colours, where X can always avoid both. Counting the rows of the join instead happens to give 2 as well, because each surviving pair has exactly one value of X; with three colours the join (12 rows) is larger than the projection (9). 0 would mean no solution, but A = B = red with X = green satisfies both constraints.",
+      "4 把每一对 (A, B) 都算上，好像消去 X 没有增加任何限制；那在三种颜色时才成立，因为 X 总能同时避开两者。改数连接的行数也恰好得到 2，因为每个保留下来的对正好对应一个 X 值；三种颜色时连接（12 行）比投影（9 行）大。0 意味着无解，但 A = B = red、X = green 满足两个约束。",
+    ),
+    assumption: B("Projection keeps an assignment to the remaining variables if at least one value of the eliminated variable extends it.", "投影保留剩余变量的一个赋值，只要被消去变量至少有一个值能扩展它。"),
+    misconception: B("Eliminating a variable just deletes its constraints. It replaces them by a new constraint on its neighbours, which can be tighter than anything stated before.", "消去一个变量只是删掉它的约束。实际上它用邻居之间的一个新约束取代这些约束，新约束可能比原来陈述的任何约束都紧。"),
+  },
 
 
 

@@ -16,6 +16,7 @@ import { scoreAll, slCounts, slTruth } from "@/lib/algorithms/structure";
 import { domainSplit } from "@/lib/algorithms/domainSplit";
 import { dlChoose, openLines } from "@/lib/algorithms/depthLimited";
 import { isTabu, type TabuEntry } from "@/lib/algorithms/tabu";
+import { initialRelations, joinRelations, project } from "@/lib/algorithms/cspElim";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
@@ -700,6 +701,25 @@ describe("question bank", () => {
       expect(e.score).toBe(ans("multi-agent-19"));
       // the same score is what a depth-1 search gives X's centre reply to O's corner, seen from X's side
       expect(dlChoose("O........", 1).values.find((v) => v.move === 4)!.value).toBe(1);
+    });
+    it("constraints-17: eliminating X from X ≠ A, X ≠ B with two colours leaves A = B", () => {
+      const two = ["red", "green"];
+      const csp: CSP = {
+        variables: ["A", "B", "X"],
+        domains: { A: two, B: two, X: two },
+        constraints: [
+          { id: "XA", scope: ["X", "A"], relation: { kind: "neq" }, label: "X ≠ A", active: true },
+          { id: "XB", scope: ["X", "B"], relation: { kind: "neq" }, label: "X ≠ B", active: true },
+        ],
+      };
+      const j = joinRelations(initialRelations(csp), csp.domains, csp.variables);
+      const r = project(j, "X");
+      expect(r.scope).toEqual(["A", "B"]);
+      expect(r.rows).toEqual([["red", "red"], ["green", "green"]]);
+      expect(r.rows.length).toBe(ans("constraints-17"));
+      const three = { ...csp, domains: { A: [...two, "blue"], B: [...two, "blue"], X: [...two, "blue"] } };
+      const j3 = joinRelations(initialRelations(three), three.domains, three.variables);
+      expect([j3.rows.length, project(j3, "X").rows.length]).toEqual([12, 9]);
     });
     it("constraints-16: which return move a tenure-3 tabu list allows at step 5", () => {
       const moves = [
