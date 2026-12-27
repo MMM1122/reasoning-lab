@@ -43,7 +43,7 @@ import { laplaceEstimate, mlEstimate } from "@/lib/algorithms/bnLearn";
 import { phaseCell } from "@/lib/algorithms/satPhase";
 import { effectiveBranching } from "@/lib/algorithms/puzzle8";
 import { senseUpdate } from "@/lib/algorithms/localize";
-import { policyEU, TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
+import { controlRow, policyEU, rankPolicies, TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { bestBid, expectedProfit, RIVAL_COUNTS, RIVAL_SHARES } from "@/lib/algorithms/auctions";
 import { solveOrdered } from "@/lib/algorithms/backjump";
 import { ucb1 } from "@/lib/algorithms/mcts";
@@ -676,6 +676,13 @@ describe("question bank", () => {
       const g = makeGame(["A", "B", "C"], (s) => (s.length ? Math.max(...s.map((i) => [1, 4, 5][i])) : 0), "cost", [1, 4, 5]);
       expect(shapley(g)[2]).toBeCloseTo(17 / 6, 12);
       expect(Math.abs(shapley(g)[2] - ans("multi-agent-18"))).toBeLessThan(0.01);
+    });
+    it("decision-13: one value of control", () => {
+      const p = { ...TEST_TREAT, prior: 0.2 };
+      expect(rankPolicies(p)[0].key).toBe("test, treat if positive");
+      expect(rankPolicies(p)[0].eu).toBeCloseTo(89, 9);
+      expect(controlRow(p).voc).toBeCloseTo(ans("decision-13"), 9);
+      expect(controlRow(p).vpi).toBeCloseTo(5, 9);
     });
     it("decision-12: the smallest largest regret", () => {
       const p = { actions: ["A", "B", "C"], states: ["1", "2", "3"], outcomes: [[50, 20, -10], [30, 30, 10], [20, 25, 30]] };

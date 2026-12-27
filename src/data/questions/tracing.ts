@@ -1031,7 +1031,29 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("Regret is measured against the best action available in the same state.", "遗憾是相对于同一状态下可选的最好动作来衡量的。"),
     misconception: B("Minimax regret is the same as maximin. Maximin compares payoffs; minimax regret compares shortfalls from the best in each state, and the two often pick different actions.", "最小最大遗憾就是最大最小。实际上最大最小比较收益，最小最大遗憾比较与各状态最好动作的差距，两者常常选不同的动作。"),
+  },  {
+    id: "decision-13",
+    module: "decision",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.001,
+    prompt: B(
+      "In the test-and-treat network with P(disease) = 0.2, the best policy (test, treat only if positive) has expected utility 89. Utilities are 100 for healthy and untreated, 90 for healthy and treated, 70 for sick and treated and 0 for sick and untreated. What is the value of control for Disease, if an intervention could set it for free?",
+      "在检测与治疗网络中，P(患病) = 0.2，最好的策略（检测、只在阳性时治疗）期望效用为 89。效用：健康未治疗 100，健康但治疗 90，患病且治疗 70，患病未治疗 0。如果一次干预能免费设定“患病”，它的控制价值是多少？",
+    ),
+    answer: 11,
+    why: B(
+      "With control, set Disease to healthy and do not treat: 100 for certain. The value of control is 100 − 89 = 11. For comparison, observing Disease for free gives 0.2 × 70 + 0.8 × 100 = 94, a value of perfect information of 5; the gap, 6, is 0.2 × (100 − 70), the sick patients who are treated but still sick.",
+      "有了控制，把“患病”设为健康且不治疗：确定得到 100。控制价值为 100 − 89 = 11。作为对比，免费观察“患病”得到 0.2 × 70 + 0.8 × 100 = 94，完全信息价值为 5；两者之差 6 等于 0.2 × (100 − 70)，即那些得到治疗但仍然患病的病人。",
+    ),
+    whyNot: B(
+      "5 is the value of perfect information, observing Disease rather than setting it. 20 compares with treating everyone without a test (80), which is not the best policy. 100 is the value with control, before subtracting what you already get.",
+      "5 是完全信息价值，即观察“患病”而不是设定它。20 是与不检测、全部治疗（80）相比，那不是最好的策略。100 是有控制时的价值，还没有减去你本来就能得到的。",
+    ),
+    assumption: B("The intervention is free and always works, and both values are measured against the best policy of the original network.", "干预免费且总能奏效，两个价值都以原网络中最好的策略为基准来衡量。"),
+    misconception: B("Knowing a variable's value is as good as being able to choose it. Knowing lets you respond to the value; choosing lets you pick the best one.", "知道一个变量的值和能够选择它一样好。知道只能让你对这个值作出反应；选择则能让你挑最好的那个。"),
   },
+
 
   /* ---------------- Planning ---------------- */
   {

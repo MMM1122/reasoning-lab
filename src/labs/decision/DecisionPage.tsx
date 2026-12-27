@@ -8,6 +8,7 @@ import { DecisionLab } from "./DecisionLab";
 import { InfoValue } from "./InfoValue";
 import { StandardGamble } from "./StandardGamble";
 import { DecisionNetwork } from "./DecisionNetwork";
+import { ControlLab } from "./ControlLab";
 import { MautLab } from "./MautLab";
 import { SensitivityLab } from "./SensitivityLab";
 import { IgnoranceLab } from "./IgnoranceLab";
@@ -70,6 +71,7 @@ export function DecisionPage() {
         <InfoValue />
         <StandardGamble />
         <DecisionNetwork />
+        <ControlLab />
         <MautLab />
         <SensitivityLab />
         <IgnoranceLab />

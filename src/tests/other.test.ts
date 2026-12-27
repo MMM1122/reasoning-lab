@@ -36,7 +36,7 @@ import { hurwiczCurve, hurwiczSegments, IGNORANCE_PROBLEMS, IGNORANCE_RULES, ign
 import { best as bestOf, inputRange, sensitivityRows, sensProblem, sweep as sensSweep, threshold as sensTh, values as evs, withInput } from "@/lib/algorithms/oneWay";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
-import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
+import { allPolicies, backward, controlEU, controlTable, costSweep, outcomes, perfectInfoEU, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { PREDICT_RATIOS } from "@/labs/logic/PhaseTransition";
 import { dpll, random3Sat, satisfies } from "@/lib/algorithms/sat";
@@ -914,6 +914,41 @@ describe("the test-then-treat decision network", () => {
     expect(costSweep(TEST_TREAT).map((c) => c.key)).toEqual([...Array(5).fill("test, treat if positive"), ...Array(4).fill("no test, don't treat")]);
     // a test whose result never changes the decision is worth nothing
     expect(testWorth({ ...TEST_TREAT, prior: 0.01, sensitivity: 0.6, falsePositive: 0.4 })).toBeCloseTo(0, 9);
+  });
+  it("value of perfect information and value of control for Disease: control is never worth less, and the recorded table", () => {
+    // perfect information: solve the network with Disease observed before both decisions, by brute force over its policies
+    const U = TEST_TREAT.utility;
+    for (const prior of [0.01, 0.1, 0.3, 0.5, 0.9]) {
+      const p = { ...TEST_TREAT, prior };
+      let best = -Infinity;
+      for (const ifSick of [false, true]) for (const ifHealthy of [false, true]) best = Math.max(best, prior * (ifSick ? U.sickTreat : U.sickNo) + (1 - prior) * (ifHealthy ? U.healthyTreat : U.healthyNo));
+      expect(perfectInfoEU(p)).toBeCloseTo(best, 12);
+      // control: Disease becomes a decision with no parents, chosen first
+      expect(controlEU(p).eu).toBe(Math.max(Math.max(U.healthyNo, U.healthyTreat), Math.max(U.sickNo, U.sickTreat)));
+      expect(controlEU(p).sick).toBe(false);
+      expect(controlEU(p).eu).toBeGreaterThanOrEqual(perfectInfoEU(p));
+      // information about Disease is worth at least as much as the test's information
+      expect(perfectInfoEU(p) - backward({ ...p, testCost: 0 }).noTest.value).toBeGreaterThanOrEqual(testWorth(p) - 1e-9);
+    }
+    const f = (x: number) => x.toFixed(2);
+    const show = (rows: ReturnType<typeof controlTable>) => rows.map((r) => `${r.prior}:${r.baseKey}:${f(r.base)}/${f(r.vpi)}/${f(r.voc)}/${f(r.test)}`);
+    expect(show(controlTable())).toEqual([
+      "0.01:no test, don't treat:99.00/0.70/1.00/0.00",
+      "0.05:no test, don't treat:95.00/3.50/5.00/1.25",
+      "0.1:test, treat if positive:92.50/4.50/7.50/4.50",
+      "0.2:test, treat if positive:89.00/5.00/11.00/5.00",
+      "0.3:test, treat if positive:85.50/5.50/14.50/3.50",
+      "0.5:no test, treat:80.00/5.00/20.00/0.50",
+    ]);
+    expect(show(controlTable({ ...TEST_TREAT, sensitivity: 0.99, falsePositive: 0.01 }))).toEqual([
+      "0.01:no test, don't treat:99.00/0.70/1.00/0.59",
+      "0.05:test, treat if positive:96.37/2.13/3.63/3.37",
+      "0.1:test, treat if positive:94.84/2.16/5.16/6.84",
+      "0.2:test, treat if positive:91.78/2.22/8.22/7.78",
+      "0.3:test, treat if positive:88.72/2.28/11.28/6.72",
+      "0.5:test, treat if positive:82.60/2.40/17.40/4.60",
+    ]);
+    for (const r of controlTable()) expect(r.voc - r.vpi).toBeCloseTo(30 * r.prior, 9);
   });
 });
 

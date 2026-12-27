@@ -134,3 +134,42 @@ export const costSweep = (p: TestTreatParams, costs: readonly number[] = COST_ST
     const best = rankPolicies({ ...p, testCost: c })[0];
     return { cost: c, key: best.key, eu: best.eu };
   });
+
+/* ---------------- Value of perfect information and value of control for Disease ---------------- */
+
+/** The best expected utility if Disease were observed, for free, before both decisions: no test is needed then. */
+export function perfectInfoEU(p: TestTreatParams): number {
+  const U = p.utility;
+  return p.prior * Math.max(U.sickTreat, U.sickNo) + (1 - p.prior) * Math.max(U.healthyTreat, U.healthyNo);
+}
+
+/**
+ * The best expected utility if Disease were a decision instead of a chance node (an intervention that sets it, for free).
+ * Disease has no parents, so the choice is made with no information and is simply the best value of the two.
+ */
+export function controlEU(p: TestTreatParams): { eu: number; sick: boolean } {
+  const U = p.utility;
+  const healthy = Math.max(U.healthyTreat, U.healthyNo),
+    sick = Math.max(U.sickTreat, U.sickNo);
+  return sick > healthy ? { eu: sick, sick: true } : { eu: healthy, sick: false };
+}
+
+export interface ControlRow {
+  prior: number;
+  /** best expected utility without either, with the test available */
+  base: number;
+  baseKey: string;
+  vpi: number;
+  voc: number;
+  /** what the test itself is worth before its cost */
+  test: number;
+}
+
+export const CONTROL_PRIORS = [0.01, 0.05, 0.1, 0.2, 0.3, 0.5] as const;
+
+export function controlRow(p: TestTreatParams): ControlRow {
+  const best = rankPolicies(p)[0];
+  return { prior: p.prior, base: best.eu, baseKey: best.key, vpi: perfectInfoEU(p) - best.eu, voc: controlEU(p).eu - best.eu, test: testWorth(p) };
+}
+
+export const controlTable = (p: TestTreatParams = TEST_TREAT, priors: readonly number[] = CONTROL_PRIORS) => priors.map((prior) => controlRow({ ...p, prior }));

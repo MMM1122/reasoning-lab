@@ -5,6 +5,7 @@ import { EvsiChart, InfoValue, InfoValueView } from "@/labs/decision/InfoValue";
 import { AllaisBlock, AllaisView, GambleView, StandardGamble, AVERSE_PS } from "@/labs/decision/StandardGamble";
 import { DECISION_PRESETS, elicitedUtility, sampleInformation } from "@/lib/algorithms/decision";
 import { CostChart, DecisionNetwork, NetworkView } from "@/labs/decision/DecisionNetwork";
+import { ControlExplorer, ControlLab, ControlTable } from "@/labs/decision/ControlLab";
 import { TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { MautExplorer, MautLab, MautTable } from "@/labs/decision/MautLab";
 import { SensExplorer, SensitivityLab, SensTable } from "@/labs/decision/SensitivityLab";
@@ -106,5 +107,19 @@ describe("decisions without probabilities in Chinese mode", () => {
     const table = visible(createElement(IgnoranceTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("9/17 ≈ 0.53");
+  });
+});
+
+describe("value of control in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["P"]);
+    const intro = visible(createElement(ControlLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("控制价值（value of control）");
+    for (const initialPrior of [0.01, 0.1, 0.5]) expect(leftovers(visible(createElement(ControlExplorer, { initialPrior })), keep)).toEqual([]);
+    expect(visible(createElement(ControlExplorer))).toContain("所以控制价值为 7.500");
+    const table = visible(createElement(ControlTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("两者之差总是 30 × P(患病)");
   });
 });

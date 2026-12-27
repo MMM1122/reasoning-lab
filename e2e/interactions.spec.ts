@@ -4448,3 +4448,19 @@ test("the Bayesian Universe steps through a Kalman filter and compares it with a
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-kf-table]")).toHaveAttribute("data-kf-table", "0:0.0000/0.2318/0.9936/0.2598/2.4;0.01:0.0951/0.3285/0.9936/0.3476/63.5;0.1:0.2702/0.4958/0.9936/0.5068/61.1;1:0.6180/0.7494/0.9936/0.7600/50.3;10:0.9161/0.9343/0.9936/0.9788/28.8");
 });
+
+test("the Decision Theory lab compares the value of information with the value of control", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-control-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await lab.getByRole("button", { name: "Setting it", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-control]");
+  await expect(ex).toHaveAttribute("data-control", "0.10|0.90|0.20|2|92.500|97.000|100.000|4.500|7.500");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "P(disease)", exact: true }).fill("0.3");
+    await expect(ex).toHaveAttribute("data-control", "0.30|0.90|0.20|2|85.500|91.000|100.000|5.500|14.500", { timeout: 1000 });
+  }).toPass();
+  await expect(lab.locator("[data-control-table]")).toHaveAttribute("data-control-table", /^default-0\.01:99\.00\/0\.70\/1\.00\/0\.00;.*default-0\.1:92\.50\/4\.50\/7\.50\/4\.50;.*accurate-0\.5:82\.60\/2\.40\/17\.40\/4\.60$/);
+});
