@@ -1558,6 +1558,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The player who needs the most should pay everything, or everyone should pay in proportion to need. The Shapley value charges each segment equally to the planes that use it.", "需求最大的参与者应付全部，或每人按需求比例付费。实际上沙普利值把每一段的成本平均摊给使用它的飞机。"),
   },
   {
+    id: "multi-agent-19",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "A tic-tac-toe position has O in the top-left corner and X in the centre; every other cell is empty. A depth-limited minimax player scores it with eval = (lines containing no O) − (lines containing no X), counting the 3 rows, 3 columns and 2 diagonals. What is eval?",
+      "一个井字棋局面：O 在左上角，X 在中心，其余格都空。深度受限的极小极大玩家用 eval =（不含 O 的线数）−（不含 X 的线数）给它打分，线包括 3 行、3 列和 2 条对角线。eval 是多少？",
+    ),
+    answer: 1,
+    why: B(
+      "The corner O lies on 3 lines (top row, left column, main diagonal), so 8 − 3 = 5 lines contain no O: the middle and bottom rows, the middle and right columns, and the anti-diagonal. The centre X lies on 4 lines (middle row, middle column, both diagonals), so 8 − 4 = 4 lines contain no X: the top and bottom rows and the left and right columns. eval = 5 − 4 = 1, a small edge for X, because the centre blocks more of O's lines than the corner blocks of X's.",
+      "角上的 O 在 3 条线上（上行、左列、主对角线），所以有 8 − 3 = 5 条线不含 O：中行和下行、中列和右列，以及副对角线。中心的 X 在 4 条线上（中行、中列、两条对角线），所以有 8 − 4 = 4 条线不含 X：上行和下行、左列和右列。eval = 5 − 4 = 1，X 略占优，因为中心挡住 O 的线比角挡住 X 的线更多。",
+    ),
+    whyNot: B(
+      "Answering 3 (5 − 2) counts only the two empty lines, the bottom row and right column, as open to O, forgetting that the top row and left column, which hold O's own mark, are open to O too. Answering 4 (8 − 4) is the score of X alone in the centre, before O's corner closed 3 of X's lines. A quick check: since a line with no O is any line except those through an O, eval always equals (lines through an X) − (lines through an O) = 4 − 3 = 1.",
+      "答 3（5 − 2）只把两条空线（下行和右列）算作对 O 开放，忘了含有 O 自己棋子的上行和左列也对 O 开放。答 4（8 − 4）是只有中心 X 时的得分，那时 O 的角还没有封掉 X 的 3 条线。快速核对：不含 O 的线就是除经过 O 的线以外的所有线，所以 eval 总等于（经过 X 的线数）−（经过 O 的线数）= 4 − 3 = 1。",
+    ),
+    assumption: B("The evaluation is the open-lines count from X's side; it ignores whose turn it is and how many marks a line already holds.", "评估是从 X 角度的开放线计数；它不考虑轮到谁走，也不考虑一条线上已有几个棋子。"),
+    misconception: B("A line is open only if it is empty. A line is open to a player as long as the opponent has no mark on it, whether or not the player already has marks there.", "只有空线才算开放。实际上只要对手在一条线上没有棋子，这条线就对该玩家开放，不论该玩家在上面是否已有棋子。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

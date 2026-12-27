@@ -18,6 +18,7 @@ import { ReplicatorLab } from "./ReplicatorLab";
 import { Auctions } from "./Auctions";
 import { Expectimax } from "./Expectimax";
 import { MctsLab } from "./MctsLab";
+import { DepthLimitedLab } from "./DepthLimitedLab";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
@@ -400,6 +401,7 @@ export function GamesTabs() {
       <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? (
           <div className="space-y-6">
             <GameTreeLab />
+            <DepthLimitedLab />
             <Expectimax />
             <MctsLab />
           </div>

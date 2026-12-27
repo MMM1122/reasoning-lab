@@ -4544,3 +4544,27 @@ test("the Constraint Satisfaction Lab solves problems by domain splitting with a
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-split-table]")).toHaveAttribute("data-split-table", "australia:6/133,7/32,7/15;australia2:3/64,4/12,4/10;schedule:9/183,6/37,6/20;queens4:4/157,8/48,8/36;queens8:25/3392,88/1128,113/2438;queens12:65/14329,193/3652,261/11755");
 });
+
+test("the Multi-Agent Lab compares depth-limited minimax with exact minimax", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-dl-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dl]");
+  await expect(ex).toHaveAttribute("data-dl", "corner|2|4|optimal|4|56|65");
+  const slider = ex.getByRole("slider", { name: "depth limit (plies)", exact: true });
+  await expect(async () => {
+    await slider.fill("4");
+    await expect(ex).toHaveAttribute("data-dl", "corner|4|2|not|2,4,6,8|1500|2081", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await slider.fill("6");
+    await expect(ex).toHaveAttribute("data-dl", "corner|6|4|optimal|4|10656|24425", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^position/ }).selectOption("fork");
+  await expect(ex).toHaveAttribute("data-dl", "fork|6|1|optimal|1,3,5,7|0|1053");
+  await lab.getByRole("button", { name: "Some deeper limits lose while shallower ones draw", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dl-table]")).toHaveAttribute("data-dl-table", "1:3986/draw/draw/74/10/16 2:4297/draw/draw/90/8/2 3:4420/draw/draw/94/4/2 4:4483/draw/X/77/10/13 5:4506/draw/X/79/7/14 6:4520/draw/draw/91/9/0 7:4520/draw/draw/83/17/0 8:4520/draw/draw/83/17/0 9:4520/draw/draw/83/17/0");
+});

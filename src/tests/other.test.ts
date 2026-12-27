@@ -12,6 +12,8 @@ import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
 import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winProbability } from "@/lib/algorithms/auctions";
 import { legalMoves, minimaxValue, MCTS_BUDGETS, MCTS_POSITIONS, optimalMoves, optimalRateTable, uct, ucb1 } from "@/lib/algorithms/mcts";
 import { MCTS_RECORDED } from "@/labs/multi-agent/MctsLab";
+import { dlChoose, dlTable, dlValue, openLines, depthPolicy, perfectPolicy, playGameTrace, reachablePositions, WIN } from "@/lib/algorithms/depthLimited";
+import { DL_POSITION_COUNT, DL_RECORDED } from "@/labs/multi-agent/DepthLimitedLab";
 import { alphaValue, beliefTreeValue, beliefUpdate as tigerUpdate, bestAt, candidateCounts, observationProbability, policyRegions, qValues, tigerAlphas } from "@/lib/algorithms/pomdp";
 import { bestArmCurves, preferenceUpdate as gradUpdate, runGradientBandit, softmax } from "@/lib/algorithms/gradientBandit";
 import { GRADIENT_RECORDED } from "@/labs/reinforcement/GradientBandit";
@@ -1056,6 +1058,48 @@ describe("Monte Carlo tree search", () => {
   it("the recorded optimal-move table is what UCT produces, reaching every seed at 3,000 playouts", () => {
     expect(optimalRateTable()).toEqual(MCTS_RECORDED);
     for (const k of Object.keys(MCTS_RECORDED) as (keyof typeof MCTS_RECORDED)[]) expect(MCTS_RECORDED[k][MCTS_BUDGETS.length - 1]).toBe(30);
+  }, 120000);
+});
+
+describe("depth-limited minimax with the open-lines evaluation", () => {
+  it("the open-lines score counts lines free of the other player's marks", () => {
+    expect(openLines(".........")).toEqual({ x: 8, o: 8, score: 0 });
+    expect(openLines("....X....")).toEqual({ x: 8, o: 4, score: 4 });
+    expect(openLines("O...X....")).toEqual({ x: 5, o: 4, score: 1 });
+    expect(openLines("X...O...X")).toEqual({ x: 4, o: 3, score: 1 });
+  });
+  it("at full depth it agrees with exact minimax on every reachable position, and evaluates nothing", () => {
+    const ps = reachablePositions();
+    expect(ps.length).toBe(DL_POSITION_COUNT);
+    for (const b of ps) {
+      const r = dlValue(b, 9);
+      expect(r.evaluated).toBe(0);
+      expect(Math.sign(r.value)).toBe(minimaxValue(b));
+      expect(Math.abs(r.value) === WIN || r.value === 0).toBe(true);
+    }
+  });
+  it("depth 1 scores each move by the evaluation of the position it leads to, from the mover's side", () => {
+    const c = dlChoose("X........", 1);
+    for (const v of c.values) expect(v.value).toBe(-openLines("X" + ".".repeat(v.move - 1) + "O" + ".".repeat(8 - v.move)).score);
+    expect(c.move).toBe(4);
+    expect(c.evaluated).toBe(8);
+  });
+  it("counts match an unmemoised search: depth 2 from the empty board scores 72 positions", () => {
+    const c = dlChoose(".........", 2);
+    expect(c.evaluated).toBe(72);
+    expect(c.nodes).toBe(1 + 9 + 72);
+  });
+  it("depths 4 and 5 lose as O to a perfect X by answering the corner badly; depth 6 sees it", () => {
+    expect(playGameTrace(perfectPolicy, depthPolicy(4))).toEqual({ result: "X", moves: [0, 2, 3, 1, 4, 5, 6] });
+    expect(playGameTrace(perfectPolicy, depthPolicy(5))).toEqual({ result: "X", moves: [0, 1, 3, 2, 4, 5, 6] });
+    const d4 = dlChoose("X........", 4);
+    expect(d4.values.find((v) => v.move === 2)!.value).toBe(d4.values.find((v) => v.move === 4)!.value);
+    expect(dlChoose("X........", 6).values.filter((v) => v.value > -WIN).map((v) => v.move)).toEqual([4]);
+    expect(optimalMoves("X........")).toEqual([4]);
+  });
+  it("the recorded depth table is what the search produces", () => {
+    const rows = dlTable().map((r) => [r.depth, r.optimal, Math.round(r.meanEvaluated * 10) / 10, r.asX, r.asO, r.vsRandomX.join("/"), r.vsRandomO.join("/")]);
+    expect(rows).toEqual(DL_RECORDED);
   }, 120000);
 });
 

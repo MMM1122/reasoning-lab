@@ -14,6 +14,7 @@ import { mhLogDensity } from "@/lib/algorithms/metropolis";
 import { kalman } from "@/lib/algorithms/kalman";
 import { scoreAll, slCounts, slTruth } from "@/lib/algorithms/structure";
 import { domainSplit } from "@/lib/algorithms/domainSplit";
+import { dlChoose, openLines } from "@/lib/algorithms/depthLimited";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
 import { armPosterior, emptyQ, qUpdate, selectArm, sarsaUpdate, expectedSarsaUpdate, cliffComparison, nStepReturn, shortcutExperiment, dynaQ, qLearning, expectedModelUpdate, optimisticModels, sarsaLambda } from "@/lib/algorithms/rl";
@@ -685,6 +686,13 @@ describe("question bank", () => {
       for (const e of run.trace) if (e.kind === "descend") expect(e.limit).toBe(Math.min(e.limit, e.alternative));
       const kids = [11, 13, 11].sort((a, b) => a - b);
       expect(ans("search-21")).toBe(kids[0] <= 12 && Math.min(12, kids[1]) === 11 ? 0 : -1);
+    });
+    it("multi-agent-19: the open-lines evaluation with X in the centre and O in a corner", () => {
+      const e = openLines("O...X....");
+      expect([e.x, e.o]).toEqual([5, 4]);
+      expect(e.score).toBe(ans("multi-agent-19"));
+      // the same score is what a depth-1 search gives X's centre reply to O's corner, seen from X's side
+      expect(dlChoose("O........", 1).values.find((v) => v.move === 4)!.value).toBe(1);
     });
     it("constraints-15: splits needed to reduce a domain of 8 to single values", () => {
       const csp: CSP = { variables: ["X"], domains: { X: ["1", "2", "3", "4", "5", "6", "7", "8"] }, constraints: [] };

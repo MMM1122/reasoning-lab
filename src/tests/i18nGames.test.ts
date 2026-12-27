@@ -7,6 +7,7 @@ import { PayoffMatrixView, ReplicatorLab, ReplicatorView, startMix } from "@/lab
 import { Expectimax, ExpectimaxView } from "@/labs/multi-agent/Expectimax";
 import { AuctionExplorer, Auctions, BestBidTable, ProfitChart } from "@/labs/multi-agent/Auctions";
 import { MctsChart, MctsExplorer, MctsLab } from "@/labs/multi-agent/MctsLab";
+import { DepthLimitedLab, DlExplorer, DlTable } from "@/labs/multi-agent/DepthLimitedLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 import { VoteExplorer, VoteTable, VotingLab } from "@/labs/multi-agent/VotingLab";
@@ -93,6 +94,20 @@ describe("Monte Carlo tree search in Chinese mode", () => {
     expect(intro).toContain("蒙特卡洛树搜索（Monte Carlo tree search）");
     for (const initial of ["hiddenWin", "onlyDraw", "centreDraw"] as const) expect(leftovers(visible(createElement(MctsExplorer, { initial })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(MctsChart)), keep)).toEqual([]);
+  });
+});
+
+describe("depth-limited minimax in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["eval", "X", "O", "d"]);
+    const intro = visible(createElement(DepthLimitedLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("深度受限极小极大（depth-limited minimax）");
+    expect(intro).toContain("（不含 O 的线数）");
+    for (const initial of ["corner", "fork", "block", "empty"] as const) expect(leftovers(visible(createElement(DlExplorer, { initial })), keep)).toEqual([]);
+    const table = visible(createElement(DlTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("4,483 (99.2%)");
   });
 });
 
