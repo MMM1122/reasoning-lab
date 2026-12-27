@@ -1124,6 +1124,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Linear merge order fixed in advance; shrinking by goal distance and bisimulation; unit costs here.", "预先固定的线性合并顺序；按目标距离和互模拟收缩；这里为单位代价。"),
     misconception: B("“A lossy abstraction can overestimate.” Abstractions lose precision by adding shortcuts, which can only make distances shorter.", "“有损抽象可能高估。”抽象通过增加捷径丢失精度，这只会让距离变短。"),
   },
+  {
+    id: "planning-23",
+    module: "planning",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "A sensorless vacuum robot in two squares, Left and Right. It knows nothing, so its belief state holds all 8 combinations of its square and which squares are dirty. Actions are deterministic, and moving into a wall does nothing. How many physical states are in the belief after the actions Right, then Suck?",
+      "两格（左、右）中的无传感器吸尘机器人。它一无所知，所以信念状态包含其所在格与哪些格脏的全部 8 种组合。动作是确定的，撞墙什么也不做。依次执行右移（Right）、吸尘（Suck）之后，信念中有多少个物理状态？",
+    ),
+    options: [B("8", "8"), B("4", "4"), B("2", "2"), B("1", "1")],
+    answer: 2,
+    why: B(
+      "Right puts the robot in the right square from either start, leaving the 4 dirt combinations: belief size 4. Suck cleans the right square in all of them, so the only uncertainty left is whether the left square is dirty: 2 states. Left then Suck would bring it to 1, the goal.",
+      "右移让机器人无论从哪出发都到右格，剩下 4 种脏污组合：信念大小为 4。吸尘在所有这些状态中清洁右格，剩下的唯一不确定性是左格是否脏：2 个状态。再左移、吸尘就会变成 1 个，即目标。",
+    ),
+    whyNot: B(
+      "8 ignores that the move collapses the robot's position. 4 is the size after Right alone. 1 would need the left square cleaned too, which takes two more actions.",
+      "8 忽略了移动会让机器人位置的不确定性坍缩。4 是只执行右移后的大小。1 需要左格也被清洁，那还要两个动作。",
+    ),
+    assumption: B("Actions are deterministic, so each physical state in the belief has exactly one successor, and no observations are received.", "动作是确定的，所以信念中每个物理状态恰有一个后继，且收不到任何观测。"),
+    misconception: B("Without sensors an agent can never reduce its uncertainty. Actions whose outcome is the same from many states, like moving into a wall, shrink the belief state.", "没有传感器，智能体就永远无法减少不确定性。实际上，从许多状态出发结果相同的动作（例如撞墙）会缩小信念状态。"),
+  },
 
   /* ---------------- Agents ---------------- */
   {

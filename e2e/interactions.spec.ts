@@ -3626,3 +3626,27 @@ test("the Bayesian Universe smooths the machine HMM and finds the Viterbi path",
   await expect(ex).toHaveAttribute("data-smooth", "0111010000|0111110000|0111110000");
   await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Filtered and smoothed P(Faulty)");
 });
+
+test("the Planning Lab plans for a sensorless vacuum robot over belief states", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-sensorless-lab]");
+  const run = lab.locator("[data-sensorless]");
+  await expect(run).toHaveAttribute("data-sensorless", "2|none|4|8,4,2,2,1|0");
+  // the planning page is large and may still be hydrating; a value typed before hydration sticks in the
+  // input without reaching React, so move the slider away and back until the change takes
+  await expect(async () => {
+    await lab.getByRole("slider", { name: "squares", exact: true }).fill("2");
+    await lab.getByRole("slider", { name: "squares", exact: true }).fill("3");
+    await expect(run).toHaveAttribute("data-sensorless", "3|none|7|24,16,8,4,4,2,2,1|0", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("slider", { name: "after step", exact: true }).fill("2");
+  await expect(run).toHaveAttribute("data-sensorless", "3|none|7|24,16,8,4,4,2,2,1|2");
+  await expect(run).toContainText("After 2 of 7 actions the robot could be in any of 8 states");
+  await lab.getByRole("combobox", { name: /^start knowledge/ }).selectOption("pos");
+  await expect(run).toHaveAttribute("data-sensorless", "3|pos|5|8,4,4,2,2,1|0");
+  await expect(lab.locator("[data-sensorless-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "7", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sensorless-table]")).toHaveAttribute("data-sensorless-table", /^2n:4\/3\/11;2p:3\/3\/7;2d:4\/3\/13;3n:7\/6\/62;/);
+});

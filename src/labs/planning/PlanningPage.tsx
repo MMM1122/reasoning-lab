@@ -12,6 +12,7 @@ import { SatPlanPanel } from "./SatPlanPanel";
 import { CdclRestartsPanel } from "./CdclRestartsPanel";
 import { SatBudgetPanel } from "./SatBudgetPanel";
 import { CdclChoicePanel } from "./CdclChoicePanel";
+import { SensorlessPanel } from "./SensorlessPanel";
 import { MergeShrinkPanel } from "./MergeShrinkPanel";
 import { FindingsPanel } from "@/labs/meta-reasoning/FindingsPanel";
 
@@ -113,6 +114,9 @@ export function PlanningPage() {
         </div>
         <div className="mt-4">
           <CdclChoicePanel />
+        </div>
+        <div className="mt-4">
+          <SensorlessPanel />
         </div>
       </Section>
       <Section id="predict">

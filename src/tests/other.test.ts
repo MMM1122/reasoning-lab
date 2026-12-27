@@ -9,6 +9,7 @@ import { bestArmCurves, preferenceUpdate as gradUpdate, runGradientBandit, softm
 import { GRADIENT_RECORDED } from "@/labs/reinforcement/GradientBandit";
 import { backward as hmmBackward, jointProbability as hmmJoint, smooth as hmmSmooth, viterbi } from "@/lib/algorithms/hmmSmooth";
 import { filter as hmmFilter, machineHMM as machine } from "@/lib/algorithms/hmm";
+import { beliefResult as vacResult, initialBelief as vacStart, isGoalBelief, result as vacStep, sensorlessBfs, unpack as vacUnpack, VAC_ACTIONS, worstObservableLength } from "@/lib/algorithms/sensorless";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1090,5 +1091,39 @@ describe("HMM smoothing and Viterbi", () => {
     // hour 6: filtered 0.706, smoothed 0.469
     expect(hmmFilter(p, MACHINE_SEQUENCE)[5].belief[1].toFixed(3)).toBe("0.706");
     expect(hmmSmooth(p, MACHINE_SEQUENCE)[5][1].toFixed(3)).toBe("0.469");
+  });
+});
+
+describe("sensorless vacuum planning", () => {
+  const starts = (n: number) => [{ pos: null, dirt: null }, { pos: 0, dirt: null }, { pos: null, dirt: (1 << n) - 1 }];
+  it("every plan cleans every square from every start the robot considers possible, with lengths 3n − 2 (or 2n − 1 when the square is known)", () => {
+    for (const n of [2, 3, 4, 5])
+      for (const k of starts(n)) {
+        const r = sensorlessBfs(n, k);
+        for (const s0 of vacStart(n, k)) expect(vacUnpack(n, r.plan!.reduce((s, a) => vacStep(n, s, a), s0)).dirt).toBe(0);
+        expect(r.plan!.length).toBe(k.pos === 0 ? 2 * n - 1 : 3 * n - 2);
+        expect(r.beliefs.length).toBe(r.plan!.length + 1);
+        expect(r.beliefs.at(-1)!.length).toBe(1);
+      }
+  });
+  it("no shorter plan exists (checked by trying every action sequence one shorter for 2 and 3 squares)", () => {
+    for (const n of [2, 3])
+      for (const k of starts(n)) {
+        const L = sensorlessBfs(n, k).plan!.length - 1;
+        const b0 = vacStart(n, k);
+        for (let m = 0; m < 3 ** L; m++) {
+          let b = b0;
+          let x = m;
+          for (let i = 0; i < L; i++) {
+            b = vacResult(n, b, VAC_ACTIONS[x % 3]);
+            x = Math.floor(x / 3);
+          }
+          expect(isGoalBelief(n, b)).toBe(false);
+        }
+      }
+  });
+  it("the recorded counts: beliefs generated and the worst observable plan", () => {
+    expect([2, 3, 4, 5].map((n) => sensorlessBfs(n, { pos: null, dirt: null }).generated)).toEqual([11, 62, 386, 2678]);
+    expect([2, 3, 4, 5].map((n) => worstObservableLength(n, { pos: null, dirt: null }))).toEqual([3, 6, 8, 11]);
   });
 });

@@ -47,6 +47,7 @@ import { beliefUpdate } from "@/lib/algorithms/pomdp";
 import { preferenceUpdate } from "@/lib/algorithms/gradientBandit";
 import { lrtaStep } from "@/lib/algorithms/lrta";
 import { backward } from "@/lib/algorithms/hmmSmooth";
+import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { machineHMM } from "@/lib/algorithms/hmm";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
@@ -490,6 +491,13 @@ describe("question bank", () => {
       expect(beta[1]).toBeCloseTo(0.5, 12);
       const w = [0.7 * beta[0], 0.3 * beta[1]];
       expect(Math.abs(w[1] / (w[0] + w[1]) - ans("bayesian-17"))).toBeLessThan(0.001);
+    });
+    it("planning-23: the belief after Right then Suck in the two-square vacuum world", () => {
+      const b0 = initialBelief(2, { pos: null, dirt: null });
+      expect(b0.length).toBe(8);
+      const b1 = beliefResult(2, b0, "Right");
+      expect(b1.length).toBe(4);
+      expect([8, 4, 2, 1][ans("planning-23")]).toBe(beliefResult(2, b1, "Suck").length);
     });
     it("mdp-14: one belief update in the tiger problem", () => {
       expect(beliefUpdate(0.7, "hearRight")).toBeCloseTo(0.105 / 0.36, 12);

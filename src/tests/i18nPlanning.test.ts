@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
+import { SensorlessPanel, SensorlessRun, SensorlessTable } from "@/labs/planning/SensorlessPanel";
 import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
 import { pilotSizeCurves, reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
@@ -60,5 +61,18 @@ describe("the planning lab's statistical tests in Chinese mode", () => {
   it("keep the English statistical terms beside their translations", () => {
     const all = [visible(createElement(PoweredResultText, { r: powered, predictedSize: "few", predictedOutcome: "holds" })), visible(createElement(CdclChoicePanel))].join(" ");
     for (const term of ["pilot", "power calculation", "sign test", "non-inferiority test", "false-pass rate", "power curve"]) expect(all, term).toContain(term);
+  });
+});
+
+describe("sensorless planning in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["POMDP"]);
+    const intro = visible(createElement(SensorlessPanel));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("信念状态（belief state）");
+    for (const initialN of [2, 5]) for (const initialK of ["none", "pos", "dirt"] as const) expect(leftovers(visible(createElement(SensorlessRun, { initialN, initialK })), keep)).toEqual([]);
+    const table = visible(createElement(SensorlessTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("2,678 对 160");
   });
 });
