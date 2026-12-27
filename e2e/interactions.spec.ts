@@ -3749,3 +3749,24 @@ test("the Multi-Agent Lab compares voting rules on ranked ballots", async ({ pag
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-vote-table]")).toHaveAttribute("data-vote-table", "3:903/735/818/875/704/18;4:853/588/747/791/578/37;5:781/500/670/684/502/80");
 });
+
+test("the CSP Lab finds the cheapest schedule by branch and bound", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-softcsp-lab]");
+  await expect(lab.locator("[data-bnb]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "About 180", exact: true }).click();
+    await expect(lab.getByRole("button", { name: "Commit & reveal" })).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-bnb]");
+  await expect(ex).toHaveAttribute("data-bnb", "bound|6|184|190|190");
+  await ex.getByRole("combobox", { name: /^search/ }).selectOption("all");
+  await expect(ex).toHaveAttribute("data-bnb", "all|6|1316|1799|1799");
+  await ex.getByRole("combobox", { name: /^search/ }).selectOption("bnb");
+  await expect(ex).toHaveAttribute("data-bnb", "bnb|6|380|386|386");
+  await ex.getByRole("slider", { name: "event", exact: true }).fill("1");
+  await expect(ex).toContainText("Algebra = Mon AM");
+  await expect(lab.locator("[data-bnb-table]")).toHaveAttribute("data-bnb-table", "6:3209/476/241;8:24446/2558/1124;10:135418/9496/5063;12:1031056/90227/41550");
+});

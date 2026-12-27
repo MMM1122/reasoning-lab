@@ -8,6 +8,7 @@ import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
+import { BnbExplorer, BnbTable, SoftCspLab } from "@/labs/constraints/SoftCspLab";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
 // variable names are the problem's own identifiers
@@ -60,5 +61,18 @@ describe("backjumping in Chinese mode", () => {
     expect(leftovers(table, new Set())).toEqual([]);
     expect(table).toContain("14 皇后有 1,399 个死路，总共却只跳过 373 个变量");
     expect(leftovers(visible(createElement(JumpChart)), new Set())).toEqual([]);
+  });
+});
+
+describe("soft constraints in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set<string>();
+    const intro = visible(createElement(SoftCspLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("深度优先分支定界（depth-first branch and bound）");
+    for (const initialMode of ["all", "bnb", "bound"] as const) for (const initialStep of [0, 5, 40, 99999]) expect(leftovers(visible(createElement(BnbExplorer, { initialMode, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(BnbTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("而下界又把它减半（41,550）");
   });
 });

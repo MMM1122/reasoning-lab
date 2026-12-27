@@ -17,6 +17,8 @@ import { mulberry32 as tdRng } from "@/lib/random/rng";
 import { configurations, coughNet, COUGH_DEFAULT, fitNoisyOr, interactionTable, noisyOr, noisyOrCpt } from "@/lib/algorithms/noisyOr";
 import { enumerationAsk as bnAsk, fullJoint } from "@/lib/algorithms/bayes";
 import { bordaScores as vBorda, condorcetLoser, condorcetWinner as vCondorcet, instantRunoff, majorityCycle, pairwise as vPairwise, parseProfile, pluralityWinner as vPlurality, bordaWinner as vBordaWinner, runoffWinner, randomProfile, randomTable, VOTE_PRESETS, voters as vVoters } from "@/lib/algorithms/voting";
+import { bnbTable, branchAndBound, consistent as softConsistent, examSchedule, randomSoftCsp, totalCost } from "@/lib/algorithms/softCsp";
+import { BNB_RECORDED } from "@/labs/constraints/SoftCspLab";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
@@ -1289,4 +1291,46 @@ describe("voting rules", () => {
     expect(() => parseProfile("2: A > B\n1: A > C")).toThrow(/same candidates/);
     expect(() => parseProfile("2: A > A > B")).toThrow(/twice/);
   });
+});
+
+describe("soft constraints and branch and bound", () => {
+  const brute = (p: ReturnType<typeof examSchedule>) => {
+    let best = Infinity;
+    let count = 0;
+    const n = p.names.length;
+    const d = p.domain.length;
+    for (let m = 0; m < d ** n; m++) {
+      const a = Array.from({ length: n }, (_, i) => Math.floor(m / d ** i) % d);
+      if (!softConsistent(p, a)) continue;
+      count++;
+      best = Math.min(best, totalCost(p, a));
+    }
+    return { best, count };
+  };
+  it("all three searches find the brute-force optimum of the exam schedule, and enumeration reaches every consistent schedule", () => {
+    const p = examSchedule();
+    const b = brute(p);
+    for (const m of ["all", "bnb", "bound"] as const) {
+      const r = branchAndBound(p, m);
+      expect(r.bestCost).toBe(b.best);
+      expect(totalCost(p, r.best!)).toBe(b.best);
+      expect(softConsistent(p, r.best!)).toBe(true);
+    }
+    expect(branchAndBound(p, "all").solutions).toBe(b.count);
+    expect([b.best, b.count]).toEqual([6, 480]);
+    expect(["all", "bnb", "bound"].map((m) => branchAndBound(p, m as "all").nodes)).toEqual([1316, 380, 184]);
+  });
+  it("on random problems the bounded searches agree with enumeration and never generate more nodes", () => {
+    for (let s = 1; s <= 15; s++) {
+      const p = randomSoftCsp(7, 3, s);
+      const b = brute(p);
+      const r = ["all", "bnb", "bound"].map((m) => branchAndBound(p, m as "all", 0));
+      for (const x of r) expect(x.bestCost).toBe(b.best);
+      expect(r[1].nodes).toBeLessThanOrEqual(r[0].nodes);
+      expect(r[2].nodes).toBeLessThanOrEqual(r[1].nodes);
+    }
+  });
+  it("the recorded node table matches a fresh run", () => {
+    expect(bnbTable()).toEqual(BNB_RECORDED);
+  }, 180000);
 });

@@ -50,6 +50,7 @@ import { backward } from "@/lib/algorithms/hmmSmooth";
 import { beliefResult, initialBelief } from "@/lib/algorithms/sensorless";
 import { mcEpisode, tdEpisode } from "@/lib/algorithms/tdPrediction";
 import { noisyOr } from "@/lib/algorithms/noisyOr";
+import { branchAndBound, examSchedule } from "@/lib/algorithms/softCsp";
 import { bordaScores, bordaWinner, condorcetWinner, parseProfile, pluralityWinner } from "@/lib/algorithms/voting";
 import { parseTerm, showSubst, showTerm, substitute, unify, type Term } from "@/lib/algorithms/fol";
 import { machineHMM } from "@/lib/algorithms/hmm";
@@ -274,6 +275,15 @@ describe("question bank", () => {
       expect(cells[1]).toBeGreaterThan(cells[0]);
       expect(cells[1]).toBeGreaterThan(cells[2]);
       expect(ans("logic-12")).toBe(0);
+    });
+    it("constraints-12: branch and bound prunes when cost so far plus the bound reaches the incumbent", () => {
+      // on the exam schedule, every node the bounded search prunes has g + h >= the incumbent at that moment, and none of them leads to a cheaper schedule
+      const p = examSchedule();
+      const r = branchAndBound(p, "bound");
+      const prunes = r.events.filter((e) => e.kind === "prune");
+      expect(prunes.length).toBeGreaterThan(0);
+      for (const e of prunes) expect(e.g + e.h).toBeGreaterThanOrEqual(e.incumbent);
+      expect(ans("constraints-12")).toBe(0);
     });
     it("constraints-11: the first backjump lands on the latest variable in the conflict set", () => {
       const c = (id: string, x: string, y: string) => ({ id, scope: [x, y] as [string, string], relation: { kind: "neq" as const }, label: id, active: true });

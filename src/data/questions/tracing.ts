@@ -333,6 +333,33 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Each value ruled out is blamed on the earliest assigned variable it clashes with, and the variable order is fixed.", "每个被排除的取值都归咎于与它冲突的最早赋值变量，且变量顺序固定。"),
     misconception: B("Backjumping goes to the earliest variable in the conflict set. It goes to the latest one: that is as far as it can jump without risking a missed solution.", "回跳去往冲突集中最早的变量。实际上它去往最近的那个：这是不冒漏解风险所能跳的最远处。"),
   },
+  {
+    id: "constraints-12",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Depth-first branch and bound is minimising total cost. The best complete solution found so far costs 7. The current partial assignment already costs 4, and an admissible lower bound on the cost of the remaining constraints is 3. What should the search do?",
+      "深度优先分支定界正在最小化总代价。目前找到的最佳完整解代价为 7。当前部分赋值的代价已经是 4，剩余约束代价的一个可采纳下界为 3。搜索应该怎么做？",
+    ),
+    options: [
+      B("Prune it: 4 + 3 = 7, so no completion can cost less than 7", "剪枝：4 + 3 = 7，所以任何补全的代价都不会低于 7"),
+      B("Expand it: its cost so far, 4, is below 7", "扩展：它的已有代价 4 低于 7"),
+      B("Expand it: the bound only equals the incumbent, it does not exceed it", "扩展：下界只是等于当前最优，并没有超过"),
+      B("Replace the incumbent with it: 4 is cheaper than 7", "用它替换当前最优：4 比 7 便宜"),
+    ],
+    answer: 0,
+    why: B(
+      "Every completion costs at least 4 + 3 = 7, because the bound never overestimates. A solution costing 7 is already known, so nothing below this node can improve on it, and the whole subtree can be discarded.",
+      "每个补全的代价至少是 4 + 3 = 7，因为下界从不高估。代价为 7 的解已经找到，所以这个节点下面没有任何东西能改进它，整棵子树都可以丢弃。",
+    ),
+    whyNot: B(
+      "Comparing only the cost so far ignores the bound, and expands a subtree that cannot help. Equality is enough to prune when we want a strictly better solution. A partial assignment is not a solution, so it cannot become the incumbent.",
+      "只比较已有代价就忽略了下界，会扩展一棵无济于事的子树。在要找严格更好的解时，相等就足以剪枝。部分赋值不是解，所以不能成为当前最优。",
+    ),
+    assumption: B("The lower bound is admissible: it never exceeds the true cheapest cost of completing the assignment.", "下界是可采纳的：它从不超过补全该赋值的真实最低代价。"),
+    misconception: B("To prove a solution optimal, every alternative must be completed and costed. Bounds show that whole subtrees cannot win without exploring them.", "要证明一个解最优，必须把每个备选都补全并算出代价。实际上，界可以不探索就说明整棵子树赢不了。"),
+  },
 
 
   /* ---------------- Bayesian ---------------- */
