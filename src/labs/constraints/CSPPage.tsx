@@ -10,6 +10,7 @@ import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TabuLab } from "./TabuLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
+import { SymmetryLab } from "./SymmetryLab";
 import { BackjumpLab } from "./BackjumpLab";
 import { SoftCspLab } from "./SoftCspLab";
 import { GaLab } from "./GaLab";
@@ -121,6 +122,8 @@ export function CSPPage() {
         <CspElimLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Backjumping: going back to the cause of a dead end", "回跳：退回到死路的原因")}</h3>
         <BackjumpLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Symmetry breaking: searching each family of mirror-image solutions once", "打破对称：每个镜像解家族只搜索一次")}</h3>
+        <SymmetryLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />

@@ -545,6 +545,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Projection keeps an assignment to the remaining variables if at least one value of the eliminated variable extends it.", "投影保留剩余变量的一个赋值，只要被消去变量至少有一个值能扩展它。"),
     misconception: B("Eliminating a variable just deletes its constraints. It replaces them by a new constraint on its neighbours, which can be tighter than anything stated before.", "消去一个变量只是删掉它的约束。实际上它用邻居之间的一个新约束取代这些约束，新约束可能比原来陈述的任何约束都紧。"),
   },
+  {
+    id: "constraints-18",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "Five regions form a ring, each bordering the next and the last bordering the first, and each must get one of 3 colours with neighbours different. There are 30 valid colourings. How many are left if two colourings that differ only by renaming the colours count as the same?",
+      "五个区域连成一个环，每个与下一个相邻，最后一个与第一个相邻，每个区域要从 3 种颜色中选一种，相邻的颜色不同。共有 30 种合法着色。如果只差一个颜色重命名的两种着色算作相同，还剩多少种？",
+    ),
+    answer: 5,
+    why: B(
+      "A ring of odd length cannot be coloured with 2 colours, so every one of the 30 colourings uses all 3 colours. Then each of the 3! = 6 renamings turns a colouring into a different one, so the colourings fall into families of exactly 6: 30 / 6 = 5. Value precedence finds exactly these 5: colour the first region 1, its neighbour 2, and allow colour 3 only after 2 has appeared.",
+      "奇数长度的环不能用 2 种颜色着色，所以 30 种着色每一种都用到全部 3 种颜色。于是 3! = 6 种重命名中的每一种都把一个着色变成另一个不同的着色，着色恰好分成每族 6 个：30 / 6 = 5。值优先正好找到这 5 个：第一个区域用颜色 1，它的邻居用 2，只有 2 出现过之后才允许用颜色 3。",
+    ),
+    whyNot: B(
+      "10 divides by 3 instead of 3! = 6, counting only the cyclic shifts of the colours. 6 is the number of renamings, not of families. 30 forgets the symmetry altogether. Dividing by 6 is safe here only because no colouring is unchanged by a renaming, which holds because all three colours are used.",
+      "10 是除以 3 而不是 3! = 6，只算了颜色的循环移位。6 是重命名的个数，不是家族数。30 完全忽略了对称。这里能直接除以 6，只是因为没有着色在重命名下不变，而这成立是因为三种颜色都用到了。",
+    ),
+    assumption: B("The colours have no meaning of their own, so renaming them gives an equally good solution.", "颜色本身没有含义，所以重命名后得到的是同样好的解。"),
+    misconception: B("The number of distinct solutions is always the total divided by the number of symmetries. That fails when some solution is mapped to itself, as one 8-queens solution is by a half turn; then its family is smaller.", "不同解的数目总是总数除以对称数。当某个解被映射到自身时这就不成立了，就像 8 皇后有一个解旋转半圈后不变；那时它的家族更小。"),
+  },
 
 
 

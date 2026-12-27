@@ -4763,3 +4763,24 @@ test("the Decision Lab compares lotteries by stochastic dominance", async ({ pag
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sd-table]")).toHaveAttribute("data-sd-table", "odds:first/-/- spread:second/-/- sure40:-/-/0.0082 floor:-/-/0.0064 shifted:first/-/-");
 });
+
+test("the CSP Lab breaks symmetries in n-queens and map colouring", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-sym-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sym]");
+  await expect(ex).toHaveAttribute("data-sym", "queens|8|plain|92|2056|12");
+  await ex.getByRole("checkbox", { name: "break the mirror symmetry" }).check();
+  await expect(ex).toHaveAttribute("data-sym", "queens|8|break|46|1028|12");
+  await expect(ex.getByRole("img", { name: "4 images" })).toHaveCount(1);
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australia");
+  await expect(ex).toHaveAttribute("data-sym", "map|australia|3|break|3|9|18");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("wheel");
+  await expect(ex).toHaveAttribute("data-sym", "map|wheel|3|break|0|5|0");
+  await ex.getByRole("checkbox", { name: /value precedence/ }).uncheck();
+  await expect(ex).toHaveAttribute("data-sym", "map|wheel|3|plain|0|27|-");
+  await lab.getByRole("button", { name: "12", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sym-table]")).toHaveAttribute("data-sym-table", /^queens44:2\/16\/1\/8\/1 .* queens88:92\/2056\/46\/1028\/12 .* wheel3:0\/27\/0\/5\/0 wheel4:120\/304\/5\/14\/5$/);
+});

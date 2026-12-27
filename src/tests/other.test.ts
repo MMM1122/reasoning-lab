@@ -48,6 +48,8 @@ import { hurwiczCurve, hurwiczSegments, IGNORANCE_PROBLEMS, IGNORANCE_RULES, ign
 import { best as bestOf, inputRange, sensitivityRows, sensProblem, sweep as sensSweep, threshold as sensTh, values as evs, withInput } from "@/lib/algorithms/oneWay";
 import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
 import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
+import { boardImages, canonicalBoard, coloursUsed, countColourings, countQueens, distinctQueens, fallingFactorial, SYM_MAPS, symTable } from "@/lib/algorithms/symmetry";
+import { SYM_RECORDED } from "@/labs/constraints/SymmetryLab";
 import { cdf, certaintyEquivalent, compare, crossingR, expectedUtility as lotEU, integratedCdf, makeLottery, mean, parseLottery, sdTable, type Lottery } from "@/lib/algorithms/stochDominance";
 import { SD_RECORDED } from "@/labs/decision/DominanceLab";
 import { actNow, expectedTests, myopicPolicy, oneTestValue, optimalPolicy, testOutcome, voiTable } from "@/lib/algorithms/voiSequence";
@@ -1008,6 +1010,55 @@ describe("sealed-bid auctions", () => {
     expect(bestBid({ rule: "first", rivals: 3, share: 0.3, value: 70 })).toBe(30);
     // revenue equivalence in this instance: 6.00 both ways
     expect(expectedProfit({ rule: "first", rivals: 3, share: 0.75, value: 70 }, 52.5)).toBeCloseTo(expectedProfit({ rule: "second", rivals: 3, share: 1, value: 70 }, 70), 9);
+  });
+});
+
+describe("symmetry breaking", () => {
+  const valid = (b: number[]) => b.every((c, r) => b.every((c2, r2) => r2 === r || (c2 !== c && Math.abs(c2 - c) !== Math.abs(r2 - r))));
+  it("n-queens counts match the known values, and mirror breaking keeps exactly one of each mirror pair", () => {
+    const known = [2, 10, 4, 40, 92, 352, 724];
+    [4, 5, 6, 7, 8, 9, 10].forEach((n, i) => {
+      const all = countQueens(n, false, 10000);
+      expect(all.solutions).toBe(known[i]);
+      all.found.forEach((b) => expect(valid(b)).toBe(true));
+      const half = countQueens(n, true, 10000);
+      expect(2 * half.solutions).toBe(all.solutions);
+      const keys = new Set(half.found.map((b) => b.join(",")));
+      for (const b of half.found) expect(keys.has(b.map((c) => n - 1 - c).join(","))).toBe(false);
+      expect(half.nodes).toBeLessThan(all.nodes);
+    });
+  });
+  it("the eight images of a solution are solutions, and the families add up to the total", () => {
+    for (const n of [5, 6, 8]) {
+      const d = distinctQueens(n);
+      for (const b of d.boards) {
+        for (const im of boardImages(b)) expect(valid(im)).toBe(true);
+        expect(canonicalBoard(b)).toEqual(b);
+      }
+      expect(d.groupSizes.reduce((a, x) => a + x, 0)).toBe(countQueens(n, false).solutions);
+    }
+    // 8-queens: 12 families, one of them symmetric under a half turn
+    expect(distinctQueens(8).groupSizes.filter((g) => g === 4).length).toBe(1);
+  });
+  it("value precedence keeps one colouring per renaming, and renaming them back gives every colouring", () => {
+    for (const m of SYM_MAPS)
+      for (const k of [2, 3, 4, 5]) {
+        const all = countColourings(m, k, false, 100000);
+        const prec = countColourings(m, k, true, 100000);
+        expect(prec.found.reduce((a, c) => a + fallingFactorial(k, coloursUsed(c)), 0)).toBe(all.solutions);
+        // canonical form: relabel colours by first appearance; precedence colourings are already canonical
+        const canon = (c: number[]) => {
+          const map = new Map<number, number>();
+          return c.map((x) => (map.has(x) ? map.get(x)! : (map.set(x, map.size), map.size - 1)));
+        };
+        expect(new Set(all.found.map((c) => canon(c).join(","))).size).toBe(prec.solutions);
+        prec.found.forEach((c) => expect(canon(c)).toEqual(c));
+      }
+    // a 6-ring with 3 colours: chromatic polynomial (k − 1)^6 + (k − 1) = 66
+    expect(countColourings(SYM_MAPS[1], 3, false).solutions).toBe(66);
+  });
+  it("the recorded table is what the searches produce", () => {
+    expect(symTable().map((r) => [r.key, r.size, r.solutions, r.nodes, r.brokenSolutions, r.brokenNodes, r.distinct])).toEqual(SYM_RECORDED);
   });
 });
 

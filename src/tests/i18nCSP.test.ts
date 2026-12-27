@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CutsetTable, TreeCspLab, TreeStepView } from "@/labs/constraints/TreeCspLab";
 import { BackjumpLab, JumpChart, JumpExplorer, JumpTable } from "@/labs/constraints/BackjumpLab";
+import { SymmetryExplorer, SymmetryLab, SymmetryTable } from "@/labs/constraints/SymmetryLab";
 import { CspElimLab, ElimCspTable, ElimExplorer } from "@/labs/constraints/CspElimLab";
 import { TabuExplorer, TabuLab, TabuTable } from "@/labs/constraints/TabuLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
@@ -156,4 +157,19 @@ describe("variable elimination for CSPs in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("5,768 (6,616)");
   }, 60000);
+});
+
+describe("symmetry breaking in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["n", "k", "j", "WA", "NT", "SA", "Q", "NSW", "V", "T", "R1", "R2", "R3", "R4", "R5", "R6", "H", "S1", "S2", "S3", "S4", "S5"]);
+    const intro = visible(createElement(SymmetryLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("打破对称（symmetry breaking）");
+    const cases: Record<string, unknown>[] = [{}, { initialBreak: true }, { initialN: 7, initialBreak: true }, { initialProblem: "australia" }, { initialProblem: "australia", initialBreak: true }, { initialProblem: "wheel", initialBreak: true }, { initialProblem: "cycle6", initialColours: 4, initialBreak: true }];
+    for (const props of cases) expect(leftovers(visible(createElement(SymmetryExplorer, props)), keep)).toEqual([]);
+    expect(visible(createElement(SymmetryExplorer, { initialProblem: "australia", initialBreak: true }))).toContain("就得到全部 18 个");
+    const table = visible(createElement(SymmetryTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("而且还剩 12 个家族");
+  });
 });

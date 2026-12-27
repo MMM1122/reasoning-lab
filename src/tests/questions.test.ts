@@ -22,6 +22,7 @@ import { actNow, oneTestValue } from "@/lib/algorithms/voiSequence";
 import { cdf as lotCdf, compare as compareLotteries, mean as lotMean, parseLottery } from "@/lib/algorithms/stochDominance";
 import { isRatio } from "@/lib/algorithms/offPolicy";
 import { andOrSearch, parseNd, planStats } from "@/lib/algorithms/andOr";
+import { countColourings } from "@/lib/algorithms/symmetry";
 import { batchMc, batchTdSweeps, certaintyEquivalence, parseEpisodes } from "@/lib/algorithms/batchTd";
 import { approxGrid, approxMdp, features as approxFeatures, semiGradientUpdate, zeroWeights } from "@/lib/algorithms/approxQ";
 import { buildTree, minimax, iteratedElimination, regretMatchingStrategy, GAMES, replicatorStep, pdExpected, expectimax, pickMove, playValue } from "@/lib/algorithms/games";
@@ -726,6 +727,12 @@ describe("question bank", () => {
       expect(e.score).toBe(ans("multi-agent-19"));
       // the same score is what a depth-1 search gives X's centre reply to O's corner, seen from X's side
       expect(dlChoose("O........", 1).values.find((v) => v.move === 4)!.value).toBe(1);
+    });
+    it("constraints-18: colourings of a 5-ring up to renaming", () => {
+      const ring = { key: "ring5", en: "", zh: "", regions: ["A", "B", "C", "D", "E"], edges: [["A", "B"], ["B", "C"], ["C", "D"], ["D", "E"], ["E", "A"]] as [string, string][] };
+      expect(countColourings(ring, 3, false).solutions).toBe(30);
+      expect(countColourings(ring, 3, true).solutions).toBe(ans("constraints-18"));
+      expect(countColourings(ring, 2, false).solutions).toBe(0);
     });
     it("constraints-17: eliminating X from X ≠ A, X ≠ B with two colours leaves A = B", () => {
       const two = ["red", "green"];
