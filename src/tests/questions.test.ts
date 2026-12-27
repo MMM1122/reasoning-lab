@@ -33,7 +33,7 @@ import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { agentBatch, BATCH_SEEDS } from "@/lib/algorithms/agents";
 import { alphaBeta, mixedNash } from "@/lib/algorithms/games";
-import { parse, truthTable, parseHornKB, forwardChain, topDownProve } from "@/lib/algorithms/logic";
+import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
 import { apply, blocksState, blocksWorld, packageDelivery, relaxedPlanningGraph } from "@/lib/algorithms/planning";
 import { graphPlan, pairKey } from "@/lib/algorithms/graphplan";
@@ -223,6 +223,20 @@ describe("question bank", () => {
       const kb = parseHornKB("A\nB\nA & B -> C\nC -> D\nE -> F\nD & F -> G");
       expect(kb.errors).toEqual([]);
       expect(forwardChain(kb.facts, kb.rules).inferred.size).toBe(ans("logic-9"));
+    });
+    it("logic-11: the shortest resolution refutation takes three steps", () => {
+      // P = 1, Q = 2, R = 3
+      const input = [[1, 2], [-1, 3], [-2, 3], [-3]];
+      const r1 = resolve(input[0], input[1]);
+      expect(r1).toEqual([{ lits: [2, 3], on: 1 }]);
+      const r2 = resolve(r1[0].lits, input[2]);
+      expect(r2).toEqual([{ lits: [3], on: 2 }]);
+      expect(resolve(r2[0].lits, input[3])).toEqual([{ lits: [], on: 3 }]);
+      // no single step from the inputs gives □ or the unit R, so two steps cannot reach □
+      const once = input.flatMap((a, i) => input.slice(i + 1).flatMap((b) => resolve(a, b).map((x) => x.lits.join(","))));
+      expect(once).not.toContain("");
+      expect(once).not.toContain("3");
+      expect(ans("logic-11")).toBe(3);
     });
     it("logic-10: a top-down proof with one dead end and one loop", () => {
       const kb = parseHornKB("P\nT -> S\nQ -> S\nR -> Q\nQ -> R\nP -> R");

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
+import { ResolutionLab } from "./ResolutionLab";
 import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
@@ -291,7 +292,7 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
 
 export function LogicTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"expr" | "eq" | "dpll" | "fc">("expr");
+  const [tab, setTab] = useState<"expr" | "eq" | "dpll" | "fc" | "res">("expr");
   const [init, setInit] = useState<{ k: number; text?: string }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<{ text: string }>("logic");
@@ -315,8 +316,11 @@ export function LogicTabs() {
         <button className={tab === "fc" ? btnActive : buttonClass} onClick={() => setTab("fc")}>
           {t("Horn KB: forward and top-down", "Horn 知识库：前向与自顶向下")}
         </button>
+        <button className={tab === "res" ? btnActive : buttonClass} onClick={() => setTab("res")}>
+          {t("Resolution proofs", "归结证明（resolution）")}
+        </button>
       </div>
-      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? <DpllLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
+      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? <DpllLab /> : tab === "res" ? <ResolutionLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
     </div>
   );
 }

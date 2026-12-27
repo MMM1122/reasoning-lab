@@ -450,7 +450,28 @@ export const TRACING_QUESTIONS: Question[] = [
     ),
     assumption: B("Depth-first search with a fixed clause order; the loop check looks only at the atoms being proved higher up the same branch, not at other branches.", "深度优先搜索，子句顺序固定；环路检查只看同一分支更上层正在证明的原子，不看其他分支。"),
     misconception: B("The top-down procedure goes straight to the proof. It searches: dead ends and abandoned loops cost clause uses too, and without a loop check a true query can make it run forever.", "自顶向下过程会直接走到证明。实际上它是在搜索：死胡同和被放弃的环路同样消耗子句使用次数，而没有环路检查时，一个为真的查询也可能让它永远运行下去。"),
+  },  {
+    id: "logic-11",
+    module: "logic",
+    kind: "numeric",
+    tags: ["tracing"],
+    prompt: B(
+      "KB: P ∨ Q, ¬P ∨ R, ¬Q ∨ R. To prove R by resolution refutation, add ¬R. What is the smallest number of resolution steps that derives the empty clause □?",
+      "KB：P ∨ Q、¬P ∨ R、¬Q ∨ R。用归结反驳证明 R 时加入 ¬R。推出空子句 □ 最少需要几步归结？",
+    ),
+    answer: 3,
+    why: B(
+      "Resolve P ∨ Q with ¬P ∨ R on P: Q ∨ R. Resolve Q ∨ R with ¬Q ∨ R on Q: R (the two copies of R merge). Resolve R with ¬R: □. Two steps are not enough: □ needs a unit clause and its negation, the only unit clause given is ¬R, and no single resolution of two input clauses yields R (each gives a clause with two literals, or ¬P or ¬Q).",
+      "P ∨ Q 与 ¬P ∨ R 在 P 上归结：Q ∨ R。Q ∨ R 与 ¬Q ∨ R 在 Q 上归结：R（两个 R 合并）。R 与 ¬R 归结：□。两步不够：□ 需要一个单元子句和它的否定，给定的单元子句只有 ¬R，而两个输入子句的任何一次归结都得不到 R（结果要么含两个文字，要么是 ¬P 或 ¬Q）。",
+    ),
+    whyNot: B(
+      "2 would need R to appear after one step. 4 is the route that resolves ¬R first (giving ¬P and ¬Q, then Q, then □): valid, but one step longer. Any number works as a proof length; the question asks for the shortest.",
+      "2 要求一步之后就出现 R。4 是先用 ¬R 归结的路线（得到 ¬P 和 ¬Q，然后 Q，然后 □）：正确，但多一步。任何长度都可以是证明，问题问的是最短的。",
+    ),
+    assumption: B("Each resolution step removes exactly one complementary pair, and repeated literals in a resolvent merge into one.", "每步归结恰好去掉一对互补文字，归结式中重复的文字合并为一个。"),
+    misconception: B("Resolution needs Horn clauses, like forward chaining. P ∨ Q is not Horn, and resolution uses it directly; this is a proof by cases.", "归结和前向链接一样需要 Horn 子句。P ∨ Q 不是 Horn 子句，而归结可以直接使用它；这就是分情况证明。"),
   },
+
 
   /* ---------------- Decision ---------------- */
   {

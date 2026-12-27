@@ -9,7 +9,7 @@ import { presetGrid, weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { gridToGraph, runSearch } from "@/lib/algorithms/search";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { mulberry32 } from "@/lib/random/rng";
-import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES } from "@/lib/algorithms/logic";
+import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, valid, truthTable, topDownProve, chainingComparison, HORN_EXAMPLES, resolve, resolutionRefutation, resolutionComparison, RESOLUTION_EXAMPLES, showClause } from "@/lib/algorithms/logic";
 import { keyAndDoor, packageDelivery, plan, relaxedPlanningGraph, robotNavigation, simulatePlan, sussmanAnomaly, satisfiesGoal } from "@/lib/algorithms/planning";
 import { generateMetaEnv, runBatch, runMetaAgent, runSweep, runSweep2, withParam, SWEEP_VALUES } from "@/lib/algorithms/metareasoning";
 import { defaultAgentEnv, runAgent, randomAgentEnv, agentBatch, slipSweep, AGENT_TYPES, BATCH_RECORDED, BATCH_SEEDS, BATCH_SETTINGS } from "@/lib/algorithms/agents";
@@ -235,6 +235,36 @@ describe("hidden Markov model filtering", () => {
     expect(d[10].filtered).toBeCloseTo(0.0941, 4);
     expect(d[11].filtered).toBeUndefined();
     expect(stationary(machineHMM(0.95, 0.5))[1]).toBeCloseTo(0.05 / 0.55, 12);
+  });
+});
+
+describe("logic: resolution refutation", () => {
+  it("resolve drops complementary pairs and tautologies; refutation agrees with model checking and every proof step is a real resolvent", () => {
+    expect(resolve([1, 2], [-1, 3])).toEqual([{ lits: [2, 3], on: 1 }]);
+    expect(resolve([1], [-1])).toEqual([{ lits: [], on: 1 }]);
+    // two complementary pairs: each resolvent would be a tautology
+    expect(resolve([1, -2], [-1, 2])).toEqual([]);
+    expect(resolve([1, 2], [1, 3])).toEqual([]);
+    const rows = resolutionComparison();
+    expect(rows.map((r) => `${r.id}:${r.rows}:${r.generated}/${r.proofSteps}:${r.entailed}`)).toEqual(["modusPonens:4:3/2:true", "disjunction:4:3/2:true", "rain:8:6/3:true", "cases:8:8/3:true", "converse:4:0/0:false"]);
+    rows.forEach((r) => expect(r.entailed).toBe(r.modelCheck));
+    for (const ex of Object.values(RESOLUTION_EXAMPLES)) {
+      const r = resolutionRefutation(ex.kb.map(parse), parse(ex.query));
+      r.clauses.forEach((c) => {
+        if (c.from.kind !== "resolvent") return;
+        const [i, j] = c.from.parents;
+        expect(i).toBeLessThan(j);
+        expect(resolve(r.clauses[i].lits, r.clauses[j].lits).map((x) => x.lits.join(","))).toContain(c.lits.join(","));
+      });
+      if (r.entailed) expect(r.clauses[r.proof.at(-1)!].lits).toEqual([]);
+    }
+    const cases = resolutionRefutation(RESOLUTION_EXAMPLES.cases.kb.map(parse), parse(RESOLUTION_EXAMPLES.cases.query));
+    expect(cases.proof.map((i) => showClause(cases.clauses[i].lits, cases.vars))).toEqual(["B ∨ C", "C", "□"]);
+    // forward chaining cannot use the disjunction at all
+    expect(entails(RESOLUTION_EXAMPLES.cases.kb.map(parse), parse("C")).entails).toBe(true);
+    // an inconsistent KB entails anything, and resolution finds □ without the query's help
+    const bad = resolutionRefutation([parse("P"), parse("~P")], parse("Z"));
+    expect([bad.entailed, bad.proof.length]).toEqual([true, 1]);
   });
 });
 

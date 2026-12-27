@@ -491,3 +491,115 @@ export function toCNF(e: Expr, cap = 256): CnfResult {
 
 /** Show a clause with variable names. */
 export const showClause = (c: number[], vars: string[]) => (c.length ? c.map((l) => (l > 0 ? vars[l - 1] : `¬${vars[-l - 1]}`)).join(" ∨ ") : "□");
+
+/* ---------------- Resolution refutation ---------------- */
+
+export interface ResolutionClause {
+  /** literals over 1-based indices into `vars` (+i true, −i negated), sorted */
+  lits: number[];
+  /** "kb" (index of the formula), "query" for the negated query, or the two parents' positions in `clauses` */
+  from: { kind: "kb"; formula: number } | { kind: "query" } | { kind: "resolvent"; parents: [number, number]; on: number; round: number };
+}
+
+export interface ResolutionResult {
+  vars: string[];
+  /** every clause, inputs first, then resolvents in the order they were added */
+  clauses: ResolutionClause[];
+  inputCount: number;
+  entailed: boolean;
+  /** true when the clause cap stopped the search before an answer */
+  cutoff: boolean;
+  rounds: number;
+  /** positions in `clauses` of the resolvents used to derive the empty clause, in derivation order */
+  proof: number[];
+}
+
+/** All resolvents of two clauses: one per complementary pair; a resolvent with another complementary pair is a tautology and is dropped. */
+export function resolve(a: number[], b: number[]): { lits: number[]; on: number }[] {
+  const out: { lits: number[]; on: number }[] = [];
+  for (const l of a) {
+    if (!b.includes(-l)) continue;
+    const lits = [...new Set([...a.filter((x) => x !== l), ...b.filter((x) => x !== -l)])].sort((x, y) => Math.abs(x) - Math.abs(y) || x - y);
+    if (lits.some((x) => lits.includes(-x))) continue;
+    out.push({ lits, on: Math.abs(l) });
+  }
+  return out;
+}
+
+/**
+ * Resolution refutation: KB ⊨ α exactly when KB ∧ ¬α is unsatisfiable. Convert each KB formula and ¬α to clauses, then
+ * in rounds resolve every pair of clauses that includes at least one clause from the previous round, adding resolvents
+ * not seen before. The empty clause (□) means a contradiction, so α is entailed; a round that adds nothing means it is
+ * not (resolution is refutation-complete). Stops at `maxClauses` clauses.
+ */
+export function resolutionRefutation(kb: Expr[], query: Expr, maxClauses = 400): ResolutionResult {
+  const all: Expr = [...kb, query].reduce((acc: Expr | null, e) => (acc ? { type: "and", left: acc, right: e } : e), null)!;
+  const vars = variables(all);
+  const clauses: ResolutionClause[] = [];
+  const seen = new Set<string>();
+  const add = (lits: number[], from: ResolutionClause["from"]) => {
+    const k = lits.join(",");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    clauses.push({ lits, from });
+    return true;
+  };
+  const inputs: [Expr, ResolutionClause["from"]][] = [...kb.map((e, i) => [e, { kind: "kb", formula: i }] as [Expr, ResolutionClause["from"]]), [{ type: "not", arg: query }, { kind: "query" }]];
+  for (const [e, from] of inputs) {
+    const c = toCNF(e);
+    for (const cl of c.clauses) add(cl.map((l) => Math.sign(l) * (vars.indexOf(c.vars[Math.abs(l) - 1]) + 1)).sort((x, y) => Math.abs(x) - Math.abs(y) || x - y), from);
+  }
+  const inputCount = clauses.length;
+  const trace = (pos: number): number[] => {
+    const f = clauses[pos].from;
+    if (f.kind !== "resolvent") return [];
+    const before = [...trace(f.parents[0]), ...trace(f.parents[1])];
+    return [...new Set([...before, pos])].sort((a, b) => a - b);
+  };
+  const done = (entailed: boolean, cutoff: boolean, rounds: number, empty = -1): ResolutionResult => ({ vars, clauses, inputCount, entailed, cutoff, rounds, proof: empty >= 0 ? trace(empty) : [] });
+  if (clauses.some((c) => c.lits.length === 0)) return done(true, false, 0, clauses.findIndex((c) => c.lits.length === 0));
+  let lastStart = 0;
+  for (let round = 1; ; round++) {
+    const end = clauses.length;
+    for (let j = lastStart; j < end; j++)
+      for (let i = 0; i < j; i++) {
+        for (const r of resolve(clauses[i].lits, clauses[j].lits)) {
+          if (add(r.lits, { kind: "resolvent", parents: [i, j], on: r.on, round }) && r.lits.length === 0) return done(true, false, round, clauses.length - 1);
+          if (clauses.length >= maxClauses) return done(false, true, round);
+        }
+      }
+    if (clauses.length === end) return done(false, false, round);
+    lastStart = end;
+  }
+}
+
+export const RESOLUTION_EXAMPLES: Record<string, { kb: string[]; query: string }> = {
+  modusPonens: { kb: ["P -> Q", "P"], query: "Q" },
+  disjunction: { kb: ["A | B", "~A"], query: "B" },
+  rain: { kb: ["Rain -> WetGround", "WetGround -> SlipperyRoad", "Rain"], query: "SlipperyRoad" },
+  cases: { kb: ["A | B", "A -> C", "B -> C"], query: "C" },
+  converse: { kb: ["P -> Q", "Q"], query: "P" },
+};
+
+export interface ResolutionComparison {
+  id: string;
+  vars: number;
+  /** truth-table rows model checking enumerates */
+  rows: number;
+  inputClauses: number;
+  /** clauses the refutation added before it stopped */
+  generated: number;
+  proofSteps: number;
+  entailed: boolean;
+  /** what model checking says, as a cross-check */
+  modelCheck: boolean;
+}
+
+export function resolutionComparison(): ResolutionComparison[] {
+  return Object.entries(RESOLUTION_EXAMPLES).map(([id, ex]) => {
+    const kb = ex.kb.map(parse),
+      q = parse(ex.query);
+    const r = resolutionRefutation(kb, q);
+    return { id, vars: r.vars.length, rows: 2 ** r.vars.length, inputClauses: r.inputCount, generated: r.clauses.length - r.inputCount, proofSteps: r.proof.length, entailed: r.entailed, modelCheck: entails(kb, q).entails };
+  });
+}

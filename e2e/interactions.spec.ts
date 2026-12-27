@@ -3031,6 +3031,22 @@ test("the Bayesian Lab filters a hidden Markov model hour by hour and shows the 
   await expect(hmm.locator("[data-hmm-drift]")).toHaveAttribute("data-hmm-drift", "0.167|3");
 });
 
+test("the Logic Lab proves entailment by resolution refutation and compares it with model checking", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Resolution proofs" }).click();
+  const res = page.locator("[data-resolution]");
+  await res.getByRole("button", { name: "Yes", exact: true }).click();
+  await res.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(res.getByText(/^Correct\./)).toBeVisible();
+  const view = res.locator("[data-resolution-view]");
+  await expect(view).toHaveAttribute("data-resolution-view", "4|8|3|yes");
+  await expect(view.locator("[data-resolution-proof] li")).toHaveText(["5. B ∨ C (resolve 1 and 2 on A (round 1))", "9. C (resolve 3 and 5 on B (round 2))", "12. □ (resolve 4 and 9 on C (round 3))"]);
+  await res.getByLabel("Example").selectOption("converse");
+  await expect(view).toHaveAttribute("data-resolution-view", "3|0|0|no");
+  await expect(view.locator("[data-resolution-verdict]")).toContainText("KB does not entail P. Model checking finds a model of KB ∧ ¬P: P = 0, Q = 1.");
+  await expect(res.locator("[data-resolution-table]")).toHaveAttribute("data-resolution-table", "4:3/2|4:3/2|8:6/3|8:8/3|4:0/0");
+});
+
 test("the Logic Lab proves a query top-down, step by step, and compares it with forward chaining", async ({ page }) => {
   await page.goto("/logic");
   await page.getByRole("button", { name: "Horn KB: forward and top-down" }).click();

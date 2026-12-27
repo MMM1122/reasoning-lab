@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { ChainingCompare, ChainingTable, TopDownBlock, TopDownView } from "@/labs/logic/TopDownLab";
 import { chainingComparison, HORN_EXAMPLES, parseHornKB } from "@/lib/algorithms/logic";
+import { ResolutionLab, ResolutionTable, ResolutionView } from "@/labs/logic/ResolutionLab";
+import { RESOLUTION_EXAMPLES } from "@/lib/algorithms/logic";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -34,5 +36,21 @@ describe("the top-down proof procedure in Chinese mode", () => {
     const table = visible(createElement(ChainingTable, { rows }));
     expect(leftovers(table, ATOMS)).toEqual([]);
     expect(table).toContain("未结束（在 200 处停止）");
+  });
+  it("the resolution lab, each example's proof and the comparison table leave no English outside the atom names", () => {
+    // "Horn", "KB", "CNF" and "co-NP" are kept as terms, as elsewhere in the Logic Lab
+    const KEPT = new Set([...ATOMS, "Horn", "KB", "CNF", "co", "NP"]);
+    const intro = visible(createElement(ResolutionLab));
+    expect(leftovers(intro, KEPT)).toEqual([]);
+    expect(intro).toContain("归结（resolution）");
+    for (const id of Object.keys(RESOLUTION_EXAMPLES)) {
+      const v = visible(createElement(ResolutionView, { id }));
+      expect(leftovers(v, KEPT)).toEqual([]);
+    }
+    expect(visible(createElement(ResolutionView, { id: "cases" }))).toContain("3 与 5 在 B 上归结");
+    expect(visible(createElement(ResolutionView, { id: "converse" }))).toContain("KB 不蕴涵 P");
+    const table = visible(createElement(ResolutionTable));
+    expect(leftovers(table, KEPT)).toEqual([]);
+    expect(table).toContain("是（两者一致）");
   });
 });
