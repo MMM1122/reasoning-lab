@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CutsetTable, TreeCspLab, TreeStepView } from "@/labs/constraints/TreeCspLab";
+import { BackjumpLab, JumpChart, JumpExplorer, JumpTable } from "@/labs/constraints/BackjumpLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -42,5 +43,22 @@ describe("tree-structured CSPs in Chinese mode", () => {
     const chart = visible(createElement(LocalSolvedChart, { n: 16 }));
     expect(leftovers(chart, new Set())).toEqual([]);
     expect(chart).toContain("最少冲突 30");
+  });
+});
+
+describe("backjumping in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const intro = visible(createElement(BackjumpLab));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("冲突导向回跳（conflict-directed backjumping）");
+    for (const initial of ["thrash", "queens", "random"] as const) {
+      const view = visible(createElement(JumpExplorer, { initial }));
+      expect(leftovers(view, new Set())).toEqual([]);
+    }
+    expect(visible(createElement(JumpExplorer))).toContain("F 取值用尽，冲突集为 {A}，所以搜索退回到 A，即该集合中最近的变量");
+    const table = visible(createElement(JumpTable));
+    expect(leftovers(table, new Set())).toEqual([]);
+    expect(table).toContain("14 皇后有 1,399 个死路，总共却只跳过 373 个变量");
+    expect(leftovers(visible(createElement(JumpChart)), new Set())).toEqual([]);
   });
 });

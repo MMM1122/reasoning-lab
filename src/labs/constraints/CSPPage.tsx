@@ -8,6 +8,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
 import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TreeCspLab } from "./TreeCspLab";
+import { BackjumpLab } from "./BackjumpLab";
 import { australia, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
 
 export function CSPPage() {
@@ -106,6 +107,8 @@ export function CSPPage() {
         <CSPLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tree-structured problems and cutset conditioning", "树结构问题与割集条件化")}</h3>
         <TreeCspLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Backjumping: going back to the cause of a dead end", "回跳：退回到死路的原因")}</h3>
+        <BackjumpLab />
         <LocalSearchCompare />
       </Section>
       <Section id="predict">

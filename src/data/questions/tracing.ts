@@ -289,6 +289,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("A worse move is accepted with probability e^(−Δ/T) (the Metropolis rule), and a move that is no worse is always accepted.", "更差的移动以概率 e^(−Δ/T) 被接受（Metropolis 准则），不会更差的移动总是被接受。"),
     misconception: B("Annealing accepts worse moves with a fixed probability. The chance falls both with the size of the worsening Δ and with the temperature, so late in a run it is almost pure descent.", "模拟退火以固定概率接受更差的移动。实际上这个概率随变差幅度 Δ 增大而下降，也随温度降低而下降，所以运行后期几乎是纯粹的下降。"),
   },
+  {
+    id: "constraints-11",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Variables in the order A, B, C, D, E, each with domain {1, 2}, values tried in that order. Constraints: A ≠ C, B ≠ D, A ≠ E, C ≠ E. The search assigns A = 1, B = 1, C = 2 (C = 1 clashed with A) and D = 2 (D = 1 clashed with B). E then has no value. Where does conflict-directed backjumping go next?",
+      "变量顺序为 A、B、C、D、E，每个值域都是 {1, 2}，按此顺序尝试取值。约束：A ≠ C、B ≠ D、A ≠ E、C ≠ E。搜索赋值 A = 1、B = 1、C = 2（C = 1 与 A 冲突）、D = 2（D = 1 与 B 冲突）。之后 E 没有可取的值。冲突导向回跳（conflict-directed backjumping）接下来去哪里？",
+    ),
+    options: [B("Back to D", "退回 D"), B("Back to C", "退回 C"), B("Back to A", "退回 A"), B("Back to B", "退回 B")],
+    answer: 1,
+    why: B(
+      "E = 1 clashes with A = 1 and E = 2 clashes with C = 2, so E's conflict set is {A, C}. Backjumping goes to the latest variable in that set, C, skipping D, whose value had nothing to do with E's failure. It also hands A on to C's conflict set, so if C runs out of values too, the search knows to jump to A rather than to B.",
+      "E = 1 与 A = 1 冲突，E = 2 与 C = 2 冲突，所以 E 的冲突集是 {A, C}。回跳去往该集合中最近的变量 C，跳过 D，因为 D 的取值与 E 的失败无关。它还把 A 并入 C 的冲突集，这样如果 C 的取值也用尽，搜索就知道要跳到 A 而不是 B。",
+    ),
+    whyNot: B(
+      "D is where chronological backtracking goes: the previous variable, whether or not it caused the failure, and trying D's other value cannot help E. A is in the conflict set but is not the latest member; jumping past C could skip a solution in which only C changes. B never constrains E, so it is in no conflict set here.",
+      "D 是按时间顺序回溯会去的地方：上一个变量，不管它是否导致了失败，而尝试 D 的另一个取值帮不了 E。A 在冲突集中，但不是最近的成员；越过 C 可能跳过只需改变 C 的解。B 从不约束 E，所以这里不在任何冲突集中。",
+    ),
+    assumption: B("Each value ruled out is blamed on the earliest assigned variable it clashes with, and the variable order is fixed.", "每个被排除的取值都归咎于与它冲突的最早赋值变量，且变量顺序固定。"),
+    misconception: B("Backjumping goes to the earliest variable in the conflict set. It goes to the latest one: that is as far as it can jump without risking a missed solution.", "回跳去往冲突集中最早的变量。实际上它去往最近的那个：这是不冒漏解风险所能跳的最远处。"),
+  },
 
 
   /* ---------------- Bayesian ---------------- */

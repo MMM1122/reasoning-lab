@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { phaseTransition, hardestRatio } from "@/lib/algorithms/satPhase";
 import { walkCell, walksat, walkTable, WALK_N } from "@/lib/algorithms/walksat";
 import { bestBid, bestBidTable, expectedProfit, rivalCdf, simulateAuctions, winProbability } from "@/lib/algorithms/auctions";
+import { jumpTable, randomBinaryCsp, solveOrdered, thrashExample } from "@/lib/algorithms/backjump";
+import { JUMP_RECORDED } from "@/labs/constraints/BackjumpLab";
 import { allPolicies, backward, costSweep, outcomes, policyEU, rankPolicies, TEST_TREAT, testWorth } from "@/lib/algorithms/decisionNetwork";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { PREDICT_RATIOS } from "@/labs/logic/PhaseTransition";
@@ -924,4 +926,32 @@ describe("sealed-bid auctions", () => {
     // revenue equivalence in this instance: 6.00 both ways
     expect(expectedProfit({ rule: "first", rivals: 3, share: 0.75, value: 70 }, 52.5)).toBeCloseTo(expectedProfit({ rule: "second", rivals: 3, share: 1, value: 70 }, 70), 9);
   });
+});
+
+describe("conflict-directed backjumping", () => {
+  it("finds the same first solution as backtracking, never with more work, and the solutions are valid", () => {
+    for (const csp of [thrashExample(), nQueens(6), nQueens(8), ...[1, 2, 3, 4, 5, 6].map((k) => randomBinaryCsp(12, 4, 0.4, 0.3, k))]) {
+      const a = solveOrdered(csp, "bt");
+      const b = solveOrdered(csp, "cbj");
+      expect(b.solution).toEqual(a.solution);
+      if (a.solution) expect(isSolution(csp, a.solution)).toBe(true);
+      expect(b.nodes).toBeLessThanOrEqual(a.nodes);
+      expect(b.backtracks).toBeLessThanOrEqual(a.backtracks);
+    }
+    // n-queens has no solution for 3 queens: both report failure
+    expect(solveOrdered(nQueens(3), "bt").solution).toBeNull();
+    expect(solveOrdered(nQueens(3), "cbj").solution).toBeNull();
+  });
+  it("on the thrashing example backjumping goes straight from F to A", () => {
+    const a = solveOrdered(thrashExample(), "bt");
+    const b = solveOrdered(thrashExample(), "cbj");
+    expect([a.nodes, a.backtracks, b.nodes, b.backtracks]).toEqual([123, 46, 17, 1]);
+    expect(a.events[0]).toEqual({ from: "F", to: "E", conflictSet: [] });
+    expect(b.events).toEqual([{ from: "F", to: "A", conflictSet: ["A"] }]);
+    expect(b.skipped).toBe(4);
+    expect(b.solution).toEqual({ A: "2", B: "1", C: "2", D: "1", E: "2", F: "1" });
+  });
+  it("the recorded table is what the solvers produce", () => {
+    expect(jumpTable()).toEqual(JUMP_RECORDED);
+  }, 120000);
 });

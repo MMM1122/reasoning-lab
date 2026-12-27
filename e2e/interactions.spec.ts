@@ -3509,3 +3509,23 @@ test("the Multi-Agent Lab compares first-price and second-price auctions: biddin
   await expect(au.locator("[data-auction-best]")).toHaveAttribute("data-auction-best", "1:35.00|70.00;3:52.50|70.00;9:63.00|70.00");
   await expect(au.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Expected profit against the bid");
 });
+
+test("the Constraint Satisfaction Lab compares backjumping with backtracking: one jump from F to A instead of a long thrash", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-backjump-lab]");
+  const ex = lab.locator("[data-backjump]");
+  await expect(ex).toHaveAttribute("data-backjump", "thrash|123|17|46|1|F>A");
+  await expect(ex).toContainText("so the search went back to A, the latest variable in that set");
+  await expect(lab.locator("[data-backjump-table]")).toHaveCount(0);
+  await lab.getByRole("combobox", { name: /^problem/ }).selectOption("queens");
+  await expect(ex).toHaveAttribute("data-backjump", /^queens8\|876\|765\|105\|81\|/);
+  await lab.getByRole("combobox", { name: /^problem/ }).selectOption("random");
+  await lab.getByRole("slider", { name: "seed", exact: true }).fill("4");
+  await expect(ex).toHaveAttribute("data-backjump", /^random4\|12403\|119\|2058\|6\|/);
+  await expect(ex).toContainText("Both methods return the same solution: yes");
+  await lab.getByRole("button", { name: "Backjumping tries over 100 times fewer" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-backjump-table]")).toHaveAttribute("data-backjump-table", "4:26/26;6:171/161;8:876/765;10:975/881;12:3066/2586;14:26495/22860|1100621/7894");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Assignments tried per seed");
+});

@@ -41,6 +41,7 @@ import { effectiveBranching } from "@/lib/algorithms/puzzle8";
 import { senseUpdate } from "@/lib/algorithms/localize";
 import { policyEU, TEST_TREAT } from "@/lib/algorithms/decisionNetwork";
 import { bestBid, expectedProfit, RIVAL_COUNTS, RIVAL_SHARES } from "@/lib/algorithms/auctions";
+import { solveOrdered } from "@/lib/algorithms/backjump";
 import { WALK_RECORDED } from "@/labs/logic/WalkSat";
 import { parse, truthTable, parseHornKB, forwardChain, topDownProve, resolve } from "@/lib/algorithms/logic";
 import { filter, type HMM } from "@/lib/algorithms/hmm";
@@ -262,6 +263,13 @@ describe("question bank", () => {
       expect(cells[1]).toBeGreaterThan(cells[0]);
       expect(cells[1]).toBeGreaterThan(cells[2]);
       expect(ans("logic-12")).toBe(0);
+    });
+    it("constraints-11: the first backjump lands on the latest variable in the conflict set", () => {
+      const c = (id: string, x: string, y: string) => ({ id, scope: [x, y] as [string, string], relation: { kind: "neq" as const }, label: id, active: true });
+      const csp = { variables: ["A", "B", "C", "D", "E"], domains: Object.fromEntries(["A", "B", "C", "D", "E"].map((v) => [v, ["1", "2"]])), constraints: [c("ac", "A", "C"), c("bd", "B", "D"), c("ae", "A", "E"), c("ce", "C", "E")] };
+      expect(solveOrdered(csp, "cbj").events[0]).toEqual({ from: "E", to: "C", conflictSet: ["A", "C"] });
+      expect(solveOrdered(csp, "bt").events[0]).toEqual({ from: "E", to: "D", conflictSet: [] });
+      expect(ans("constraints-11")).toBe(1);
     });
     it("multi-agent-12: bidding 70 is best in every second-price setting the lab offers", () => {
       for (const rivals of RIVAL_COUNTS)
