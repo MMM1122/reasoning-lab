@@ -15,6 +15,8 @@ import { BnbExplorer, BnbTable, SoftCspLab } from "@/labs/constraints/SoftCspLab
 import { GaExplorer, GaLab, GaTable } from "@/labs/constraints/GaLab";
 import { PathConsistencyLab, PcCompareTable, PcExplorer } from "@/labs/constraints/PathConsistencyLab";
 import { DomainSplitLab, SplitExplorer, SplitTable } from "@/labs/constraints/DomainSplitLab";
+import { Ac4Explorer, Ac4Lab, Ac4Table } from "@/labs/constraints/Ac4Lab";
+import { ac4, ac4Problem, AC4_EXPLORE } from "@/lib/algorithms/ac4";
 import { SPLIT_PROBLEMS } from "@/lib/algorithms/domainSplit";
 import { PC_PROBLEM_KEYS } from "@/lib/algorithms/pathConsistency";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -171,5 +173,23 @@ describe("symmetry breaking in Chinese mode", () => {
     const table = visible(createElement(SymmetryTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("而且还剩 12 个家族");
+  });
+});
+
+describe("AC-4 in Chinese mode", () => {
+  it("the lab, every explorer step and the table leave no English outside variable names and algorithm names", () => {
+    // variable names and colour values of the problems (Xi is the chain's i-th variable), the algorithm names AC-3/AC-4, and e and d in O(e·d²)
+    const keep = new Set(["WA", "NT", "SA", "Q", "NSW", "V", "T", "AI", "Logic", "Stats", "Algo", "ML", "Ethics", "A", "B", "C", "X", "Xi", "AC", "O", "e", "d", "red", "green", "blue"]);
+    const intro = visible(createElement(Ac4Lab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("计数递减");
+    for (const k of AC4_EXPLORE) {
+      const { csp, start } = ac4Problem(k);
+      const n = ac4(csp, start).events.length;
+      for (const step of [0, 1, Math.floor(n / 2), n]) expect(leftovers(visible(createElement(Ac4Explorer, { initialProblem: k, initialStep: step })), keep)).toEqual([]);
+    }
+    const table = visible(createElement(Ac4Table));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("支持表条目");
   });
 });

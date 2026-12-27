@@ -54,6 +54,7 @@ function bfsPathLength(m: GridMDP, start: [number, number]): number {
 import { runAC3, type CSP } from "@/lib/algorithms/csp";
 import { implicationPath, litNode, parseTwoCnf, solveTwoSat } from "@/lib/algorithms/twoSat";
 import { satisfies } from "@/lib/algorithms/sat";
+import { ac4 } from "@/lib/algorithms/ac4";
 import { solveTree } from "@/lib/algorithms/cspTree";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
@@ -959,6 +960,14 @@ describe("question bank", () => {
       expect(r.sat).toBe(true);
       expect(r.forced.map((l) => (l > 0 ? p.names[l - 1] : `¬${p.names[-l - 1]}`)).sort()).toEqual(["a", "¬d", "¬e"]);
       expect(implicationPath(r.adj, litNode(1), litNode(-1))!.length - 1).toBe(3);
+    });
+    it("constraints-19: the sum of AC-4's initial counters on one arc", () => {
+      const csp: CSP = { variables: ["X", "Y"], domains: { X: ["1", "2", "3", "4"], Y: ["1", "2", "3", "4"] }, constraints: [{ id: "X-Y", scope: ["X", "Y"], relation: { kind: "lt" }, label: "X < Y", active: true }] };
+      const r = ac4(csp);
+      const first = r.events[0];
+      if (first.kind !== "count") throw new Error("counting comes first");
+      expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
+      expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
     });
     it("mdp-16: the slack of a Bellman constraint in the value LP", () => {
       const r = solveMdpLp(presetMDP("discount"));

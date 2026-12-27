@@ -4898,3 +4898,28 @@ test("the Logic Lab solves 2-SAT through the implication graph", async ({ page }
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-twosat-table]")).toHaveAttribute("data-twosat-table", "0.5:50/600/52 0.8:50/720/54 1:48/800/54 1.2:35/880/48 1.5:3/1000/18 2:0/1200/2");
 });
+
+test("the CSP Lab runs AC-4 with support counters and compares it with AC-3", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ac4-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ac4]");
+  await expect(ex).toHaveAttribute("data-ac4", "chain|1/10|9|0|2,3,3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("10");
+    await expect(ex).toHaveAttribute("data-ac4", "chain|10/10|24|2|1,1,1", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText(/^Done: the queue is empty/)).toBeVisible();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australiaWaNt");
+  await expect(ex).toHaveAttribute("data-ac4", "australiaWaNt|1/26|1|0|1,1,3,3,3,3,3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("26");
+    await expect(ex).toHaveAttribute("data-ac4", "australiaWaNt|26/26|42|4|1,1,1,1,1,1,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^counters of/ }).selectOption("SA");
+  await expect(ex.getByRole("table", { name: "support counters of SA" })).toBeVisible();
+  await lab.getByRole("button", { name: "It depends on the order the constraints come in", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ac4-table]")).toHaveAttribute("data-ac4-table", /^chain:23\/24\+2 australiaWaNt:37\/42\+4 .* lt40fwd:145470\/63960\+10621 lt40rev:44200\/54080\+10621 .* d12-t0\.6:3690\.7\/16260\.8\+53\.4$/);
+});

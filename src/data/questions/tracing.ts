@@ -3113,5 +3113,27 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Each clause (x ∨ y) is read as the two implications ¬x → y and ¬y → x, and a literal that reaches its own negation must be false.", "每个子句 (x ∨ y) 读作两条蕴涵 ¬x → y 和 ¬y → x，能到达自己否定的文字必须为假。"),
     misconception: B("A path from a literal to its negation means the formula is unsatisfiable. It only fixes that literal false; unsatisfiability needs the paths in both directions, a and ¬a in one strongly connected component.", "从一个文字到其否定的路径意味着公式不可满足。实际上它只把这个文字固定为假；不可满足需要两个方向的路径，即 a 与 ¬a 在同一个强连通分量中。"),
   },
+  {
+    id: "constraints-19",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0,
+    prompt: B(
+      "AC-4 counts supports for the single constraint X < Y, with D(X) = D(Y) = {1, 2, 3, 4}. For each value a of X, its counter on the arc X → Y is the number of values of Y that are greater than a. What is the sum of these four counters after initialisation?",
+      "AC-4 为单个约束 X < Y 统计支持，D(X) = D(Y) = {1, 2, 3, 4}。对 X 的每个值 a，它在弧 X → Y 上的计数是 Y 中大于 a 的取值个数。初始化后这四个计数之和是多少？",
+    ),
+    answer: 6,
+    why: B(
+      "X = 1 is supported by Y = 2, 3, 4 (3), X = 2 by 3 and 4 (2), X = 3 by 4 (1), and X = 4 by nothing (0, so it is deleted and queued). 3 + 2 + 1 + 0 = 6. The sum of the counters on an arc is the number of allowed pairs, which is also the number of entries AC-4 adds to its support lists for that arc.",
+      "X = 1 由 Y = 2、3、4 支持（3），X = 2 由 3 和 4 支持（2），X = 3 由 4 支持（1），X = 4 没有支持（0，所以被删去并放入队列）。3 + 2 + 1 + 0 = 6。一条弧上的计数之和就是允许的值对个数，也是 AC-4 为这条弧在支持表中加入的条目数。",
+    ),
+    whyNot: B(
+      "16 is the number of checks the counting makes, one per pair, not the number that pass. 10 counts Y ≥ a, allowing X = Y. 4 counts the values of X, and 3 counts only the values that keep a support.",
+      "16 是统计时的检查次数（每对一次），不是通过的次数。10 计入了 Y ≥ a，允许 X = Y。4 数的是 X 的取值个数，3 只数仍有支持的值。",
+    ),
+    assumption: B("AC-4 counts every supporting value, without stopping at the first one as AC-3's revise does.", "AC-4 统计每个支持值，不像 AC-3 的修订那样找到第一个就停。"),
+    misconception: B("A counter records whether a value is supported. It records how many supports remain, so a value is deleted only when the last one goes.", "计数器只记录一个值是否有支持。实际上它记录还剩多少个支持，所以只有最后一个支持消失时这个值才被删去。"),
+  },
 
 ];
