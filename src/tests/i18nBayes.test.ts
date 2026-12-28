@@ -14,6 +14,7 @@ import { withConfounding } from "@/lib/algorithms/intervention";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { learningCurve } from "@/lib/algorithms/bnLearn";
 import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/BeliefPropLab";
+import { MeanFieldExplorer, MeanFieldLab, MeanFieldTable } from "@/labs/bayesian/MeanFieldLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
@@ -441,5 +442,20 @@ describe("Markov networks in Chinese mode", () => {
     const table = visible(createElement(MrfTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("决策论预言");
+  }, 120000);
+});
+
+describe("Mean field and loopy BP in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the methods' short names
+    const keep = new Set(["BP", "KL", "J", "h", "m", "m_i", "m_j", "q", "q_i", "x", "y", "Z", "N", "H", "P", "u", "i", "j", "k", "ln", "tanh", "artanh", "operatorname", "tfrac", "sum", "ge", "setminus", "to", "textstyle", "big", "Big", "qquad", "leftarrow", "in", "lo", "g", "approx", "cdot"]);
+    const intro = visible(createElement(MeanFieldLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("平均场（mean field）");
+    for (const initialJ of [0, 2, 5, 6]) for (const initialImage of [1, 10]) expect(leftovers(visible(createElement(MeanFieldExplorer, { initialJ, initialImage })), keep)).toEqual([]);
+    expect(visible(createElement(MeanFieldExplorer, { initialJ: 5, initialImage: 1 }))).toContain("始终停不下来");
+    const table = visible(createElement(MeanFieldTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("偶然结果");
   }, 120000);
 });

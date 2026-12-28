@@ -5395,3 +5395,28 @@ test("the Bayesian Universe cleans a noisy image with a Markov network", async (
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mrf-table]")).toHaveAttribute("data-mrf-table", "0:3.07/3.07 0.25:2.965/2.535 0.5:2.315/2.535 0.75:2.75/3.14 1:2.965/3.21 1.5:3.005/3.25 2:3.005/3.25");
 });
+
+test("the Bayesian Universe compares mean field and loopy BP with the exact marginals", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mf]");
+  await expect(ex).toHaveAttribute("data-mf", "0.5|2|44|0.1863|0.0375|15.062|16.191|22|44");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "sweeps" }).fill("1");
+    await ex.getByRole("slider", { name: "sweeps" }).fill("0");
+    await expect(ex).toHaveAttribute("data-mf", "0.5|2|0|0.1521|0.1521|12.501|16.191|22|44", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("slider", { name: "coupling J (approximations)" }).fill("6");
+  await ex.getByRole("combobox", { name: /^image to clean/ }).selectOption("10");
+  await expect(ex).toHaveAttribute("data-mf", "2|11|11|0.4996|0.0002|36.286|52.161|10|11");
+  await expect(ex.getByText("Mean field is stuck in the wrong mode here", { exact: false })).toBeVisible();
+  await ex.getByRole("slider", { name: "coupling J (approximations)" }).fill("5");
+  await ex.getByRole("combobox", { name: /^image to clean/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-mf", "1.5|2|200|0.4931|0.4981|36.032|36.720|6|none");
+  await expect(ex.getByText("Loopy BP never settles on this image", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "Loopy belief propagation", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mf-table]")).toHaveAttribute("data-mf-table", "0:0/0/0.0229/1 0.25:0.0171/0.0006/0.0231/1 0.5:0.0534/0.0073/0.025/1 0.75:0.064/0.0251/0.0315/1 1:0.0561/0.0405/0.0607/0.99 1.5:0.0622/0.0523/0.0908/0.93 2:0.0782/0.0519/0.0606/0.935");
+});

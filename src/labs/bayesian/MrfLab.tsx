@@ -22,7 +22,7 @@ const SAMPLES = 20;
 const f2 = (x: number) => x.toFixed(2);
 
 /** A 4 × 4 image: either a definite image (mask) or shades for P(x_i = +1); wrong pixels against the truth get an outline. */
-function Grid({ label, mask, shades, truth }: { label: string; mask?: number; shades?: number[]; truth: number }) {
+export function MrfGrid({ label, mask, shades, truth }: { label: string; mask?: number; shades?: number[]; truth: number }) {
   const value = (i: number) => (shades ? shades[i] : mask !== undefined && (mask >> i) & 1 ? 1 : 0);
   const guess = (i: number) => (shades ? shades[i] > 0.5 : value(i) === 1);
   return (
@@ -116,12 +116,12 @@ export function MrfExplorer({ initialJ = MRF_JS.indexOf(MRF_J_TRUE), initialImag
         </label>
       </div>
       <div className="flex flex-wrap gap-3">
-        <Grid label={t("true image", "真实图像")} mask={truth} truth={truth} />
-        <Grid label={t(`observed: ${errs[0]} wrong`, `观测：错 ${errs[0]} 个`)} mask={observed} truth={truth} />
-        <Grid label={t(`ICM: ${errs[1]} wrong`, `ICM：错 ${errs[1]} 个`)} mask={ic.image} truth={truth} />
-        <Grid label={t(`Gibbs estimates: ${errs[2]} wrong`, `吉布斯估计：错 ${errs[2]} 个`)} shades={g} truth={truth} />
-        <Grid label={t(`exact marginals: ${errs[3]} wrong`, `精确边缘概率：错 ${errs[3]} 个`)} shades={ex.marginals} truth={truth} />
-        <Grid label={t(`most likely image: ${errs[4]} wrong`, `最可能的图像：错 ${errs[4]} 个`)} mask={ex.map} truth={truth} />
+        <MrfGrid label={t("true image", "真实图像")} mask={truth} truth={truth} />
+        <MrfGrid label={t(`observed: ${errs[0]} wrong`, `观测：错 ${errs[0]} 个`)} mask={observed} truth={truth} />
+        <MrfGrid label={t(`ICM: ${errs[1]} wrong`, `ICM：错 ${errs[1]} 个`)} mask={ic.image} truth={truth} />
+        <MrfGrid label={t(`Gibbs estimates: ${errs[2]} wrong`, `吉布斯估计：错 ${errs[2]} 个`)} shades={g} truth={truth} />
+        <MrfGrid label={t(`exact marginals: ${errs[3]} wrong`, `精确边缘概率：错 ${errs[3]} 个`)} shades={ex.marginals} truth={truth} />
+        <MrfGrid label={t(`most likely image: ${errs[4]} wrong`, `最可能的图像：错 ${errs[4]} 个`)} mask={ex.map} truth={truth} />
       </div>
       <p className="font-mono text-[11px] text-muted">
         {t(

@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-43",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "Mean field approximates a Markov network for a noisy image (pairwise factors e^(J·x_i·x_j) with J = 0.5, unary factors e^(h·x_i·y_i) with h = ½ ln 4 ≈ 0.693, pixels +1 or −1) by independent pixels with means m_j = P(x_j = +1) − P(x_j = −1). A pixel on the edge of the image has three neighbours, whose current means are 0.6, 0.6 and −0.2, and it was observed as −1. After one mean-field update of this pixel, what is its P(x_i = +1)? (2 decimal places)",
+      "平均场（mean field）用相互独立的像素来近似一个带噪图像的马尔可夫网络（Markov network）（成对因子 e^(J·x_i·x_j)，J = 0.5；一元因子 e^(h·x_i·y_i)，h = ½ ln 4 ≈ 0.693；像素取 +1 或 −1），每个像素的均值为 m_j = P(x_j = +1) − P(x_j = −1)。图像边上的一个像素有三个邻居，它们当前的均值为 0.6、0.6 和 −0.2，它的观测为 −1。对这个像素做一次平均场更新后，它的 P(x_i = +1) 是多少？（保留 2 位小数）",
+    ),
+    answer: 0.4,
+    why: B(
+      "The update replaces each neighbour by its mean: m_i = tanh(J·Σ m_j + h·y_i) = tanh(0.5·(0.6 + 0.6 − 0.2) − 0.693) = tanh(0.5 − 0.693) = tanh(−0.193) ≈ −0.191. Then P(x_i = +1) = (1 + m_i)/2 ≈ 0.405, which rounds to 0.40. It is the exact pixel conditional σ(2(J·Σ x_j + h·y_i)) with the neighbours' spins replaced by their means, and here the observation (0.693) outweighs the neighbours' mean pull (0.5).",
+      "更新时把每个邻居换成它的均值：m_i = tanh(J·Σ m_j + h·y_i) = tanh(0.5·(0.6 + 0.6 − 0.2) − 0.693) = tanh(0.5 − 0.693) = tanh(−0.193) ≈ −0.191。于是 P(x_i = +1) = (1 + m_i)/2 ≈ 0.405，四舍五入为 0.40。这就是精确的像素条件概率 σ(2(J·Σ x_j + h·y_i))，只是把邻居的自旋换成了它们的均值；这里观测（0.693）压过了邻居平均的拉力（0.5）。",
+    ),
+    whyNot: B(
+      "0.45 is σ(−0.193) = 1 / (1 + e^0.193): it drops the factor 2 that comes from the exponent changing from +a to −a when x_i flips. 0.60 is the probability of −1. 0.20 ignores the neighbours and returns the noise model alone, (1 + tanh(−0.693))/2. 0.55 averages the neighbours' probabilities (0.8, 0.8, 0.4) and the observation's 0.2 as if they were votes.",
+      "0.45 是 σ(−0.193) = 1 / (1 + e^0.193)：漏掉了因子 2，它来自 x_i 翻转时指数从 +a 变成 −a。0.60 是取 −1 的概率。0.20 忽略了邻居，只给出噪声模型 (1 + tanh(−0.693))/2。0.55 把邻居的概率（0.8、0.8、0.4）和观测的 0.2 当作选票取了平均。",
+    ),
+    assumption: B("Mean field assumes the posterior factorises into independent pixels; each update is the best setting of one pixel's distribution with all the others held fixed, which can only raise the lower bound on ln Z.", "平均场假设后验可以分解成相互独立的像素；每次更新都是在其他像素固定时对一个像素分布的最佳设定，它只会提高 ln Z 的下界。"),
+    misconception: B("A mean-field update samples or thresholds the neighbours, as Gibbs sampling or ICM do. It uses their means, so the result is a deterministic number, and a neighbour that is undecided (mean near 0) contributes almost nothing.", "平均场更新像吉布斯采样或 ICM 那样对邻居采样或取阈值。它用的是邻居的均值，所以结果是一个确定的数，而一个拿不定的邻居（均值接近 0）几乎没有贡献。"),
+  },
+  {
     id: "bayesian-42",
     module: "bayesian",
     kind: "numeric",
