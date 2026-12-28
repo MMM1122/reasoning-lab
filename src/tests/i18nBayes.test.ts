@@ -15,6 +15,7 @@ import { BN_PRESETS } from "@/data/presets/bayes";
 import { learningCurve } from "@/lib/algorithms/bnLearn";
 import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/BeliefPropLab";
 import { MeanFieldExplorer, MeanFieldLab, MeanFieldTable } from "@/labs/bayesian/MeanFieldLab";
+import { LearnMrfExplorer, LearnMrfLab, LearnMrfTable } from "@/labs/bayesian/LearnMrfLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
@@ -457,5 +458,21 @@ describe("Mean field and loopy BP in Chinese mode", () => {
     const table = visible(createElement(MeanFieldTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("偶然结果");
+  }, 120000);
+});
+
+describe("Learning a Markov network's coupling in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the estimators' short names
+    const keep = new Set(["ML", "PL", "S", "J", "n", "L", "Z", "E", "N", "D", "x", "i", "j", "z", "e", "d", "ln", "frac", "bar", "mathbb", "mathrm", "mathcal", "sigma", "Big", "sum", "in", "qquad", "lo", "g", "Var", "dJ"]);
+    const intro = visible(createElement(LearnMrfLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("伪似然（pseudo-likelihood）");
+    for (const [initialJ, initialN, initialSet] of [[1, 1, 0], [2, 0, 9], [2, 0, 19], [0, 3, 0]]) expect(leftovers(visible(createElement(LearnMrfExplorer, { initialJ, initialN, initialSet })), keep)).toEqual([]);
+    expect(visible(createElement(LearnMrfExplorer, { initialJ: 2, initialN: 0, initialSet: 9 }))).toContain("全是一种颜色");
+    expect(visible(createElement(LearnMrfExplorer, { initialJ: 2, initialN: 0, initialSet: 19 }))).toContain("伪似然一直上升");
+    const table = visible(createElement(LearnMrfTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("贝叶斯估计");
   }, 120000);
 });

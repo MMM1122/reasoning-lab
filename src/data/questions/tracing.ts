@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-44",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A 4 × 4 pixel grid is modelled as P(x) = e^(J·S(x)) / Z(J), where S(x) = Σ x_i·x_j over the 24 neighbouring pairs (pixels are +1 or −1). At J = 0.5 the model's expected value is E[S] ≈ 14.92. Four training images have S = 18, 12, 20 and 14. What is the derivative, with respect to J, of the average log-likelihood per image at J = 0.5? (2 decimal places)",
+      "一个 4 × 4 像素网格的模型为 P(x) = e^(J·S(x)) / Z(J)，其中 S(x) = Σ x_i·x_j，对 24 对相邻像素求和（像素取 +1 或 −1）。在 J = 0.5 时，模型的期望值 E[S] ≈ 14.92。四张训练图像的 S 分别为 18、12、20 和 14。在 J = 0.5 处，每张图像的平均对数似然（log-likelihood）对 J 的导数是多少？（保留 2 位小数）",
+    ),
+    answer: 1.08,
+    why: B(
+      "The average log-likelihood is J·S̄ − ln Z(J), with S̄ the training images' mean S = (18 + 12 + 20 + 14)/4 = 16. The derivative of ln Z(J) = ln Σ_x e^(J·S(x)) is Σ_x S(x)·e^(J·S(x)) / Z(J) = E_J[S]. So the derivative is S̄ − E_J[S] = 16 − 14.92 = 1.08: the data agree more than the model expects, so J should rise. Maximum likelihood stops where the two are equal.",
+      "平均对数似然为 J·S̄ − ln Z(J)，其中 S̄ 是训练图像 S 的平均值 (18 + 12 + 20 + 14)/4 = 16。ln Z(J) = ln Σ_x e^(J·S(x)) 的导数是 Σ_x S(x)·e^(J·S(x)) / Z(J) = E_J[S]。所以导数为 S̄ − E_J[S] = 16 − 14.92 = 1.08：数据比模型预期的更一致，所以 J 应该增大。最大似然在两者相等处停下。",
+    ),
+    whyNot: B(
+      "−1.08 has the sign backwards (model minus data). 4.32 is the derivative of the total log-likelihood of the four images, not the average per image. 16 forgets ln Z(J), which also changes with J; without it the likelihood would grow forever. 0.54 multiplies by J instead of differentiating.",
+      "−1.08 把符号弄反了（模型减数据）。4.32 是四张图像总对数似然的导数，而不是每张图像的平均。16 忘了 ln Z(J) 也随 J 变化；没有它，似然会无限增大。0.54 是乘以 J，而不是求导。",
+    ),
+    assumption: B("The training images are independent draws from a model of this form, and the expectation E_J[S] is computed exactly; for a real image it must be estimated, usually by sampling, which is why pseudo-likelihood and other Z-free methods exist.", "训练图像是从这种形式的模型中独立抽出的，并且期望 E_J[S] 是精确算出的；对真实图像它只能估计，通常靠采样，这正是伪似然和其他不需要 Z 的方法存在的原因。"),
+    misconception: B("The normaliser Z does not depend on the parameters, so it can be ignored when fitting. It does: its derivative supplies the model's expected statistics, the half of the gradient that pulls J back down.", "归一化常数 Z 不依赖参数，所以拟合时可以忽略。其实它依赖：它的导数给出模型的期望统计量，也就是把 J 往回拉的那一半梯度。"),
+  },
+  {
     id: "bayesian-43",
     module: "bayesian",
     kind: "numeric",

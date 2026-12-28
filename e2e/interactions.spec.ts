@@ -5420,3 +5420,26 @@ test("the Bayesian Universe compares mean field and loopy BP with the exact marg
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mf-table]")).toHaveAttribute("data-mf-table", "0:0/0/0.0229/1 0.25:0.0171/0.0006/0.0231/1 0.5:0.0534/0.0073/0.025/1 0.75:0.064/0.0251/0.0315/1 1:0.0561/0.0405/0.0607/0.99 1.5:0.0622/0.0523/0.0908/0.93 2:0.0782/0.0519/0.0606/0.935");
 });
+
+test("the Bayesian Universe learns a Markov network's coupling by likelihood and pseudo-likelihood", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-learn-mrf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-learn-mrf]");
+  await expect(ex).toHaveAttribute("data-learn-mrf", "0.5|20|1|15.500|0.5164|0.5437");
+  await ex.getByRole("combobox", { name: /^true J/ }).selectOption("2");
+  await ex.getByRole("combobox", { name: /^training images/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-learn-mrf", "0.75|5|1|21.600|0.7615|0.8305");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "training set" }).fill("18");
+    await ex.getByRole("slider", { name: "training set" }).fill("19");
+    await expect(ex).toHaveAttribute("data-learn-mrf", "0.75|5|20|22.400|0.8323|3.0000", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Pseudo-likelihood runs off to the cap", { exact: false })).toBeVisible();
+  await ex.getByRole("slider", { name: "training set" }).fill("9");
+  await expect(ex).toHaveAttribute("data-learn-mrf", "0.75|5|10|24.000|3.0000|3.0000");
+  await lab.getByRole("button", { name: "Both centre on the true J; pseudo-likelihood spreads more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-learn-mrf-table]")).toHaveAttribute("data-learn-mrf-table", "0.25/5:0.0818/0.0955/0/0 0.25/20:0.0422/0.047/0/0 0.25/100:0.0177/0.0205/0/0 0.25/500:0.0083/0.0093/0/0 0.5/5:0.0724/0.1096/0/0 0.5/20:0.0354/0.0518/0/0 0.5/100:0.0157/0.0219/0/0 0.5/500:0.0079/0.0098/0/0 0.75/5:0.7393/0.7999/24/29 0.75/20:0.0698/0.0978/0/0 0.75/100:0.0251/0.0329/0/0 0.75/500:0.0117/0.0156/0/0");
+});
