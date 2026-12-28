@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-45",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A conditional random field for denoising has P(x | y) ∝ e^(J·S(x) + h·A(x, y) + b·B(x)), where A(x, y) = Σ_i x_i·y_i over 16 pixels (pixels are +1 or −1). In one training pair the clean image agrees with the noisy image on 13 pixels and differs on 3. Under the current weights, the model's expected value of A given this noisy image is 8.6. What is the derivative of this pair's conditional log-likelihood with respect to h? (1 decimal place)",
+      "一个用于去噪的条件随机场（conditional random field）为 P(x | y) ∝ e^(J·S(x) + h·A(x, y) + b·B(x))，其中 A(x, y) = Σ_i x_i·y_i，对 16 个像素求和（像素取 +1 或 −1）。某个训练对中，干净图像与带噪图像有 13 个像素一致、3 个不同。在当前权重下，给定这张带噪图像时模型对 A 的期望为 8.6。这个训练对的条件对数似然对 h 的导数是多少？（保留 1 位小数）",
+    ),
+    answer: 1.4,
+    why: B(
+      "The conditional log-likelihood is J·S(x) + h·A(x, y) + b·B(x) − ln Z(y), and the derivative of ln Z(y) with respect to h is the expected A under P(· | y). The observed A is 13 − 3 = 10, since each agreeing pixel contributes +1 and each differing one −1. So the derivative is 10 − 8.6 = 1.4: the clean image matches the observation more than the model expects, so h should rise, trusting the observation more.",
+      "条件对数似然为 J·S(x) + h·A(x, y) + b·B(x) − ln Z(y)，ln Z(y) 对 h 的导数是 P(· | y) 下 A 的期望。观测到的 A 为 13 − 3 = 10，因为每个一致的像素贡献 +1，每个不同的像素贡献 −1。所以导数为 10 − 8.6 = 1.4：干净图像与观测的一致程度比模型预期的高，所以 h 应该增大，更信任观测。",
+    ),
+    whyNot: B(
+      "4.4 uses the 13 agreeing pixels as A, forgetting that each differing pixel subtracts 1. −1.4 has the sign backwards (model minus data). 10 forgets ln Z(y), whose derivative supplies the expected A. 0.7 halves the answer, as if A counted each pixel's agreement as ½.",
+      "4.4 把 13 个一致的像素当作 A，忘了每个不同的像素要减 1。−1.4 把符号弄反了（模型减数据）。10 忘了 ln Z(y)，它的导数给出 A 的期望。0.7 把答案减半了，好像 A 把每个像素的一致记为 ½。",
+    ),
+    assumption: B("The expectation is under the conditional model for this pair's own noisy image y, which is what makes the training discriminative: the model is never asked how likely the noisy image itself is.", "期望是在这个训练对自己的带噪图像 y 的条件模型下求的，这正是判别式训练的特点：模型从不被要求说明带噪图像本身有多可能。"),
+    misconception: B("A conditional random field is trained like a generative model, by fitting how the noisy image arises from the clean one. It is fitted only to predict the clean image given the noisy one, so its weights need not match any noise model.", "条件随机场像生成模型那样训练，去拟合带噪图像如何由干净图像产生。它只被拟合来在给定带噪图像时预测干净图像，所以它的权重不必对应任何噪声模型。"),
+  },
+  {
     id: "bayesian-44",
     module: "bayesian",
     kind: "numeric",

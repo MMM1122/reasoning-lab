@@ -5443,3 +5443,24 @@ test("the Bayesian Universe learns a Markov network's coupling by likelihood and
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-learn-mrf-table]")).toHaveAttribute("data-learn-mrf-table", "0.25/5:0.0818/0.0955/0/0 0.25/20:0.0422/0.047/0/0 0.25/100:0.0177/0.0205/0/0 0.25/500:0.0083/0.0093/0/0 0.5/5:0.0724/0.1096/0/0 0.5/20:0.0354/0.0518/0/0 0.5/100:0.0157/0.0219/0/0 0.5/500:0.0079/0.0098/0/0 0.75/5:0.7393/0.7999/24/29 0.75/20:0.0698/0.0978/0/0 0.75/100:0.0251/0.0329/0/0 0.75/500:0.0117/0.0156/0/0");
 });
+
+test("the Bayesian Universe trains a conditional random field against joint models", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-crf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-crf]");
+  await expect(ex).toHaveAttribute("data-crf", "asymmetric|20|1|12|0.583,0.809,0.301|0.570,0.627,0.000|0.570,0.808,0.307|2,7,2");
+  await ex.getByRole("combobox", { name: /^noise/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-crf", "symmetric|20|1|12|0.533,0.762,0.086|0.528,0.703,0.000|0.528,0.708,0.031|0,0,0");
+  await ex.getByRole("combobox", { name: /^training pairs/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-crf", "symmetric|5|1|12|0.536,0.666,-0.153|0.543,0.655,0.000|0.543,0.718,-0.096|0,0,0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "CRF training set" }).fill("3");
+    await ex.getByRole("slider", { name: "CRF training set" }).fill("4");
+    await expect(ex).toHaveAttribute("data-crf", "symmetric|5|5|12|0.606,0.770,-0.051|0.607,0.693,0.000|0.607,0.637,-0.082|0,0,0", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "The CRF", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-crf-table]")).toHaveAttribute("data-crf-table", "symmetric/5:2.7523/2.5707/2.667 symmetric/20:2.5353/2.503/2.5087 symmetric/100:2.4957/2.4967/2.4927 asymmetric/5:2.2493/3.5967/3.0753 asymmetric/20:2.121/3.5793/2.1033 asymmetric/100:2.0583/3.577/2.0553");
+});

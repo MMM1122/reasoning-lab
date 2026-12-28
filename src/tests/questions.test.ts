@@ -11,6 +11,7 @@ import { acceptProb as annealAccept } from "@/lib/algorithms/annealChain";
 import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { meanFieldUpdate } from "@/lib/algorithms/meanField";
 import { partition as mrfPartition } from "@/lib/algorithms/learnMrf";
+import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
 import { update as cftpUpdate } from "@/lib/algorithms/cftp";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
@@ -1018,6 +1019,12 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-45: the conditional log-likelihood gradient in h", () => {
+      // a clean image that differs from the noisy one on exactly 3 pixels
+      const [, A] = crfFeatures(0b111, 0);
+      expect(A).toBe(13 - 3);
+      expect(+(A - 8.6).toFixed(1)).toBe(ans("bayesian-45"));
     });
     it("bayesian-44: the log-likelihood gradient in a Markov network's coupling", () => {
       const e = mrfPartition(0.5).mean;

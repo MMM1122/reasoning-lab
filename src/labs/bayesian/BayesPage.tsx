@@ -22,6 +22,7 @@ import { BeliefPropLab } from "./BeliefPropLab";
 import { MrfLab } from "./MrfLab";
 import { MeanFieldLab } from "./MeanFieldLab";
 import { LearnMrfLab } from "./LearnMrfLab";
+import { CrfLab } from "./CrfLab";
 import { NaiveBayesLab } from "./NaiveBayesLab";
 import { DecisionTreeLab } from "./DecisionTreeLab";
 import { LogisticLab } from "./LogisticLab";
@@ -160,6 +161,7 @@ export function BayesPage() {
         <MrfLab />
         <MeanFieldLab />
         <LearnMrfLab />
+        <CrfLab />
         <PageRankLab />
         <MixingLab />
         <CftpLab />

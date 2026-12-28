@@ -16,6 +16,7 @@ import { learningCurve } from "@/lib/algorithms/bnLearn";
 import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/BeliefPropLab";
 import { MeanFieldExplorer, MeanFieldLab, MeanFieldTable } from "@/labs/bayesian/MeanFieldLab";
 import { LearnMrfExplorer, LearnMrfLab, LearnMrfTable } from "@/labs/bayesian/LearnMrfLab";
+import { CrfExplorer, CrfLab, CrfTable } from "@/labs/bayesian/CrfLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
@@ -474,5 +475,19 @@ describe("Learning a Markov network's coupling in Chinese mode", () => {
     const table = visible(createElement(LearnMrfTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("贝叶斯估计");
+  }, 120000);
+});
+
+describe("Conditional random fields in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the method's short name
+    const keep = new Set(["CRF", "J", "h", "b", "x", "y", "Z", "L", "P", "E", "i", "j", "ln", "frac", "exp", "sum", "partial", "mathbb", "mathcal", "D", "in", "Big", "big", "textstyle", "mid", "lo", "g"]);
+    const intro = visible(createElement(CrfLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("条件随机场（conditional random field");
+    for (const [initialSource, initialN, initialSet, initialTest] of [[1, 1, 0, 11], [0, 0, 4, 2], [1, 2, 3, 7]]) expect(leftovers(visible(createElement(CrfExplorer, { initialSource, initialN, initialSet, initialTest })), keep)).toEqual([]);
+    const table = visible(createElement(CrfTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("噪声模型存疑");
   }, 120000);
 });
