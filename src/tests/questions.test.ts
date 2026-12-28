@@ -12,6 +12,7 @@ import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { meanFieldUpdate } from "@/lib/algorithms/meanField";
 import { partition as mrfPartition } from "@/lib/algorithms/learnMrf";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
+import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
 import { update as cftpUpdate } from "@/lib/algorithms/cftp";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
@@ -1019,6 +1020,15 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-46: one structured perceptron update", () => {
+      expect(0.5 + 16 - 20).toBe(ans("bayesian-46"));
+      // the same rule in the implementation: with zero weights every image ties, the lowest mask (all dark) is predicted
+      const pair = { x: 0b1010, y: 0b1110 };
+      const { w } = perceptronStep([0, 0, 0], pair);
+      const f = crfFeatures(pair.x, pair.y);
+      const g = crfFeatures(0, pair.y);
+      expect(w).toEqual([f[0] - g[0], f[1] - g[1], f[2] - g[2]]);
     });
     it("bayesian-45: the conditional log-likelihood gradient in h", () => {
       // a clean image that differs from the noisy one on exactly 3 pixels

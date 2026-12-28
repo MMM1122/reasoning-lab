@@ -76,6 +76,8 @@ interface Counts {
   n1: number;
   n2: number;
   total: Int32Array;
+  /** the lowest image (bit mask) in each bin, or −1 */
+  first: Int32Array;
   on?: Int32Array[];
   /** features of each bin */
   S: Int8Array;
@@ -92,11 +94,13 @@ function countsFor(y: number, pixels = false): Counts {
   const n2 = MRF_N - n1;
   const size = NS * (n1 + 1) * (n2 + 1);
   const total = new Int32Array(size);
+  const first = new Int32Array(size).fill(-1);
   const on = pixels ? Array.from({ length: MRF_N }, () => new Int32Array(size)) : undefined;
   const p = pairSums();
   const notY = ~y & MASK;
   for (let s = 0; s < MRF_STATES; s++) {
     const b = ((p[s] + MRF_EDGES.length) / 2) * (n1 + 1) * (n2 + 1) + popcount(s & y) * (n2 + 1) + popcount(s & notY);
+    if (!total[b]) first[b] = s;
     total[b]++;
     if (on) for (let i = 0; i < MRF_N; i++) if ((s >> i) & 1) on[i][b]++;
   }
@@ -112,7 +116,7 @@ function countsFor(y: number, pixels = false): Counts {
     A[b] = lightOnLight - lightOnDark;
     B[b] = lightOnLight + lightOnDark;
   }
-  const out = { n1, n2, total, on, S, A, B };
+  const out = { n1, n2, total, first, on, S, A, B };
   if (cache.size > 3000) cache.clear();
   cache.set(y, out);
   return out;
@@ -323,4 +327,20 @@ export function referenceErrors(source: CrfSource, tests = CRF_TEST): { noisy: n
     noisy += wrongPixels(x, y) / tests;
   }
   return { noisy, truth: testError(source, trueWeights(source), tests) };
+}
+
+/** The most likely clean image for noisy image y under weights w (exact; among ties, the lowest bit mask). */
+export function crfMap(y: number, w: Weights): number {
+  const c = countsFor(y);
+  let best = -Infinity;
+  let image = -1;
+  for (let b = 0; b < c.total.length; b++) {
+    if (!c.total[b]) continue;
+    const v = w[0] * c.S[b] + w[1] * c.A[b] + w[2] * c.B[b];
+    if (v > best + 1e-12 || (Math.abs(v - best) <= 1e-12 && c.first[b] < image)) {
+      if (v > best + 1e-12) best = v;
+      image = c.first[b];
+    }
+  }
+  return image;
 }

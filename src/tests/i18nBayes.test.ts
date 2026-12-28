@@ -17,6 +17,7 @@ import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/
 import { MeanFieldExplorer, MeanFieldLab, MeanFieldTable } from "@/labs/bayesian/MeanFieldLab";
 import { LearnMrfExplorer, LearnMrfLab, LearnMrfTable } from "@/labs/bayesian/LearnMrfLab";
 import { CrfExplorer, CrfLab, CrfTable } from "@/labs/bayesian/CrfLab";
+import { SpExplorer, SpTable, StructPerceptronLab } from "@/labs/bayesian/StructPerceptronLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
@@ -489,5 +490,19 @@ describe("Conditional random fields in Chinese mode", () => {
     const table = visible(createElement(CrfTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("噪声模型存疑");
+  }, 120000);
+});
+
+describe("The structured perceptron in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equation, and the model's short name
+    const keep = new Set(["CRF", "J", "h", "b", "J/h", "b/h", "S", "A", "B", "w", "f", "x", "y", "Z", "x*", "hat", "arg", "max", "cdot", "leftarrow", "star", "text", "if", "ne", "qquad", "lo", "g", "ar"]);
+    const intro = visible(createElement(StructPerceptronLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("结构化感知机（structured perceptron）");
+    for (const [initialSource, initialN, initialSet, initialTest] of [[0, 1, 0, 0], [1, 0, 2, 5]]) expect(leftovers(visible(createElement(SpExplorer, { initialSource, initialN, initialSet, initialTest })), keep)).toEqual([]);
+    const table = visible(createElement(SpTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("从不需要 Z(y)");
   }, 120000);
 });

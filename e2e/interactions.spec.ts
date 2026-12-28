@@ -5464,3 +5464,24 @@ test("the Bayesian Universe trains a conditional random field against joint mode
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-crf-table]")).toHaveAttribute("data-crf-table", "symmetric/5:2.7523/2.5707/2.667 symmetric/20:2.5353/2.503/2.5087 symmetric/100:2.4957/2.4967/2.4927 asymmetric/5:2.2493/3.5967/3.0753 asymmetric/20:2.121/3.5793/2.1033 asymmetric/100:2.0583/3.577/2.0553");
 });
+
+test("the Bayesian Universe trains the pixel-grid CRF with the structured perceptron", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-sp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sp]");
+  await expect(ex).toHaveAttribute("data-sp", "symmetric|20|7|10|5|14,2,10|9.010,20.100,2.500|16,3,0|8.43|2.69");
+  await ex.getByRole("combobox", { name: /^pairs to learn from/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-sp", "symmetric|5|7|10|5|14,12,8|11.360,19.920,3.360|16,3,0|8.01|2.76");
+  await ex.getByRole("combobox", { name: /^noise type/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-sp", "asymmetric|5|7|10|5|-2,36,24|9.840,35.160,21.240|1,2,2|3.35|2.29");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "perceptron training set" }).fill("1");
+    await ex.getByRole("slider", { name: "perceptron training set" }).fill("2");
+    await expect(ex).toHaveAttribute("data-sp", "asymmetric|5|3|10|5|22,24,0|10.360,24.280,6.600|1,2,1|4.2|2.82", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Worse than not cleaning at all, on average", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sp-table]")).toHaveAttribute("data-sp-table", "symmetric/5:4.2267/2.821/3.0007 symmetric/20:4.3267/2.656/2.631 symmetric/100:4.0537/2.6587/2.499 asymmetric/5:4.3403/2.786/2.427 asymmetric/20:3.3613/2.637/2.3057 asymmetric/100:4.1083/2.6337/2.299");
+});

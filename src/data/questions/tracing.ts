@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-46",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A structured perceptron for image denoising has weights w = (J, h, b) = (0.5, 1, 0) on the features f(x, y) = (S, A, B): neighbour agreement, agreement with the noisy image, and the number of light minus dark pixels. For one training pair the clean image has f = (16, 10, −4), but the most likely image under the current weights has f = (20, 12, −8). After the perceptron update, what is the new J? (1 decimal place)",
+      "一个用于图像去噪的结构化感知机（structured perceptron）在特征 f(x, y) = (S, A, B)（相邻一致、与带噪图像一致、亮像素数减暗像素数）上的权重为 w = (J, h, b) = (0.5, 1, 0)。对某个训练对，干净图像的 f = (16, 10, −4)，但在当前权重下最可能的图像的 f = (20, 12, −8)。感知机更新之后，新的 J 是多少？（保留 1 位小数）",
+    ),
+    answer: -3.5,
+    why: B(
+      "The prediction is wrong, so the update adds the clean image's features and subtracts the predicted image's: w ← w + f(x, y) − f(x̂, y) = (0.5 + 16 − 20, 1 + 10 − 12, 0 − 4 + 8) = (−3.5, −1, 4). The new J is −3.5. The predicted image was smoother than the clean one (S = 20 against 16), so the update makes smoothness count for less.",
+      "预测错了，所以更新时加上干净图像的特征、减去预测图像的特征：w ← w + f(x, y) − f(x̂, y) = (0.5 + 16 − 20, 1 + 10 − 12, 0 − 4 + 8) = (−3.5, −1, 4)。新的 J 是 −3.5。预测的图像比干净图像更平滑（S = 20 对 16），所以更新让平滑的分量变小。",
+    ),
+    whyNot: B(
+      "4.5 subtracts the wrong way round (predicted minus clean), which would make the mistake more likely. 16.5 adds the clean image's features without subtracting the prediction's. 0.5 assumes no update, which happens only when the prediction is exactly the clean image. −4 forgets the old weight.",
+      "4.5 减反了（预测减干净），那会让这个错误更可能发生。16.5 加上了干净图像的特征，却没有减去预测图像的。0.5 假设没有更新，只有预测恰好是干净图像时才会如此。−4 忘了原来的权重。",
+    ),
+    assumption: B("The most likely image under the current weights is found exactly; the update is the gradient of the gap between the best wrong score and the clean image's score, so no probabilities or Z(y) are needed.", "在当前权重下最可能的图像是精确求出的；这个更新是最佳错误得分与干净图像得分之差的梯度，所以不需要概率，也不需要 Z(y)。"),
+    misconception: B("A big step like this is a sign of a bug, because the old weights were small. The perceptron has no learning rate tying the step to the weights: every mistake moves the weights by a whole feature difference, which is why the final weights can jump around and averaging them helps.", "这么大的一步说明有错误，因为原来的权重很小。感知机没有把步长和权重联系起来的学习率：每次出错都把权重移动整整一个特征差，这正是最终权重会来回跳动、而取平均有帮助的原因。"),
+  },
+  {
     id: "bayesian-45",
     module: "bayesian",
     kind: "numeric",
