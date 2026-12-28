@@ -5370,3 +5370,28 @@ test("the Bayesian Universe compares parallel tempering with one Metropolis chai
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-pt-table]")).toHaveAttribute("data-pt-table", "3-1:0.0452 3-2:0.0128 3-4:0.0227 3-8:0.0449 5-1:0.6498 5-2:0.0225 5-4:0.0385 5-8:0.0688");
 });
+
+test("the Bayesian Universe cleans a noisy image with a Markov network", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mrf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mrf]");
+  await expect(ex).toHaveAttribute("data-mrf", "0.5|1|1|3|3|3|3|21.287");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "coupling J" }).fill("1");
+    await ex.getByRole("slider", { name: "coupling J" }).fill("0");
+    await expect(ex).toHaveAttribute("data-mrf", "0|1|1|1|1|1|1|14.661", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("With J = 0 the pixels are independent, so every method returns the observation.", { exact: false })).toBeVisible();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "coupling J" }).fill("1");
+    await ex.getByRole("slider", { name: "coupling J" }).fill("2");
+    await expect(ex).toHaveAttribute("data-mrf", "0.5|1|1|3|3|3|3|21.287", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^noisy image/ }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-mrf", "0.5|3|3|1|1|1|1|18.940");
+  await lab.getByRole("button", { name: "Each pixel's more likely value", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mrf-table]")).toHaveAttribute("data-mrf-table", "0:3.07/3.07 0.25:2.965/2.535 0.5:2.315/2.535 0.75:2.75/3.14 1:2.965/3.21 1.5:3.005/3.25 2:3.005/3.25");
+});

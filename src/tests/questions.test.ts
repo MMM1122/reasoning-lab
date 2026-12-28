@@ -8,6 +8,7 @@ import { magicEval } from "@/lib/algorithms/magic";
 import { parseLinks, prStep, type LinkGraph } from "@/lib/algorithms/pagerank";
 import { eigenvalues } from "@/lib/algorithms/mixing";
 import { acceptProb as annealAccept } from "@/lib/algorithms/annealChain";
+import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
 import { update as cftpUpdate } from "@/lib/algorithms/cftp";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
@@ -1015,6 +1016,9 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-42: a pixel's conditional probability in a Markov network", () => {
+      expect(+mrfConditional(1 + 1 + 1 - 1, -1, 0.5, 0.5 * Math.log(4)).toFixed(2)).toBe(ans("bayesian-42"));
     });
     it("bayesian-41: a parallel-tempering swap probability", () => {
       expect(+ptSwap(-2, -6, 1, 4).toFixed(2)).toBe(ans("bayesian-41"));

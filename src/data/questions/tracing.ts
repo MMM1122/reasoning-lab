@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-42",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A Markov network for a noisy image has pairwise factors e^(J·x_i·x_j) with J = 0.5 and unary factors e^(h·x_i·y_i) with h = ½ ln 4 ≈ 0.693 (pixels are +1 or −1). A pixel was observed as −1, and three of its four neighbours are currently +1 and one is −1. What is P(x_i = +1 | its neighbours and y_i)? (2 decimal places)",
+      "一个带噪图像的马尔可夫网络（Markov network）有成对因子 e^(J·x_i·x_j)，J = 0.5，以及一元因子 e^(h·x_i·y_i)，h = ½ ln 4 ≈ 0.693（像素取 +1 或 −1）。某像素的观测为 −1，它的四个邻居中当前有三个为 +1、一个为 −1。P(x_i = +1 | 邻居与 y_i) 是多少？（保留 2 位小数）",
+    ),
+    answer: 0.65,
+    why: B(
+      "Only the factors that touch x_i matter; the rest cancel. With x_i = +1 they multiply to e^(J·(1 + 1 + 1 − 1) + h·(−1)) = e^(1 − 0.693) = e^0.307, and with x_i = −1 to e^(−0.307). So P(x_i = +1) = e^0.307 / (e^0.307 + e^(−0.307)) = 1 / (1 + e^(−0.614)) ≈ 0.649, which rounds to 0.65. The neighbours (sum 2, times J = 0.5, gives 1) outweigh the observation (0.693).",
+      "只有涉及 x_i 的因子有影响，其余的都约掉了。x_i = +1 时它们的乘积为 e^(J·(1 + 1 + 1 − 1) + h·(−1)) = e^(1 − 0.693) = e^0.307，x_i = −1 时为 e^(−0.307)。所以 P(x_i = +1) = e^0.307 / (e^0.307 + e^(−0.307)) = 1 / (1 + e^(−0.614)) ≈ 0.649，四舍五入为 0.65。邻居（和为 2，乘 J = 0.5 得 1）压过了观测（0.693）。",
+    ),
+    whyNot: B(
+      "0.58 is 1 / (1 + e^(−0.307)): it forgets that flipping x_i changes every factor's exponent from +a to −a, a difference of 2a. 0.35 is the probability of −1. 0.80 is the noise model alone (a 0.8 chance the observation is right, read the wrong way round), ignoring the neighbours. 0.75 counts the share of light neighbours instead of using the factors.",
+      "0.58 是 1 / (1 + e^(−0.307))：忘了翻转 x_i 会把每个因子的指数从 +a 变成 −a，相差 2a。0.35 是取 −1 的概率。0.80 只用了噪声模型（观测正确的概率为 0.8，还把方向弄反了），忽略了邻居。0.75 数的是亮邻居所占的比例，而不是用因子计算。",
+    ),
+    assumption: B("Given its neighbours and its own observation, a pixel is independent of every other pixel (the Markov blanket in a pairwise Markov network is the set of its neighbours, plus its own observation).", "给定邻居和自己的观测，一个像素与其他所有像素独立（成对马尔可夫网络中一个变量的马尔可夫毯就是它的邻居，再加上它自己的观测）。"),
+    misconception: B("Factors in a Markov network are conditional probabilities, like the tables of a Bayesian network. They are only non-negative weights; probabilities come from normalising their product, and for a single pixel the normaliser has just two terms.", "马尔可夫网络中的因子像贝叶斯网络的条件概率表一样是条件概率。它们只是非负权重；概率来自把它们的乘积归一化，而对单个像素，归一化只有两项。"),
+  },
+  {
     id: "bayesian-41",
     module: "bayesian",
     kind: "numeric",

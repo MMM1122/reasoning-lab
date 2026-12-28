@@ -34,6 +34,7 @@ import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian
 import { CptSensExplorer, CptSensTable, CptSensitivityLab, SENS_PRESETS } from "@/labs/bayesian/CptSensitivityLab";
 import { ElimExplorer, ElimOrderLab, ElimTable } from "@/labs/bayesian/ElimOrderLab";
 import { ELIM_CASES } from "@/lib/algorithms/elimOrder";
+import { MrfExplorer, MrfLab, MrfTable } from "@/labs/bayesian/MrfLab";
 import { TemperingExplorer, TemperingLab, TemperingTable } from "@/labs/bayesian/TemperingLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -425,5 +426,20 @@ describe("parallel tempering in Chinese mode", () => {
     const table = visible(createElement(TemperingTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("彻底失败");
+  }, 120000);
+});
+
+describe("Markov networks in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the method's short name
+    const keep = new Set(["ICM", "J", "h", "x", "y", "Z", "N", "e", "i", "j", "ln", "frac", "prod", "sum", "mid", "in", "text", "rest", "qquad", "lo", "g"]);
+    const intro = visible(createElement(MrfLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("马尔可夫网络（Markov network");
+    for (const initialJ of [0, 2, 6]) for (const initialImage of [0, 7]) expect(leftovers(visible(createElement(MrfExplorer, { initialJ, initialImage })), keep)).toEqual([]);
+    expect(visible(createElement(MrfExplorer, { initialJ: 0, initialImage: 0 }))).toContain("每种方法都返回观测");
+    const table = visible(createElement(MrfTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("决策论预言");
   }, 120000);
 });
