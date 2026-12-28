@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-48",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.0005,
+    prompt: B(
+      "A 4 × 4 pixel-grid Markov network P(x) ∝ e^(J·S(x)) has 2J = ln 2. One training image is all one colour, so every pixel agrees with all of its neighbours: the 4 corner pixels have 2 neighbours, the 8 other edge pixels 3 and the 4 inner pixels 4. Ratio matching scores the image by Σ over pixels of σ(−2J·v)², where v is the pixel's agreement with its neighbours (here its number of neighbours) and σ(z) = 1/(1 + e^(−z)). What is this image's ratio-matching objective? (3 decimal places)",
+      "一个 4 × 4 像素网格马尔可夫网络（Markov network）P(x) ∝ e^(J·S(x))，其中 2J = ln 2。一张训练图像全是一种颜色，所以每个像素都与所有邻居一致：4 个角上的像素有 2 个邻居，其余 8 个边上的像素有 3 个，4 个内部像素有 4 个。比率匹配（ratio matching）用对像素求和的 σ(−2J·v)² 给这张图像打分，其中 v 是像素与邻居的一致程度（这里就是它的邻居数），σ(z) = 1/(1 + e^(−z))。这张图像的比率匹配目标是多少？（保留 3 位小数）",
+    ),
+    answer: 0.273,
+    why: B(
+      "With 2J = ln 2, σ(−2J·v) = 1/(1 + e^(v·ln 2)) = 1/(1 + 2^v): 1/5 for a corner, 1/9 for an edge pixel and 1/17 for an inner one. Squaring and adding: 4 × 1/25 + 8 × 1/81 + 4 × 1/289 = 0.16 + 0.0988 + 0.0138 = 0.273. Each term is the squared probability the model gives to that pixel being the other colour, given its neighbours.",
+      "当 2J = ln 2 时，σ(−2J·v) = 1/(1 + e^(v·ln 2)) = 1/(1 + 2^v)：角上为 1/5，边上为 1/9，内部为 1/17。平方后相加：4 × 1/25 + 8 × 1/81 + 4 × 1/289 = 0.16 + 0.0988 + 0.0138 = 0.273。每一项都是给定邻居时，模型认为该像素是另一种颜色的概率的平方。",
+    ),
+    whyNot: B(
+      "1.924 forgets to square. 12.424 uses σ(+2J·v), the probability of the colour the pixel actually has. 0.055 gives every pixel 4 neighbours. 4 is the value at J = 0, where every term is (½)².",
+      "1.924 忘了平方。12.424 用了 σ(+2J·v)，即像素实际颜色的概率。0.055 给每个像素都算了 4 个邻居。4 是 J = 0 时的值，那时每一项都是 (½)²。",
+    ),
+    assumption: B("Flipping one pixel d changes the agreement sum by −2v_d, so the ratio P(x)/P(x with d flipped) is e^(2J·v_d) and Z cancels; that is why ratio matching never needs Z.", "翻转一个像素 d 会让一致和改变 −2v_d，所以比值 P(x)/P(翻转 d 后的 x) 为 e^(2J·v_d)，Z 被消去；这就是比率匹配从不需要 Z 的原因。"),
+    misconception: B("A smaller objective for this image means J is estimated well. An image that is all one colour makes every term shrink as J grows, so on its own it pushes J towards infinity; only pixels that disagree with their neighbours (v < 0) pull it back.", "这张图像的目标越小，说明 J 估计得越好。全是一种颜色的图像会让每一项都随 J 增大而变小，所以单靠它会把 J 推向无穷大；只有与邻居不一致的像素（v < 0）才会把它拉回来。"),
+  },
+  {
     id: "bayesian-47",
     module: "bayesian",
     kind: "numeric",

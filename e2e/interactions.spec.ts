@@ -5506,3 +5506,26 @@ test("the Bayesian Universe learns the grid's coupling by contrastive divergence
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-cd-table]")).toHaveAttribute("data-cd-table", "grid/20:0.5017/0.5092/0.503/0.505 grid/100:0.5004/0.4996/0.5011/0.5013 blocks/20:0.5309/1.8767/0.5348/0.5332 blocks/100:0.5309/1.8803/0.5336/0.5313 noisyBlocks/20:0.3675/0.457/0.3677/0.372 noisyBlocks/100:0.3657/0.447/0.3654/0.3665");
 });
+
+test("the Bayesian Universe learns the grid's coupling by ratio matching", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-rm-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rm]");
+  await expect(ex).toHaveAttribute("data-rm", "grid|20|1|15.500|0.5164|0.5437|0.4951|0,4,6,19,39,34,70,103,45");
+  await ex.getByRole("combobox", { name: /^images to fit/ }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-rm", "noisyBlocks|20|1|10.400|0.3741|0.4593|0.5092|1,6,14,22,34,70,106,62,5");
+  await ex.getByRole("combobox", { name: /^number of images/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-rm", "noisyBlocks|100|1|10.580|0.3793|0.4838|0.5510|0,34,71,100,142,382,561,284,26");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "ratio-matching training set" }).fill("1");
+    await ex.getByRole("slider", { name: "ratio-matching training set" }).fill("2");
+    await expect(ex).toHaveAttribute("data-rm", "noisyBlocks|100|3|9.800|0.3566|0.4217|0.4642|5,35,82,121,160,357,530,287,23", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^images to fit/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-rm", "blocks|100|3|16.000|0.5309|3.0000|3.0000|0,0,0,0,0,400,800,400,0");
+  await lab.getByRole("button", { name: "Next to CD-1", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-rm-table]")).toHaveAttribute("data-rm-table", "grid/20:0.5017/0.5132/0.5078/0,0 grid/100:0.5004/0.5016/0.5093/0,0 blocks/20:0.5309/3/3/30,30 blocks/100:0.5309/3/3/30,30 noisyBlocks/20:0.3675/0.4581/0.5228/0,0 noisyBlocks/100:0.3657/0.4476/0.51/0,0");
+});

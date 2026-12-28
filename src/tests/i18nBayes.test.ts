@@ -19,6 +19,7 @@ import { LearnMrfExplorer, LearnMrfLab, LearnMrfTable } from "@/labs/bayesian/Le
 import { CrfExplorer, CrfLab, CrfTable } from "@/labs/bayesian/CrfLab";
 import { SpExplorer, SpTable, StructPerceptronLab } from "@/labs/bayesian/StructPerceptronLab";
 import { CdExplorer, CdTable, ContrastiveLab } from "@/labs/bayesian/ContrastiveLab";
+import { RatioMatchingLab, RmExplorer, RmTable } from "@/labs/bayesian/RatioMatchingLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
@@ -519,5 +520,19 @@ describe("Contrastive divergence in Chinese mode", () => {
     const table = visible(createElement(CdTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("平行回火（parallel tempering");
+  }, 120000);
+});
+
+describe("Ratio matching in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // method names, symbols and TeX command words in the equations
+    const keep = new Set(["CD-1", "CD", "ML", "J", "S", "n", "v", "d", "x", "D", "N", "j", "RM", "PL", "Z", "P", "mathrm", "arg", "min", "frac", "sum", "in", "mathcal", "sigma", "qquad", "ln", "lo", "g", "ar"]);
+    const intro = visible(createElement(RatioMatchingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("比率匹配（ratio matching，Hyvärinen，2007）");
+    for (const [initialSource, initialN, initialSet] of [[0, 0, 0], [1, 1, 2], [2, 0, 4]]) expect(leftovers(visible(createElement(RmExplorer, { initialSource, initialN, initialSet })), keep)).toEqual([]);
+    const table = visible(createElement(RmTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("到达上限");
   }, 120000);
 });

@@ -10,7 +10,8 @@ import { eigenvalues } from "@/lib/algorithms/mixing";
 import { acceptProb as annealAccept } from "@/lib/algorithms/annealChain";
 import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { meanFieldUpdate } from "@/lib/algorithms/meanField";
-import { partition as mrfPartition } from "@/lib/algorithms/learnMrf";
+import { localSums, partition as mrfPartition } from "@/lib/algorithms/learnMrf";
+import { rmObjective } from "@/lib/algorithms/ratioMatching";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
@@ -1020,6 +1021,11 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-48: one image's ratio-matching objective", () => {
+      const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);
+      expect(value).toBeCloseTo(4 / 25 + 8 / 81 + 4 / 289, 12);
+      expect(+value.toFixed(3)).toBe(ans("bayesian-48"));
     });
     it("bayesian-47: one contrastive-divergence step", () => {
       expect(0.5 + 0.02 * ((16 + 12) / 2 - (10 + 8) / 2)).toBeCloseTo(ans("bayesian-47"), 12);
