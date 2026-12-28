@@ -1,4 +1,9 @@
 "use client";
+import { CorrelatedLab } from "./CorrelatedLab";
+import { MatchingLab } from "./MatchingLab";
+import { StackelbergLab } from "./StackelbergLab";
+import { ShapleyLab } from "./ShapleyLab";
+import { VotingLab } from "./VotingLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
@@ -8,6 +13,16 @@ import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
 import { GAMES, alphaBeta, buildTree, colBestResponses, dominantStrategy, minimax, mixedNash, paretoEfficient, pureNash, repeatedPD, rowBestResponses, tournament, type GameTreeNode, type MixedEquilibrium, type NormalFormGame, type PDStrategy } from "@/lib/algorithms/games";
 import { TeX } from "@/components/mathematics/TeX";
+import { DominanceLab } from "./DominanceLab";
+import { ReplicatorLab } from "./ReplicatorLab";
+import { Auctions } from "./Auctions";
+import { VcgLab } from "./VcgLab";
+import { StochasticGameLab } from "./StochasticGameLab";
+import { MinimaxQLab } from "./MinimaxQLab";
+import { Expectimax } from "./Expectimax";
+import { MctsLab } from "./MctsLab";
+import { DepthLimitedLab } from "./DepthLimitedLab";
+import { MoveOrderLab } from "./MoveOrderLab";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
@@ -62,7 +77,7 @@ export function NormalFormLab({ init }: { init?: NormalFormGame } = {}) {
                     <td key={j} className={`px-2 py-2 text-center ${isN ? "outline outline-2 -outline-offset-4 outline-[var(--accent)]" : ""}`}>
                       <input type="number" value={g.payoffs[i][j][0]} onChange={(e) => setPay(i, j, 0, Number(e.target.value))} className={`w-12 rounded border bg-bg px-1 text-right ${rowBR ? "border-frontier text-frontier underline" : "border-line"}`} aria-label={`row payoff ${i},${j}`} />
                       ,{" "}
-                      <input type="number" value={g.payoffs[i][j][1]} onChange={(e) => setPay(i, j, 1, Number(e.target.value))} className={`w-12 rounded border bg-bg px-1 text-right ${colBR ? "border-current text-current underline" : "border-line"}`} aria-label={`column payoff ${i},${j}`} />
+                      <input type="number" value={g.payoffs[i][j][1]} onChange={(e) => setPay(i, j, 1, Number(e.target.value))} className={`w-12 rounded border bg-bg px-1 text-right ${colBR ? "border-[var(--current)] text-warn underline" : "border-line"}`} aria-label={`column payoff ${i},${j}`} />
                       <div className="mt-0.5 text-[10px] text-muted">
                         {isN ? "Nash " : ""}
                         {isP ? "★Pareto" : ""}
@@ -344,7 +359,7 @@ export function RepeatedPDLab() {
 
 export function GamesTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"nf" | "tree" | "pd">("nf");
+  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "ce" | "auction" | "vote" | "match" | "commit" | "coop" | "stoch">("nf");
   const [init, setInit] = useState<{ k: number; g?: NormalFormGame }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<NormalFormGame>("multi-agent");
@@ -365,8 +380,55 @@ export function GamesTabs() {
         <button className={tab === "pd" ? btnActive : buttonClass} onClick={() => setTab("pd")}>
           {t("Repeated Prisoner's Dilemma", "重复囚徒困境")}
         </button>
+        <button className={tab === "dyn" ? btnActive : buttonClass} onClick={() => setTab("dyn")}>
+          {t("Dominance & fictitious play", "占优与虚拟博弈")}
+        </button>
+        <button className={tab === "ce" ? btnActive : buttonClass} onClick={() => setTab("ce")}>
+          {t("Correlated equilibria", "相关均衡")}
+        </button>
+        <button className={tab === "auction" ? btnActive : buttonClass} onClick={() => setTab("auction")}>
+          {t("Auctions", "拍卖")}
+        </button>
+        <button className={tab === "vote" ? btnActive : buttonClass} onClick={() => setTab("vote")}>
+          {t("Voting", "投票")}
+        </button>
+        <button className={tab === "match" ? btnActive : buttonClass} onClick={() => setTab("match")}>
+          {t("Stable matching", "稳定匹配")}
+        </button>
+        <button className={tab === "commit" ? btnActive : buttonClass} onClick={() => setTab("commit")}>
+          {t("Commitment", "承诺")}
+        </button>
+        <button className={tab === "coop" ? btnActive : buttonClass} onClick={() => setTab("coop")}>
+          {t("Cooperative games", "合作博弈")}
+        </button>
+        <button className={tab === "stoch" ? btnActive : buttonClass} onClick={() => setTab("stoch")}>
+          {t("Stochastic games", "随机博弈")}
+        </button>
       </div>
-      <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? <GameTreeLab /> : <RepeatedPDLab />}</Fade>
+      <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? (
+          <div className="space-y-6">
+            <GameTreeLab />
+            <DepthLimitedLab />
+            <MoveOrderLab />
+            <Expectimax />
+            <MctsLab />
+          </div>
+        ) : tab === "pd" ? (
+          <div className="space-y-4">
+            <RepeatedPDLab />
+            <ReplicatorLab />
+          </div>
+        ) : tab === "ce" ? <CorrelatedLab /> : tab === "auction" ? (
+          <div className="space-y-8">
+            <Auctions />
+            <VcgLab />
+          </div>
+        ) : tab === "vote" ? <VotingLab /> : tab === "match" ? <MatchingLab /> : tab === "commit" ? <StackelbergLab /> : tab === "coop" ? <ShapleyLab /> : tab === "stoch" ? (
+          <div className="space-y-8">
+            <StochasticGameLab />
+            <MinimaxQLab />
+          </div>
+        ) : <DominanceLab />}</Fade>
     </div>
   );
 }

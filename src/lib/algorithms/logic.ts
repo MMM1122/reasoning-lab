@@ -303,6 +303,118 @@ export function forwardChain(facts: string[], rules: HornRule[]): { steps: FCSte
   return { steps, inferred, justification };
 }
 
+/* ---------------- Top-down proof (backward chaining) ---------------- */
+
+export interface TopDownStep {
+  /** resolve: a clause replaced the selected atom; fail: no clause has it as head; loop: the atom is one of its own ancestors; proved: the answer clause is empty; cutoff: the step budget ran out */
+  kind: "resolve" | "fail" | "loop" | "proved" | "cutoff";
+  /** the answer clause's body before this step (yes ← goals) */
+  goals: string[];
+  selected?: string;
+  /** "fact" or the rule's id */
+  clause?: string;
+  /** the answer clause's body after a resolve step */
+  after?: string[];
+  /** depth of the choice in the search tree */
+  depth: number;
+}
+
+export interface TopDownResult {
+  proved: boolean;
+  /** true when the step budget ran out before the search finished */
+  cutoff: boolean;
+  steps: TopDownStep[];
+  /** number of clause uses (resolve steps), including those later undone by backtracking */
+  resolutions: number;
+  /** distinct atoms the procedure selected */
+  selected: string[];
+}
+
+/**
+ * The top-down proof procedure for definite clauses (SLD resolution), searched depth-first. The answer clause starts as
+ * yes ← query; each step selects the leftmost atom and replaces it by the body of a clause with that atom as head
+ * (a fact has an empty body). Clauses are tried facts first, then rules in the order given; when a choice leads nowhere
+ * the search backtracks to the next clause. With `loopCheck`, a branch is abandoned when the selected atom is already
+ * being proved further up the same branch (one of its ancestors). `maxResolutions` caps the work, since without the
+ * loop check a cyclic rule set can make the search run forever.
+ */
+export function topDownProve(facts: string[], rules: HornRule[], query: string[], opts: { loopCheck?: boolean; maxResolutions?: number } = {}): TopDownResult {
+  const loopCheck = opts.loopCheck ?? true;
+  const max = opts.maxResolutions ?? 200;
+  const factSet = new Set(facts);
+  const steps: TopDownStep[] = [];
+  const selected = new Set<string>();
+  let resolutions = 0;
+  let cutoff = false;
+  type Goal = { atom: string; anc: string[] };
+  const solve = (goals: Goal[], depth: number): boolean => {
+    const names = goals.map((g) => g.atom);
+    if (!goals.length) {
+      steps.push({ kind: "proved", goals: [], depth });
+      return true;
+    }
+    const [g, ...rest] = goals;
+    selected.add(g.atom);
+    if (loopCheck && g.anc.includes(g.atom)) {
+      steps.push({ kind: "loop", goals: names, selected: g.atom, depth });
+      return false;
+    }
+    const choices: { id: string; body: string[] }[] = [...(factSet.has(g.atom) ? [{ id: "fact", body: [] }] : []), ...rules.filter((r) => r.head === g.atom).map((r) => ({ id: r.id, body: r.body }))];
+    if (!choices.length) {
+      steps.push({ kind: "fail", goals: names, selected: g.atom, depth });
+      return false;
+    }
+    for (const c of choices) {
+      if (resolutions >= max) {
+        if (!cutoff) steps.push({ kind: "cutoff", goals: names, selected: g.atom, depth });
+        cutoff = true;
+        return false;
+      }
+      const next = [...c.body.map((b) => ({ atom: b, anc: [...g.anc, g.atom] })), ...rest];
+      resolutions++;
+      steps.push({ kind: "resolve", goals: names, selected: g.atom, clause: c.id, after: next.map((x) => x.atom), depth });
+      if (solve(next, depth + 1)) return true;
+      if (cutoff) return false;
+    }
+    return false;
+  };
+  const proved = solve(query.map((q) => ({ atom: q, anc: [] })), 0);
+  return { proved, cutoff, steps, resolutions, selected: [...selected] };
+}
+
+/** Example knowledge bases for comparing forward chaining with the top-down procedure. */
+export const HORN_EXAMPLES: Record<string, { text: string; query: string }> = {
+  rain: { text: "Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice", query: "SlipperyRoad" },
+  rainFail: { text: "Rain\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice", query: "Accident" },
+  many: { text: "Rain\nNight\nCold\nSun\nRain -> WetGround\nWetGround -> SlipperyRoad\nSprinkler -> WetGround\nSlipperyRoad & Night -> Accident\nCold & WetGround -> Ice\nSun -> Warm\nWarm & Sun -> Picnic\nPicnic -> Happy", query: "Ice" },
+  rooms: { text: "InStudy\nInKitchen -> InHall\nInStudy -> InHall\nInHall -> InKitchen\nInKitchen -> InGarden", query: "InGarden" },
+};
+
+export interface ChainingComparison {
+  id: string;
+  query: string;
+  /** atoms forward chaining derives (it derives everything it can, whatever the query) */
+  forwardAtoms: number;
+  entailed: boolean;
+  withCheck: TopDownResult;
+  withoutCheck: TopDownResult;
+}
+
+export function chainingComparison(maxResolutions = 200): ChainingComparison[] {
+  return Object.entries(HORN_EXAMPLES).map(([id, ex]) => {
+    const kb = parseHornKB(ex.text);
+    const fc = forwardChain(kb.facts, kb.rules);
+    return {
+      id,
+      query: ex.query,
+      forwardAtoms: fc.inferred.size,
+      entailed: fc.inferred.has(ex.query),
+      withCheck: topDownProve(kb.facts, kb.rules, [ex.query], { loopCheck: true, maxResolutions }),
+      withoutCheck: topDownProve(kb.facts, kb.rules, [ex.query], { loopCheck: false, maxResolutions }),
+    };
+  });
+}
+
 /** A CNF literal over named variables. */
 export interface CnfResult {
   vars: string[];
@@ -379,3 +491,115 @@ export function toCNF(e: Expr, cap = 256): CnfResult {
 
 /** Show a clause with variable names. */
 export const showClause = (c: number[], vars: string[]) => (c.length ? c.map((l) => (l > 0 ? vars[l - 1] : `¬${vars[-l - 1]}`)).join(" ∨ ") : "□");
+
+/* ---------------- Resolution refutation ---------------- */
+
+export interface ResolutionClause {
+  /** literals over 1-based indices into `vars` (+i true, −i negated), sorted */
+  lits: number[];
+  /** "kb" (index of the formula), "query" for the negated query, or the two parents' positions in `clauses` */
+  from: { kind: "kb"; formula: number } | { kind: "query" } | { kind: "resolvent"; parents: [number, number]; on: number; round: number };
+}
+
+export interface ResolutionResult {
+  vars: string[];
+  /** every clause, inputs first, then resolvents in the order they were added */
+  clauses: ResolutionClause[];
+  inputCount: number;
+  entailed: boolean;
+  /** true when the clause cap stopped the search before an answer */
+  cutoff: boolean;
+  rounds: number;
+  /** positions in `clauses` of the resolvents used to derive the empty clause, in derivation order */
+  proof: number[];
+}
+
+/** All resolvents of two clauses: one per complementary pair; a resolvent with another complementary pair is a tautology and is dropped. */
+export function resolve(a: number[], b: number[]): { lits: number[]; on: number }[] {
+  const out: { lits: number[]; on: number }[] = [];
+  for (const l of a) {
+    if (!b.includes(-l)) continue;
+    const lits = [...new Set([...a.filter((x) => x !== l), ...b.filter((x) => x !== -l)])].sort((x, y) => Math.abs(x) - Math.abs(y) || x - y);
+    if (lits.some((x) => lits.includes(-x))) continue;
+    out.push({ lits, on: Math.abs(l) });
+  }
+  return out;
+}
+
+/**
+ * Resolution refutation: KB ⊨ α exactly when KB ∧ ¬α is unsatisfiable. Convert each KB formula and ¬α to clauses, then
+ * in rounds resolve every pair of clauses that includes at least one clause from the previous round, adding resolvents
+ * not seen before. The empty clause (□) means a contradiction, so α is entailed; a round that adds nothing means it is
+ * not (resolution is refutation-complete). Stops at `maxClauses` clauses.
+ */
+export function resolutionRefutation(kb: Expr[], query: Expr, maxClauses = 400): ResolutionResult {
+  const all: Expr = [...kb, query].reduce((acc: Expr | null, e) => (acc ? { type: "and", left: acc, right: e } : e), null)!;
+  const vars = variables(all);
+  const clauses: ResolutionClause[] = [];
+  const seen = new Set<string>();
+  const add = (lits: number[], from: ResolutionClause["from"]) => {
+    const k = lits.join(",");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    clauses.push({ lits, from });
+    return true;
+  };
+  const inputs: [Expr, ResolutionClause["from"]][] = [...kb.map((e, i) => [e, { kind: "kb", formula: i }] as [Expr, ResolutionClause["from"]]), [{ type: "not", arg: query }, { kind: "query" }]];
+  for (const [e, from] of inputs) {
+    const c = toCNF(e);
+    for (const cl of c.clauses) add(cl.map((l) => Math.sign(l) * (vars.indexOf(c.vars[Math.abs(l) - 1]) + 1)).sort((x, y) => Math.abs(x) - Math.abs(y) || x - y), from);
+  }
+  const inputCount = clauses.length;
+  const trace = (pos: number): number[] => {
+    const f = clauses[pos].from;
+    if (f.kind !== "resolvent") return [];
+    const before = [...trace(f.parents[0]), ...trace(f.parents[1])];
+    return [...new Set([...before, pos])].sort((a, b) => a - b);
+  };
+  const done = (entailed: boolean, cutoff: boolean, rounds: number, empty = -1): ResolutionResult => ({ vars, clauses, inputCount, entailed, cutoff, rounds, proof: empty >= 0 ? trace(empty) : [] });
+  if (clauses.some((c) => c.lits.length === 0)) return done(true, false, 0, clauses.findIndex((c) => c.lits.length === 0));
+  let lastStart = 0;
+  for (let round = 1; ; round++) {
+    const end = clauses.length;
+    for (let j = lastStart; j < end; j++)
+      for (let i = 0; i < j; i++) {
+        for (const r of resolve(clauses[i].lits, clauses[j].lits)) {
+          if (add(r.lits, { kind: "resolvent", parents: [i, j], on: r.on, round }) && r.lits.length === 0) return done(true, false, round, clauses.length - 1);
+          if (clauses.length >= maxClauses) return done(false, true, round);
+        }
+      }
+    if (clauses.length === end) return done(false, false, round);
+    lastStart = end;
+  }
+}
+
+export const RESOLUTION_EXAMPLES: Record<string, { kb: string[]; query: string }> = {
+  modusPonens: { kb: ["P -> Q", "P"], query: "Q" },
+  disjunction: { kb: ["A | B", "~A"], query: "B" },
+  rain: { kb: ["Rain -> WetGround", "WetGround -> SlipperyRoad", "Rain"], query: "SlipperyRoad" },
+  cases: { kb: ["A | B", "A -> C", "B -> C"], query: "C" },
+  converse: { kb: ["P -> Q", "Q"], query: "P" },
+};
+
+export interface ResolutionComparison {
+  id: string;
+  vars: number;
+  /** truth-table rows model checking enumerates */
+  rows: number;
+  inputClauses: number;
+  /** clauses the refutation added before it stopped */
+  generated: number;
+  proofSteps: number;
+  entailed: boolean;
+  /** what model checking says, as a cross-check */
+  modelCheck: boolean;
+}
+
+export function resolutionComparison(): ResolutionComparison[] {
+  return Object.entries(RESOLUTION_EXAMPLES).map(([id, ex]) => {
+    const kb = ex.kb.map(parse),
+      q = parse(ex.query);
+    const r = resolutionRefutation(kb, q);
+    return { id, vars: r.vars.length, rows: 2 ** r.vars.length, inputClauses: r.inputCount, generated: r.clauses.length - r.inputCount, proofSteps: r.proof.length, entailed: r.entailed, modelCheck: entails(kb, q).entails };
+  });
+}

@@ -1,5 +1,6 @@
 "use client";
 import { useMemo } from "react";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -7,6 +8,34 @@ import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { BayesLab } from "./BayesLab";
 import { BaseRate } from "./BaseRate";
+import { HmmLab } from "./HmmLab";
+import { ParticleFilter } from "./ParticleFilter";
+import { KalmanLab } from "./KalmanLab";
+import { SmoothingLab } from "./SmoothingLab";
+import { BaumWelchLab } from "./BaumWelchLab";
+import { DbnLab } from "./DbnLab";
+import { LearnCpt } from "./LearnCpt";
+import { StructureLab } from "./StructureLab";
+import { CptSensitivityLab } from "./CptSensitivityLab";
+import { ElimOrderLab } from "./ElimOrderLab";
+import { BeliefPropLab } from "./BeliefPropLab";
+import { NaiveBayesLab } from "./NaiveBayesLab";
+import { DecisionTreeLab } from "./DecisionTreeLab";
+import { LogisticLab } from "./LogisticLab";
+import { PerceptronLab } from "./PerceptronLab";
+import { KMeansLab } from "./KMeansLab";
+import { EmLab } from "./EmLab";
+import { KnnLab } from "./KnnLab";
+import { BoostLab } from "./BoostLab";
+import { BagLab } from "./BagLab";
+import { BiasVarianceLab } from "./BiasVarianceLab";
+import { MetropolisLab } from "./MetropolisLab";
+import { PageRankLab } from "./PageRankLab";
+import { MixingLab } from "./MixingLab";
+import { CftpLab } from "./CftpLab";
+import { TemperingLab } from "./TemperingLab";
+import { NoisyOrLab } from "./NoisyOrLab";
+import { InterventionLab } from "./InterventionLab";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { enumerationAsk } from "@/lib/algorithms/bayes";
 
@@ -28,6 +57,7 @@ export function BayesPage() {
         title={t("Bayesian Universe", "贝叶斯宇宙 (Bayesian Networks)")}
         subtitle={t("How should an agent update its beliefs when it observes something? Bayesian networks make reasoning under uncertainty both principled and computable.", "智能体观察到某事后应如何更新信念？贝叶斯网络让不确定性推理既有原则又可计算。")}
       />
+      <ScopeNote topic="bayesian" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>
@@ -99,8 +129,38 @@ export function BayesPage() {
       </Section>
       <Section id="experiment" title={t("D–E · Bayesian Network Editor & Inference Explorer", "D–E · 贝叶斯网络编辑器与推断探索器")}>
         <BayesLab />
+        <ElimOrderLab />
+        <CptSensitivityLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Base-rate neglect: 1,000 simulated individuals", "忽略基础比率：1,000 个模拟个体")}</h3>
         <BaseRate />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Reasoning over time: filtering in a hidden Markov model", "随时间推理：隐马尔可夫模型中的滤波")}</h3>
+        <HmmLab />
+        <SmoothingLab />
+        <BaumWelchLab />
+        <DbnLab />
+        <ParticleFilter />
+        <KalmanLab />
+        <LearnCpt />
+        <StructureLab />
+        <NaiveBayesLab />
+        <DecisionTreeLab />
+        <LogisticLab />
+        <PerceptronLab />
+        <KMeansLab />
+        <EmLab />
+        <KnnLab />
+        <BoostLab />
+        <BagLab />
+        <BiasVarianceLab />
+        <NoisyOrLab />
+        <BeliefPropLab />
+        <PageRankLab />
+        <MixingLab />
+        <CftpLab />
+        <MetropolisLab />
+        <TemperingLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Seeing versus doing: interventions and Simpson's paradox", "观察与干预：干预与辛普森悖论")}</h3>
+        <InterventionLab />
       </Section>
       <Section id="predict">
         <Predict
@@ -129,7 +189,8 @@ export function BayesPage() {
       <Section id="practice">
         <Practice module="bayesian" limit={6} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="bayesian" />
         <Callout kind="speculative">
           {t(
             "A meta-level question: an agent with limited computation must decide which inference to run — exact, approximate, or none — and how many samples to draw. How should it value the precision of a posterior against the cost of computing it? This connects Bayesian inference to decision theory (value of computation).",

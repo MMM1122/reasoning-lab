@@ -1,11 +1,17 @@
 "use client";
 import { useMemo } from "react";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { MDPLab } from "./MDPLab";
+import { SweepCosts } from "./SweepCosts";
+import { RtdpLab } from "./RtdpLab";
+import { MdpLpLab } from "./MdpLpLab";
+import { FiniteHorizon } from "./FiniteHorizon";
+import { TigerPomdp } from "./TigerPomdp";
 import { presetMDP, valueIteration } from "@/lib/algorithms/mdp";
 
 export function MDPPage() {
@@ -25,6 +31,7 @@ export function MDPPage() {
         title={t("Markov Decision Process Laboratory", "马尔可夫决策过程实验室 (MDP)")}
         subtitle={t("Sequential decisions under uncertainty: actions have stochastic outcomes, rewards arrive over time, and the agent needs a policy rather than a single plan.", "不确定性下的序贯决策：动作结果随机，奖励随时间到来，智能体需要的是策略而非单一计划。")}
       />
+      <ScopeNote topic="mdp" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>
@@ -89,6 +96,11 @@ export function MDPPage() {
       </Section>
       <Section id="experiment" title={t("D–E · Gridworld Editor & Bellman Explorer", "D–E · 网格世界编辑器与 Bellman 探索器")}>
         <MDPLab />
+        <SweepCosts />
+        <RtdpLab />
+        <MdpLpLab />
+        <FiniteHorizon />
+        <TigerPomdp />
       </Section>
       <Section id="predict">
         <Predict
@@ -118,7 +130,8 @@ export function MDPPage() {
       <Section id="practice">
         <Practice module="mdp" limit={6} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="mdp" />
         <Callout kind="speculative">
           {t(
             "Value iteration spends equal effort on every state each sweep. An agent with limited computation could prioritise updates where values change most (prioritised sweeping) — a form of deciding where to think. Formalising “where to think” as its own decision problem is a meta-reasoning question.",

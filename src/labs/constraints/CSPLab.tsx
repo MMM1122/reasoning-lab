@@ -144,7 +144,7 @@ function ScheduleView({ csp, assignment, slots, highlight }: { csp: CSP; assignm
       </thead>
       <tbody>
         {csp.variables.map((v) => (
-          <tr key={v} className={`border-t border-line ${highlight === v ? "bg-current/10" : ""}`}>
+          <tr key={v} className={`border-t border-line ${highlight === v ? "bg-[var(--current)]/10" : ""}`}>
             <td className="px-2 py-1">{v}</td>
             {Array.from({ length: slots }, (_, i) => (
               <td key={i} className="px-2 py-1 text-center">
@@ -348,7 +348,7 @@ export function CSPLab() {
               {view === "ac3" ? (
                 <Panel title={t("Arc queue (front first)", "弧队列（队首在前）")}>
                   <div className="max-h-32 overflow-y-auto font-mono text-[11.5px]">
-                    {acState!.arc && <span className="mr-2 text-current">[{acState!.arc.join("→")}]</span>}
+                    {acState!.arc && <span className="mr-2 text-warn">[{acState!.arc.join("→")}]</span>}
                     {acState!.queue.map(([a, b], i) => (
                       <span key={i} className="mr-2 text-fg/80">
                         {a}→{b}

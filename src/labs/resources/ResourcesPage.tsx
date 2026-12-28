@@ -1,4 +1,5 @@
 "use client";
+import { ReadingDesk } from "@/components/learning/ReadingDesk";
 import Link from "next/link";
 import { useT } from "@/hooks/useT";
 import alignment from "@/data/course-alignment.json";
@@ -36,6 +37,11 @@ const REFS = [
   },
 ];
 
+const LABELS:Record<string,string>={
+ "Official course description":"官方目录主题","Historical CPSC 322 coverage":"往年覆盖",
+ "Recommended supplementary material":"课外拓展 · 补充材料","Research extension":"课外拓展 · 研究",
+ "Pending instructor syllabus confirmation":"待当期大纲确认",
+};
 const CAT_COLOR: Record<string, string> = {
   "Official course description": "text-solution border-solution/50",
   "Historical CPSC 322 coverage": "text-accent border-accent/50",
@@ -49,6 +55,7 @@ export function ResourcesPage() {
   return (
     <article>
       <ModuleHeader kicker={t("Practice · Resources", "练习 · 资源")} title={t("Resources & Course Alignment", "参考资料与课程对应")} subtitle={t("Where the content of this laboratory comes from, and how it relates to the official course.", "本实验室内容的来源，以及它与官方课程的关系。")} />
+      <ReadingDesk />
       <h2 className="mb-2 font-serif text-2xl">{t("Primary references", "主要参考资料")}</h2>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {REFS.map((r) => (
@@ -60,12 +67,12 @@ export function ResourcesPage() {
           </a>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted">{t("Links checked on 16 December 2026. All explanations on this site are original; no textbook chapters are reproduced.", "链接于 2026 年 12 月 16 日核对。本站所有讲解均为原创，未复制任何教材章节。")}</p>
+      <p className="mt-2 text-xs text-muted">{t("The third edition is this site’s reference. The 2020 course used the second edition.", "本站参考第三版教材，2020 年课程使用第二版。")}</p>
 
       <h2 className="mb-2 mt-8 font-serif text-2xl">{t("Official course description", "官方课程描述")}</h2>
       <blockquote className="border-l-2 border-accent bg-surface px-4 py-3 text-[14px]">
         <div className="font-mono text-[11px] text-muted">{alignment.officialDescription.course}</div>
-        <p className="mt-1">“{alignment.officialDescription.text}”</p>
+        <p className="mt-1">{t("The calendar covers representation and reasoning through search, planning, logic, graphical probability models, preferences, Markov decision processes, reinforcement learning and multi-agent decisions.","目录以表示与推理为主线，列举搜索、问题求解与规划、逻辑、概率图模型、偏好模型、马尔可夫决策过程、强化学习和多智能体决策。")}</p>
         <a href={alignment.officialDescription.url} target="_blank" rel="noopener noreferrer" className="font-mono text-[11px] text-accent underline">
           {t("UBC Academic Calendar ↗", "UBC 学术日历 ↗")}
         </a>
@@ -101,7 +108,7 @@ export function ResourcesPage() {
                     <div className="flex flex-wrap gap-1">
                       {tp.alignment.map((a) => (
                         <span key={a} className={`border px-1 font-mono text-[10px] ${CAT_COLOR[a] ?? ""}`}>
-                          {a}
+                          {t(a,LABELS[a]??a)}
                         </span>
                       ))}
                     </div>
@@ -120,7 +127,7 @@ export function ResourcesPage() {
           {t("Only that the topic area is named in the calendar description. It does not confirm that any specific algorithm, notation or question style on this site is examination material for the upcoming AI 322 offering. Check your instructor's syllabus.", "仅表示该主题领域在日历描述中被提及。它并不确认本站的任何具体算法、记号或题型是即将开设的 AI 322 的考试内容。请以任课教师的教学大纲为准。")}
         </Callout>
         <Callout kind="derived" title={t("How content on this site is labelled", "本站内容的标注方式")}>
-          {t("Callouts distinguish (A) established textbook knowledge, (B) explanations derived from it, (C) educational examples, and (D) speculative research extensions. The Meta-Reasoning Lab is entirely category D.", "提示框区分：(A) 既有教材知识，(B) 由其推导的解释，(C) 教学示例，(D) 推测性的研究扩展。元推理实验室完全属于 D 类。")}
+          {t("Callouts distinguish (A) established textbook knowledge, (B) explanations derived from it, (C) educational examples, and (D) speculative research extensions. The Meta-Reasoning Lab is optional. Publication status is shown separately for each paper.", "提示框区分：(A) 既有教材知识，(B) 由其推导的解释，(C) 教学示例，(D) 推测性的研究扩展。元推理实验室属于课外拓展，文献的发表状态单独标注。")}
         </Callout>
       </div>
       <p className="mt-4 font-mono text-[11px] text-muted">

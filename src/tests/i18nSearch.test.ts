@@ -1,0 +1,132 @@
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { leftovers, visible } from "./zhRender";
+import { EightPuzzle, PuzzleRun, PuzzleTable } from "@/labs/search/EightPuzzle";
+import { LrtaChart, LrtaExplorer, LrtaLab } from "@/labs/search/LrtaLab";
+import { AndOrExplorer, AndOrLab, AndOrTable } from "@/labs/search/AndOrLab";
+import { MemoryTable, RbfsExplorer, RbfsLab } from "@/labs/search/RbfsLab";
+import { SmaExplorer, SmaStarLab, SmaTable } from "@/labs/search/SmaStarLab";
+import { BnbExplorer, BnbLab, BnbTable } from "@/labs/search/BnbLab";
+import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
+import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
+import { beamSearch } from "@/lib/algorithms/beam";
+import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
+import { presetGrid } from "@/lib/algorithms/weightedAstar";
+import { GRID_PRESETS } from "@/data/presets/search";
+import { weightedSweep } from "@/lib/algorithms/weightedAstar";
+
+// render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
+vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
+
+describe("weighted A* in Chinese mode", () => {
+  it("the introduction, prediction, table and caption leave no English outside parentheses", () => {
+    expect(leftovers(visible(createElement(WeightedAstar)), new Set())).toEqual([]);
+    for (const p of GRID_PRESETS) expect(leftovers(visible(createElement(WeightedView, { rows: weightedSweep(p.id) })), new Set())).toEqual([]);
+    const mud = visible(createElement(WeightedView, { rows: weightedSweep("mud") }));
+    expect(mud).toContain("扩展节点最少的是 w = 5，17 个");
+    expect(mud).toContain("w 更大并不总是意味着节点更少");
+  });
+  it("beam search: introduction, runs and table leave no English outside parentheses", () => {
+    const intro = visible(createElement(BeamSearch));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("束搜索（beam search）");
+    for (const [id, k] of [["mud", 16], ["maze", 1], ["pocket", 2]] as const) {
+      const v = visible(createElement(BeamView, { grid: presetGrid(id), res: beamSearch(presetGrid(id), k), k }));
+      expect(leftovers(v, new Set())).toEqual([]);
+    }
+    expect(visible(createElement(BeamView, { grid: presetGrid("maze"), res: beamSearch(presetGrid("maze"), 1), k: 1 }))).toContain("没有找到路径");
+    const table = visible(createElement(BeamTable));
+    expect(leftovers(table, new Set())).toEqual([]);
+    expect(table).toContain("失败（27）");
+  });
+});
+
+describe("8-puzzle heuristics in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const intro = visible(createElement(EightPuzzle));
+    expect(leftovers(intro, new Set())).toEqual([]);
+    expect(intro).toContain("有效分支因子（effective branching factor）");
+    expect(leftovers(visible(createElement(PuzzleTable)), new Set())).toEqual([]);
+    expect(leftovers(visible(createElement(PuzzleRun)), new Set())).toEqual([]);
+  });
+});
+
+describe("LRTA* in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["LRTA"]);
+    const intro = visible(createElement(LrtaLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("学习实时 A*（LRTA*）");
+    for (const initial of ["open", "cup", "spiral"] as const) expect(leftovers(visible(createElement(LrtaExplorer, { initial })), keep)).toEqual([]);
+    expect(visible(createElement(LrtaExplorer, { initial: "cup" }))).toContain("从第 4 次试验起，每次都走最短路径");
+    expect(leftovers(visible(createElement(LrtaChart)), keep)).toEqual([]);
+  });
+});
+
+describe("memory-bounded search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["IDA", "RBFS"]);
+    const intro = visible(createElement(RbfsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("递归最佳优先搜索（recursive best-first search, RBFS）");
+    for (const initialBoard of [0, 1, 2]) for (const initialStep of [0, 1, 2, 3, 4, 999]) expect(leftovers(visible(createElement(RbfsExplorer, { initialBoard, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(MemoryTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("1,272.5");
+  });
+});
+
+describe("SMA* in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["IDA", "RBFS", "SMA", "A"]);
+    const intro = visible(createElement(SmaStarLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("SMA*（simplified memory-bounded A*，简化的内存受限 A*）");
+    for (const [initialBoard, initialLimit] of [[0, 9], [0, 8], [1, 13], [2, 17], [1, 10]]) for (const initialStep of [0, 1, 7, 9, 13, 999]) expect(leftovers(visible(createElement(SmaExplorer, { initialBoard, initialLimit, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(SmaExplorer, { initialLimit: 8 }))).toContain("生成 391 个节点、删除 384 次后报告失败");
+    const table = visible(createElement(SmaTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("生成 81,991.8 后失败");
+  });
+});
+
+describe("AND-OR search in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from the typed problem's own names", () => {
+    // state and action names are identifiers in the editable problem text
+    const names = "start goal S G c1 c2 c3 c4 c5 leap step shut open broken through kick push walk bank far river cross swim detour hill climb pass descend home shop pit shortcut road corner".split(" ");
+    const keep = new Set(["MDP", ...names]);
+    const intro = visible(createElement(AndOrLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("与或搜索（AND-OR search）");
+    for (const initialPreset of ["corridor", "door", "bridge", "trap"]) for (const initialStep of [3, undefined]) expect(leftovers(visible(createElement(AndOrExplorer, { initialPreset, initialStep })), keep)).toEqual([]);
+    expect(visible(createElement(AndOrExplorer, { initialPreset: "door" }))).toContain("不存在无环计划");
+    const table = visible(createElement(AndOrTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("卡住的门根本没有无环计划");
+  });
+});
+
+describe("linear conflict in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from formal names", () => {
+    const keep = new Set(["A", "h", "f"]);
+    const intro = visible(createElement(LinearConflictLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("线性冲突（linear conflict）");
+    for (const { board } of LC_BOARDS) expect(leftovers(visible(createElement(ConflictExplorer, { initialBoard: board })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(ConflictExplorer, { initialBoard: "123456708" })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(ConflictTable)), keep)).toEqual([]);
+  }, 60000);
+});
+
+describe("depth-first branch and bound in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["DFBnB", "IDA", "A"]);
+    const intro = visible(createElement(BnbLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("深度优先分支定界（depth-first branch and bound）");
+    for (const initialSeed of [1, 3, 5]) for (const initialStep of [0, 1, 2, 5, 12, 999]) expect(leftovers(visible(createElement(BnbExplorer, { initialSeed, initialStep })), keep)).toEqual([]);
+    const table = visible(createElement(BnbTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("它平均找到 17.5 个解");
+  });
+});

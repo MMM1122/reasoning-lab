@@ -9,7 +9,7 @@ import { withPreset } from "./presetParam";
  * Every step is checked against evidence already recorded in progress, never against time spent:
  *  - visit: the module page was opened (seen);
  *  - experiment: an experiment from that module was saved or exported (optionally one whose name matches);
- *  - practice: at least `need` built-in questions of the module answered, at least one correctly;
+ *  - practice: at least `need` built-in questions of the module answered (only those in `questions`, when given), at least one correctly;
  *  - mastery: the module's demonstrated-mastery rule holds.
  */
 export type StepKind = "visit" | "experiment" | "practice" | "mastery";
@@ -25,6 +25,8 @@ export interface PathStep {
   match?: string;
   /** practice: number of distinct questions needed */
   need?: number;
+  /** practice: only these question ids count */
+  questions?: string[];
   /** experiment: lowercase words that tie a missed question to this step (matched against its English text) */
   keywords?: string[];
   /** experiment: lab presets a remedy can open directly (`?preset=id`), each with its own keywords */
@@ -57,7 +59,7 @@ export function stepDone(step: PathStep, p: ProgressSnapshot): boolean {
       });
     }
     case "practice": {
-      const qs = Object.entries(p.questions).filter(([id]) => moduleOfQuestion(id) === step.module && !isLearnerQuestionId(id));
+      const qs = Object.entries(p.questions).filter(([id]) => moduleOfQuestion(id) === step.module && !isLearnerQuestionId(id) && (!step.questions || step.questions.includes(id)));
       return qs.length >= (step.need ?? 3) && qs.some(([, r]) => r.correct > 0);
     }
     case "mastery":

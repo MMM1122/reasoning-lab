@@ -1,8 +1,17 @@
 "use client";
+import { FolLab } from "./FolLab";
+import { DiagnosisLab } from "./DiagnosisLab";
+import { AbductionLab } from "./AbductionLab";
+import { NafLab } from "./NafLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
 import { useT } from "@/hooks/useT";
+import { ResolutionLab } from "./ResolutionLab";
+import { PhaseTransition } from "./PhaseTransition";
+import { WalkSat } from "./WalkSat";
+import { TwoSatLab } from "./TwoSatLab";
+import { DavisPutnamLab } from "./DavisPutnamLab";
 import { explainIn } from "@/lib/i18n/explain";
 import { useLab } from "@/hooks/useLab";
 import { usePlayer } from "@/hooks/usePlayer";
@@ -10,6 +19,7 @@ import { entails, equivalent, forwardChain, parse, parseHornKB, satisfiable, sho
 import { SimControls, buttonClass, btnActive } from "@/components/simulation/Controls";
 import { Metric, Panel, Explanation } from "@/components/simulation/StatePanel";
 import { DpllLab } from "./DpllLab";
+import { ChainingCompare, TopDownBlock } from "./TopDownLab";
 
 function tryParse(s: string): { e: Expr | null; err: string | null } {
   try {
@@ -282,13 +292,15 @@ export function ForwardChainingLab({ init }: { init?: string } = {}) {
           <div className="mt-2 text-[12px] text-muted">{t("Not derived ≠ false: Sprinkler is simply unknown. WetGround does not let us conclude Rain or Sprinkler (implication is not reversible).", "未推出 ≠ 假：Sprinkler 只是未知。WetGround 不能推出 Rain 或 Sprinkler（蕴含不可逆）。")}</div>
         </Panel>
       </div>
+      <TopDownBlock text={text} facts={kb.facts} rules={kb.rules} atoms={atoms} />
+      <ChainingCompare />
     </div>
   );
 }
 
 export function LogicTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"expr" | "eq" | "dpll" | "fc">("expr");
+  const [tab, setTab] = useState<"expr" | "eq" | "dpll" | "fc" | "fol" | "diag" | "res">("expr");
   const [init, setInit] = useState<{ k: number; text?: string }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<{ text: string }>("logic");
@@ -310,10 +322,37 @@ export function LogicTabs() {
           {t("DPLL on clauses (CNF)", "子句上的 DPLL（CNF）")}
         </button>
         <button className={tab === "fc" ? btnActive : buttonClass} onClick={() => setTab("fc")}>
-          {t("Horn KB forward chaining", "Horn 知识库前向链接")}
+          {t("Horn KB: forward and top-down", "Horn 知识库：前向与自顶向下")}
+        </button>
+        <button className={tab === "fol" ? btnActive : buttonClass} onClick={() => setTab("fol")}>
+          {t("Variables: unification and chaining", "变量：合一与链接")}
+        </button>
+        <button className={tab === "diag" ? btnActive : buttonClass} onClick={() => setTab("diag")}>
+          {t("Diagnosis with assumables", "用可假设项诊断")}
+        </button>
+        <button className={tab === "res" ? btnActive : buttonClass} onClick={() => setTab("res")}>
+          {t("Resolution proofs", "归结证明（resolution）")}
         </button>
       </div>
-      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? <DpllLab /> : <ForwardChainingLab key={init.k} init={init.text} />}</Fade>
+      <Fade k={tab}>{tab === "expr" ? <ExpressionLab /> : tab === "eq" ? <EquivalenceLab /> : tab === "dpll" ? (
+          <div className="space-y-6">
+            <DpllLab />
+            <PhaseTransition />
+            <WalkSat />
+            <TwoSatLab />
+            <DavisPutnamLab />
+          </div>
+        ) : tab === "res" ? <ResolutionLab /> : tab === "fol" ? <FolLab /> : tab === "diag" ? (
+          <div className="space-y-6">
+            <DiagnosisLab />
+            <AbductionLab />
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <ForwardChainingLab key={init.k} init={init.text} />
+            <NafLab />
+          </div>
+        )}</Fade>
     </div>
   );
 }

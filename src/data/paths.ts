@@ -1,4 +1,5 @@
 import type { LearningPath } from "@/lib/learning/paths";
+import { STUDY_PATH, STUDY_QUESTIONS } from "@/data/questions/sources";
 
 /**
  * Guided learning paths. Each follows one course topic across the labs, in an order where every step
@@ -85,6 +86,7 @@ export const PATHS: LearningPath[] = [
       { id: "meta-batch", kind: "experiment", keywords: ["seed", "batch", "overhead", "success rate"], module: "meta-reasoning", match: "^batch", href: "/meta-reasoning#experiment", title: { en: "Run a 30-seed batch", zh: "运行 30 个种子的批量实验" }, instruction: { en: "Write your hypothesis in the prompts, then run the batch on identical seeds.", zh: "先在提示中写下假设，再在相同的种子上运行批量实验。" } },
       { id: "meta-sweep", kind: "experiment", keywords: ["sweep", "switching cost", "reliability", "budget"], module: "meta-reasoning", match: "^sweep", href: "/meta-reasoning#experiment", title: { en: "Find where it loses", zh: "找到它失败的地方" }, instruction: { en: "Run a parameter sweep and find a setting where meta-reasoning does worse than the fixed strategy.", zh: "运行参数扫描，找到元推理比固定策略更差的设置。" } },
       { id: "meta-notebook", kind: "experiment", module: "meta-reasoning", match: "^batch-saved$", href: "/meta-reasoning#experiment", title: { en: "Record it in the notebook", zh: "记入笔记本" }, instruction: { en: "Save the batch with your notes, including one alternative explanation.", zh: "把批量结果连同笔记一起保存，并写下一个替代解释。" } },
+      { id: "meta-study", kind: "practice", module: "meta-reasoning", need: 3, questions: STUDY_QUESTIONS, href: STUDY_PATH, title: { en: "Read the selection study, then practise it", zh: "阅读选择研究，然后练习" }, instruction: { en: "Read the walkthrough of the selection study, then use its “Practise this section” links to answer at least three of the questions drawn from it, at least one correctly.", zh: "阅读选择研究的演练页，然后用其中的“练习这一节”链接回答至少三道取自它的题，至少答对一道。" } },
     ],
   },
 ];

@@ -1,5 +1,6 @@
 "use client";
 import { useMemo } from "react";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -8,7 +9,17 @@ import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { SearchLab } from "./SearchLab";
 import { GRAPH_PRESETS } from "@/data/presets/search";
-import { runSearch, euclidHeuristic } from "@/lib/algorithms/search";
+import { runSearch, euclidHeuristic, iddfsGenerated, bfsGenerated } from "@/lib/algorithms/search";
+import { FrontierGrowth } from "./FrontierGrowth";
+import { WeightedAstar } from "./WeightedAstar";
+import { BeamSearch } from "./BeamSearch";
+import { EightPuzzle } from "./EightPuzzle";
+import { LinearConflictLab } from "./LinearConflictLab";
+import { RbfsLab } from "./RbfsLab";
+import { SmaStarLab } from "./SmaStarLab";
+import { BnbLab } from "./BnbLab";
+import { AndOrLab } from "./AndOrLab";
+import { LrtaLab } from "./LrtaLab";
 
 export function SearchPage() {
   const { t } = useT();
@@ -34,6 +45,7 @@ export function SearchPage() {
           "寻找动作序列就是在图中寻找路径。每种搜索算法都是同一个循环，只是“下一步扩展哪条路径”的规则不同。",
         )}
       />
+      <ScopeNote topic="search" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
 
       <Section id="motivation">
@@ -124,7 +136,8 @@ export function SearchPage() {
             "一致性进一步保证：沿路径 f 不减（f(m) = g(n) + c + h(m) ≥ g(n) + h(n) = f(n)），因此 A* 首次扩展某节点时已找到到它的最便宜路径。这正是图搜索中剪掉已扩展节点安全的原因。",
           )}
         </Callout>
-        <table className="my-3 w-full border border-line text-sm">
+        <div className="my-3 overflow-x-auto">
+        <table className="w-full border border-line text-sm">
           <thead className="bg-surface font-mono text-[11px] text-muted">
             <tr>
               <th className="px-2 py-1 text-left">{t("algorithm", "算法")}</th>
@@ -139,6 +152,9 @@ export function SearchPage() {
               ["BFS", t("yes (finite b)", "是（有限 b）"), t("for unit costs", "单位代价时"), "O(b^d)", "O(b^d)"],
               ["DFS", t("no (cycles, infinite depth)", "否（环、无限深度）"), t("no", "否"), "O(b^m)", "O(bm)"],
               ["UCS", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("yes", "是"), "O(b^{1+⌊C*/ε⌋})", "O(b^{1+⌊C*/ε⌋})"],
+              ["IDDFS", t("yes (finite b)", "是（有限 b）"), t("for unit costs", "单位代价时"), "O(b^d)", "O(bd)"],
+              [t("Bidirectional BFS", "双向 BFS"), t("yes (finite b)", "是（有限 b）"), t("for unit costs", "单位代价时"), "O(b^{d/2})", "O(b^{d/2})"],
+              ["IDA*", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("h admissible", "h 可采纳"), t("depends on h", "取决于 h"), "O(bd)"],
               ["Greedy", t("graph search on finite graphs", "有限图上的图搜索"), t("no", "否"), "O(b^m)", "O(b^m)"],
               ["A*", t("yes (costs ≥ ε > 0)", "是（代价 ≥ ε > 0）"), t("h admissible (tree) / consistent (graph)", "h 可采纳（树）/一致（图）"), t("depends on h", "取决于 h"), t("depends on h", "取决于 h")],
             ].map((r) => (
@@ -152,11 +168,41 @@ export function SearchPage() {
             ))}
           </tbody>
         </table>
+        </div>
         <p className="text-xs text-muted">{t("b: branching factor, d: depth of the shallowest goal, m: maximum depth, C*: optimal cost, ε: smallest edge cost.", "b：分支因子，d：最浅目标深度，m：最大深度，C*：最优代价，ε：最小边代价。")}</p>
+        <p className="mt-2 text-sm" data-iddfs-overhead={`${iddfsGenerated(10, 5)}|${bfsGenerated(10, 5)}`}>
+          {t(
+            `Iterative deepening runs depth-limited DFS with limits 0, 1, 2, … until a goal appears, so it keeps DFS's small frontier and still finds the shallowest goal first. It repeats the shallow work: a node at depth k is generated once in every iteration whose limit is k or more, that is d − k + 1 times. With b = 10 and d = 5 that makes ${iddfsGenerated(10, 5).toLocaleString("en-US")} generations against ${bfsGenerated(10, 5).toLocaleString("en-US")} for BFS, about ${Math.round(100 * (iddfsGenerated(10, 5) / bfsGenerated(10, 5) - 1))}% more, because most nodes sit at the deepest level.`,
+            `迭代加深以限制 0、1、2、… 运行深度受限的 DFS，直到出现目标，因此它保留了 DFS 的小前沿，又仍能最先找到最浅的目标。它会重复浅层的工作：深度为 k 的节点在每一次限制不小于 k 的迭代中各生成一次，即 d − k + 1 次。当 b = 10、d = 5 时共生成 ${iddfsGenerated(10, 5).toLocaleString("en-US")} 次，而 BFS 为 ${bfsGenerated(10, 5).toLocaleString("en-US")} 次，约多 ${Math.round(100 * (iddfsGenerated(10, 5) / bfsGenerated(10, 5) - 1))}%，因为大多数节点位于最深的一层。`,
+          )}
+        </p>
+        <FrontierGrowth />
+        <p className="mt-2 text-sm">
+          {t(
+            "Bidirectional BFS runs a second search backwards from the goal, along edges in reverse, and grows whichever frontier is smaller by one whole layer. When a layer reaches a node the other side has reached, the shortest join in that layer is a path with the fewest edges. Each side only goes about half the depth, so with branching factor b both time and memory fall from about b^d to about 2·b^{d/2}; it needs a single known goal and a way to list predecessors.",
+            "双向 BFS 从目标沿反向的边再运行一个搜索，每次把较小的前沿扩展一整层。当某一层到达了另一侧已到达的节点时，该层中最短的汇合路径就是边数最少的路径。每一侧只需走大约一半的深度，因此当分支因子为 b 时，时间和内存都从约 b^d 降到约 2·b^{d/2}；它需要一个确定的目标，以及列出前驱的方法。",
+          )}
+        </p>
+        <p className="mt-2 text-sm">
+          {t(
+            "IDA* applies the same idea to A*: instead of a depth limit it bounds f = g + h, starting at h(start). A pass does not expand any path whose f is over the bound, and the next pass uses the smallest f that went over. With an admissible h the first goal it pops within the bound is a cheapest one, and it keeps only a DFS-sized frontier; the price is repeated passes, many of them when the costs take many different values.",
+            "IDA* 把同样的思路用于 A*：它不设深度限制，而是给 f = g + h 设界限，从 h(start) 开始。一轮中不扩展 f 超过界限的路径，下一轮用超过界限的最小 f。若 h 可采纳，它在界限内弹出的第一个目标就是代价最小的，而且只保留 DFS 大小的前沿；代价是重复多轮，当代价取值很多样时轮数很多。",
+          )}
+        </p>
       </Section>
 
       <Section id="experiment" title={t("D–E · Interactive Experiment & Algorithm Explorer", "D–E · 交互实验与算法探索器")}>
         <SearchLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Weighted A*: trading optimality for speed", "加权 A*：用最优性换速度")}</h3>
+        <WeightedAstar />
+        <BeamSearch />
+        <EightPuzzle />
+        <LinearConflictLab />
+        <RbfsLab />
+        <SmaStarLab />
+        <BnbLab />
+        <LrtaLab />
+        <AndOrLab />
       </Section>
 
       <Section id="predict">
@@ -197,7 +243,8 @@ export function SearchPage() {
         <Practice module="search" limit={6} />
       </Section>
 
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="search" />
         <Callout kind="speculative">
           {t(
             "Search algorithms assume the problem formulation is right. A searcher with a misleading heuristic can be perfectly efficient and still explore the wrong region. Can an agent detect, from its own search statistics (stagnating best f, repeated dead ends), that its heuristic is misleading? This question is explored in the Meta-Reasoning Lab as a sandbox, not as an established result.",

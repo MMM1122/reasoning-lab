@@ -22,7 +22,7 @@ export function Panel({ title, children, className = "" }: { title: string; chil
 
 export function Explanation({ text }: { text: string }) {
   const { lang } = useT();
-  return <div className="border-l-2 border-current bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed text-fg">{explainIn(lang, text)}</div>;
+  return <div className="border-l-2 border-[var(--current)] bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed text-fg">{explainIn(lang, text)}</div>;
 }
 
 export function Slider({ label, value, min, max, step = 1, onChange, format }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; format?: (v: number) => string }) {

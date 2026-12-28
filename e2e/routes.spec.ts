@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-const ROUTES = ["/", "/agents", "/search", "/constraints", "/logic", "/planning", "/bayesian", "/decision", "/mdp", "/reinforcement", "/multi-agent", "/meta-reasoning", "/exam", "/notebook", "/knowledge-map", "/resources"];
+const ROUTES = ["/", "/agents", "/search", "/constraints", "/logic", "/planning", "/bayesian", "/decision", "/mdp", "/reinforcement", "/multi-agent", "/meta-reasoning", "/exam", "/notebook", "/knowledge-map", "/resources", "/meta-reasoning/study/summary"];
 
 for (const route of ROUTES) {
   test(`${route} renders without page errors`, async ({ page }) => {

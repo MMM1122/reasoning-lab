@@ -1,11 +1,25 @@
 "use client";
+import { GacLab } from "./GacLab";
+import { Ac4Lab } from "./Ac4Lab";
 import { useMemo } from "react";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
 import { Predict } from "@/components/learning/Predict";
 import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
+import { LocalSearchCompare } from "./LocalSearchCompare";
+import { TabuLab } from "./TabuLab";
+import { AnnealLab } from "./AnnealLab";
+import { CspElimLab } from "./CspElimLab";
+import { TreeCspLab } from "./TreeCspLab";
+import { SymmetryLab } from "./SymmetryLab";
+import { BackjumpLab } from "./BackjumpLab";
+import { SoftCspLab } from "./SoftCspLab";
+import { GaLab } from "./GaLab";
+import { PathConsistencyLab } from "./PathConsistencyLab";
+import { DomainSplitLab } from "./DomainSplitLab";
 import { australia, runAC3, solveCSP, type CSP } from "@/lib/algorithms/csp";
 
 export function CSPPage() {
@@ -37,6 +51,7 @@ export function CSPPage() {
           "当状态有内部结构（变量与取值）时，我们可以对部分赋值进行推理，在不尝试的情况下剪掉整族候选。",
         )}
       />
+      <ScopeNote topic="constraints" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>
@@ -89,8 +104,8 @@ export function CSPPage() {
         </p>
         <Callout kind="established">
           {t(
-            "AC-3 runs in O(c·d³) time for c binary constraints and domain size d: each arc re-enters the queue at most d times (once per value removed from its target's domain), and each revision costs O(d²) checks.",
-            "对 c 个二元约束、域大小 d，AC-3 运行时间为 O(c·d³)：每条弧最多重新入队 d 次（其目标域每删一个值一次），每次修订需 O(d²) 次检查。",
+            "AC-3 runs in O(c·d³) time for c binary constraints and domain size d: each arc re-enters the queue at most d times (once per value removed from its target's domain), and each revision costs O(d²) checks. A tree-structured problem with n variables is solved in O(n·d²) time with no backtracking: directed arc consistency from the leaves up, then assignment from the root down.",
+            "对 c 个二元约束、域大小 d，AC-3 运行时间为 O(c·d³)：每条弧最多重新入队 d 次（其目标域每删一个值一次），每次修订需 O(d²) 次检查。n 个变量的树结构问题可在 O(n·d²) 时间内无回溯地解出：先从叶到根做定向弧一致，再从根往下赋值。",
           )}
         </Callout>
         <Callout kind="derived">
@@ -102,6 +117,31 @@ export function CSPPage() {
       </Section>
       <Section id="experiment" title={t("D–E · Interactive Experiment & Algorithm Explorer", "D–E · 交互实验与算法探索器")}>
         <CSPLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("AC-4: arc consistency with support counters", "AC-4：带支持计数器的弧一致性")}</h3>
+        <Ac4Lab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Generalised arc consistency: constraints on more than two variables", "广义弧一致性：多于两个变量的约束")}</h3>
+        <GacLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tree-structured problems and cutset conditioning", "树结构问题与割集条件化")}</h3>
+        <TreeCspLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Path consistency: checking pairs of values against a third variable", "路径一致性：用第三个变量检查值对")}</h3>
+        <PathConsistencyLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Domain splitting: halve a domain, restore arc consistency, repeat", "域分裂：把定义域减半，恢复弧一致性，重复")}</h3>
+        <DomainSplitLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Variable elimination: removing variables instead of assigning them", "变量消元：消去变量而不是给它赋值")}</h3>
+        <CspElimLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Backjumping: going back to the cause of a dead end", "回跳：退回到死路的原因")}</h3>
+        <BackjumpLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Symmetry breaking: searching each family of mirror-image solutions once", "打破对称：每个镜像解家族只搜索一次")}</h3>
+        <SymmetryLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
+        <SoftCspLab />
+        <LocalSearchCompare />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Simulated annealing as a Markov chain: where the probability goes at each temperature", "作为马尔可夫链的模拟退火：每个温度下概率落在哪里")}</h3>
+        <AnnealLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tabu search: local search with a short memory", "禁忌搜索：带短期记忆的局部搜索")}</h3>
+        <TabuLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Genetic algorithms: breeding n-queens boards", "遗传算法：繁殖 n 皇后棋盘")}</h3>
+        <GaLab />
       </Section>
       <Section id="predict">
         <Predict
@@ -134,7 +174,8 @@ export function CSPPage() {
       <Section id="practice">
         <Practice module="constraints" limit={6} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="constraints" />
         <Callout kind="speculative">
           {t(
             "Constraints can be viewed as a computational resource: each one trades expressive freedom for tractability. An open design question for reasoning systems is how to choose which constraints to impose (or relax) when the problem statement itself is uncertain — e.g. a planner deciding which soft preferences to treat as hard constraints to make search feasible.",

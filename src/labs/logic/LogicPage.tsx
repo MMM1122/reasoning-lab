@@ -1,4 +1,5 @@
 "use client";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -15,6 +16,7 @@ export function LogicPage() {
         title={t("Logic Laboratory", "逻辑实验室 (Propositional Logic)")}
         subtitle={t("A language precise enough that a machine can decide what follows from what.", "一种足够精确的语言，使机器能够判断什么能从什么推出。")}
       />
+      <ScopeNote topic="logic" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>{t("An agent that knows “if it rains the ground gets wet” and “it is raining” should conclude “the ground is wet” — and should not conclude “it rained” from “the ground is wet”. Natural language blurs these; logic makes them checkable.", "知道“下雨地面会湿”和“正在下雨”的智能体应推出“地面湿了”——而不应从“地面湿了”推出“下过雨”。自然语言会模糊这些；逻辑使它们可检验。")}</p>
@@ -52,7 +54,7 @@ export function LogicPage() {
         <p>
           <strong>{t("Example", "示例")}</strong> {t("KB = {P → Q, Q}. Models of KB over (P, Q): (T, T) and (F, T). α = P is false in (F, T), so KB ⊭ P. With KB = {P → Q, P}, the only model is (T, T), where Q is true, so KB ⊨ Q.", "KB = {P → Q, Q}。KB 在 (P, Q) 上的模型：(T, T) 与 (F, T)。α = P 在 (F, T) 中为假，所以 KB ⊭ P。若 KB = {P → Q, P}，唯一模型为 (T, T)，Q 为真，所以 KB ⊨ Q。")}
         </p>
-        <Callout kind="established">{t("Forward chaining is sound and complete for definite Horn clauses, and runs in time linear in the size of the KB. Full propositional entailment is co-NP-complete; truth tables take 2ⁿ rows.", "前向链接对确定 Horn 子句可靠且完备，运行时间与 KB 大小成线性。一般命题蕴涵是 co-NP 完全的；真值表需要 2ⁿ 行。")}</Callout>
+        <Callout kind="established">{t("Forward chaining is sound and complete for definite Horn clauses, and runs in time linear in the size of the KB. The top-down procedure (backward chaining) is also sound and complete for definite clauses over finitely many atoms, provided depth-first search uses a loop check; without one it can run forever on cyclic rules. Full propositional entailment is co-NP-complete; truth tables take 2ⁿ rows.", "前向链接对确定 Horn 子句可靠且完备，运行时间与 KB 大小成线性。自顶向下过程（反向链接）对有限个原子上的确定子句同样可靠且完备，前提是深度优先搜索带有环路检查；没有环路检查时，遇到有环的规则可能永远运行下去。一般命题蕴涵是 co-NP 完全的；真值表需要 2ⁿ 行。")}</Callout>
       </Section>
       <Section id="experiment" title={t("D–E · Logic Workbench", "D–E · 逻辑工作台")}>
         <LogicTabs />
@@ -77,7 +79,8 @@ export function LogicPage() {
       <Section id="practice">
         <Practice module="logic" limit={6} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="logic" />
         <Callout kind="speculative">{t("Logical agents can derive conclusions but cannot weigh them. Combining logical structure with uncertainty (probabilistic logic) and with resource limits (when to stop deriving) remains an active research area.", "逻辑智能体能推出结论但不能权衡它们。把逻辑结构与不确定性（概率逻辑）以及资源限制（何时停止推导）相结合，仍是活跃的研究领域。")}</Callout>
       </Section>
     </article>

@@ -206,6 +206,83 @@ export function policyIteration(m: GridMDP, maxIter = 50): PIIteration[] {
   return out;
 }
 
+/** The Bellman residual max_s |max_a Q(s, a) − V(s)|: how far V is from satisfying the optimality equation. */
+export function bellmanResidual(m: GridMDP, V: Values): number {
+  let res = 0;
+  for (let r = 0; r < m.rows; r++)
+    for (let c = 0; c < m.cols; c++) {
+      const cell = m.cells[r][c];
+      if (cell.wall || cell.terminal) continue;
+      res = Math.max(res, Math.abs(Math.max(...ACTIONS.map((a) => qValue(m, V, r, c, a))) - V[r][c]));
+    }
+  return res;
+}
+
+/**
+ * In-place (Gauss–Seidel) value iteration: one sweep visits the states row by row, left to right ("forward"; or
+ * from the bottom-right corner back, "backward"), and each backup reads the newest values, including ones already
+ * updated earlier in the same sweep.
+ */
+export function valueIterationInPlace(m: GridMDP, theta = 1e-4, maxIter = 500, order: "forward" | "backward" = "forward"): VIIteration[] {
+  const cells: [number, number][] = [];
+  for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) if (!m.cells[r][c].wall && !m.cells[r][c].terminal) cells.push([r, c]);
+  if (order === "backward") cells.reverse();
+  let V = zeros(m);
+  const its: VIIteration[] = [{ k: 0, V, delta: Infinity, policy: greedyPolicy(m, V) }];
+  for (let k = 1; k <= maxIter; k++) {
+    V = V.map((row) => row.slice());
+    let delta = 0;
+    for (const [r, c] of cells) {
+      const v = Math.max(...ACTIONS.map((a) => qValue(m, V, r, c, a)));
+      delta = Math.max(delta, Math.abs(v - V[r][c]));
+      V[r][c] = v;
+    }
+    its.push({ k, V, delta, policy: greedyPolicy(m, V) });
+    if (delta < theta) break;
+  }
+  return its;
+}
+
+export interface MPIResult {
+  V: Values;
+  policy: Policy;
+  /** improvement steps, each a full max over actions at every state */
+  rounds: number;
+  /** evaluation sweeps after each improvement's own backup, summed over rounds */
+  evalSweeps: number;
+  /** single-action backups: |A| per state per improvement, 1 per state per evaluation sweep */
+  backups: number;
+}
+
+/**
+ * Modified policy iteration: make the policy greedy for V (that backup is one value-iteration sweep), then apply
+ * k − 1 more evaluation sweeps of that policy; stop when the Bellman residual is below theta. k = 1 is value
+ * iteration; k = Infinity evaluates each policy until its sweeps change V by less than theta / 10, as policy
+ * iteration does.
+ */
+export function modifiedPolicyIteration(m: GridMDP, k: number, theta = 1e-6, maxRounds = 5000): MPIResult {
+  let V = zeros(m);
+  const nStates = m.cells.flat().filter((c) => !c.wall && !c.terminal).length;
+  let rounds = 0,
+    evalSweeps = 0;
+  let policy = greedyPolicy(m, V);
+  for (; rounds < maxRounds; ) {
+    policy = greedyPolicy(m, V);
+    const TV = V.map((row, r) => row.map((v, c) => (policy[r][c] ? qValue(m, V, r, c, policy[r][c]!) : v)));
+    rounds++;
+    const res = Math.max(0, ...TV.flatMap((row, r) => row.map((v, c) => (policy[r][c] ? Math.abs(v - V[r][c]) : 0))));
+    V = TV;
+    if (res < theta) break;
+    for (let j = 1; j < k; j++) {
+      const ev = policyEvaluation(m, policy, 0, 1, V);
+      V = ev.V;
+      evalSweeps++;
+      if (!Number.isFinite(k) && ev.deltas[0] < theta / 10) break;
+    }
+  }
+  return { V, policy, rounds, evalSweeps, backups: rounds * nStates * ACTIONS.length + evalSweeps * nStates };
+}
+
 /* ---------------- Presets ---------------- */
 
 export function parseGrid(layout: string[], rewards: Record<string, number>, opts: Partial<Pick<GridMDP, "gamma" | "pIntended" | "stepReward">> = {}): GridMDP {
@@ -234,4 +311,157 @@ export const MDP_PRESETS: Record<string, { layout: string[]; rewards: Record<str
 export function presetMDP(name: keyof typeof MDP_PRESETS): GridMDP {
   const p = MDP_PRESETS[name];
   return parseGrid(p.layout, p.rewards, { gamma: p.gamma, pIntended: p.pIntended, stepReward: p.stepReward });
+}
+
+export const MPI_KS = [1, 2, 5, 10, 20, Infinity] as const;
+
+export interface SweepCostReport {
+  states: number;
+  /** sweeps until the largest change is below theta, and the largest error against a tightly converged reference */
+  vi: { sync: ViCost; forward: ViCost; backward: ViCost };
+  mpi: (MPIResult & { k: number; error: number })[];
+  /** prioritised value iteration, run to the same theta */
+  pvi: PrioritizedVIResult & { error: number };
+  gamma: number;
+  theta: number;
+}
+
+export interface ViCost {
+  sweeps: number;
+  error: number;
+  /** the largest change in each sweep, from the first */
+  deltas: number[];
+}
+
+/** Value iteration (synchronous and in place, both orders) and modified policy iteration for each k, on one MDP. */
+export function sweepCosts(m: GridMDP, theta = 1e-6): SweepCostReport {
+  const ref = valueIteration(m, 1e-12, 100000).at(-1)!.V;
+  const err = (V: Values) => Math.max(0, ...V.flatMap((row, r) => row.map((v, c) => Math.abs(v - ref[r][c]))));
+  const run = (its: VIIteration[]): ViCost => ({ sweeps: its.length - 1, error: err(its.at(-1)!.V), deltas: its.slice(1).map((x) => x.delta) });
+  const pvi = prioritizedValueIteration(m, theta);
+  return {
+    states: m.cells.flat().filter((c) => !c.wall && !c.terminal).length,
+    vi: { sync: run(valueIteration(m, theta, 100000)), forward: run(valueIterationInPlace(m, theta, 100000)), backward: run(valueIterationInPlace(m, theta, 100000, "backward")) },
+    mpi: MPI_KS.map((k) => {
+      const r = modifiedPolicyIteration(m, k, theta);
+      return { ...r, k, error: err(r.V) };
+    }),
+    pvi: { ...pvi, error: err(pvi.V) },
+    gamma: m.gamma,
+    theta,
+  };
+}
+
+export interface PrioritizedVIResult {
+  V: Values;
+  /** state updates, each setting V(s) to max_a Q(s, a) */
+  updates: number;
+  /** single-action backups, counting both the updates and the residual checks that keep the priorities current */
+  backups: number;
+}
+
+/**
+ * Prioritised value iteration: always back up the state whose Bellman residual |max_a Q(s, a) − V(s)| is largest,
+ * then recompute the residuals of the states that can move into it. Stops when every residual is below theta.
+ * The residual checks are real work and are counted: each costs |A| backups, like an update.
+ */
+export function prioritizedValueIteration(m: GridMDP, theta = 1e-6, maxUpdates = 1_000_000): PrioritizedVIResult {
+  const V = zeros(m);
+  const states: [number, number][] = [];
+  for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) if (!m.cells[r][c].wall && !m.cells[r][c].terminal) states.push([r, c]);
+  const id = (r: number, c: number) => r * m.cols + c;
+  const preds = new Map<number, [number, number][]>();
+  for (const [r, c] of states)
+    for (const a of ACTIONS)
+      for (const o of transitions(m, r, c, a)) {
+        const k = id(o.r, o.c);
+        const list = preds.get(k) ?? [];
+        if (!list.some(([pr, pc]) => pr === r && pc === c)) list.push([r, c]);
+        preds.set(k, list);
+      }
+  const best = (r: number, c: number) => Math.max(...ACTIONS.map((a) => qValue(m, V, r, c, a)));
+  const res = new Map<number, number>();
+  let backups = 0;
+  for (const [r, c] of states) {
+    res.set(id(r, c), Math.abs(best(r, c) - V[r][c]));
+    backups += ACTIONS.length;
+  }
+  let updates = 0;
+  while (updates < maxUpdates) {
+    let top: [number, number] | null = null,
+      topRes = -1;
+    for (const [r, c] of states) {
+      const x = res.get(id(r, c))!;
+      if (x > topRes) {
+        topRes = x;
+        top = [r, c];
+      }
+    }
+    if (!top || topRes < theta) break;
+    const [r, c] = top;
+    V[r][c] = best(r, c);
+    updates++;
+    backups += ACTIONS.length;
+    res.set(id(r, c), 0);
+    for (const [pr, pc] of preds.get(id(r, c)) ?? []) {
+      res.set(id(pr, pc), Math.abs(best(pr, pc) - V[pr][pc]));
+      backups += ACTIONS.length;
+    }
+  }
+  return { V, updates, backups };
+}
+
+/* ---------------- Finite horizon ---------------- */
+
+export interface HorizonStep {
+  /** steps left */
+  k: number;
+  /** V_k: the best expected return with k steps left (V_0 = 0) */
+  V: Values;
+  /** the best action with k steps left, greedy on V_{k−1}; null where every action ties (nothing reachable matters yet) */
+  policy: Policy;
+  /** states whose best action with k steps left is not the infinite-horizon one (ties count as different) */
+  differ: number;
+}
+
+/** Greedy on V, but null where all actions tie. */
+function strictGreedy(m: GridMDP, V: Values): Policy {
+  return m.cells.map((row, r) =>
+    row.map((cell, c) => {
+      if (cell.wall || cell.terminal) return null;
+      const qs = ACTIONS.map((a) => qValue(m, V, r, c, a));
+      const hi = Math.max(...qs);
+      if (hi - Math.min(...qs) < 1e-12) return null;
+      return ACTIONS[qs.findIndex((q) => q > hi - 1e-12)];
+    }),
+  );
+}
+
+/**
+ * With k steps left, the agent maximises the expected (discounted) reward of its next k transitions, and nothing after.
+ * V_k is exactly value iteration's k-th iterate from V_0 = 0, and the best action with k steps left is greedy on V_{k−1},
+ * so the optimal policy depends on the time left as well as the state.
+ */
+export function finiteHorizon(m: GridMDP, H: number): { steps: HorizonStep[]; infinite: Policy; settledAt: number | null } {
+  const vi = valueIteration(m, 1e-9, 2000);
+  const infinite = greedyPolicy(m, vi[vi.length - 1].V);
+  const steps: HorizonStep[] = [];
+  let prev = zeros(m);
+  for (let k = 1; k <= H; k++) {
+    const policy = strictGreedy(m, prev);
+    const V = zeros(m);
+    for (let r = 0; r < m.rows; r++)
+      for (let c = 0; c < m.cols; c++) {
+        const cell = m.cells[r][c];
+        if (cell.wall || cell.terminal) continue;
+        V[r][c] = Math.max(...ACTIONS.map((a) => qValue(m, prev, r, c, a)));
+      }
+    let differ = 0;
+    for (let r = 0; r < m.rows; r++) for (let c = 0; c < m.cols; c++) if (infinite[r][c] && policy[r][c] !== infinite[r][c]) differ++;
+    steps.push({ k, V, policy, differ });
+    prev = V;
+  }
+  let settledAt: number | null = null;
+  for (let i = steps.length - 1; i >= 0 && steps[i].differ === 0; i--) settledAt = steps[i].k;
+  return { steps, infinite, settledAt };
 }

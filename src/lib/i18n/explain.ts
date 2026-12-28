@@ -11,6 +11,23 @@ const d = (x: string) => DIR_ZH[x] ?? x;
 
 const RULES: Rule[] = [
   // ---------- search ----------
+  [/Depth limit (\d+): initialize frontier with the start node (\S+?)\.(?=\s|$)/g, "深度限制 (depth limit) $1：以起点 $2 初始化前沿 (frontier)。"],
+  [/Depth limit (\d+) cut paths off without reaching the goal\. Restart from (\S+) with depth limit (\d+)\./g, "深度限制 $1 截断了一些路径而没有到达目标。从 $2 以深度限制 $3 重新开始。"],
+  [/Depth limit (\d+) cut nothing off and the goal was not reached: no deeper path exists\. No solution exists\./g, "深度限制 $1 没有截断任何路径，也没有到达目标：不存在更深的路径。不存在解。"],
+  [/(\S+) is at the depth limit (\d+): do not expand it\./g, "$1 位于深度限制 $2：不扩展它。"],
+  [/, depth (\d+) of limit (\d+)/g, "，深度 $1（限制为 $2）"],
+  [/Initialize the forward frontier with (\S+) and the backward frontier with (\S+?)\.(?=\s|$)/g, "以 $1 初始化正向前沿 (forward frontier)，以 $2 初始化反向前沿 (backward frontier)。"],
+  [/Expand the (forward|backward) layer at depth (\d+) \((\d+) nodes?\): it is the smaller frontier\./g, (_m, s, d, k) => `扩展深度 ${d} 的${s === "forward" ? "正向" : "反向"}层（${k} 个节点）：它是较小的前沿。`],
+  [/Expand (\S+) \((forward|backward)\): add (.+?)\.(?=\s|$)/g, (_m, n, s, a) => `扩展 ${n}（${s === "forward" ? "正向" : "反向"}）：加入 ${a}。`],
+  [/Expand (\S+) \((forward|backward)\): no new nodes to add\./g, (_m, n, s) => `扩展 ${n}（${s === "forward" ? "正向" : "反向"}）：没有新节点可加入。`],
+  [/ ?(\S+(?:, \S+)*) was reached from the other side: a join\./g, "$1 已被另一侧到达：一个汇合点 (join)。"],
+  [/The (forward|backward) layer at depth (\d+) is complete\. Join at (\S+): return path (.+?) with (\d+) edges and cost (\S+?)\.(?=\s|$)/g, (_m, s, d, j, p, e, c) => `深度 ${d} 的${s === "forward" ? "正向" : "反向"}层已完成。在 ${j} 汇合：返回路径 ${p}，共 ${e} 条边，代价为 ${c}。`],
+  [/The (forward|backward) frontier is empty: the two searches cannot meet\. No solution exists\./g, (_m, s) => `${s === "forward" ? "正向" : "反向"}前沿为空：两个搜索无法相遇。不存在解。`],
+  [/f bound (\S+) = h\((\S+?)\): initialize frontier with the start node (\S+?)\.(?=\s|$)/g, "f 界限 (bound) $1 = h($2)：以起点 $3 初始化前沿 (frontier)。"],
+  [/No path went over the f bound (\S+) and the goal was not reached\. No solution exists\./g, "没有路径超过 f 界限 $1，也没有到达目标。不存在解。"],
+  [/The smallest f over the bound (\S+) was (\S+?)\. Restart from (\S+) with f bound (\S+?)\.(?=\s|$)/g, "超过界限 $1 的最小 f 为 $2。从 $3 以 f 界限 $4 重新开始。"],
+  [/, f = g \+ h = (\S+) \+ (\S+) = (\S+), bound (\S+?)(?=\.(?:\s|$))/g, "，f = g + h = $1 + $2 = $3，界限 $4"],
+  [/(\S+) has f = (\S+) > bound (\S+): do not expand it \(smallest f over the bound so far: (\S+?)\)\./g, "$1 的 f = $2 > 界限 $3：不扩展它（目前超过界限的最小 f：$4）。"],
   [/Initialize frontier with the start node (\S+?)\.(?=\s|$)/g, "以起点 $1 初始化前沿 (frontier)。"],
   [/Frontier is empty: every reachable path has been considered\. No solution exists\./g, "前沿为空：所有可达路径都已考虑过。不存在解。"],
   [/Expansion budget of (\d+) reached\. The search was stopped \(it may never terminate\)\./g, "已达到 $1 次扩展的预算。搜索被停止（它可能永远不会终止）。"],

@@ -20,6 +20,30 @@ test("search lab: playback runs to the end, steps back and resets", async ({ pag
   // Play advances on its own.
   await page.getByRole("button", { name: "Play" }).first().click();
   await expect(counter).not.toHaveText(`step 0/${total}`);
+
+  // iterative deepening has its own pseudocode and shows its depth limit
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("iddfs");
+  await expect(page.getByText("Iterative deepening (goal test on pop)")).toBeVisible();
+  await page.getByRole("button", { name: "Run to end" }).first().click();
+  await expect(page.getByText("depth limit", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-iddfs-overhead]")).toHaveAttribute("data-iddfs-overhead", "123456|111111");
+  await expect(page.locator("[data-frontier-growth]")).toHaveAttribute("data-frontier-growth", /^1:2\/2\/2\|.*\|8:256\/9\/9$/);
+  await expect(page.locator("[data-frontier-growth-table] tbody tr")).toHaveCount(8);
+
+  // IDA* shows its f bound
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("idastar");
+  await expect(page.getByText("IDA* (bound on f, goal test on pop)")).toBeVisible();
+  await page.getByRole("button", { name: "Run to end" }).first().click();
+  await expect(page.getByText("f bound", { exact: true })).toBeVisible();
+
+  // bidirectional BFS marks its backward paths and names the join
+  await page.getByLabel("Algorithm", { exact: true }).selectOption("bibfs");
+  await expect(page.getByText("Bidirectional BFS (layer by layer)")).toBeVisible();
+  await page.getByRole("button", { name: "Step forward" }).first().click();
+  await expect(page.getByRole("cell", { name: /^← / }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Run to end" }).first().click();
+  await expect(page.getByText("join", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Join at \S+: return path/)).toBeVisible();
 });
 
 test("saved experiment can be reopened from the notebook with the same configuration", async ({ page }) => {
@@ -881,6 +905,12 @@ test("tries named as one sequence: the calculator and the reports panel add up w
   await rep.getByLabel("Outcome losses").fill("21");
   await rep.getByLabel("Outcome n").fill("1120");
   await expect(page.locator('[data-reports-sequence="selection rule"] [data-reports-sequence-holm]')).toHaveAttribute("data-reports-sequence-holm", "1:0.0031");
+  // the sequence's own Markdown report
+  const [md] = await Promise.all([page.waitForEvent("download"), page.locator('[data-reports-sequence-md="selection rule"]').click()]);
+  expect(md.suggestedFilename()).toBe("sequence-selection-rule.md");
+  const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(mdText).toContain('# Sequence "selection rule"');
+  expect(mdText).toMatch(/\| 1 \| .* \| 2\.5% \| \d+ \| 0\.0016 \| 0\.0031 \| support \|/);
   const second = await register("1");
   const sq = second.locator("[data-prereg-sequence]");
   await expect(sq).toHaveAttribute("data-prereg-sequence", "1|5|repeat");
@@ -893,6 +923,21 @@ test("tries named as one sequence: the calculator and the reports panel add up w
   await expect(panel).toHaveAttribute("data-spent", "2.5");
   await expect(panel).toHaveAttribute("data-problems", "");
   await expect(panel).toContainText("3 tries, front-loaded");
+  // each locked try links to its entry (the second, still a draft, is not listed yet)
+  await expect(panel.locator("[data-reports-sequence-try]")).toHaveCount(1);
+  await page.evaluate(() => history.replaceState(null, "", "#"));
+  await panel.locator('[data-reports-sequence-try="1"]').click();
+  await expect(page).toHaveURL(/#[^#]+$/);
+  // in Chinese the report is written in Chinese and its file name says so
+  await page.getByRole("button", { name: "Switch to Chinese" }).click();
+  const btn = page.locator('[data-reports-sequence-md="selection rule"]');
+  await expect(btn).toHaveAttribute("data-lang", "zh");
+  const [zh] = await Promise.all([page.waitForEvent("download"), btn.click()]);
+  expect(zh.suggestedFilename()).toBe("sequence-selection-rule.zh.md");
+  const zhText = await (await zh.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(zhText).toContain("# 序列“selection rule”");
+  expect(zhText).toContain("| 尝试 | 条目 | α 份额 | 计划 n | p | 加权 Holm | 结论 |");
+  expect(zhText).toContain("| 支持 |");
 });
 
 test("the fifth try: planned at its 2.5% share of a fresh budget and run once on seeds 1533–2652", async ({ page }) => {
@@ -946,6 +991,426 @@ test("try 2: the rule at budget 300 run once on seeds 2653–5192 passes its 1.2
   await expect(v).toContainText("as you predicted");
 });
 
+test("try 3: the exploratory pilot of the variant reproduces the recorded 28 against 4", async ({ page }) => {
+  test.setTimeout(200_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const t3 = p.locator("[data-priorcv] [data-select-try3]");
+  await expect(t3.locator("[data-select-try3-plan]")).toHaveAttribute("data-select-try3-plan", /^1120\|0\.0125\|5193\|6312\|8\d\./);
+  await t3.getByRole("button", { name: "▶ Pilot the variant on seeds 1533–2652 (exploratory)" }).click();
+  await expect(t3.locator("[data-select-try3-pilot]")).toHaveAttribute("data-select-try3-pilot", "28/4", { timeout: 180000 });
+});
+
+test("try 3: the variant run once on seeds 5193–6312 passes the sequence's last 1.25%", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const t3 = p.locator("[data-priorcv] [data-select-try3]");
+  await t3.getByLabel("Try 3 prediction").selectOption("clear");
+  await t3.getByRole("button", { name: "▶ Run try 3 once on 1120 fresh seeds (5193–6312)" }).click();
+  const v = t3.locator("[data-select-try3-verdict]");
+  await expect(v).toHaveAttribute("data-select-try3-verdict", "clear", { timeout: 220000 });
+  await expect(v).toHaveAttribute("data-only", "30/7");
+  await expect(v).toHaveAttribute("data-differ", "100");
+  await expect(v).toHaveAttribute("data-holm", "0.0016|0|0.0006");
+  await expect(v).toContainText("all three stand");
+});
+
+test("the estimation curve of the rescue share from budget 250 to 375, and the study summary download", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-curve]");
+  await c.getByLabel("Curve prediction").selectOption("falls");
+  await c.getByRole("button", { name: "▶ Estimate the share at 5 budgets on 1000 fresh seeds" }).click();
+  const r = c.locator("[data-select-curve-result]");
+  await expect(r).toHaveAttribute("data-outcome", "falls", { timeout: 220000 });
+  await expect(r).toHaveAttribute("data-rows", "250:49/8|300:38/9|325:34/11|350:29/11|375:27/11");
+  await expect(r.locator("[data-curve-row]")).toHaveCount(5);
+  await expect(r.locator("[data-selcurve-point]")).toHaveCount(5);
+  await expect(r).toContainText("as you predicted");
+  await expect(r.locator("[data-select-curve-ff]")).toHaveAttribute("data-select-curve-ff", /^250:22\/0:27\/8\|/);
+  await expect(r.locator("[data-select-curve-ff]")).toHaveAttribute("data-swing", "7");
+  await expect(r.locator('[data-ff-row="7"]')).toHaveAttribute("data-cells", "9/3|4/4|2/5|1/5|1/5");
+  const [dl] = await Promise.all([page.waitForEvent("download"), p.locator("[data-select-study-md]").click()]);
+  expect(dl.suggestedFilename()).toBe("selection-study.md");
+  const text = await (await dl.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(text).toContain("## Exploratory looks, kept apart");
+  expect(text).toContain("| 30 | 7 | 0.81 |");
+});
+
+test("the improved rule's estimation curve from budget 250 to 375 on fresh seeds 9843–10842", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-impcurve]");
+  await c.getByLabel("Improved curve prediction").selectOption("falls");
+  await c.getByRole("button", { name: "▶ Estimate the improved rule's share at 5 budgets on 1000 fresh seeds" }).click();
+  const r = c.locator('[data-select-curve-result="improved"]');
+  await expect(r).toHaveAttribute("data-outcome", "falls", { timeout: 280000 });
+  await expect(r).toHaveAttribute("data-rows", "250:62/5|300:54/7|325:57/10|350:57/11|375:51/13");
+  await expect(r.locator("[data-curve-row]")).toHaveCount(5);
+  await expect(r.locator("[data-impcurve-point]")).toHaveCount(5);
+  await expect(r).toContainText("each budget's share is higher");
+  await expect(r.locator("[data-select-curve-ff]")).toHaveAttribute("data-swing", "7");
+  await expect(r.locator('[data-ff-row="7"]')).toHaveAttribute("data-cells", "3/3|1/6|1/8|2/9|1/10");
+});
+
+test("both curves side by side from the records, then the improved rule asked again at 300 with a new budget on seeds 10843–11192", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const both = p.locator("[data-priorcv] [data-select-bothcurves] [data-select-curves-compared]");
+  await expect(both).toHaveAttribute("data-select-curves-compared", "250:0.86:0.93:1|300:0.81:0.89:1|325:0.76:0.85:1|350:0.73:0.84:1|375:0.71:0.8:1");
+  await expect(both.locator("[data-bothcurves-point]")).toHaveCount(5);
+  await expect(both.locator('[data-compared-row="375"]')).toHaveAttribute("data-ff7", "1/5|1/10");
+  const b = p.locator("[data-priorcv] [data-select-improved3]");
+  await expect(b.locator("[data-select-improved3-plan]")).toHaveAttribute("data-select-improved3-plan", /^350\|0\.025\|10843\|11192\|8\d\./);
+  const go = b.getByRole("button", { name: "▶ Run the new try once on 350 fresh seeds (10843–11192)" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("New try at 300 prediction").selectOption("clear");
+  await go.click();
+  const v = b.locator("[data-select-improved3-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved3-verdict", "clear", { timeout: 200000 });
+  await expect(v).toHaveAttribute("data-only", "18/2");
+  await expect(v).toContainText("as you predicted");
+  await expect(v).toContainText("still failed by its own rule");
+});
+
+test("inside the h_FF = 7 cell of the original curve: the prior picks h_FF greedy on 24 of 130 towers, and the slow ones drive the turn", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const c = p.locator("[data-priorcv] [data-select-cell]");
+  await expect(c.getByLabel("Which curve's seeds")).toHaveValue("rule");
+  const go = c.getByRole("button", { name: "▶ Look inside the h_FF = 7 cell" });
+  await expect(go).toBeDisabled();
+  await c.getByLabel("Cell prediction").selectOption("some");
+  await go.click();
+  const r = c.locator('[data-select-cell-result="rule"]');
+  await expect(r).toHaveAttribute("data-outcome", "some", { timeout: 220000 });
+  await expect(r).toHaveAttribute("data-picks", "106/24/0");
+  await expect(r).toHaveAttribute("data-cell-counts", "9/3|4/4|2/5|1/5|1/5");
+  await expect(r).toHaveAttribute("data-prior-bands", "12|11|1");
+  await expect(r).toContainText("as you predicted");
+  await expect(r.locator("[data-cell-band]")).toHaveCount(3);
+});
+
+test("the three-way rule's block: its pilot from both curves' h_FF = 7 cells, a 6,050-seed plan, and a run that waits for a prediction", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const b = page.locator("[data-portfolio] [data-priorcv] [data-select-threeway]");
+  const plan = b.locator("[data-select-threeway-plan]");
+  await expect(plan).toHaveAttribute("data-select-threeway-plan", /^6050\|0\.025\|11593\|17642\|8\d(\.\d)?$/);
+  await expect(plan).toHaveAttribute("data-pilot", "14/3");
+  await expect(plan).toContainText("At 250 the same change would lose: 3 against 9");
+  const go = b.getByRole("button", { name: "▶ Run try 1 once on 6050 fresh seeds (11593–17642)" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("Three-way rule prediction").selectOption("clear");
+  await expect(go).toBeEnabled();
+});
+
+test("try 2 of the three-way rule and the budget-aware estimate: plans, and runs that wait for a prediction", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const b = page.locator("[data-portfolio] [data-priorcv] [data-select-threeway2]");
+  const plan = b.locator("[data-select-threeway-plan]");
+  await expect(plan).toHaveAttribute("data-select-threeway-plan", /^4300\|0\.025\|17643\|21942\|80\.4$/);
+  await expect(plan).toHaveAttribute("data-pilot", "15/2");
+  await expect(plan).toContainText("Try 1 passed at 350 (30 against 6)");
+  await expect(plan).toContainText("This spends the sequence.");
+  const go = b.getByRole("button", { name: "▶ Run try 2 once on 4300 fresh seeds (17643–21942)" });
+  await expect(go).toBeDisabled();
+  await b.getByLabel("Three-way rule try 2 prediction").selectOption("clear");
+  await expect(go).toBeEnabled();
+  const a = page.locator("[data-portfolio] [data-priorcv] [data-select-aware]");
+  const est = a.getByRole("button", { name: "▶ Estimate on seeds 21943–23942" });
+  await expect(est).toBeDisabled();
+  await a.getByLabel("Budget-aware rule prediction").selectOption("more");
+  await expect(est).toBeEnabled();
+  const c = page.locator("[data-portfolio] [data-priorcv] [data-select-threeway325]");
+  await expect(c.locator("[data-select-threeway-plan]")).toHaveAttribute("data-select-threeway-plan", /^8950\|0\.05\|23943\|32892\|80$/);
+  await expect(c.locator("[data-select-threeway-plan]")).toHaveAttribute("data-pilot", "11/3");
+  const run325 = c.getByRole("button", { name: "▶ Run once on 8950 fresh seeds (23943–32892)" });
+  await expect(run325).toBeDisabled();
+  await c.getByLabel("Three-way rule at 325 prediction").selectOption("direction");
+  await expect(run325).toBeEnabled();
+  const z = page.locator("[data-portfolio] [data-priorcv] [data-select-size]");
+  const look = z.getByRole("button", { name: "▶ Look on seeds 32893–33892" });
+  await expect(look).toBeDisabled();
+  await z.getByLabel("Tower-size look prediction").selectOption("larger");
+  await expect(look).toBeEnabled();
+  const n9 = page.locator("[data-portfolio] [data-priorcv] [data-select-size450]");
+  await expect(n9.locator("[data-select-size-plan]")).toHaveAttribute("data-select-size-plan", /^2400\|0\.05\|33893\|36292\|80\.6$/);
+  await expect(n9.locator("[data-select-size-plan]")).toHaveAttribute("data-raw", "900");
+  const run9 = n9.getByRole("button", { name: "▶ Run once on 2400 fresh seeds (33893–36292)" });
+  await expect(run9).toBeDisabled();
+  await n9.getByLabel("Nine-block test prediction").selectOption("clear");
+  await expect(run9).toBeEnabled();
+  const os = page.locator("[data-portfolio] [data-priorcv] [data-select-size-other]");
+  await expect(os.getByRole("button", { name: "▶ Look on 10-block towers" })).toBeDisabled();
+  await os.getByLabel("Other tower size").selectOption("7");
+  await os.getByLabel("Other-size look prediction").selectOption("never");
+  await expect(os.getByRole("button", { name: "▶ Look on 7-block towers" })).toBeEnabled();
+  const t10 = page.locator("[data-portfolio] [data-priorcv] [data-select-size10]");
+  await expect(t10.locator("[data-select-size-plan]")).toHaveAttribute("data-select-size-plan", /^2200\|0\.05\|39293\|41492\|8\d(\.\d)?$/);
+  await expect(t10.locator("[data-select-size-plan]")).toHaveAttribute("data-pilot", "15/3");
+  const run10 = t10.getByRole("button", { name: "▶ Run once on 2200 fresh seeds (39293–41492)" });
+  await expect(run10).toBeDisabled();
+  await t10.getByLabel("Ten-block test prediction").selectOption("clear");
+  await expect(run10).toBeEnabled();
+  const lt = page.locator("[data-portfolio] [data-priorcv] [data-select-lowtail]");
+  const runLt = lt.getByRole("button", { name: "▶ Look on seeds 41493–42492" });
+  await expect(runLt).toBeDisabled();
+  await lt.getByLabel("Low-end pilot prediction").selectOption("every");
+  await expect(runLt).toBeEnabled();
+  const t7 = page.locator("[data-portfolio] [data-priorcv] [data-select-lowtail7]");
+  await expect(t7.locator("[data-select-size-plan]")).toHaveAttribute("data-select-size-plan", /^1450\|0\.05\|42493\|43942\|8\d(\.\d)?$/);
+  await expect(t7.locator("[data-select-size-plan]")).toHaveAttribute("data-pilot", "17/2");
+  const run7 = t7.getByRole("button", { name: "▶ Run once on 1450 fresh seeds (42493–43942)" });
+  await expect(run7).toBeDisabled();
+  await t7.getByLabel("Low-end test prediction").selectOption("clear");
+  await expect(run7).toBeEnabled();
+  const bt = page.locator("[data-portfolio] [data-priorcv] [data-select-bottom]");
+  await expect(bt.getByRole("button", { name: "▶ Look on 10-block towers" })).toBeDisabled();
+  await bt.getByLabel("Bottom-fifth tower size").selectOption("8");
+  await bt.getByLabel("Bottom-fifth prediction").selectOption("loses");
+  await expect(bt.getByRole("button", { name: "▶ Look on 8-block towers" })).toBeEnabled();
+  const ft = page.locator("[data-portfolio] [data-priorcv] [data-select-fitted]");
+  await expect(ft.getByRole("button", { name: "▶ Fit and look on 10-block towers" })).toBeDisabled();
+  await ft.getByLabel("Fitted-set tower size").selectOption("9");
+  await ft.getByLabel("Fitted-set prediction").selectOption("even");
+  await expect(ft.getByRole("button", { name: "▶ Fit and look on 9-block towers" })).toBeEnabled();
+  const gr = page.locator("[data-portfolio] [data-priorcv] [data-select-growth]");
+  const runGr = gr.getByRole("button", { name: "▶ Fit on 180, 500, 1000 training seeds and look" });
+  await expect(runGr).toBeDisabled();
+  await gr.getByLabel("Training-size prediction").selectOption("later");
+  await expect(runGr).toBeEnabled();
+  await expect(gr).toContainText("44943–45442");
+  await gr.getByLabel("Rule under the fitted set").selectOption("fixed");
+  await expect(gr).toContainText("45443–45942");
+  await expect(gr).toContainText("keeping the rule and prior at their tested fit on seeds 1–180");
+  const wd = page.locator("[data-portfolio] [data-priorcv] [data-select-window]");
+  const runWd = wd.getByRole("button", { name: "▶ Score window 1" });
+  await expect(runWd).toBeDisabled();
+  await expect(wd).toContainText("45943–46442");
+  await wd.getByLabel("Window of fresh towers").selectOption("4");
+  await expect(wd).toContainText("47943–48442");
+  await wd.getByLabel("Window prediction").selectOption("win");
+  await expect(wd.getByRole("button", { name: "▶ Score window 5" })).toBeEnabled();
+  const gbd = page.locator("[data-portfolio] [data-priorcv] [data-select-bound]");
+  await expect(gbd.getByRole("button", { name: "▶ Find the bound" })).toBeDisabled();
+  await gbd.getByLabel("Bound prediction").selectOption("mid");
+  await gbd.getByRole("button", { name: "▶ Find the bound" }).click();
+  await expect(gbd.locator("[data-gap-bound]")).toHaveAttribute("data-gap-bound", /^0\.14\|/);
+  await expect(gbd).toContainText("As you predicted.");
+  await gbd.getByLabel("Pattern of gaps").selectOption("trend");
+  await expect(gbd.locator("[data-gap-bound]")).toHaveCount(0);
+  await gbd.getByLabel("Bound prediction").selectOption("large");
+  await gbd.getByRole("button", { name: "▶ Find the bound" }).click();
+  await expect(gbd.locator("[data-pattern-bounds]")).toHaveAttribute("data-pattern-bounds", "trend:0.24");
+  await expect(gbd).toContainText("as you predicted");
+  const pw = page.locator("[data-portfolio] [data-priorcv] [data-select-power]");
+  const runPw = pw.getByRole("button", { name: "▶ Simulate 1,000 sets" });
+  await expect(runPw).toBeDisabled();
+  await pw.getByLabel("True gap between the tests' shares").selectOption("0.2");
+  await pw.getByLabel("Power prediction").selectOption("mid");
+  await expect(runPw).toBeEnabled();
+  const hd = page.locator("[data-portfolio] [data-priorcv] [data-select-hetero]");
+  const runHd = hd.getByRole("button", { name: "▶ Test agreement" });
+  await expect(runHd).toBeDisabled();
+  await hd.getByLabel("Groups to compare").selectOption("planned");
+  await hd.getByLabel("Agreement prediction").selectOption("same");
+  await runHd.click();
+  await expect(hd.locator("[data-hetero-check]")).toHaveAttribute("data-hetero-check", "planned|0.689|same");
+  await expect(hd).toContainText("as you predicted");
+  await hd.getByLabel("Groups to compare").selectOption("own300");
+  await expect(hd.locator("[data-hetero-check]")).toHaveCount(0);
+  await runHd.click();
+  await expect(hd.locator("[data-hetero-check]")).toHaveAttribute("data-hetero-check", "own300|0.04|differ");
+  const od = page.locator("[data-portfolio] [data-priorcv] [data-select-order]");
+  const runOd = od.getByRole("button", { name: "▶ Replay in seed order" });
+  await expect(runOd).toBeDisabled();
+  await expect(od).toContainText("39293–41492");
+  await od.getByLabel("Planned test to replay").selectOption("lowtail7");
+  await expect(od).toContainText("42493–43942");
+  await od.getByLabel("Seed-order prediction").selectOption("none");
+  await expect(runOd).toBeEnabled();
+  const dl = page.locator("[data-portfolio] [data-priorcv] [data-select-defer]");
+  const runDl = dl.getByRole("button", { name: "▶ Look on seeds 36293–37292" });
+  await expect(runDl).toBeDisabled();
+  await dl.getByLabel("Wider deferral prediction").selectOption("wide");
+  await expect(runDl).toBeEnabled();
+});
+
+test("the study walkthrough: the story links to it, and it lays out ten decisions with every planned test and a Markdown download", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.locator("[data-select-story-study]").click();
+  await expect(page).toHaveURL(/\/meta-reasoning\/study$/);
+  const s = page.locator("[data-study-page]");
+  await expect(s).toHaveAttribute("data-study-page", "10|17|14");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("How the selection study was run");
+  await expect(s.locator("[data-study-decision]")).toHaveCount(10);
+  await expect(s.locator('[data-study-row="size10"]')).toHaveAttribute("data-counts", "25/6");
+  await expect(s.locator('[data-study-row="lowtail7"]')).toHaveAttribute("data-counts", "15/3");
+  await expect(s.locator('[data-study-row="size450"]')).toHaveAttribute("data-counts", "33/6");
+  await expect(s.locator('[data-study-row="threeway325"]')).toHaveAttribute("data-counts", "31/12");
+  await expect(s.locator("[data-alpha-chart]")).toHaveAttribute("data-alpha-chart", "11|55");
+  await expect(s.locator("[data-alpha-group]")).toHaveCount(11);
+  await expect(s.locator('[data-alpha-seg="improved2:0.025:fail"]')).toContainText("✗ 2.5%");
+  await expect(s.locator("[data-size-byff]")).toHaveAttribute("data-size-byff", "12|16|24|28|38|44");
+  await expect(s.locator('[data-size-byff-row="8"] td').nth(5)).toHaveText("6/13");
+  await expect(s.locator("[data-select-defer-result]")).toHaveAttribute("data-defer-counts", "10/5|9/4|10/4");
+  await expect(s.locator("[data-select-defer-result]")).toHaveAttribute("data-defer-n", "11600|11150|7950");
+  await expect(s.locator("[data-sizes-compared]")).toHaveAttribute("data-sizes-compared", "7:never|9:larger|10:larger");
+  await expect(s.locator('[data-sizes-row="450"] td').nth(3)).toHaveText("16/5");
+  await expect(s.locator("[data-next-test]")).toHaveCount(7);
+  await expect(s.locator("[data-ff-position]")).toHaveAttribute("data-ff-position", "7:33.3|8:18.6|9:8.8|10:4.4");
+  await expect(s.locator("[data-select-lowtail-result]")).toHaveAttribute("data-lowtail-counts", "19/6|17/2|16/2|13/2|9/1|8/1");
+  await expect(s.locator("[data-next-test]").first()).toHaveAttribute("data-next-test", "lowtail-300");
+  await expect(s.locator('[data-defer-kind="bottom"]')).toHaveAttribute("data-bottom-share", "7:0/0|8:0/26|9:9/12|10:21/6");
+  await expect(s.locator('[data-defer-kind="fitted"]')).toHaveAttribute("data-bottom-share", "7:1/0|8:1/1|9:0/0|10:7/3");
+  await expect(s.locator("[data-lowtail-split]")).toHaveAttribute("data-narrow", "4|0|no");
+  await expect(s.locator('[data-lowtail-split-row="6"] td').nth(3)).toHaveText("13/2");
+  await expect(s.locator('[data-defer-kind="bottom"] [data-bottom-row="8-bottom"] td').nth(4)).toHaveText("0 / 26");
+  await expect(s.locator("[data-growth]").first()).toHaveAttribute("data-growth-300", "2/6|3/4|2/13");
+  await expect(s.locator("[data-growth]").first()).toHaveAttribute("data-growth-verdict", "never");
+  await expect(s.locator('[data-growth-row="500-fitted"]').first()).toContainText("always gc");
+  await expect(s.locator("[data-study-fixed] [data-growth]")).toHaveAttribute("data-growth-verdict", "mixed");
+  await expect(s.locator("[data-study-fixed] [data-growth]")).toHaveAttribute("data-growth", "180:6–8|500:4, 7–8|1000:4–7");
+  await expect(s.locator("[data-study-ledger] [data-seed-ledger]")).toHaveAttribute("data-seed-ledger", "33|0");
+  await expect(s.locator("[data-study-ledger] [data-ledger-verdict]")).toHaveAttribute("data-ledger-verdict", "fresh");
+  await expect(s.locator("[data-lowend-split]")).toHaveAttribute("data-lowend-n", "14600|no");
+  await expect(s.locator("[data-windows]")).toHaveAttribute("data-windows-pooled", "19/19,28/10,36/8|36/65,61/53,75/38");
+  await expect(s.locator("[data-study-toc]")).toHaveAttribute("data-study-toc", "18");
+  await expect(s.locator("[data-study-glossary]")).toHaveAttribute("data-study-glossary", "9");
+  await s.locator('[data-glossary-term="runs"]').getByRole("link", { name: "Wins and losses in seed order" }).click();
+  await expect(page.locator("#runs")).toBeInViewport();
+  await expect(s.locator("[data-window-hetero]")).toHaveAttribute("data-window-hetero-held", "0");
+  await expect(s.locator("[data-planned-agree]")).toHaveAttribute("data-planned-agree", "3.15|0.69");
+  await expect(s.locator("[data-agree-power]")).toHaveAttribute("data-agree-power", "0:45/1000|0.1:193/1000|0.2:736/1000|0.3:996/1000");
+  await expect(s.locator("[data-gap-bound]")).toHaveAttribute("data-gap-bound", /^0\.14\|/);
+  await expect(s.locator("[data-pattern-bounds]")).toHaveAttribute("data-pattern-bounds", "split:0.14|oneOff:0.26|trend:0.24");
+  await expect(s.locator("[data-window-intervals]")).toHaveAttribute("data-window-intervals", "own300:half|own400:above|own500:above|fitted300:below|fitted400:half|fitted500:above");
+  await s.locator("[data-study-toc]").getByRole("link", { name: "Seed ledger" }).click();
+  await expect(page).toHaveURL(/#ledger$/);
+  await expect(page.locator("#ledger")).toBeInViewport();
+  await expect(s.locator("[data-study-ledger] [data-runs]")).toHaveAttribute("data-runs-verdict", "none");
+  await expect(s.locator('[data-runs-row="threeway325"] td').nth(2)).toContainText("21");
+  await s.locator("[data-study-ledger] summary").click();
+  await expect(s.locator('[data-ledger-row="size10"] td').first()).toHaveText("39293–41492");
+  await expect(s.locator("[data-study-sizes] [data-sizes-summary]")).toHaveAttribute("data-sizes-summary", "7:15/3|8:31/12,30/6,19/3|9:33/6|10:25/6");
+  await expect(s.locator("[data-study-sizes] [data-sizes-summary]")).toHaveAttribute("data-summary-worse", "3|3");
+  const [md] = await Promise.all([page.waitForEvent("download"), s.locator("[data-study-md]").click()]);
+  expect(md.suggestedFilename()).toBe("selection-study.md");
+  const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(mdText).toContain("## 7. One rule for every budget, and its gap at 325");
+  await expect(s.locator('[data-study-row="improved2"]')).toHaveAttribute("data-verdict", "fails");
+  await expect(s.locator('[data-study-row="threeway2"]')).toHaveAttribute("data-counts", "19/3");
+  await expect(s.locator('[data-aware-row="350"]')).toHaveAttribute("data-counts", "107/7|109/19|12/2");
+  await s.getByRole("link", { name: "← Rerun any of these in the Meta-Reasoning Lab" }).click();
+  await expect(page).toHaveURL(/\/meta-reasoning#experiment$/);
+});
+
+test("try 2 of the second budget: the improved rule at budget 350 on seeds 11193–11592", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-improved4]");
+  await expect(b.locator("[data-select-improved4-plan]")).toHaveAttribute("data-select-improved4-plan", /^400\|0\.025\|11193\|11592\|8\d(\.\d)?$/);
+  await b.getByLabel("Try at 350 prediction").selectOption("clear");
+  await b.getByRole("button", { name: "▶ Run try 2 once on 400 fresh seeds (11193–11592)" }).click();
+  const v = b.locator("[data-select-improved4-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved4-verdict", "clear", { timeout: 200000 });
+  await expect(v).toHaveAttribute("data-only", "18/2");
+  await expect(v).toHaveAttribute("data-holm", "0.0008|0.0008");
+  await expect(v).toContainText("as you predicted");
+});
+
+test("the improved rule: its pilot against the prior on try 3's seeds, then try 1 of a new budget on seeds 7313–7572", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-improved]");
+  await expect(b.locator("[data-select-improved-plan]")).toHaveAttribute("data-select-improved-plan", /^260\|0\.025\|7313\|7572\|8\d\./);
+  await b.getByRole("button", { name: "▶ Pilot the improved rule against the prior on seeds 5193–6312 (exploratory)" }).click();
+  await expect(b.locator("[data-select-improved-pilot]")).toHaveAttribute("data-select-improved-pilot", "67/6", { timeout: 180000 });
+  await b.getByLabel("Improved rule prediction").selectOption("clear");
+  await b.getByRole("button", { name: "▶ Run try 1 once on 260 fresh seeds (7313–7572)" }).click();
+  const v = b.locator("[data-select-improved-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved-verdict", "clear", { timeout: 100000 });
+  await expect(v).toHaveAttribute("data-only", "18/0");
+  await expect(v).toContainText("as you predicted");
+});
+
+test("the improved rule's try 2 at budget 300: its pilot on the curve's seeds, then one run on seeds 7573–7842 that misses its share", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-improved2]");
+  await expect(b.locator("[data-select-improved2-plan]")).toHaveAttribute("data-select-improved2-plan", /^270\|0\.025\|7573\|7842\|8\d\./);
+  await b.getByRole("button", { name: "▶ Pilot the improved rule at 300 on seeds 6313–7312 (exploratory)" }).click();
+  await expect(b.locator("[data-select-improved2-pilot]")).toHaveAttribute("data-select-improved2-pilot", "56/4", { timeout: 180000 });
+  await b.getByLabel("Improved rule try 2 prediction").selectOption("direction");
+  await b.getByRole("button", { name: "▶ Run try 2 once on 270 fresh seeds (7573–7842)" }).click();
+  const v = b.locator("[data-select-improved2-verdict]");
+  await expect(v).toHaveAttribute("data-select-improved2-verdict", "direction", { timeout: 100000 });
+  await expect(v).toHaveAttribute("data-only", "11/3");
+  await expect(v).toHaveAttribute("data-holm", "0|0.0574");
+  await expect(v).toContainText("as you predicted");
+});
+
+test("the improved rule's share at 250 estimated on 2,000 fresh seeds", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  const p = page.locator("[data-portfolio]");
+  await p.getByLabel("Budget unit").selectOption("work");
+  const b = p.locator("[data-priorcv] [data-select-estimate]");
+  await b.getByLabel("Estimate prediction").selectOption("high");
+  await b.getByRole("button", { name: "▶ Estimate the share on 2000 fresh seeds" }).click();
+  const r = b.locator("[data-select-estimate-result]");
+  await expect(r).toHaveAttribute("data-outcome", "high", { timeout: 280000 });
+  await expect(r).toHaveAttribute("data-only", "108/8");
+  await expect(r).toHaveAttribute("data-ci", "0.931|0.87|0.965");
+  await expect(r).toContainText("as you predicted");
+});
+
+test("the study summary in Chinese downloads with Chinese headings and saves into the notebook", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Switch to Chinese" }).click();
+  const btn = page.locator("[data-select-study-md]");
+  await expect(btn).toHaveAttribute("data-lang", "zh");
+  const [dl] = await Promise.all([page.waitForEvent("download"), btn.click()]);
+  expect(dl.suggestedFilename()).toBe("selection-study.zh.md");
+  const text = await (await dl.createReadStream()).toArray().then((x) => Buffer.concat(x).toString("utf8"));
+  expect(text).toContain("# 选择研究");
+  expect(text).toContain("## 探索性观察，单独列出");
+  await page.locator("[data-select-study-block]").getByRole("button", { name: "✎ 把摘要保存到笔记本" }).click();
+  await page.goto("/notebook");
+  await expect(page.getByText("选择研究摘要").first()).toBeVisible();
+});
+
 test("the early-stopping estimate checked at nine true shares", async ({ page }) => {
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
@@ -965,7 +1430,18 @@ test("the rule's whole story lists every test in order and links each to its blo
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const st = page.locator("[data-portfolio] [data-priorcv] [data-select-story]");
   const steps = st.locator("[data-select-story-step]");
-  await expect(steps).toHaveCount(12);
+  await expect(steps).toHaveCount(23);
+  await expect(steps.nth(22)).toHaveAttribute("data-numbers", "15 / 3 · p = 0.008");
+  await expect(steps.nth(20)).toHaveAttribute("data-numbers", "33 / 6 · p < 0.001");
+  await expect(steps.nth(21)).toHaveAttribute("data-numbers", "25 / 6 · p < 0.001");
+  await expect(steps.nth(19)).toHaveAttribute("data-numbers", "31 / 12 · p = 0.005");
+  await expect(steps.nth(18)).toHaveAttribute("data-numbers", "19 / 3 · p < 0.001");
+  await expect(steps.nth(17)).toHaveAttribute("data-numbers", "30 / 6 · p < 0.001");
+  await expect(steps.nth(16)).toHaveAttribute("data-numbers", "18 / 2 · p < 0.001");
+  await expect(steps.nth(15)).toHaveAttribute("data-numbers", "18 / 2 · p < 0.001");
+  await expect(steps.nth(14)).toHaveAttribute("data-numbers", "11 / 3 · p = 0.057");
+  await expect(steps.nth(13)).toHaveAttribute("data-numbers", "18 / 0 · p < 0.001");
+  await expect(steps.nth(12)).toHaveAttribute("data-numbers", "30 / 7 · p < 0.001");
   await expect(steps.nth(11)).toHaveAttribute("data-numbers", "85 / 32 · p < 0.001");
   await expect(steps.nth(10)).toHaveAttribute("data-numbers", "48 / 21 · p = 0.002");
   await expect(steps.nth(6)).toHaveAttribute("data-numbers", "16 / 6 · p = 0.052");
@@ -1616,10 +2092,10 @@ test("the notebook's registered reports: Holm's correction across two locked sig
   expect((await dl).suggestedFilename()).toBe("reasoning-lab-registered-reports.md");
 });
 
-test("the Exam Lab's research-methods topic: seventeen checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
+test("the Exam Lab's research-methods topic: forty-two checked questions on power, peeking, Holm and the winner's curse", async ({ page }) => {
   await page.goto("/exam?topic=meta-reasoning");
   await expect(page.getByLabel("Topic", { exact: true })).toHaveValue("meta-reasoning");
-  await expect(page.locator("fieldset")).toHaveCount(17);
+  await expect(page.locator("fieldset")).toHaveCount(42);
   const sign = page.locator("fieldset", { hasText: "two-sided sign-test p-value" });
   await sign.getByLabel("Numeric answer").fill("0.125");
   await sign.getByRole("button", { name: "Check answer" }).click();
@@ -1629,6 +2105,55 @@ test("the Exam Lab's research-methods topic: seventeen checked questions on powe
   await holm.getByRole("button", { name: "Check answer" }).click();
   await expect(holm).toContainText("Incorrect.");
   await expect(holm).toContainText("0.05 / 3");
+  await expect(page.locator("[data-question-source]")).toHaveCount(0);
+  await page.getByLabel("Walkthrough section").selectOption("windows");
+  await expect(page.locator("fieldset")).toHaveCount(2);
+  await expect(page.locator('[data-exam-section-link="windows"]')).toHaveAttribute("href", "/meta-reasoning/study#windows");
+  await page.getByLabel("Walkthrough section").selectOption("none");
+  await expect(page.locator("fieldset")).toHaveCount(17);
+  await expect(page.locator("[data-exam-section-link]")).toHaveCount(0);
+  await page.getByLabel("Walkthrough section").selectOption("all");
+  await expect(page.locator("fieldset")).toHaveCount(42);
+  const large = page.locator("fieldset", { hasText: "What does p = 0.69 support?" });
+  await large.getByRole("button", { name: /probably do not differ by as much as 0\.3/ }).click();
+  await large.getByRole("button", { name: "Check answer" }).click();
+  await expect(large).toContainText("Correct.");
+  await expect(sign.locator("[data-question-source]")).toHaveCount(0);
+  await large.locator('[data-question-source="meta-reasoning-35"]').click();
+  await expect(page).toHaveURL(/\/meta-reasoning\/study#agree-power$/);
+  await expect(page.locator("#agree-power")).toBeInViewport();
+  await expect(page.locator("[data-study-practice]")).toHaveCount(22);
+  await expect(page.locator("[data-study-missed]")).toHaveAttribute("data-study-missed", "0");
+  // the question answered above is the agreement-power section's only one
+  const score = page.locator('[data-study-practice="agree-power"] + [data-study-practice-score]');
+  await expect(score).toHaveAttribute("data-study-practice-score", "1/1/1");
+  await expect(score).toHaveText("your latest answers: 1 of 1 right");
+  await expect(page.locator('[data-study-practice="windows"] + [data-study-practice-score]')).toHaveText("not tried yet");
+  const practice = page.locator('[data-study-practice="windows"]');
+  await expect(practice).toHaveAttribute("href", "/exam?topic=meta-reasoning&section=windows");
+  await expect(practice).toHaveText("Practise this section (2 questions) →");
+  await practice.click();
+  await expect(page).toHaveURL(/\/exam\?topic=meta-reasoning&section=windows$/);
+  await expect(page.getByLabel("Walkthrough section")).toHaveValue("windows");
+  await expect(page.locator("fieldset")).toHaveCount(2);
+  // one study question answered is not yet the research path's study step
+  await page.goto("/knowledge-map#paths");
+  await page.getByRole("button", { name: /Research track: should the agent rethink its strategy\?/ }).click();
+  await expect(page.locator('[data-step="meta-study"]')).toHaveAttribute("data-done", "0");
+  // a wrong answer on a study question shows up in the section menu and in the walkthrough's review link
+  await page.goto("/exam?topic=meta-reasoning&section=windows");
+  const windows = page.locator("fieldset", { hasText: "six disjoint windows" });
+  await windows.getByRole("button", { name: "That the rule must have been fitted badly on that window" }).click();
+  await windows.getByRole("button", { name: "Check answer" }).click();
+  await expect(windows).toContainText("Incorrect.");
+  await expect(page.locator('select[aria-label="Walkthrough section"] option[value="windows"]')).toHaveText("Six windows of fresh towers (2; 0 right)");
+  await page.goto("/meta-reasoning/study");
+  await expect(page.locator("[data-study-missed]")).toHaveAttribute("data-study-missed", "1");
+  await page.getByRole("link", { name: "Review the 1 study question you missed →" }).click();
+  await expect(page).toHaveURL(/\/exam\?topic=meta-reasoning&section=missed$/);
+  await expect(page.getByLabel("Walkthrough section")).toHaveValue("missed");
+  await expect(page.locator("fieldset")).toHaveCount(1);
+  await expect(page.locator("fieldset")).toContainText("six disjoint windows");
 });
 
 test("the per-family CDCL pick on the robot with 4 balls: a pilot sets the sample size, then one pre-registered test", async ({ page }) => {
@@ -2015,15 +2540,35 @@ test("the findings record lists every portfolio experiment, filters by verdict a
   await page.goto("/meta-reasoning");
   await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
   const f = page.locator("[data-findings]");
-  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "30|6|9|11|4");
-  await expect(f.locator("[data-finding]")).toHaveCount(30);
-  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "56|12|2.80|4");
+  await expect(f.locator("[data-findings-counts]")).toHaveAttribute("data-findings-counts", "41|16|10|11|4");
+  await expect(f.locator("[data-finding]")).toHaveCount(41);
+  await expect(f.locator("[data-findings-chance]")).toHaveAttribute("data-findings-chance", "67|22|3.35|13");
   await f.getByLabel("Findings filter").selectOption("gain");
-  await expect(f.locator("[data-finding]")).toHaveCount(15);
+  await expect(f.locator("[data-finding]")).toHaveCount(26);
   await f.getByLabel("Findings filter").selectOption("rest");
   await expect(f.locator("[data-finding]")).toHaveCount(15);
   await f.locator('[data-finding="regime"]').getByRole("button", { name: "go to block" }).click();
   await expect(page.locator("[data-regime]").first()).toBeInViewport();
+  // the pre-registered tests alone, with their plans and both corrections
+  await f.getByLabel("Findings filter").selectOption("prereg");
+  const pre = f.locator("[data-findings-prereg]");
+  await expect(pre).toHaveAttribute("data-findings-prereg", "17|14|13");
+  await expect(pre.locator("[data-prereg-row]")).toHaveCount(17);
+  await expect(f.locator("[data-finding]").first()).toBeHidden();
+  await expect(pre.locator('[data-prereg-row="improved2"]')).toHaveAttribute("data-own", "fail");
+  await expect(pre.locator('[data-prereg-row="powered"]')).toHaveAttribute("data-holm", "fail");
+  await expect(pre).toHaveAttribute("data-within", "14");
+  await expect(pre.locator('[data-prereg-row="improved2"]')).toHaveAttribute("data-within", "fail");
+  const [md] = await Promise.all([page.waitForEvent("download"), pre.locator("[data-prereg-md]").click()]);
+  expect(md.suggestedFilename()).toBe("preregistered-tests.md");
+  const mdText = await (await md.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(mdText).toContain("14 pass their own rule; 14 pass within their sequence; 13 survive Holm over all tests.");
+  const [csv] = await Promise.all([page.waitForEvent("download"), pre.locator("[data-prereg-csv]").click()]);
+  expect(csv.suggestedFilename()).toBe("preregistered-tests.csv");
+  const csvText = await (await csv.createReadStream()).toArray().then((b) => Buffer.concat(b).toString("utf8"));
+  expect(csvText.trim().split("\n")).toHaveLength(18);
+  await pre.getByRole("button", { name: "go to block: improved rule at 350" }).click();
+  await expect(page.locator("[data-select-improved4]").first()).toBeInViewport();
 });
 
 test("the planning lab's findings record covers CDCL settings and shrink rules and jumps to a block", async ({ page }) => {
@@ -2255,4 +2800,2573 @@ test("the planning lab's SVG charts fit a phone screen and keep their lines apar
   expect(ticks.length).toBeLessThan(7);
   for (let i = 1; i < ticks.length; i++) expect(ticks[i][0]).toBeGreaterThan(ticks[i - 1][1]);
   for (const t of ticks) expect(t[2]).toBeGreaterThanOrEqual(12.5);
+});
+
+test("the walkthrough page prints without the site chrome, with the ledger's full table and the light palette", async ({ page }) => {
+  await page.goto("/meta-reasoning/study");
+  await expect(page.locator("[data-study-page]")).toBeVisible();
+  await expect(page.locator("[data-ledger-print]")).toBeHidden();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("header").first()).toBeHidden();
+  await expect(page.locator("aside").first()).toBeHidden();
+  await expect(page.locator("[data-study-toc]")).toBeHidden();
+  await expect(page.locator("[data-study-md]").first()).toBeHidden();
+  await expect(page.locator("[data-ledger-print]")).toBeVisible();
+  await expect(page.locator('[data-ledger-table="print"] tbody tr')).toHaveCount(33);
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bg).toBe("rgb(255, 255, 255)");
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.locator("[data-study-toc]")).toBeVisible();
+});
+
+test("the selection study on one page: the planned tests, the checks, and a link back to the walkthrough", async ({ page }) => {
+  await page.goto("/meta-reasoning/study");
+  await page.locator("[data-study-summary-link]").click();
+  await expect(page).toHaveURL(/\/meta-reasoning\/study\/summary$/);
+  const s = page.locator("[data-study-summary]");
+  await expect(s).toHaveAttribute("data-study-summary", "17|14|33|0");
+  await expect(s.locator("[data-summary-row]")).toHaveCount(17);
+  await expect(s.locator("[data-summary-alpha]")).toHaveAttribute("data-summary-alpha", "55|12|16");
+  await expect(s.locator("[data-summary-checks]")).toHaveAttribute("data-summary-checks", "0.6|0.69|0.14");
+  await expect(s.locator("[data-summary-glossary]")).toHaveAttribute("data-summary-glossary", "9");
+  await expect(s.locator("[data-summary-term]")).toHaveCount(9);
+  const dl = page.waitForEvent("download");
+  await page.locator("[data-summary-md]").click();
+  expect((await dl).suggestedFilename()).toBe("selection-study-summary.md");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("[data-summary-print]")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("link", { name: "The full walkthrough →" }).click();
+  await expect(page.locator("[data-study-page]")).toBeVisible();
+});
+
+test("the cliff walk compares SARSA with Q-learning after a prediction", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Cliff: SARSA vs Q-learning" }).click();
+  const cliff = page.locator("[data-cliff]");
+  await expect(cliff).toHaveAttribute("data-cliff", "q:-27.3|90|9;sarsa:-17.3|31|13");
+  await expect(cliff.locator("[data-cliff-results]")).toHaveCount(0);
+  await cliff.getByRole("button", { name: "SARSA", exact: true }).click();
+  await cliff.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(cliff.getByText(/^Correct\./)).toBeVisible();
+  const res = cliff.locator("[data-cliff-results]");
+  await expect(res.getByRole("img", { name: "Q-learning's greedy path: 9 steps, along the edge" })).toBeVisible();
+  await expect(res.getByRole("img", { name: "SARSA's greedy path: 13 steps, away from the edge" })).toBeVisible();
+  await expect(res.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Reward per episode while exploring");
+  const rows = res.locator("[data-cliff-table] tbody tr");
+  await expect(rows.nth(0)).toHaveText(/Q-learning\s*-27\.3\s*90\s*9 steps/);
+  await expect(rows.nth(1)).toHaveText(/SARSA\s*-17\.3\s*31\s*13 steps/);
+  await expect(rows.nth(2)).toHaveText(/Expected SARSA\s*-20\.5\s*29\s*11 steps/);
+
+  // the sweep over ε marks the best method per row
+  const sweep = cliff.locator("[data-cliff-sweep]");
+  await expect(sweep).toHaveAttribute("data-cliff-sweep", "-9.0|-9.0|-9.0;-16.2|-15.6|-14.3;-27.3|-17.3|-20.5;-39.7|-36.7|-20.5");
+  await expect(sweep.locator('[data-cliff-sweep-row="0.2"] td').nth(3)).toHaveText("-20.5 ★");
+
+  // another ε reruns all three; ε falling to 0 explains why SARSA keeps its long path
+  await cliff.getByLabel("Exploration ε").selectOption("0");
+  await expect(res).toHaveAttribute("data-cliff-results", "0|0");
+  await expect(rows.nth(0)).toHaveText(/Q-learning\s*-9\.0\s*7\s*9 steps/);
+  await cliff.getByLabel("Exploration ε").selectOption("0.1");
+  await cliff.getByLabel("ε falls to 0 over the episodes").check();
+  await expect(res).toHaveAttribute("data-cliff-results", "0.1|1");
+  await expect(rows.nth(1)).toHaveText(/SARSA\s*-13\.2\s*25\s*13 steps/);
+  await expect(res.locator("[data-cliff-decay-note]")).toContainText("SARSA's greedy path is still 13 steps after 500 episodes");
+
+  // the value grids: Q-learning's values along the edge count the steps left
+  await cliff.getByLabel("ε falls to 0 over the episodes").uncheck();
+  await res.getByRole("button", { name: "Values max Q(s, a)" }).click();
+  await expect(res.getByRole("button", { name: "Values max Q(s, a)" })).toHaveAttribute("aria-pressed", "true");
+  const values = res.locator("[data-cliff-valueview]");
+  await expect(values.getByRole("img", { name: "Q-learning: the best action value in each cell" })).toHaveAttribute("data-cliff-values", "-8,-7,-6,-5,-4,-3,-2,-1");
+  await expect(values.getByRole("img", { name: "SARSA: the best action value in each cell", exact: true })).toBeVisible();
+
+  // the replay steps through the last training episode, update by update
+  const replay = res.locator("[data-cliff-replay]");
+  await expect(replay).toHaveAttribute("data-cliff-replay", /^q\|1\|\d+$/);
+  await replay.getByRole("button", { name: "SARSA", exact: true }).click();
+  await expect(replay).toHaveAttribute("data-cliff-replay", /^sarsa\|1\|\d+$/);
+  await replay.getByRole("button", { name: "Next update ▶" }).click();
+  await expect(replay).toHaveAttribute("data-cliff-replay", /^sarsa\|2\|\d+$/);
+  const total = Number((await replay.getAttribute("data-cliff-replay"))!.split("|")[2]);
+  await replay.getByLabel("Update number").fill(String(total));
+  await expect(replay.getByText("(terminal: r alone)")).toBeVisible();
+
+  // n-step SARSA, behind its own prediction
+  const ns = cliff.locator("[data-cliff-nstep]");
+  await expect(ns.locator("[data-cliff-nstep-table]")).toHaveCount(0);
+  await ns.getByRole("button", { name: "n = 2", exact: true }).click();
+  await ns.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ns.getByText(/^Correct\./)).toBeVisible();
+  await expect(ns.locator("[data-cliff-nstep-table]")).toHaveAttribute("data-cliff-nstep-table", "1:-55.0|-17.3|31;2:-46.3|-21.9|38;4:-60.9|-41.4|51;8:-106.8|-20.8|52");
+});
+
+test("SARSA(λ) on the cliff: traces speed learning, and accumulating traces with a large step size collapse", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Cliff: SARSA vs Q-learning" }).click();
+  const cliff = page.locator("[data-cliff]");
+  await cliff.getByRole("button", { name: "SARSA", exact: true }).click();
+  await cliff.getByRole("button", { name: "Commit & reveal" }).click();
+  const lam = cliff.locator("[data-cliff-lambda]");
+  await expect(lam.locator("[data-cliff-lambda-table]")).toHaveCount(0);
+  await lam.getByRole("button", { name: "It keeps falling off the cliff and rarely learns a route" }).click();
+  await lam.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lam.getByText(/^Correct\./)).toBeVisible();
+  const table = lam.locator("[data-cliff-lambda-table]");
+  await expect(table).toHaveAttribute("data-cliff-lambda-table", "0:46.5|10|-56.0|-20.0|35.9;0.5:36|10|-51.7|-20.0|30.4;0.8:34|10|-51.5|-19.1|31.3;0.9:31|10|-55.3|-25.0|37.8;0.95:34.5|10|-57.5|-26.9|47.3");
+  await expect(lam.locator("[data-cliff-lambda-note]")).toContainText("Fastest here: λ = 0.9 (median episode 31, against 46.5 for one-step SARSA)");
+  await expect(lam.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Reward per episode while learning, by λ");
+  await lam.getByLabel("Traces").selectOption("accumulating");
+  await expect(table).toHaveAttribute("data-cliff-lambda-table", /;0\.95:never\|2\|-96\.6\|-96\.4\|456\.7$/);
+  await lam.getByLabel("Step size α").selectOption("0.2");
+  await expect(table).toHaveAttribute("data-cliff-lambda-table", /^0:78\.5\|10\|.*;0\.95:51\.5\|10\|-79\.7\|-24\.9\|65\.0$/);
+});
+
+test("the maximisation-bias example compares Q-learning with Double Q-learning after a prediction", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Maximisation bias: Double Q-learning" }).click();
+  const mb = page.locator("[data-maxbias]");
+  await expect(mb).toHaveAttribute("data-maxbias", "94.7%|51.1%");
+  await expect(mb.locator("[data-maxbias-results]")).toHaveCount(0);
+  await mb.getByRole("button", { name: "Most of the time" }).click();
+  await mb.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(mb.getByText(/^Correct\./)).toBeVisible();
+  await expect(mb.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Share of runs going left from A");
+  await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", "94.7%|12.2%|-0.026;51.1%|7.1%|-0.039");
+
+  // with 50 actions at B the bias is stronger still
+  await mb.getByLabel("Actions at B").selectOption("50");
+  await expect(mb.locator("[data-maxbias-results]")).toHaveAttribute("data-maxbias-results", "50");
+  await expect(mb.locator("[data-maxbias-table]")).toHaveAttribute("data-maxbias-table", /^97\.1%\|8\d\.\d%\|[-\d.]+;51\.1%\|/);
+});
+
+test("the bandit lab runs Thompson sampling beside UCB1 and shows its posteriors", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const th = page.locator("[data-thompson]");
+  await th.getByRole("button", { name: "No, slightly more" }).click();
+  await th.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(th.getByText(/^Correct\./)).toBeVisible();
+  await expect(th.locator("[data-thompson-regret]")).toHaveAttribute("data-thompson-regret", "42.8|93.7|112.6|104.2");
+  const post = th.locator("[data-thompson-post]");
+  await expect(post).toHaveAttribute("data-thompson-post", /^-?\d+\.\d\d±\d\.\d\d(\|-?\d+\.\d\d±\d\.\d\d){3}$/);
+  // the best arm (μ = 0.9) has been pulled most, so its posterior is the narrowest
+  const sds = ((await post.getAttribute("data-thompson-post")) ?? "").split("|").map((x) => Number(x.split("±")[1]));
+  expect(Math.min(...sds)).toBe(sds[2]);
+  await expect(th.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Thompson sampling's posteriors");
+});
+
+test("the Search Lab runs beam search at several widths and compares it with A*", async ({ page }) => {
+  await page.goto("/search");
+  const bs = page.locator("[data-beam]");
+  await bs.getByRole("button", { name: "No, sometimes it finds a dearer path" }).click();
+  await bs.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(bs.getByText(/^Correct\./)).toBeVisible();
+  await expect(bs.locator("[data-beam-run]")).toHaveAttribute("data-beam-run", /^49\|\d+\|\d+$/);
+  await bs.getByLabel("beam width k").selectOption("8");
+  await expect(bs.locator("[data-beam-run]")).toHaveAttribute("data-beam-run", /^23\|\d+\|\d+$/);
+  await bs.getByRole("combobox", { name: "Grid" }).selectOption("maze");
+  await bs.getByLabel("beam width k").selectOption("1");
+  await expect(bs.locator("[data-beam-run]")).toHaveAttribute("data-beam-run", "none|27");
+  await expect(bs.locator("[data-beam-run]")).toContainText("no path found after expanding 27 nodes");
+  await expect(bs.locator("[data-beam-table]")).toHaveAttribute("data-beam-table", "x,37,27,25,25|23,23,23,23,49|33,47,23,23,23|17,17,17,17,17");
+});
+
+test("the Search Lab sweeps weighted A* over w and keeps every cost within w times the optimum", async ({ page }) => {
+  await page.goto("/search");
+  const wa = page.locator("[data-wastar]");
+  await wa.getByRole("button", { name: "Far fewer nodes, but a path more than twice as expensive" }).click();
+  await wa.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(wa.getByText(/^Correct\./)).toBeVisible();
+  await expect(wa.locator("[data-wastar-table]")).toHaveAttribute("data-wastar-table", "1:93/23|1.25:47/23|1.5:48/23|2:44/23|3:51/23|5:17/49|g:17/49");
+  await expect(wa.locator("[data-wastar-table]")).toContainText("5 × 23 = 115");
+  await wa.getByLabel("Grid").selectOption("maze");
+  await expect(wa.locator("[data-wastar-table]")).toHaveAttribute("data-wastar-table", "1:102/25|1.25:75/25|1.5:81/25|2:69/29|3:69/29|5:69/29|g:63/33");
+  await expect(wa.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Weighted A* against plain A*");
+});
+
+test("the Intelligent Agent Lab compares the four architectures on 30 seeded grids and against slip probability", async ({ page }) => {
+  await page.goto("/agents");
+  const lab = page.locator("[data-agent-batchlab]");
+  await lab.getByRole("button", { name: "Fewer than a third" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).nth(0).click();
+  await expect(lab.getByText(/^Correct\. Fewer than a third/)).toBeVisible();
+  await expect(lab.locator("[data-agent-batch]")).toHaveAttribute("data-agent-batch", "17/-44.6,25/-37.8,30/-16.3,30/-10.7|8/-77.2,24/-66.2,30/-40.7,30/-24.9|18/-61.8,24/-55.1,30/-20.2,30/-15.8|11/-89.9,23/-76.5,30/-50.4,30/-41.4", { timeout: 20000 });
+  await lab.getByRole("button", { name: "The goal-based agent" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).nth(1).click();
+  await expect(lab.getByText(/^Correct\. The goal-based agent/)).toBeVisible();
+  await expect(lab.locator("[data-agent-slip]")).toHaveAttribute("data-agent-slip", "8,24,30,30|8,23,30,30|11,23,30,30|9,16,30,30|9,19,27,26", { timeout: 20000 });
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Mean reward against slip probability");
+});
+
+test("the Intelligent Agent Lab localises a robot with a histogram filter: a belief state over the corridor", async ({ page }) => {
+  await page.goto("/agents");
+  const lo = page.locator("[data-localize]");
+  await expect(lo.locator("[data-localize-step]")).toHaveCount(0);
+  await lo.getByRole("button", { name: "about 0.190" }).click();
+  await lo.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lo.getByText(/^Correct\./)).toBeVisible();
+  const step = lo.locator("[data-localize-step]");
+  await expect(step).toHaveAttribute("data-localize-step", "1|7|.|1+2+4+5+7+8+9+10+12|0.10");
+  await expect(step).toContainText("9 cells tie as most likely");
+  await lo.getByRole("slider", { name: "step t", exact: true }).fill("15");
+  await expect(step).toHaveAttribute("data-localize-step", "15|10|D|11|0.70");
+  await expect(step).toContainText("Its most likely cell is 11, with belief 0.70, the right one");
+  await lo.getByLabel("Run (seed)").selectOption("3");
+  await lo.getByRole("slider", { name: "step t", exact: true }).fill("20");
+  await expect(step).toHaveAttribute("data-localize-step", "20|2|D|3|0.87");
+  await expect(lo.locator("[data-localize-bars]")).toHaveCount(2);
+  await expect(lo.locator("[data-localize-accuracy]")).toHaveAttribute("data-localize-accuracy", "0.145|0.405|0.765");
+  await expect(lo.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("How often the most likely cell is the true one");
+});
+
+test("the Constraint Satisfaction Lab compares hill climbing, min-conflicts and simulated annealing on n-queens", async ({ page }) => {
+  await page.goto("/constraints");
+  const ls = page.locator("[data-local]");
+  await ls.getByRole("button", { name: "Only a few (under 6)" }).click();
+  await ls.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ls.getByText(/^Correct\./)).toBeVisible();
+  await expect(ls.locator("[data-local-runs]")).toHaveAttribute("data-local-runs", /^stuck\|(\d+|no)\|164$/);
+  await expect(ls.locator("[data-local-runs]")).toContainText("stuck at a local minimum after 3 steps, 2 attacking pairs");
+  await expect(ls.locator("[data-anneal-trace]")).toHaveAttribute("data-anneal-trace", /^2:0\|0:1\|0:1\|-1:1\|0:1\|-3:1/);
+  await expect(ls.locator("[data-anneal-trace] tbody tr").first()).toContainText("1.980");
+  await expect(ls.locator("[data-local-solved]")).toHaveAttribute("data-local-solved", "4|26|24");
+  await expect(ls.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Share of seeds solved by step budget");
+  await ls.getByLabel("queens n").selectOption("16");
+  await expect(ls.locator("[data-local-solved]")).toHaveAttribute("data-local-solved", "2|30|3");
+  await ls.getByLabel("seed").fill("7");
+  await expect(ls.locator("[data-local-runs] [role='img']")).toHaveCount(3);
+});
+
+test("the Constraint Satisfaction Lab solves tree-structured problems without backtracking and compares cutset conditioning", async ({ page }) => {
+  await page.goto("/constraints");
+  const tree = page.locator("[data-tree]");
+  await tree.getByRole("button", { name: "Never", exact: true }).click();
+  await tree.getByRole("button", { name: "Commit & reveal" }).nth(0).click();
+  await expect(tree.getByText(/^Correct\. Never/)).toBeVisible();
+  await expect(tree.locator("[data-tree-domains]")).toHaveAttribute("data-tree-domains", "4|4|4|4");
+  await tree.getByLabel("tree algorithm steps").fill("3");
+  await expect(tree.locator("[data-tree-domains]")).toHaveAttribute("data-tree-domains", "1|2|3|4");
+  await tree.getByLabel("tree algorithm steps").fill("7");
+  await expect(tree.locator("[data-tree-total]")).toHaveAttribute("data-tree-total", "41|0");
+  await tree.getByLabel("Problem").selectOption("australia");
+  await expect(tree.locator("[data-tree-cycle]")).toHaveAttribute("data-tree-cycle", "NT-WA-SA");
+  await tree.getByLabel("Problem").selectOption("noSA");
+  await tree.getByLabel("tree algorithm steps").fill("10");
+  await expect(tree.locator("[data-tree-step]")).toContainText("Assign T = red");
+
+  const cut = page.locator("[data-cutset]");
+  await cut.getByRole("button", { name: "Only for some variable orders" }).click();
+  await cut.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(cut.getByText(/^Correct\./)).toBeVisible();
+  await expect(cut.locator("[data-cutset-table]")).toHaveAttribute("data-cutset-table", "3:15/33:14-16-179/33-34:1106|2:10/22:10-26-84/22-22:2856");
+});
+
+test("the Bayesian Lab learns network tables from sampled cases, by maximum likelihood and with Laplace smoothing", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lc = page.locator("[data-learn-cpt]");
+  await expect(lc.locator("[data-learn-counts]")).toHaveCount(0);
+  await lc.getByRole("button", { name: "Laplace with 10; about the same with 3,000" }).click();
+  await lc.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lc.getByText(/^Correct\./)).toBeVisible();
+  await expect(lc.locator("[data-learn-counts]")).toHaveAttribute("data-learn-counts", "75/100,16/25,62/75,16/25,20/75,3/15,6/7,0/49,7/29,8/84,10/16");
+  const curve = lc.locator("[data-learn-curve]");
+  await expect(curve).toHaveAttribute("data-learn-curve", "10:0.1877/0.1311/20 30:0.1267/0.0953/20 100:0.0655/0.0579/6 300:0.0329/0.0320/0 1000:0.0185/0.0182/0 3000:0.0110/0.0109/0");
+  await expect(lc.locator("[data-learn-note]")).toContainText("With 300 cases or more, no seed's ML tables call a possible case impossible");
+  await expect(lc.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Error of the learned tables against the number of cases");
+  await lc.getByLabel("Cases").selectOption("10");
+  await expect(lc.locator("[data-learn-counts]")).toHaveAttribute("data-learn-counts", /^\d+\/10,/);
+  await lc.getByLabel("Network").selectOption("burglary");
+  await expect(lc).toHaveAttribute("data-learn-cpt", "burglary");
+  await expect(lc.locator("[data-learn-note]")).toContainText("Even with 3,000 cases, 19 of 20 seeds' ML tables call a possible case impossible");
+});
+
+test("the Bayesian Lab runs a particle filter beside the exact filter, with its error by number of particles", async ({ page }) => {
+  await page.goto("/bayesian");
+  const pf = page.locator("[data-pf]");
+  await expect(pf.locator("[data-pf-run]")).toHaveCount(0);
+  await pf.getByRole("button", { name: "About 3 times smaller" }).click();
+  await pf.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(pf.getByText(/^Correct\./)).toBeVisible();
+  await expect(pf.locator("[data-pf-run]")).toHaveAttribute("data-pf-run", "0.106|0.568|0.857|0.521|0.267|0.710|0.361|0.173|0.123|0.089");
+  await expect(pf.locator("[data-pf-run] tbody tr").first()).toContainText("0.083");
+  await expect(pf.locator("[data-pf-errors]")).toHaveAttribute("data-pf-errors", "0.147|0.0778|0.0372|0.0201|0.0129");
+  await expect(pf.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Particle filter error by number of particles");
+  await pf.getByLabel("particles N").selectOption("10");
+  await expect(pf.locator("[data-pf-run] tbody tr").first()).toContainText("/ 10");
+  const err10 = Number(await pf.locator("[data-pf-err]").getAttribute("data-pf-err"));
+  await pf.getByLabel("particles N").selectOption("1000");
+  await expect(pf.locator("[data-pf-run] tbody tr").first()).toContainText("/ 1000");
+  const err1000 = Number(await pf.locator("[data-pf-err]").getAttribute("data-pf-err"));
+  expect(err1000).toBeLessThan(err10);
+  await pf.getByLabel("seed").fill("2");
+  await expect(pf.locator("[data-pf-run]")).not.toHaveAttribute("data-pf-run", "0.106|0.568|0.857|0.521|0.267|0.710|0.361|0.173|0.123|0.089");
+});
+
+test("the Bayesian Lab filters a hidden Markov model hour by hour and shows the belief drifting without checks", async ({ page }) => {
+  await page.goto("/bayesian");
+  const hmm = page.locator("[data-hmm]");
+  await expect(hmm.locator("[data-hmm-seq]")).toHaveAttribute("data-hmm-seq", "0110010000");
+  await hmm.getByRole("button", { name: "Yes, above one half" }).click();
+  await hmm.getByRole("button", { name: "Commit & reveal" }).nth(0).click();
+  await expect(hmm.getByText(/^Correct\./)).toBeVisible();
+  await expect(hmm.locator("[data-hmm-step]")).toHaveAttribute("data-hmm-step", "2|0.158|0.179|0.530");
+  await expect(hmm.locator("[data-hmm-beliefs]")).toHaveAttribute("data-hmm-beliefs", "0.083|0.530|0.842|0.497|0.265|0.706|0.394|0.211|0.128|0.094");
+  await hmm.getByRole("button", { name: "hour 2: fail" }).click();
+  await expect(hmm.locator("[data-hmm-seq]")).toHaveAttribute("data-hmm-seq", "0-10010000");
+  await expect(hmm.locator("[data-hmm-step]")).toContainText("nothing observed, so the belief is the prediction: P(Faulty) = 0.158");
+  await hmm.getByRole("button", { name: "add fail" }).click();
+  await expect(hmm.locator("[data-hmm-seq]")).toHaveAttribute("data-hmm-seq", "0-100100001");
+
+  await hmm.getByRole("button", { name: "It settles at 1/3" }).click();
+  await hmm.getByRole("button", { name: "Commit & reveal" }).nth(1).click();
+  await expect(hmm.getByText(/^Correct\. It settles/)).toBeVisible();
+  await expect(hmm.locator("[data-hmm-drift]")).toHaveAttribute("data-hmm-drift", "0.333|9");
+  await expect(hmm.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Belief that the machine is faulty, hour by hour");
+  await hmm.getByLabel("P(stays Faulty)").fill("0.5");
+  await expect(hmm.locator("[data-hmm-drift]")).toHaveAttribute("data-hmm-drift", "0.167|3");
+});
+
+test("the Logic Lab shows the satisfiability phase transition of random 3-SAT, with DPLL's work peaking near the crossover", async ({ page }) => {
+  await page.goto("/logic");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const ph = page.locator("[data-sat-phase]");
+  await expect(ph.locator("[data-sat-phase-table]")).toHaveCount(0);
+  await ph.getByRole("button", { name: "4.5: near where about half the problems are satisfiable" }).click();
+  await ph.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ph.getByText(/^Correct\./)).toBeVisible();
+  await expect(ph.locator("[data-sat-phase-table]")).toHaveAttribute("data-sat-phase-table", "20:30/7.5,30/7,30/6.5,30/7,29/9,16/11,8/12,3/11,0/10,0/10,0/8;40:30/15,30/12,30/12,30/10.5,23/22,10/33,2/26,1/22,0/16,0/16,0/15;60:30/20.5,30/18.5,30/15.5,30/17.5,27/57.5,7/76,1/53,0/46,0/38,0/28,0/24");
+  await expect(ph.locator("[data-sat-phase-note]")).toContainText("The hardest ratio is 5 for n = 20, 4.5 for n = 40, 4.5 for n = 60");
+  const charts = ph.locator("svg.recharts-surface[tabindex='0']");
+  await expect(charts).toHaveCount(2);
+  await expect(charts.nth(0)).toHaveAccessibleName("Share of satisfiable problems by clause-to-variable ratio");
+  await expect(charts.nth(1)).toHaveAccessibleName("DPLL decisions by clause-to-variable ratio");
+});
+
+test("the Logic Lab runs WalkSAT on the phase-transition formulas: noise escapes local minima, and failure proves nothing", async ({ page }) => {
+  await page.goto("/logic");
+  await page.locator('[data-ready="1"]').waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const ws = page.locator("[data-walksat]");
+  await expect(ws.locator("[data-walk-table]")).toHaveCount(0);
+  await ws.getByRole("button", { name: "About 10: without noise it often gets stuck" }).click();
+  await ws.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ws.getByText(/^Correct\./)).toBeVisible();
+  await expect(ws.locator("[data-walk-table]")).toHaveAttribute("data-walk-table", "2:30|30,30,30,30;2.5:30|27,30,30,30;3:30|23,30,30,30;3.5:30|14,30,30,30;4:23|10,23,23,23;4.5:10|0,9,10,10;5:2|0,2,2,2;5.5:1|0,1,1,1;6:0|0,0,0,0;6.5:0|0,0,0,0;7:0|0,0,0,0");
+  await expect(ws.locator("[data-walk-note]")).toContainText("Of the 156 satisfiable formulas, greedy WalkSAT (p = 0) misses 52; with p = 0.2 it misses 1");
+  const run = ws.locator("[data-walk-run]");
+  await expect(run).toHaveAttribute("data-walk-run", "4.5|1|0.5|394|sat");
+  await expect(run).toContainText("WalkSAT found a model of these 180 clauses after 394 flips");
+  await run.getByLabel("m / n").selectOption("6");
+  await expect(run).toHaveAttribute("data-walk-run", "6|1|0.5|no|unsat");
+  await expect(run).toContainText("DPLL says this formula is unsatisfiable");
+  await run.getByLabel("m / n").selectOption("4");
+  await run.getByLabel("noise").selectOption("0");
+  await run.getByLabel("formula (seed)").selectOption("3");
+  await expect(run).toHaveAttribute("data-walk-run", "4|3|0|no|sat");
+  await expect(run).toContainText("satisfiable, so WalkSAT missed a model that exists");
+  await run.getByLabel("noise").selectOption("0.5");
+  await expect(run).toHaveAttribute("data-walk-run", "4|3|0.5|1737|sat");
+  const charts = ws.locator("svg.recharts-surface[tabindex='0']");
+  await expect(charts).toHaveCount(2);
+  await expect(charts.nth(0)).toHaveAccessibleName("Formulas WalkSAT solves by clause-to-variable ratio");
+  await expect(charts.nth(1)).toHaveAccessibleName("False clauses during one WalkSAT run");
+});
+
+test("the Logic Lab proves entailment by resolution refutation and compares it with model checking", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Resolution proofs" }).click();
+  const res = page.locator("[data-resolution]");
+  await res.getByRole("button", { name: "Yes", exact: true }).click();
+  await res.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(res.getByText(/^Correct\./)).toBeVisible();
+  const view = res.locator("[data-resolution-view]");
+  await expect(view).toHaveAttribute("data-resolution-view", "4|8|3|yes");
+  await expect(view.locator("[data-resolution-proof] li")).toHaveText(["5. B ∨ C (resolve 1 and 2 on A (round 1))", "9. C (resolve 3 and 5 on B (round 2))", "12. □ (resolve 4 and 9 on C (round 3))"]);
+  await res.getByLabel("Example").selectOption("converse");
+  await expect(view).toHaveAttribute("data-resolution-view", "3|0|0|no");
+  await expect(view.locator("[data-resolution-verdict]")).toContainText("KB does not entail P. Model checking finds a model of KB ∧ ¬P: P = 0, Q = 1.");
+  await expect(res.locator("[data-resolution-table]")).toHaveAttribute("data-resolution-table", "4:3/2|4:3/2|8:6/3|8:8/3|4:0/0");
+});
+
+test("the Logic Lab proves a query top-down, step by step, and compares it with forward chaining", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Horn KB: forward and top-down" }).click();
+  const td = page.locator("[data-topdown]");
+  await td.getByLabel("top-down steps shown").fill("4");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-result", "proved");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-count", "3|3");
+  await expect(td.locator("[data-topdown-trace]")).toContainText("yes ← WetGround · select WetGround · use r1: Rain → WetGround ⟶ yes ← Rain");
+  await td.getByLabel("Query").selectOption("Accident");
+  await expect(td.locator("[data-topdown-result]")).toHaveCount(0);
+  await td.getByLabel("top-down steps shown").fill("7");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-result", "failed");
+  await expect(td.locator("[data-topdown-result]")).toHaveAttribute("data-topdown-count", "5|6");
+  await expect(td.locator("[data-topdown-trace]")).toContainText("no clause has Sprinkler as its head");
+  await expect(td.locator("[data-topdown-vs]")).toHaveAttribute("data-topdown-vs", "3|6");
+
+  const cmp = page.locator("[data-chaining]");
+  await cmp.getByRole("button", { name: "It never finishes" }).click();
+  await cmp.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(cmp.getByText(/^Correct\./)).toBeVisible();
+  await expect(cmp.locator("[data-chaining-table]")).toHaveAttribute("data-chaining-table", "3:3/3:3|3:5/6:5|11:4/4:4|4:5/4:x");
+  await expect(cmp.locator("[data-chaining-table]")).toContainText("did not finish (stopped at 200)");
+});
+
+test("the Multi-Agent Lab compares expectimax with minimax against an adversary and a random opponent", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta" }).click();
+  const ex = page.locator("[data-expectimax]");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveCount(0);
+  await ex.getByRole("button", { name: "1: it plays middle and the opponent picks the 1" }).click();
+  await ex.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ex.getByText(/^Correct\./)).toBeVisible();
+  await expect(ex.locator("[data-expectimax-moves]")).toHaveAttribute("data-expectimax-moves", "3/3.33|1/7|2/2");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveAttribute("data-expectimax-score", "3,3.33|1,7");
+  await expect(ex.locator("[data-expectimax-note]")).toContainText("Minimax plays left and expectimax plays middle");
+  await ex.getByLabel("Tree").selectOption("lab");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveAttribute("data-expectimax-score", "3,7.67|3,7.67");
+  await expect(ex.locator("[data-expectimax-note]")).toContainText("both rules pick the left move");
+  await ex.getByLabel("Tree").selectOption("deep");
+  await expect(ex.locator("[data-expectimax-moves]")).toHaveAttribute("data-expectimax-moves", "6/7.50|4/8");
+  await expect(ex.locator("[data-expectimax-score]")).toHaveAttribute("data-expectimax-score", "6,7.50|4,8");
+});
+
+test("the Multi-Agent Lab runs replicator dynamics on the repeated Prisoner's Dilemma strategies", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Repeated Prisoner's Dilemma" }).click();
+  const rp = page.locator("[data-replicator]");
+  await rp.getByRole("button", { name: "No, Always Defect keeps the population" }).click();
+  await rp.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(rp.getByText(/^Correct\./)).toBeVisible();
+  const end = rp.locator("[data-replicator-end]");
+  await expect(end).toHaveAttribute("data-replicator-end", /^0\.000\|0\.99\d\|0\.00\d\|0\.000$/);
+  await rp.getByLabel("Tit for Tat share").fill("0.1");
+  await expect(end).toHaveAttribute("data-replicator-end", "0.000|0.000|1.000|0.000");
+  await rp.getByLabel("Starting population").selectOption("equal");
+  await expect(end).toHaveAttribute("data-replicator-end", "0.023|0.000|0.977|0.000");
+  await expect(rp.locator("[data-replicator-matrix]")).toHaveAttribute("data-replicator-matrix", "3.000,0.000,3.000,1.500|5.000,1.000,1.400,3.000|3.000,0.900,3.000,2.175|4.000,0.500,2.425,2.250");
+  await expect(rp.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Strategy shares over generations");
+});
+
+test("the Multi-Agent Lab eliminates dominated strategies step by step and runs fictitious play and regret matching", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Dominance & fictitious play" }).click();
+  const dl = page.locator("[data-dominance]");
+  const el = dl.locator("[data-dominance-elim]");
+  await el.getByRole("button", { name: "Up, Left" }).click();
+  await el.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(el.getByText(/^Correct\./)).toBeVisible();
+  await expect(el.locator("[data-dominance-matrix]")).toHaveAttribute("data-dominance-matrix", "3x3");
+  await el.getByLabel("steps shown").fill("4");
+  await expect(el.locator("[data-dominance-matrix]")).toHaveAttribute("data-dominance-matrix", "1x1");
+  await expect(el.locator("[data-dominance-steps]")).toContainText("Column player: Right beats Centre against every remaining row");
+
+  const fp = dl.locator("[data-dominance-fp]");
+  await fp.getByRole("button", { name: "No, they keep cycling" }).click();
+  await fp.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(fp.getByText(/^Correct\./)).toBeVisible();
+  await expect(fp.locator("[data-dominance-fp-dist]")).toHaveAttribute("data-dominance-fp-dist", "0.000|0.000|0.000");
+  await dl.getByLabel("Game").selectOption("cyclic");
+  await expect(fp.locator("[data-dominance-fp-dist]")).toHaveAttribute("data-dominance-fp-dist", "0.227|0.179|0.191");
+  await expect(fp.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Row player's action frequencies under fictitious play");
+  await expect(el.locator("[data-dominance-steps]")).toHaveAttribute("data-dominance-steps", "0");
+
+  const rm = dl.locator("[data-dominance-rm]");
+  await rm.getByRole("button", { name: "No, it stays about as far away" }).click();
+  await rm.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(rm.getByText(/^Correct\./)).toBeVisible();
+  await expect(rm).toContainText("still 0.19 from the equilibrium");
+  await expect(rm.locator("[data-rm-dist]")).toHaveAttribute("data-rm-dist", "0.257|0.179|0.223");
+  await expect(rm.locator("[data-rm-dist]")).toHaveAttribute("data-rm-regret", "0.0027");
+  await expect(rm.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Distance to the nearest equilibrium: regret matching and fictitious play");
+  await dl.getByLabel("Game").selectOption("pennies");
+  await expect(rm.locator("[data-rm-steps] tbody tr").nth(1)).toContainText("(0.50, 0.50)(0.00, 1.00)(-1.00, -1.00)(0.00, 2.00)");
+});
+
+test("the Decision Theory Lab builds a utility function from standard gambles and shows the Allais choices", async ({ page }) => {
+  await page.goto("/decision");
+  const sg = page.locator("[data-decision-gamble]");
+  await sg.getByRole("button", { name: "Bonds", exact: true }).click();
+  await sg.getByRole("button", { name: "Commit & reveal" }).first().click();
+  await expect(sg.getByText(/^Correct\./).first()).toBeVisible();
+  const view = sg.locator("[data-gamble-eu]");
+  await expect(view).toHaveAttribute("data-gamble-shape", "neutral");
+  await expect(view).toHaveAttribute("data-gamble-best", "Stocks");
+  await expect(view).toHaveAttribute("data-gamble-eu", "0.575|0.532|0.450");
+  await sg.getByRole("button", { name: "Square-root answers" }).click();
+  await expect(view).toHaveAttribute("data-gamble-eu", "0.670|0.729|0.670");
+  await expect(view).toHaveAttribute("data-gamble-best", "Bonds");
+  await expect(view).toHaveAttribute("data-gamble-shape", "averse");
+  await sg.getByLabel("p for a sure 25").fill("0.3");
+  await expect(view.locator("[data-gamble-nonmonotone]")).toBeVisible();
+  await expect(sg.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Utility from the standard gambles");
+
+  const al = sg.locator("[data-decision-allais]");
+  await al.getByRole("button", { name: "No, none at all" }).click();
+  await al.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(al.getByText(/^Correct\./)).toBeVisible();
+  await expect(al.locator("[data-allais]")).toHaveAttribute("data-allais", "1B|2B");
+  await al.getByLabel("u = U($1M)").fill("0.95");
+  await expect(al.locator("[data-allais]")).toHaveAttribute("data-allais", "1A|2A");
+  await expect(al.locator("[data-allais]")).toContainText("EU(1A) − EU(1B) = 0.0045 and EU(2A) − EU(2B) = 0.0045");
+});
+
+test("the Decision Theory Lab prices an imperfect test next to perfect information", async ({ page }) => {
+  await page.goto("/decision");
+  const ev = page.locator("[data-decision-evsi]");
+  await expect(ev.locator("[data-decision-evsi-table]")).toHaveCount(0);
+  await ev.getByRole("button", { name: "Between 30% and 70%" }).click();
+  await ev.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ev.getByText(/^Correct\./)).toBeVisible();
+  await expect(ev.locator("[data-decision-evsi-table]")).toHaveAttribute("data-decision-evsi-table", "positive:0.50|0.80|0|40.00;negative:0.50|0.20|1|0.00");
+  await expect(ev.locator("[data-decision-evsi-sum]")).toHaveAttribute("data-decision-evsi-sum", "20.00|10.00|10.00|20.00");
+  await expect(ev.locator("[data-decision-evsi-curve]")).toHaveAttribute("data-decision-evsi-curve", "0.600");
+  await expect(ev.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Value of the test against its accuracy");
+
+  // a weaker test changes nothing; the medical problem has its own threshold
+  await ev.getByLabel("sensitivity").fill("0.55");
+  await ev.getByLabel("specificity").fill("0.55");
+  await expect(ev.locator("[data-decision-evsi-sum]")).toHaveAttribute("data-decision-evsi-sum", "10.00|10.00|0.00|20.00");
+  await expect(ev.locator("[data-decision-evsi-sum]")).toContainText("Both results lead to the same action");
+  await ev.getByLabel("Problem").selectOption("medical");
+  await expect(ev).toHaveAttribute("data-decision-evsi", "medical");
+  await expect(ev.locator("[data-decision-evsi-curve]")).toHaveAttribute("data-decision-evsi-curve", "0.667");
+});
+
+test("the Search Lab compares 8-puzzle heuristics: Manhattan distance dominates misplaced tiles", async ({ page }) => {
+  await page.goto("/search");
+  const pz = page.locator("[data-puzzle8]");
+  await expect(pz.locator("[data-puzzle8-table]")).toHaveCount(0);
+  await pz.getByRole("button", { name: "About 560, several times fewer" }).click();
+  await pz.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(pz.getByText(/^Correct\./)).toBeVisible();
+  await expect(pz.locator("[data-puzzle8-table]")).toHaveAttribute("data-puzzle8-table", "4:2.23|1.39|1.38;8:1.91|1.28|1.21;12:1.80|1.33|1.15;16:1.73|1.40|1.27;20:1.67|1.43|1.27");
+  const run = pz.locator("[data-puzzle8-run]");
+  await expect(run).toHaveAttribute("data-puzzle8-run", "345106728|12:2679,12:124,12:30");
+  await expect(run.getByRole("img", { name: "Board: 3 4 5 1 blank 6 7 2 8" })).toBeVisible();
+  await pz.getByLabel("Optimal depth").selectOption("20");
+  await expect(run).toHaveAttribute("data-puzzle8-run", "630482715|20:60913,20:3757,20:703");
+  await pz.getByRole("combobox", { name: /^Puzzle/ }).selectOption({ label: "2" });
+  await expect(run).toHaveAttribute("data-puzzle8-run", /^368701254\|20:\d+,20:\d+,20:\d+$/);
+});
+
+test("the MDP Lab counts the work of value iteration, in place and not, and of modified policy iteration", async ({ page }) => {
+  await page.goto("/mdp");
+  const sw = page.locator("[data-mdp-sweeps]");
+  await expect(sw).toHaveAttribute("data-mdp-sweeps", "classic");
+  await expect(sw.locator("[data-mdp-mpi-table]")).toHaveCount(0);
+  await sw.getByRole("button", { name: "An intermediate k (2 to 20)" }).click();
+  await sw.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sw.getByText(/^Correct\./)).toBeVisible();
+  await expect(sw.locator("[data-mdp-vi-table]")).toHaveAttribute("data-mdp-vi-table", "21|15|15");
+  await expect(sw.locator("[data-mdp-mpi-table]")).toHaveAttribute("data-mdp-mpi-table", "1:21|0|756;2:12|11|531;5:6|20|396;10:4|27|387;20:3|38|450;∞:3|96|972");
+  await expect(sw.locator("[data-mdp-inplace-note]")).toContainText("The best order here needs 15 sweeps against 21");
+  await expect(sw.locator("[data-mdp-residual]")).toHaveAttribute("data-mdp-residual", "21|15|15");
+  await expect(sw.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Largest change per sweep");
+  await expect(sw.locator("[data-mdp-pvi-table]")).toHaveAttribute("data-mdp-pvi-table", "189|756;129|2104");
+  await expect(sw.locator("[data-mdp-pvi-note]")).toContainText("keeping the priorities current costs more than it saves here");
+  await expect(sw.locator("[data-mdp-bound]")).toContainText("within γθ / (1 − γ) = 9.0e-6 of V*");
+
+  // another preset hides the results until a new prediction
+  await sw.getByLabel("Preset").selectOption("shortVsLong");
+  await expect(sw).toHaveAttribute("data-mdp-sweeps", "shortVsLong");
+  await expect(sw.locator("[data-mdp-mpi-table]")).toHaveCount(0);
+  await sw.getByRole("button", { name: "k = 1 (value iteration)" }).click();
+  await sw.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sw.getByText(/^Correct\./)).toBeVisible();
+  await expect(sw.locator("[data-mdp-vi-table]")).toHaveAttribute("data-mdp-vi-table", "11|9|3");
+  await expect(sw.locator("[data-mdp-pvi-note]")).toContainText("still fewer than full sweeps' 1,100");
+});
+
+test("the MDP Lab plans with a deadline: the best action depends on the steps left", async ({ page }) => {
+  await page.goto("/mdp");
+  const fh = page.locator("[data-horizon]");
+  await expect(fh.locator("[data-horizon-grid]")).toHaveCount(0);
+  await fh.getByRole("button", { name: "West, to the small reward" }).click();
+  await fh.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(fh.getByText(/^Correct\./)).toBeVisible();
+  const grid = fh.locator("[data-horizon-grid]");
+  await expect(grid).toHaveAttribute("data-horizon-grid", ".WWEEEEE./NNNNNNNNN/NNNN.NNNN");
+  await expect(fh).toContainText("4 states (outlined) act differently");
+  await fh.getByLabel("steps left k").fill("6");
+  await expect(grid).toHaveAttribute("data-horizon-grid", ".WEEEEEE./NNNNNNNNN/NNNNNNNNN");
+  const chart = fh.locator("[data-horizon-differ]");
+  await expect(chart).toHaveAttribute("data-horizon-differ", /^23,18,13,8,4,2,1,1,0,0,/);
+  await expect(chart).toHaveAttribute("data-horizon-settled", "9");
+  await expect(fh).toContainText("From 9 steps left on, every state acts as it would with no deadline");
+  await expect(fh.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("States acting differently from the infinite-horizon policy");
+  await fh.getByLabel("Preset").selectOption("classic");
+  await expect(chart).toHaveAttribute("data-horizon-differ", /^8,6,4,1,0,/);
+  await expect(chart).toHaveAttribute("data-horizon-settled", "5");
+  await expect(grid).toHaveAttribute("data-horizon-grid", "EEE./N.N./NENW");
+});
+
+test("Dyna-Q plans with a learned model, and misses a shortcut that opens later", async ({ page }) => {
+  await page.goto("/reinforcement");
+  // the reading guide lists the six tabs and opens one
+  const guide = page.locator("[data-rl-guide]");
+  await expect(guide).toHaveAttribute("data-rl-guide", "6");
+  await guide.getByText("Reading guide: the six tabs in order").click();
+  await expect(guide.getByRole("listitem")).toHaveCount(6);
+  await guide.getByRole("button", { name: "Planning with a model", exact: true }).click();
+  const dy = page.locator("[data-dyna]");
+  await expect(dy.locator("[data-dyna-table]")).toHaveCount(0);
+  await dy.getByRole("button", { name: "5", exact: true }).click();
+  await dy.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(dy.getByText(/^Correct\./)).toBeVisible();
+  await expect(dy.locator("[data-dyna-table]")).toHaveAttribute("data-dyna-table", "0:-58.5|-27.3|9;5:-39.2|-21.2|9;20:-40.8|-24.4|9;50:-43.2|-28.1|9");
+  const sc = dy.locator("[data-dyna-shortcut]");
+  await expect(sc).toHaveAttribute("data-dyna-shortcut", /^0:\d+\|[\d.]+;10:16\|[\d.]+;50:16\|[\d.]+;10\+:10\|12\.5;50\+:10\|12\.5$/);
+  await expect(sc.getByRole("img", { name: /^Dyna-Q with 50 planning steps, after 300 more episodes: its greedy path is 16 steps$/ })).toBeVisible();
+  await expect(sc.getByRole("img", { name: "Dyna-Q+ with 50 planning steps: its greedy path is 10 steps" })).toBeVisible();
+  await expect(sc.locator("[data-dyna-plus]")).toContainText("it takes 12.5 and 12.5 steps per episode");
+  await expect(sc.locator("[data-dyna-kappa]")).toHaveAttribute("data-dyna-kappa", /^0\.0003:16\|17\.6\|17\.6;0\.001:10\|18\.2\|12\.5;0\.003:(loop|\d+)\|61\.3\|31\.4$/);
+
+  // when the known route closes, Dyna-Q adapts
+  const bl = dy.locator("[data-dyna-blocking]");
+  await expect(bl).toHaveAttribute("data-dyna-blocking", "0:18|5000.0|20.5;10:16|2047.5|18.2;50:16|623.5|17.4");
+  await expect(bl.getByRole("img", { name: "Dyna-Q with 50 planning steps, after 300 more episodes: its greedy path is 16 steps" })).toBeVisible();
+
+  // prioritised sweeping, behind its own prediction
+  const sw = dy.locator("[data-dyna-sweep]");
+  await sw.getByRole("button", { name: "Prioritised sweeping", exact: true }).click();
+  await sw.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sw.getByText(/^Correct\./)).toBeVisible();
+  await expect(sw.locator("[data-dyna-sweep-table]")).toHaveAttribute("data-dyna-sweep-table", "5:7|5042.5|7|2382.5;20:7|21750|7|7690");
+
+  // a counted model in the slippery world, behind its own prediction
+  const sl = dy.locator("[data-dyna-slippery]");
+  await expect(sl.locator("[data-dyna-slippery-table]")).toHaveCount(0);
+  await sl.getByRole("button", { name: "Dyna-Q, counted model", exact: true }).click();
+  await sl.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(sl.getByText(/^Correct\./)).toBeVisible();
+  await expect(sl.locator("[data-dyna-slippery-table]")).toHaveAttribute("data-dyna-slippery-table", "1:0.371|0.593|0.412;2:0.345|0.589|0.412;3:0.367|0.597|0.204;4:0.442|0.630|0.410;5:0.420|0.550|0.410");
+  await expect(sl.locator("[data-dyna-slippery-off]")).toHaveCount(1);
+  await expect(sl.locator("[data-dyna-slippery-off='3']")).toContainText("east from row 1, column 3");
+
+  // optimistic starting values, then the error over episodes
+  const op = dy.locator("[data-dyna-optimistic]");
+  await expect(op.locator("[data-dyna-optimistic-table]")).toHaveCount(0);
+  await op.getByRole("button", { name: "All 5", exact: true }).click();
+  await op.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(op.getByText(/^Correct\./)).toBeVisible();
+  await expect(op.locator("[data-dyna-optimistic-table]")).toHaveAttribute("data-dyna-optimistic-table", "1:0.412|0.428|0.427;2:0.412|0.421|0.420;3:0.204|0.215|0.421;4:0.410|0.406|0.416;5:0.410|0.421|0.402");
+  await expect(op.locator("[data-dyna-optimistic-half='3']")).toContainText("only 7 times (522 with q₀ = 1)");
+  await expect(op.locator("[data-dyna-optimistic-path]")).toContainText("lands at 0.432 with q₀ = 0");
+  await expect(op.locator("[data-dyna-curve]")).toHaveAttribute("data-dyna-curve", "0.040|0.172|0.050|0.006");
+  await expect(op.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Error in the start state's value");
+
+  // a count-based bonus against optimism, run one seed at a time, with a choice of seeds
+  const ex = dy.locator("[data-dyna-explore]");
+  await ex.getByRole("button", { name: "counted, q₀ = 1", exact: true }).click({ timeout: 20000 });
+  await ex.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(ex.getByText(/^Correct\./)).toBeVisible();
+  await expect(ex.locator("[data-dyna-explore-table]")).toHaveAttribute("data-dyna-explore-table", "counted:4|2;optimistic:5|5;bonus05:5|4;bonus10:1|3");
+  await ex.getByLabel("Seeds").selectOption("10");
+  await expect(ex.locator("[data-dyna-explore-table]")).toHaveAttribute("data-dyna-explore-table", "counted:7|7;optimistic:9|10;bonus05:7|6;bonus10:3|7", { timeout: 20000 });
+  await expect(ex.locator("[data-dyna-explore-note]")).toContainText("above the true 0.420 on 7 (β = 0.05) and 10 (β = 0.1) of them");
+});
+
+test("the Decision Theory Lab solves a test-then-treat decision network by checking every policy and by backward induction", async ({ page }) => {
+  await page.goto("/decision");
+  const dn = page.locator("[data-decision-network]");
+  await expect(dn.locator("[data-dn-policies]")).toHaveCount(0);
+  await dn.getByRole("button", { name: "Test, and treat only if positive" }).click();
+  await dn.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(dn.getByText(/^Correct\./)).toBeVisible();
+  const view = dn.locator("[data-dn-policies]");
+  await expect(view).toHaveAttribute("data-dn-policies", "test, treat if positive:92.50;no test, don't treat:90.00;no test, treat:88.00;test, never treat:88.00;test, always treat:86.00;test, treat if negative:81.50");
+  await expect(view).toContainText("There are 16 policies");
+  await expect(dn.locator("[data-dn-backward]")).toHaveAttribute("data-dn-backward", "none:0.10|N;pos:0.33|T;neg:0.01|N|test");
+  await expect(dn.locator("[data-dn-worth]")).toHaveAttribute("data-dn-worth", "4.50");
+  await expect(dn.locator("[data-dn-cross]")).toContainText("The lines cross at a cost of 4.50");
+  await dn.getByRole("slider", { name: "test cost", exact: true }).fill("5");
+  await expect(view).toHaveAttribute("data-dn-policies", /^no test, don't treat:90\.00;test, treat if positive:89\.50;/);
+  await expect(dn.locator("[data-dn-backward]")).toHaveAttribute("data-dn-backward", /\|no$/);
+  await expect(dn.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Best expected utility against the test's cost");
+});
+
+test("the Multi-Agent Lab compares first-price and second-price auctions: bidding your value is dominant only under Vickrey", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Auctions", exact: true }).click();
+  const au = page.locator("[data-auctions]");
+  await expect(au.locator("[data-auction-bid]")).toHaveCount(0);
+  await au.getByRole("button", { name: "Exactly 70, your value" }).click();
+  await au.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(au.getByText(/^Correct\./)).toBeVisible();
+  const bid = au.locator("[data-auction-bid]");
+  await expect(bid).toHaveAttribute("data-auction-bid", /^second\|3\|1\|70\|6\.00\|\d+\.\d\d$/);
+  await expect(au.locator("[data-auction-best]")).toHaveAttribute("data-auction-best", "1:35.00|70.00;3:52.50|70.00;9:63.00|70.00");
+  await au.getByLabel("rule").selectOption("first");
+  await expect(bid).toHaveAttribute("data-auction-bid", /^first\|3\|1\|70\|0\.00\|0\.00$/);
+  await expect(bid).toContainText("The best bid here is 52.50");
+  await au.getByRole("slider", { name: "your bid", exact: true }).fill("53");
+  await expect(bid).toHaveAttribute("data-auction-bid", /^first\|3\|1\|53\|2\.53\|/);
+  await au.getByRole("combobox", { name: /^rivals(?! bid)/ }).selectOption("9");
+  await expect(bid).toContainText("The best bid here is 63.00");
+  await au.getByLabel("rivals bid").selectOption("0.75");
+  await expect(au.locator("[data-auction-best]")).toHaveAttribute("data-auction-best", "1:35.00|70.00;3:52.50|70.00;9:63.00|70.00");
+  await expect(au.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Expected profit against the bid");
+});
+
+test("the Constraint Satisfaction Lab compares backjumping with backtracking: one jump from F to A instead of a long thrash", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-backjump-lab]");
+  const ex = lab.locator("[data-backjump]");
+  await expect(ex).toHaveAttribute("data-backjump", "thrash|123|17|46|1|F>A");
+  await expect(ex).toContainText("so the search went back to A, the latest variable in that set");
+  await expect(lab.locator("[data-backjump-table]")).toHaveCount(0);
+  await lab.getByRole("combobox", { name: /^problem/ }).selectOption("queens");
+  await expect(ex).toHaveAttribute("data-backjump", /^queens8\|876\|765\|105\|81\|/);
+  await lab.getByRole("combobox", { name: /^problem/ }).selectOption("random");
+  await lab.getByRole("slider", { name: "seed", exact: true }).fill("4");
+  await expect(ex).toHaveAttribute("data-backjump", /^random4\|12403\|119\|2058\|6\|/);
+  await expect(ex).toContainText("Both methods return the same solution: yes");
+  await lab.getByRole("button", { name: "Backjumping tries over 100 times fewer" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-backjump-table]")).toHaveAttribute("data-backjump-table", "4:26/26;6:171/161;8:876/765;10:975/881;12:3066/2586;14:26495/22860|1100621/7894");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Assignments tried per seed");
+});
+
+test("the Multi-Agent Lab runs Monte Carlo tree search on tic-tac-toe and checks its moves against minimax", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-mcts-lab]");
+  const ex = lab.locator("[data-mcts]");
+  await expect(ex).toHaveAttribute("data-mcts", "hiddenWin|100|1|4|not|101");
+  await expect(lab.locator("[data-mcts-chart]")).toHaveCount(0);
+  await lab.getByRole("combobox", { name: /^playouts/ }).selectOption("3000");
+  await expect(ex).toHaveAttribute("data-mcts", /^hiddenWin\|3000\|1\|6\|optimal\|/);
+  await expect(ex).toContainText("UCT plays cell 6, the most visited, which is a minimax-optimal move");
+  await lab.getByRole("combobox", { name: /^position/ }).selectOption("centreDraw");
+  await lab.getByRole("combobox", { name: /^playouts/ }).selectOption("100");
+  await expect(ex).toHaveAttribute("data-mcts", /^centreDraw\|100\|1\|8\|not\|/);
+  await lab.getByRole("button", { name: "Rarely (under 25%)" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mcts-chart]")).toHaveAttribute("data-mcts-chart", "0,3,7,6,25,30|8,5,13,27,30,30|11,18,16,27,30,30");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Optimal moves against playouts");
+});
+
+test("the MDP Lab tracks a belief in the tiger problem and shows the optimal values over beliefs", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-tiger-lab]");
+  const tr = lab.locator("[data-tiger]");
+  await expect(tr).toHaveAttribute("data-tiger", "-|0.5000|1|listen");
+  await lab.getByRole("button", { name: "listen: hear left" }).click();
+  await expect(tr).toHaveAttribute("data-tiger", "L|0.8500|1|listen");
+  await expect(tr).toContainText("b' = 0.85·0.500 / (0.85·0.500 + 0.15·0.500) = 0.850");
+  await lab.getByRole("button", { name: "listen: hear left" }).click();
+  await expect(tr).toHaveAttribute("data-tiger", "LL|0.9698|1|openRight");
+  await lab.getByRole("combobox", { name: /^steps left/ }).selectOption("3");
+  await expect(tr).toHaveAttribute("data-tiger", "LL|0.9698|3|listen");
+  await lab.getByRole("button", { name: "listen: hear right" }).click();
+  await expect(tr).toHaveAttribute("data-tiger", "LLR|0.8500|3|listen");
+  await expect(lab.locator("[data-tiger-values]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Listen again" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-tiger-values]")).toHaveAttribute("data-tiger-values", "3:-1.00|5:-2.00|7:2.72");
+  await expect(lab.locator("[data-tiger-policy]")).toHaveAttribute("data-tiger-policy", "0.100,0.900,1.000|0.019,0.981,1.000|0.003,0.997,1.000");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Optimal value against the belief");
+});
+
+test("the Reinforcement Learning Lab learns a softmax policy on the bandit: the baseline matters once rewards are shifted", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-gradient-lab]");
+  const run = lab.locator("[data-gradient]");
+  await expect(run).toHaveAttribute("data-gradient", /^0\|b\|0\.1\|1\|0\.\d{3}\|\d+$/);
+  await lab.getByRole("combobox", { name: /^shift every mean by/ }).selectOption("4");
+  await expect(run).toHaveAttribute("data-gradient", /^4\|b\|/);
+  await lab.getByLabel("baseline (average reward so far)").uncheck();
+  await expect(run).toHaveAttribute("data-gradient", /^4\|nob\|0\.1\|1\|/);
+  await expect(lab.locator("[data-gradient-chart]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "The gradient method without a baseline" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const chart = lab.locator("[data-gradient-chart]");
+  await expect(chart).toHaveAttribute("data-gradient-chart", "4|0.984,0.473,0.927,0.928");
+  await lab.getByRole("combobox", { name: /^chart: shift/ }).selectOption("0");
+  await expect(chart).toHaveAttribute("data-gradient-chart", "0|0.983,0.983,0.922,0.923");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Best-arm pulls over time");
+});
+
+test("the Search Lab runs LRTA*: the cup misleads the first trial, and the raised h values fix it by trial 4", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-lrta-lab]");
+  const ex = lab.locator("[data-lrta]");
+  await expect(ex).toHaveAttribute("data-lrta", "open|1|7|7|1");
+  await lab.getByRole("combobox", { name: /^grid/ }).selectOption("cup");
+  await expect(ex).toHaveAttribute("data-lrta", "cup|1|37|11|4");
+  await lab.getByRole("slider", { name: "trial", exact: true }).fill("4");
+  await expect(ex).toHaveAttribute("data-lrta", "cup|4|11|11|4");
+  await expect(ex).toContainText("From trial 4 on, every trial takes a shortest path.");
+  await expect(lab.locator("[data-lrta-chart]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "No, it wanders first, but later trials find a shortest path" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lrta-chart]")).toHaveAttribute("data-lrta-chart", /^open:7(,7){11}\|cup:37,25,23,11(,11){8}\|spiral:91,17,25,29,17,15(,15){6}$/);
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Path length per trial");
+});
+
+test("the Bayesian Universe smooths the machine HMM and finds the Viterbi path", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-smoothing-lab]");
+  await expect(lab.locator("[data-smooth]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Lower", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-smooth]");
+  await expect(ex).toHaveAttribute("data-smooth", "0110010000|0000000000|0110000000");
+  await expect(lab.locator("[data-smooth-chart]")).toHaveAttribute("data-smooth-chart", /^0\.308,0\.719,0\.740,0\.454,0\.388,0\.469,/);
+  await expect(ex).toContainText("a machine that worked all day and had unlucky failed checks");
+  await lab.getByRole("button", { name: "hour 4: pass" }).click();
+  await expect(ex).toHaveAttribute("data-smooth", "0111010000|0111110000|0111110000");
+  await expect(lab.locator("svg.recharts-surface[tabindex='0']")).toHaveAccessibleName("Filtered and smoothed P(Faulty)");
+});
+
+test("the Planning Lab plans for a sensorless vacuum robot over belief states", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-sensorless-lab]");
+  const run = lab.locator("[data-sensorless]");
+  await expect(run).toHaveAttribute("data-sensorless", "2|none|4|8,4,2,2,1|0");
+  // the planning page is large and may still be hydrating; a value typed before hydration sticks in the
+  // input without reaching React, so move the slider away and back until the change takes
+  await expect(async () => {
+    await lab.getByRole("slider", { name: "squares", exact: true }).fill("2");
+    await lab.getByRole("slider", { name: "squares", exact: true }).fill("3");
+    await expect(run).toHaveAttribute("data-sensorless", "3|none|7|24,16,8,4,4,2,2,1|0", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("slider", { name: "after step", exact: true }).fill("2");
+  await expect(run).toHaveAttribute("data-sensorless", "3|none|7|24,16,8,4,4,2,2,1|2");
+  await expect(run).toContainText("After 2 of 7 actions the robot could be in any of 8 states");
+  await lab.getByRole("combobox", { name: /^start knowledge/ }).selectOption("pos");
+  await expect(run).toHaveAttribute("data-sensorless", "3|pos|5|8,4,4,2,2,1|0");
+  await expect(lab.locator("[data-sensorless-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "7", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sensorless-table]")).toHaveAttribute("data-sensorless-table", /^2n:4\/3\/11;2p:3\/3\/7;2d:4\/3\/13;3n:7\/6\/62;/);
+});
+
+test("the Logic Lab unifies atoms and chains forward with variables", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Variables: unification and chaining" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-fol-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-fol-lab]");
+  const uni = lab.locator("[data-unify]");
+  await expect(uni).toHaveAttribute("data-unify", "Y/john, X/mother(john)|4|4");
+  await uni.getByRole("combobox", { name: /^example/ }).selectOption("occurs");
+  await expect(uni).toHaveAttribute("data-unify", "fail:occurs|4|4");
+  await expect(uni).toContainText("occurs check");
+  await uni.getByRole("textbox", { name: "second atom" }).fill("p(Y, g(Y))");
+  await expect(uni).toHaveAttribute("data-unify", "fail:clash|3|3");
+  await uni.getByRole("textbox", { name: "second atom" }).fill("p(a, Y)");
+  await expect(uni).toHaveAttribute("data-unify", "X/a, Y/f(a)|4|4");
+  await expect(lab.locator("[data-fol-chain]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Round 4", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const chain = lab.locator("[data-fol-chain]");
+  await expect(chain).toHaveAttribute("data-fol-chain", "linear|naive|9/9,4/13,2/15,1/16,0/16|4|5");
+  await chain.getByRole("combobox", { name: /^evaluation/ }).selectOption("semi-naive");
+  await expect(chain).toHaveAttribute("data-fol-chain", "linear|semi-naive|9/9,4/4,2/2,1/1,0/0|4|5");
+  await chain.getByRole("combobox", { name: /^knowledge base/ }).selectOption("doubling");
+  await expect(chain).toHaveAttribute("data-fol-chain", "doubling|semi-naive|9/9,4/4,3/5,0/2|3|4");
+  await chain.getByRole("slider", { name: "after round", exact: true }).fill("3");
+  await expect(chain).toContainText("ancestor(ann, eve) ← ancestor(ann, cal) ∧ ancestor(cal, eve)");
+  await chain.getByRole("textbox", { name: "knowledge base" }).fill("parent(a, b).\nparent(b, c).\nancestor(X, Y) :- parent(X, Y).\nancestor(X, Z) :- parent(X, Y), ancestor(Y, Z).");
+  await chain.getByRole("textbox", { name: "query" }).fill("ancestor(a, c)");
+  await expect(chain).toHaveAttribute("data-fol-chain", "custom|semi-naive|2/2,1/1,0/0|2|3");
+  await expect(lab.locator("[data-fol-table]")).toHaveAttribute("data-fol-table", /;32:32\/10912\/496\/7\/11067\/4991$/);
+});
+
+test("the RL Lab compares TD(0) and Monte Carlo prediction on a random walk", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "TD vs Monte Carlo prediction", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-td-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-td-lab]");
+  const ex = lab.locator("[data-td]");
+  await expect(ex).toHaveAttribute("data-td", "1|0.1|1|0.500,0.500,0.500,0.500,0.550|0.500,0.500,0.595,0.595,0.550");
+  await expect(ex).toContainText("V(E) ← 0.500 + 0.1·[1 + 0 − 0.500] = 0.550");
+  await lab.getByRole("slider", { name: "episode", exact: true }).fill("2");
+  await expect(ex).toHaveAttribute("data-td", /^1\|0\.1\|2\|/);
+  await expect(lab.locator("[data-td-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "TD(0)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-td-table]")).toHaveAttribute("data-td-table", "td0.05:0.175/0.035/90;td0.1:0.128/0.054/45;td0.15:0.094/0.069/25;mc0.01:0.212/0.094/100;mc0.02:0.196/0.079/87;mc0.04:0.177/0.103/87");
+  await expect(lab.locator("[data-td-chart]")).toHaveAttribute("data-td-chart", "0.035,0.069,0.079,0.103");
+});
+
+test("the Bayesian Universe builds a noisy-OR table and shows explaining away", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-noisyor-lab]");
+  await expect(lab.locator("[data-noisyor]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "0.81", exact: true }).click();
+    await expect(lab.getByRole("button", { name: "Commit & reveal" })).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-noisyor]");
+  await expect(ex).toHaveAttribute("data-noisyor", "0.6,0.5,0.3|0.05|110|0.810|0.290|0.143");
+  await ex.getByRole("checkbox", { name: "allergy present" }).check();
+  await expect(ex).toHaveAttribute("data-noisyor", "0.6,0.5,0.3|0.05|111|0.867|0.290|0.143");
+  await ex.getByRole("slider", { name: "leak λ", exact: true }).fill("0");
+  await expect(ex).toHaveAttribute("data-noisyor", /^0\.6,0\.5,0\.3\|0\|111\|0\.860\|/);
+  await expect(ex).toContainText("= 1 − (1 − 0) × (1 − 0.6) × (1 − 0.5) × (1 − 0.3) = 0.860");
+  await expect(lab.locator("[data-noisyor-table]")).toHaveAttribute("data-noisyor-table", "independent:0.772/0.772;synergy:0.900/0.147;saturation:0.800/0.958");
+});
+
+test("the Multi-Agent Lab compares voting rules on ranked ballots", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Voting", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-voting-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-voting-lab]");
+  const ex = lab.locator("[data-vote]");
+  await expect(ex).toHaveAttribute("data-vote", "disagree|A|B|C|D|-");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("cycle");
+  await expect(ex).toHaveAttribute("data-vote", "cycle|A|A|A|-|A>B>C");
+  await expect(ex).toContainText("none: A beats B beats C beats A");
+  await ex.getByRole("textbox", { name: "ballots" }).fill("4: A > B > C\n3: B > C > A\n2: C > B > A");
+  await expect(ex).toHaveAttribute("data-vote", "custom|A|B|B|B|-");
+  await expect(ex).toContainText("Condorcet loser: A");
+  await expect(lab.locator("[data-vote-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "About 90%", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-vote-table]")).toHaveAttribute("data-vote-table", "3:903/735/818/875/704/18;4:853/588/747/791/578/37;5:781/500/670/684/502/80");
+});
+
+test("the CSP Lab finds the cheapest schedule by branch and bound", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-softcsp-lab]");
+  await expect(lab.locator("[data-bnb]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "About 180", exact: true }).click();
+    await expect(lab.getByRole("button", { name: "Commit & reveal" })).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-bnb]");
+  await expect(ex).toHaveAttribute("data-bnb", "bound|6|184|190|190");
+  await ex.getByRole("combobox", { name: /^search/ }).selectOption("all");
+  await expect(ex).toHaveAttribute("data-bnb", "all|6|1316|1799|1799");
+  await ex.getByRole("combobox", { name: /^search/ }).selectOption("bnb");
+  await expect(ex).toHaveAttribute("data-bnb", "bnb|6|380|386|386");
+  await ex.getByRole("slider", { name: "event", exact: true }).fill("1");
+  await expect(ex).toContainText("Algebra = Mon AM");
+  await expect(lab.locator("[data-bnb-table]")).toHaveAttribute("data-bnb-table", "6:3209/476/241;8:24446/2558/1124;10:135418/9496/5063;12:1031056/90227/41550");
+});
+
+test("the Decision Lab weighs several attributes with an additive utility", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-maut-lab]");
+  const ex = lab.locator("[data-maut]");
+  await expect(ex).toHaveAttribute("data-maut", "5,5,5,5|theory|6.50,5.50,6.00,6.00,4.25");
+  await expect(async () => {
+    await lab.getByRole("slider", { name: "feasibility", exact: true }).fill("9");
+    await lab.getByRole("slider", { name: "feasibility", exact: true }).fill("10");
+    await expect(ex).toHaveAttribute("data-maut", /^5,10,5,5\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toHaveAttribute("data-maut", "5,10,5,5|replication|5.60,6.20,6.40,6.00,4.80");
+  await expect(ex).toContainText("U(replication) = 0.20·5 + 0.40·8 + 0.20·5 + 0.20·6 = 6.40");
+  await expect(lab.locator("[data-maut-table]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Never", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-maut-table]")).toHaveAttribute("data-maut-table", "theory:0.668;benchmark:0.122;replication:0.21;tool:0;survey:0");
+});
+
+test("the Logic Lab diagnoses a circuit from conflicts between assumables and observations", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Diagnosis with assumables" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-diagnosis-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-diagnosis-lab]");
+  await expect(lab.locator("[data-diagnosis]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-diagnosis]");
+  await expect(ex).toHaveAttribute("data-diagnosis", "up-up-dark-dark|cb1+s1+l1;cb1+s2+l2|cb1;s1+s2;s1+l2;s2+l1;l1+l2");
+  await ex.getByRole("combobox", { name: /^light l2/ }).selectOption("lit");
+  await expect(ex).toHaveAttribute("data-diagnosis", "up-up-dark-lit|cb1+s1+l1|cb1;s1;l1");
+  await ex.getByRole("combobox", { name: /^light l1/ }).selectOption("lit");
+  await expect(ex).toHaveAttribute("data-diagnosis", "up-up-lit-lit|-|∅");
+  await expect(ex).toContainText("the only diagnosis is the empty set");
+  await expect(lab.locator("[data-diagnosis-table]")).toHaveAttribute("data-diagnosis-table", "bothDark:2/5/1;oneDark:1/3/3;switchDown:1/3/3;allWell:0/1/0;unseen:1/3/3");
+});
+
+test("the Multi-Agent Lab checks a traffic light's incentive constraints and finds the best correlated equilibrium", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Correlated equilibria" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-ce-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-ce-lab]");
+  await expect(lab.locator("[data-ce]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Only Chicken" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-ce]");
+  await expect(ex).toHaveAttribute("data-ce", "chicken|0.000,0.333,0.333,0.333|ce|10.00");
+  await expect(ex).toContainText("obeying earns 4.00, switching to Dare 3.50 ✓");
+  await ex.getByRole("spinbutton", { name: "weight Swerve / Swerve" }).fill("4");
+  await expect(ex).toHaveAttribute("data-ce", "chicken|0.000,0.167,0.167,0.667|not|11.00");
+  await expect(ex).toContainText("Not a correlated equilibrium");
+  await ex.getByRole("button", { name: "best total" }).click();
+  await expect(ex).toHaveAttribute("data-ce", "chicken|0.000,0.250,0.250,0.500|ce|10.50");
+  await ex.getByRole("combobox", { name: /^game/ }).selectOption("intersection");
+  await ex.getByRole("button", { name: "best total" }).click();
+  await expect(ex).toHaveAttribute("data-ce", /^intersection\|.*\|ce\|1\.00$/);
+  await expect(lab.locator("[data-ce-table]")).toHaveAttribute("data-ce-table", "chicken:9/9.33/10.5/5;intersection:1/1/1/5;battle:3/3/3/5;prisoners:2/2/2/1;stag:8/8/8/5;pennies:-/0/0/1");
+});
+
+test("the Constraints Lab breeds n-queens boards with a genetic algorithm and compares it at equal evaluations", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ga-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-ga]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "Crossover helps the GA, but restart hill climbing beats both" }).click();
+    await lab.getByRole("button", { name: "Commit & reveal" }).click();
+    await expect(lab.getByText(/^Correct\./)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-ga]");
+  await expect(ex).toHaveAttribute("data-ga", "1|x|0.3|799|44");
+  await expect(ex).toContainText("solved in generation 44, after 799 fitness evaluations: 53174602");
+  await ex.getByRole("combobox", { name: /^children/ }).selectOption("m");
+  await expect(ex).toHaveAttribute("data-ga", "1|m|0.3|-|165");
+  await ex.getByRole("slider", { name: "generation", exact: true }).fill("0");
+  await expect(ex).toContainText("copied");
+  await ex.getByRole("combobox", { name: /^children/ }).selectOption("x");
+  await ex.getByRole("slider", { name: "generation", exact: true }).fill("0");
+  await expect(ex).toContainText("breeding generation 1 (first 4 of 9 pairs):");
+  await expect(ex).toContainText("#7 (20) × #0 (18) cut 7 → 77736044 (23), 12307007 (19)");
+  await expect(lab.locator("[data-ga-table]")).toHaveAttribute("data-ga-table", "ga:16/35/54/60;mut:9/22/30/42;hc:35/89/100/100");
+});
+
+test("the Logic Lab derives conclusions under negation as failure and shows a new fact withdrawing them", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Horn KB: forward and top-down" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-naf-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-naf-lab]");
+  await expect(lab.locator("[data-naf]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "live_w1, live_w2 and lit_l1 are lost, and dark_l1 is gained" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-naf]");
+  await expect(ex).toHaveAttribute("data-naf", "lights|lit_l1, live_outside, live_w1, live_w2, up_s1|-|–|–");
+  await expect(ex).toContainText("stratum 2: dark_l1");
+  await ex.getByRole("combobox", { name: /^add a fact/ }).selectOption("tripped_cb1");
+  await expect(ex).toHaveAttribute("data-naf", "lights|lit_l1, live_outside, live_w1, live_w2, up_s1|tripped_cb1|lit_l1, live_w1, live_w2|dark_l1");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("birds");
+  await expect(ex).toHaveAttribute("data-naf", "birds|bird, flies, sparrow|-|–|–");
+  await ex.getByRole("textbox", { name: "knowledge base" }).fill("p <- not q.\nq <- not p.");
+  await expect(ex).toHaveAttribute("data-naf", "custom|not-stratified|p,q");
+  await expect(lab.locator("[data-naf-table]")).toHaveAttribute("data-naf-table", "birds+abnormal:flies/-;birds+penguin:flies/abnormal;lights+broken_l1:lit_l1/dark_l1;lights+broken_s1:lit_l1,live_w2/dark_l1;lights+tripped_cb1:lit_l1,live_w1,live_w2/dark_l1");
+});
+
+test("the Reinforcement Learning Lab compares potential-based shaping with a naive bonus that changes the task", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "Gridworld Q-learning" });
+  await expect(async () => {
+    await tab.last().click();
+    await expect(page.locator("[data-shape-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-shape-lab]");
+  await expect(lab.locator("[data-shape]")).toHaveCount(0);
+  await lab.getByRole("button", { name: "Yes: the greedy policy circles and never reaches the goal" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-shape]");
+  await expect(ex).toHaveAttribute("data-shape", /^manhattan\|1\|200\|\d+\|12\|58$/);
+  await ex.getByRole("combobox", { name: /^shaping/ }).selectOption("true");
+  await expect(ex).toHaveAttribute("data-shape", /^true\|1\|200\|\d+\|12\|10$/);
+  await ex.getByRole("combobox", { name: /^shaping/ }).selectOption("naive");
+  await expect(ex).toHaveAttribute("data-shape", /^naive\|1\|200\|\d+\|-\|-$/);
+  await expect(ex).toContainText("greedy path from S never reaches the goal");
+  await expect(lab.locator("[data-shape-table]")).toHaveAttribute("data-shape-table", "none:191.6/39/23;manhattan:64.6/50/57;true:18.4/50/6;naive:397.3/0/-");
+});
+
+test("the Bayesian Universe separates seeing from doing in a confounded clinic", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cause-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-cause]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "The within-group comparison: treatment raises recovery by 10 points" }).click();
+    await lab.getByRole("button", { name: "Commit & reveal" }).click();
+    await expect(lab.getByText(/^Correct\./)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-cause]");
+  await expect(ex).toHaveAttribute("data-cause", "0.50|0.20|0.80|-0.200|0.100");
+  await expect(ex).toContainText("Simpson's paradox: the treatment helps in both groups");
+  await expect(ex).toContainText("P(R | do(T=1)) = 0.90×0.50 + 0.40×0.50 = 0.650");
+  await ex.getByRole("button", { name: "no confounding" }).click();
+  await expect(ex).toHaveAttribute("data-cause", "0.50|0.50|0.50|0.100|0.100");
+  await expect(ex).toContainText("Seeing and doing agree");
+  await ex.getByRole("slider", { name: "P(treated | severe)", exact: true }).fill("0.7");
+  await expect(ex).toHaveAttribute("data-cause", "0.50|0.50|0.70|-0.004|0.100");
+  await expect(lab.locator("[data-cause-table]")).toHaveAttribute("data-cause-table", "0:0.100/0.100;0.2:0.000/0.100;0.4:-0.100/0.100;0.6:-0.200/0.100;0.8:-0.300/0.100");
+});
+
+test("the Decision Lab finds which inputs a decision is sensitive to and where it switches", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-sens-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-sens]")).toHaveCount(0);
+  await expect(async () => {
+    await lab.getByRole("button", { name: "The probability of a recession" }).click();
+    await lab.getByRole("button", { name: "Commit & reveal" }).click();
+    await expect(lab.getByText(/^Correct\./)).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-sens]");
+  await expect(ex).toHaveAttribute("data-sens", "investment|p2|0.269|Bonds|24.94");
+  await expect(ex).toContainText("Stocks stays best until P(Recession) reaches 0.269");
+  await ex.getByRole("combobox", { name: /^input/ }).selectOption("o00");
+  await expect(ex).toHaveAttribute("data-sens", "investment|o00|91.67|Bonds|12.00");
+  await expect(ex).toContainText("outside this input's range");
+  await ex.getByRole("combobox", { name: /^decision/ }).selectOption("medical");
+  await expect(ex).toHaveAttribute("data-sens", "medical|o01|-20.00|Don't treat|27.00");
+  await expect(lab.locator("[data-sens-table]")).toHaveAttribute("data-sens-table", /^p2:24\.94\/0\.269;p0:22\.57\/0\.217;o01:18\.50\/13\.00;o00:12\.00\/91\.67;/);
+});
+
+test("the Planning Lab regresses a goal by hand and prunes subgoals no reachable state satisfies", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-reg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const step = lab.locator("[data-reg-step]");
+  await expect(step).toHaveAttribute("data-reg-step", "sussman|0|On(A,B),On(B,C)|4/0|3");
+  await expect(lab.locator("[data-reg-table]")).toHaveCount(0);
+  await expect(async () => {
+    await step.getByRole("button", { name: "Move(A, Table, B)", exact: true }).click();
+    await expect(step).toHaveAttribute("data-reg-step", /^sussman\|1\|Clear\(A\),Clear\(B\),On\(A,Table\),On\(B,C\)\|/, { timeout: 1000 });
+  }).toPass();
+  await step.getByRole("button", { name: "Back to the goal" }).click();
+  await step.getByRole("button", { name: "Move(B, Table, C)", exact: true }).click();
+  await expect(step).toContainText("never hold together");
+  await expect(step).toContainText("No reachable state satisfies this subgoal");
+  await lab.getByRole("button", { name: "13", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-reg-table]")).toHaveAttribute("data-reg-table", "sussman:13/225/13;tower4:32/21547/33;onegoal5:47/1628/253;robot:5/5/5;keydoor:14/16/9;delivery:45/113/49");
+});
+
+test("the Planning Lab decomposes tasks with HTN methods and fails when a method is missing", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-htn-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-htn]");
+  await expect(ex).toHaveAttribute("data-htn", "delivery|plan|7|13|14/14");
+  await expect(ex).toContainText("Plan of 7 actions after 13 nodes");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-htn", "delivery|plan|7|13|1/14", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("method carry[Depot] applies");
+  await ex.getByRole("combobox", { name: /^domain/ }).selectOption("naive");
+  await expect(ex).toHaveAttribute("data-htn", "naive|bound|-|200|201/201");
+  await expect(ex).toContainText("Gave up after 200 nodes");
+  await lab.getByRole("button", { name: "No plan at all, although a 6-action plan exists" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-htn-table]")).toHaveAttribute("data-htn-table", "delivery:plan/7/13/45/6/15;nostay:none/-/1/45/6/12;naive:bound/-/200/5/2/11;route:plan/2/5/5/2/5");
+});
+
+test("the Multi-Agent Lab runs deferred acceptance from either side and finds a receiver's profitable lie", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Stable matching", exact: true });
+  await tab.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-match-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-match-lab]");
+  const ex = lab.locator("[data-match]");
+  await expect(ex).toHaveAttribute("data-match", "cycle|first|012|3|3|3");
+  await ex.getByRole("combobox", { name: /^who proposes/ }).selectOption("second");
+  await expect(ex).toHaveAttribute("data-match", "cycle|second|201|3|3|3");
+  await ex.getByRole("combobox", { name: /^preferences/ }).selectOption("lie");
+  await expect(ex).toHaveAttribute("data-match", "lie|second|021|5|5|2");
+  await ex.getByRole("combobox", { name: /^who proposes/ }).selectOption("first");
+  await expect(ex).toHaveAttribute("data-match", "lie|first|120|4|4|2");
+  await ex.getByRole("slider", { name: "after proposal", exact: true }).fill("3");
+  await expect(ex).toHaveAttribute("data-match", "lie|first|120|4|3|2");
+  await expect(ex).toContainText("who prefers them to B");
+  await lab.getByRole("button", { name: "Each gets their last choice" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-match-table]")).toHaveAttribute("data-match-table", "cycle:3/3-9/9-3/0;lie:2/4-7/6-5/1;random:2/8-11/10-6/1");
+  await expect(lab.locator("[data-match-batch]")).toHaveAttribute("data-match-batch", "3:141/1.34/7/0;4:133/1.445/8/0;5:94/1.735/20/0");
+});
+
+test("the Logic Lab explains observations by abduction and compares them with consistency-based diagnoses", async ({ page }) => {
+  await page.goto("/logic");
+  const tab = page.getByRole("button", { name: "Diagnosis with assumables" });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-abduce-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-abduce-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-abduce]");
+  await expect(ex).toHaveAttribute("data-abduce", "up-up-dark-lit|s1;l1|cb1;s1;l1|2");
+  await expect(ex).toContainText("{ok_cb1, broken_cb1, ok_s2, ok_l2}");
+  await ex.getByRole("combobox", { name: /^light l2/ }).selectOption("dark");
+  await expect(ex).toHaveAttribute("data-abduce", /^up-up-dark-dark\|cb1;l1\+l2;s1\+l2;s1\+s2;s2\+l1\|.*\|5$/);
+  await ex.getByRole("combobox", { name: /^switch s1/ }).selectOption("down");
+  await ex.getByRole("combobox", { name: /^light l1/ }).selectOption("lit");
+  await expect(ex).toHaveAttribute("data-abduce", /\|0$/);
+  await lab.getByRole("button", { name: "s1 and l1, but not the breaker" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-abduce-table]")).toHaveAttribute("data-abduce-table", "bothDark:cb1;l1+l2;s1+l2;s1+s2;s2+l1/cb1;s1+s2;s1+l2;s2+l1;l1+l2/1;oneDark:s1;l1/cb1;s1;l1/0;switchDown:cb1;l1;s1/cb1;s1;l1/1;allWell:∅/∅/1;unseen:cb1;l1;s1/cb1;s1;l1/1");
+});
+
+test("the Multi-Agent Lab finds the leader's best commitment and compares it with Nash", async ({ page }) => {
+  await page.goto("/multi-agent");
+  const tab = page.getByRole("button", { name: "Commitment", exact: true });
+  await tab.scrollIntoViewIfNeeded();
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-stack-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-stack-lab]");
+  const ex = lab.locator("[data-stack]");
+  await expect(ex).toHaveAttribute("data-stack", "commit|0.50|1|2.50|0.50|2.50|1.00");
+  await ex.getByRole("slider", { name: "leader plays Up with probability", exact: true }).fill("0.6");
+  await expect(ex).toHaveAttribute("data-stack", "commit|0.60|0|0.60|0.50|2.50|1.00");
+  await ex.getByRole("combobox", { name: /^game/ }).selectOption("security");
+  await expect(ex).toHaveAttribute("data-stack", /^security\|0\.60\|1\|-0\.60\|0\.60\|-0\.60\|-0\.67$/);
+  await lab.getByRole("button", { name: "Never, when the follower breaks ties in the leader's favour" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-stack-table]")).toHaveAttribute("data-stack-table", "commit:1.00/2.00/2.50@0.50;security:-0.67/-1.00/-0.60@0.60;chicken:7.00/7.00/7.00@1.00;prisoners:1.00/1.00/1.00@0.00;pennies:0.00/-1.00/0.00@0.50");
+});
+
+test("the Search Lab steps through recursive best-first search and compares memory-bounded searches", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-rbfs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rbfs]");
+  await expect(ex).toHaveAttribute("data-rbfs", "1|1/73|1|28|26");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("2");
+    await expect(ex).toHaveAttribute("data-rbfs", /^1\|2\/73\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("best alternative");
+  await ex.getByRole("slider", { name: "after event", exact: true }).fill("73");
+  await expect(ex).toHaveAttribute("data-rbfs", "1|73/73|13|28|26");
+  await expect(ex).toContainText("Goal reached at depth 12");
+  await ex.getByRole("combobox", { name: /^puzzle/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-rbfs", "0|1/23|1|10|10");
+  await lab.getByRole("button", { name: "About 40" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-memory-table]")).toHaveAttribute("data-memory-table", /^8:9\.8\/20\.6\/11\.6\/9\/9\.5\/17\.4;.*;24:791\.8\/1272\.5\/2147\.3\/25\/2118\.2\/47\.6$/);
+});
+
+test("the Constraint Satisfaction Lab steps through path consistency and compares it with arc consistency", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-pc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pc]");
+  await expect(ex).toHaveAttribute("data-pc", "cycle5|1/9|2,4,4,2,2,4,4,2,4,2");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after revision", exact: true }).fill("9");
+    await expect(ex).toHaveAttribute("data-pc", "cycle5|9/9|2,2,0,2,2,4,4,2,4,2", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.locator("[data-pc-verdict]")).toHaveAttribute("data-pc-verdict", "empty");
+  await expect(ex).toContainText("R(A,D) is empty");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("queens4");
+  await expect(ex).toHaveAttribute("data-pc", /^queens4\|1\/22\|/);
+  await lab.getByRole("button", { name: "Removes nothing at all" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pc-table]")).toHaveAttribute("data-pc-table", "triangle:0/2/6/1/0;cycle5:0/6/10/1/0;chain:6/19/6/0/4;k4:0/0/0/0/0;queens4:0/32/8/0/2;australia:0/0/0/0/18;queens5:0/40/0/0/10");
+});
+
+test("the Multi-Agent Lab averages marginal contributions into the Shapley value and checks the core", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Cooperative games", exact: true }).click();
+  const lab = page.locator("[data-shapley-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-shapley]");
+  await expect(ex).toHaveAttribute("data-shapley", "glove|1/6|0,1,0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after order", exact: true }).fill("6");
+    await expect(ex).toHaveAttribute("data-shapley", "glove|6/6|2/3,1/6,1/6", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Not in the core: {L,R1} gets 5/6 but can make 1 on its own");
+  await ex.getByRole("combobox", { name: /^game/ }).selectOption("majority");
+  await expect(ex).toHaveAttribute("data-shapley", "majority|1/6|0,1,0");
+  await lab.getByRole("button", { name: "2/3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-shapley-table]")).toHaveAttribute("data-shapley-table", "glove:2/3, 1/6, 1/6|✗✗✗|core;airport:1/3, 5/6, 11/6|✓✓✓|core;voting:2/3, 1/6, 1/6|✗✗✗|core;majority:1/3, 1/3, 1/3|✗✗✗|empty;gloves4:1/2, 1/2, 1/2, 1/2|✓✓✓|core");
+});
+
+test("the Decision Theory Lab compares rules for deciding without probabilities", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-ignorance-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ignorance]");
+  await expect(ex).toHaveAttribute("data-ignorance", "investment|0.5|1=2,0,1,1,1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "optimism α", exact: true }).fill("0.6");
+    await expect(ex).toHaveAttribute("data-ignorance", "investment|0.6|1=2,0,0,1,1", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("spinbutton", { name: "Stocks, Recession", exact: true }).fill("-20");
+  await expect(ex).toHaveAttribute("data-ignorance", "investment|0.6|1=2,0,0,0,0");
+  await ex.getByRole("combobox", { name: /^decision/ }).selectOption("threePlans");
+  await expect(ex).toHaveAttribute("data-ignorance", "threePlans|0.6|1,2,2,1,2");
+  await expect(ex.locator("[data-hurwicz-segments]")).toHaveAttribute("data-hurwicz-segments", "1@0.000,2@0.250");
+  await lab.getByRole("button", { name: "B", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ignorance-table]")).toHaveAttribute("data-ignorance-table", "investment:1=2,0,1,1,1|0.529;research:1,0,0,0,0|0.300;information:1,0,0,0,0|0.400;medical:0,0,0,0,0|;twoPlans:1,0,0,0,0|0.333;threePlans:1,2,2,1,2|0.250");
+});
+
+test("the Bayesian Universe passes belief propagation messages and compares loopy beliefs with exact ones", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bp]");
+  await expect(ex).toHaveAttribute("data-bp", "burglary|1/18|-,-,-,-,-");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after message", exact: true }).fill("17");
+    await ex.getByRole("slider", { name: "after message", exact: true }).fill("18");
+    await expect(ex).toHaveAttribute("data-bp", "burglary|18/18|0.284,0.176,0.761,1.000,1.000", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Every belief matches enumeration exactly");
+  const loopy = lab.locator("[data-loopy]");
+  await expect(loopy).toHaveAttribute("data-loopy", "credit|Default|20|0.5899|0.5859");
+  await loopy.getByRole("combobox", { name: /^variable/ }).selectOption("Economy");
+  await expect(loopy).toHaveAttribute("data-loopy", "credit|Economy|20|0.6123|0.6123");
+  await loopy.getByRole("combobox", { name: /^network/ }).selectOption("diamond");
+  await expect(loopy).toHaveAttribute("data-loopy", "diamond|A|69|0.8147|0.9050");
+  await lab.getByRole("button", { name: "Within 0.01, but not exact" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bp-table]")).toHaveAttribute("data-bp-table", "burglary:0/6/0.0000/Earthquake;medical:0/5/0.0000/Test2;chain:0/6/0.0000/Y;credit:1/20/0.0039/Default;diamond:1/69/0.0908/C");
+});
+
+test("the Bayesian Universe learns a naive Bayes classifier and shows a copied word counted twice", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-nb-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-nb]");
+  await expect(ex).toHaveAttribute("data-nb", "independent|200|0100|0.681|0.681");
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("copied");
+  await expect(ex).toHaveAttribute("data-nb", "copied|200|01001|0.911|0.681");
+  await expect(ex).toContainText("multiplies in the same evidence a second time");
+  await ex.getByRole("combobox", { name: /^training examples/ }).selectOption("5000");
+  await expect(ex).toHaveAttribute("data-nb", /^copied\|5000\|01001\|/);
+  await ex.getByRole("checkbox", { name: "offer", exact: true }).check();
+  await expect(ex).toHaveAttribute("data-nb", /^copied\|5000\|11001\|/);
+  await lab.getByRole("button", { name: "It rises well above the true value" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-nb-table]")).toHaveAttribute("data-nb-table", /independent-5000:0\.868\/0\.006;.*copied-5000:0\.830\/0\.098$/);
+});
+
+test("the Bayesian Universe grows a decision tree by information gain and compares it with naive Bayes", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-dtree-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dtree]");
+  await expect(ex).toHaveAttribute("data-dtree", /^independent\|200\|2\|free\|4\|0\.\d{3}$/);
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "depth limit", exact: true }).fill("4");
+    await expect(ex).toHaveAttribute("data-dtree", /^independent\|200\|4\|free\|11\|/, { timeout: 1000 });
+  }).toPass();
+  const acc = (await ex.getAttribute("data-dtree"))!.split("|")[5];
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("copied");
+  await expect(ex).toHaveAttribute("data-dtree", `copied|200|4|free|11|${acc}`);
+  await expect(ex).toContainText("on a tie the word listed first is taken");
+  await lab.getByRole("button", { name: "Nothing changes" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dtree-table]")).toHaveAttribute("data-dtree-table", /independent-5000:0\.805\/0\.819\/0\.86\d\/0\.866\/0\.868;.*copied-5000:0\.805\/0\.819\/0\.86\d\/0\.866\/0\.830$/);
+});
+
+test("the Bayesian Universe trains logistic regression by gradient descent and compares it with naive Bayes and a tree", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-logit-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-logit]");
+  await expect(ex).toHaveAttribute("data-logit", "independent|200|2000|-2.153,2.147,3.605,-2.348,-1.178|0.2714");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after epoch", exact: true }).fill("0");
+    await expect(ex).toHaveAttribute("data-logit", "independent|200|0|0.000,0.000,0.000,0.000,0.000|0.6931", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after epoch", exact: true }).fill("2000");
+    await expect(ex).toHaveAttribute("data-logit", /\|2000\|/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("copied");
+  await expect(ex).toHaveAttribute("data-logit", "copied|200|2000|-2.199,2.178,1.861,-2.399,-1.205,1.861|0.2680");
+  await expect(ex).toContainText("1.861 each");
+  await lab.getByRole("button", { name: "Equal weights, adding up to about the single word's weight" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-logit-table]")).toHaveAttribute("data-logit-table", /independent-5000:0\.868\/0\.868\/0\.866;.*copied-5000:0\.868\/0\.830\/0\.866$/);
+});
+
+test("the Bayesian Universe steps through perceptron updates and shows it cycling when the labels cannot be separated", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-perceptron-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-perceptron]");
+  await expect(ex).toHaveAttribute("data-perceptron", "clean|200|41|-3,5,5,-3,-3|4|none");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after update", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-perceptron", /^clean\|200\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("update 1 of 41: epoch 1, example 1");
+  await ex.getByRole("combobox", { name: /^labels/ }).selectOption("noFree");
+  await expect(ex).toHaveAttribute("data-perceptron", "noFree|200|1709|1,4,-2,-2|never|1+1");
+  await expect(ex).toContainText("making 34 mistakes every epoch");
+  await lab.getByRole("button", { name: "It never settles: the same mistakes and weights come round again every epoch" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-perceptron-table]")).toHaveAttribute("data-perceptron-table", /^clean-10:10\/.*clean-5000:10\/1\.000\/1\.000\/0\.995;.*noisy-5000:0\/0\.8\d\d\/0\.868\/0\.868$/);
+});
+
+test("the Bayesian Universe steps through k-means from a random start and compares many starts", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-kmeans-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-kmeans]");
+  await expect(ex).toHaveAttribute("data-kmeans", "four|4|3|9/9|44.882|20,22,20,18");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "random start", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-kmeans", /^four\|4\|1\|(\d+)\/\1\|75\.019\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("so k-means stops here with sum of squares 75.02");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after step", exact: true }).fill("0");
+    await expect(ex).toHaveAttribute("data-kmeans", /^four\|4\|1\|0\/\d+\|-\|0,0,0,0$/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Start 1: 4 data points chosen at random become the centroids.");
+  await lab.getByRole("button", { name: "Many different clusterings, some far worse than the best" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-kmeans-table]")).toHaveAttribute("data-kmeans-table", /four-4:44\.88\/410\.88\/21\/53\/25;/);
+});
+
+test("the Bayesian Universe steps through EM for a Gaussian mixture and compares it with k-means", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-em-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-em]");
+  await expect(ex).toHaveAttribute("data-em", "uneven|3|29|8/8|-239.678|50,10,10");
+  await expect(ex).toContainText("the log-likelihood is -239.417");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after iteration", exact: true }).fill("0");
+    await expect(ex).toHaveAttribute("data-em", /^uneven\|3\|29\|0\/8\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("Start 29: the means are 3 data points chosen at random");
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("four");
+  await expect(ex).toHaveAttribute("data-em", /^four\|3\|29\|(\d+)\/\1\|/);
+  await lab.getByRole("button", { name: "EM gets all 70; k-means puts 2 points of the wide group into the small groups" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-em-table]")).toHaveAttribute("data-em-table", "three:76/84/1.000/1.000;four:53/22/0.975/0.713;uneven:62/32/0.971/1.000");
+});
+
+test("the Search Laboratory steps through SMA* with a memory limit and shows it failing when no solution fits", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-sma-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sma]");
+  await expect(ex).toHaveAttribute("data-sma", /^0\|9\|14\/14\|8\|14\|6\|\d+$/);
+  await expect(ex).toContainText("finds a solution of 8 slides after 14 generated nodes and 6 deletions");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "memory limit (nodes)", exact: true }).fill("8");
+    await expect(ex).toHaveAttribute("data-sma", /^0\|8\|391\/391\|∞\|391\|384\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("reports failure after 391 generated nodes and 384 deletions");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after step", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-sma", /^0\|8\|1\/391\|/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("step 1: the open node at depth 0 with f = 8");
+  await lab.getByRole("button", { name: "Failure: no solution fits in memory" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sma-table]")).toHaveAttribute("data-sma-table", "8:20.6/18.9/16.1/16/10/0;12:33.1/37.5/27.6/27.6/10/0;16:208.3/318.4/359.9/294.9/10/0;20:560.2/956.9/1209.2/1007.3/0/10;24:1272.5/3517.2/3556.8/3377.5/0/10");
+});
+
+test("the Bayesian Universe classifies a query by its k nearest neighbours and compares training with fresh accuracy", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-knn-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-knn]");
+  await expect(ex).toHaveAttribute("data-knn", /^overlap\|1\|5\.00,5\.00\|[01],[01]\|[01]\|1\.0000\/0\.8100\/0\.7525$/);
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "neighbours k", exact: true }).fill("9");
+    await expect(ex).toHaveAttribute("data-knn", /^overlap\|9\|5\.00,5\.00\|\d,\d\|[01]\|0\.8000\/0\.7600\/0\.8025$/, { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toContainText("k = 9: training accuracy 80.0%, leave-one-out 76.0%, fresh points 80.3%");
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("uneven");
+  await expect(ex).toHaveAttribute("data-knn", /^uneven\|9\|/);
+  await lab.getByRole("button", { name: "About 75%: training accuracy at k = 1 is guaranteed and says nothing" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-knn-table]")).toHaveAttribute("data-knn-table", /uneven-25:71\.4%\/71\.4%\/71\.4%;overlap-1:100\.0%\/81\.0%\/75\.3%;/);
+});
+
+test("the Bayesian Universe steps through AdaBoost rounds and compares training with fresh accuracy", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-boost-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-boost]");
+  await expect(ex).toHaveAttribute("data-boost", /^box\|27\|.*\|1\.0000\/0\.9775$/);
+  await expect(ex).toContainText("From round 27 on, every training point stays correct.");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "round", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-boost", /^box\|1\|0:-0\.420:-1\|0\.130\|0\.95[01]\|0\.8700\/0\.8400$/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("overlap");
+  await expect(ex).toHaveAttribute("data-boost", /^overlap\|1\|0:4\.560:1\|0\.120\|/);
+  await lab.getByRole("button", { name: "It rises a little more, then levels off" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-boost-table]")).toHaveAttribute("data-boost-table", /box-200:100\.00%\/98\.75%\/0\.120;.*overlap-200:100\.00%\/82\.50%\/0\.011$/);
+});
+
+test("the MDP lab runs RTDP trials and compares their backups with value iteration", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-rtdp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rtdp]");
+  await expect(ex).toHaveAttribute("data-rtdp", "classic|distance|1|1|7|7|0.4834|4|67");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "trial", exact: true }).fill("100");
+    await expect(ex).toHaveAttribute("data-rtdp", "classic|distance|1|100|8|638|0.3509|0|67", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("room");
+  await expect(ex).toHaveAttribute("data-rtdp", "room|distance|1|100|8|624|0.5555|81|73");
+  await expect(ex).toContainText("81 of the 92 states have never been backed up");
+  await lab.getByRole("button", { name: "More than 70" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-rtdp-table]")).toHaveAttribute("data-rtdp-table", /^classic:distance:90\|72\|65\.5\|20\|0-0;.*room:distance:1012\|644\|64\|20\|74-81;room:loose:1012\|5060\|5455\|20\|0-0$/);
+});
+
+test("the Bayesian Universe bags decision trees and compares fresh with out-of-bag accuracy", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bag-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bag]");
+  await expect(ex).toHaveAttribute("data-bag", "box|full|1|1|67|9|0.9225|1.0000");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "trees", exact: true }).fill("100");
+    await expect(ex).toHaveAttribute("data-bag", "box|full|1|100|60|5|0.9375|0.9600", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^data/ }).selectOption("diagonal");
+  await expect(ex).toHaveAttribute("data-bag", "diagonal|full|1|100|60|6|0.9150|0.9000");
+  await ex.getByRole("combobox", { name: /^tree depth/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-bag", /^diagonal\|1\|1\|100\|60\|2\|/);
+  await lab.getByRole("button", { name: "The full-depth trees: their mistakes differ from sample to sample" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bag-table]")).toHaveAttribute("data-bag-table", /^box-1:84\.00%\/84\.00%\/84\.00%\/84\.00%\/87\.00%;.*diagonal-full:87\.50%\/89\.45%\/93\.75%\/92\.10%\/89\.80%;.*overlap-full:82\.75%\/79\.55%\/84\.95%\/84\.65%\/83\.00%$/);
+});
+
+test("the Bayesian Universe splits test error into bias and variance", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bv-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bv]");
+  await expect(ex).toHaveAttribute("data-bv", "tree|1|0.0686|0.0533|0.2120|0.1597");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "complexity", exact: true }).fill("2");
+    await ex.getByRole("slider", { name: "complexity", exact: true }).fill("3");
+    await expect(ex).toHaveAttribute("data-bv", "tree|3|0.0036|0.0695|0.1631|0.0532", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^learner/ }).selectOption("knn");
+  await expect(ex).toHaveAttribute("data-bv", "knn|15|0.0872|0.0291|0.2063|0.1774");
+  await lab.getByRole("button", { name: "Depth 3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bv-table]")).toHaveAttribute("data-bv-table", /^tree-0:0\.5677\/0\.5000\/0\.0193\/0\.6093;.*tree-3:0\.0532\/0\.0036\/0\.0695\/0\.1631;.*knn-1:0\.0000\/0\.0016\/0\.1029\/0\.1945$/);
+});
+
+test("the Bayesian Universe steps through a Metropolis-Hastings chain and compares proposal widths", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mh-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mh]");
+  await expect(ex).toHaveAttribute("data-mh", "coin|0.05|1|1|0.500|0.512|1.000|1|0.8804|135.6");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("199");
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("200");
+    await expect(ex).toHaveAttribute("data-mh", "coin|0.05|1|200|0.551|0.516|0.786|1|0.8804|135.6", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^target/ }).selectOption("modes");
+  await expect(ex).toHaveAttribute("data-mh", "modes|0.5|1|200|-4.038|-4.398|0.645|1|0.8472|11.8");
+  await expect(ex).toContainText("of the samples are in the right-hand mode");
+  await lab.getByRole("button", { name: "w = 0.2", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mh-table]")).toHaveAttribute("data-mh-table", /^coin-0\.01:0\.9755\/12\.3\/.*coin-0\.2:0\.5965\/966\.5\/.*modes-0\.1:0\.9680\/13\.3\/3\.5444\/0\.1067;.*modes-10:0\.2085\/507\.4\/0\.1028\/0\.6957$/);
+});
+
+test("the Bayesian Universe steps through a Kalman filter and compares it with a particle filter", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-kf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-kf]");
+  await expect(ex).toHaveAttribute("data-kf", "0.1|1|1|-1.481|0.5238|-0.776|0.5238|0.4501|0.9611");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("50");
+    await expect(ex).toHaveAttribute("data-kf", "0.1|1|50|0.849|0.2702|0.367|0.2702|0.4501|0.9611", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^motion noise/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-kf", "0|1|50|1.449|0.0196|0.453|0.0196|0.1983|0.9611");
+  await lab.getByRole("button", { name: "It settles at a positive value and stays there" }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-kf-table]")).toHaveAttribute("data-kf-table", "0:0.0000/0.2318/0.9936/0.2598/2.4;0.01:0.0951/0.3285/0.9936/0.3476/63.5;0.1:0.2702/0.4958/0.9936/0.5068/61.1;1:0.6180/0.7494/0.9936/0.7600/50.3;10:0.9161/0.9343/0.9936/0.9788/28.8");
+});
+
+test("the Decision Theory lab compares the value of information with the value of control", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-control-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await lab.getByRole("button", { name: "Setting it", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const ex = lab.locator("[data-control]");
+  await expect(ex).toHaveAttribute("data-control", "0.10|0.90|0.20|2|92.500|97.000|100.000|4.500|7.500");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "P(disease)", exact: true }).fill("0.3");
+    await expect(ex).toHaveAttribute("data-control", "0.30|0.90|0.20|2|85.500|91.000|100.000|5.500|14.500", { timeout: 1000 });
+  }).toPass();
+  await expect(lab.locator("[data-control-table]")).toHaveAttribute("data-control-table", /^default-0\.01:99\.00\/0\.70\/1\.00\/0\.00;.*default-0\.1:92\.50\/4\.50\/7\.50\/4\.50;.*accurate-0\.5:82\.60\/2\.40\/17\.40\/4\.60$/);
+});
+
+test("the Bayesian Universe learns a network's structure by scoring every graph", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-structure-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-structure]");
+  await expect(ex).toHaveAttribute("data-structure", "chain|100|1|A→B, A→C, B→C|A→B, B→C|A→B, B→C|-188.46|-199.97|1");
+  await expect(ex.locator("tbody tr")).toHaveCount(25);
+  await ex.getByRole("combobox", { name: /^true network/ }).selectOption("collider");
+  await expect(ex).toHaveAttribute("data-structure", /^collider\|100\|1\|A→B, A→C, B→C\|C→A, B→C\|C→A, B→C\|-\d+\.\d\d\|-\d+\.\d\d\|4$/);
+  await ex.getByRole("combobox", { name: /^cases N/ }).selectOption("500");
+  await expect(ex).toHaveAttribute("data-structure", /^collider\|500\|1\|[^|]+\|[^|]+\|A→C, B→C\|-\d+\.\d\d\|-\d+\.\d\d\|1$/);
+  await lab.getByRole("button", { name: "BIC: a penalty of (ln N)/2 per parameter", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-structure-table]")).toHaveAttribute("data-structure-table", /^chain-20:0\/6\/6\/10\/1;.*collider-500:0\/20\/20\/0\/0;.*weak-5000:0\/16\/20\/0\/4$/);
+});
+
+test("the Reinforcement Learning Lab learns Q-values with linear features instead of a table", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "Gridworld Q-learning" });
+  await expect(async () => {
+    await tab.last().click();
+    await expect(page.locator("[data-approx-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-approx-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-approx]");
+  await expect(ex).toHaveAttribute("data-approx", "open|rowcol|25|1|-10|-9.82|S");
+  await ex.getByRole("combobox", { name: /^features/ }).selectOption("table");
+  await expect(ex).toHaveAttribute("data-approx", "open|table|25|1|-50|-5.63|E");
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("wall");
+  await ex.getByRole("combobox", { name: /^features/ }).selectOption("coords");
+  await expect(ex).toHaveAttribute("data-approx", "wall|coords|25|1|-50|-576.94|W");
+  await lab.getByRole("button", { name: "Much sooner, by 25: one step teaches every cell in the same row and column", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-approx-table]")).toHaveAttribute("data-approx-table", "open-table:0/1/1/8/10/10|499.8|0.2;open-rowcol:3/10/10/10/10/10|499.8|0.0;open-coords:0/0/0/0/0/0|0.0|0.0;wall-table:0/0/1/8/10/10|500.0|0.0;wall-rowcol:0/6/6/7/6/7|499.8|36.4;wall-coords:0/0/0/0/0/0|0.0|0.0");
+});
+
+test("the Bayesian Universe compares elimination orders for variable elimination", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-elim-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-elim]");
+  await expect(ex).toHaveAttribute("data-elim", "ladder|default|Y5,X6,Y4,X5,Y3,X4,Y2,X3,Y1,X2,X1|5|220|0.5918");
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("minFill");
+  await expect(ex).toHaveAttribute("data-elim", "ladder|minFill|X1,Y1,X2,Y2,X3,Y3,X4,Y4,X5,X6,Y5|3|84|0.5918");
+  await ex.getByRole("combobox", { name: /^network and query/ }).selectOption("star");
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("maxDegree");
+  await expect(ex).toHaveAttribute("data-elim", "star|maxDegree|Hub,C2,C3,C4,C5,C6,C7,C8|9|1020|0.3400");
+  await expect(ex.locator("tbody tr")).toHaveCount(8);
+  await lab.getByRole("button", { name: "3", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-elim-table]")).toHaveAttribute("data-elim-table", "burglary:3/12,3/12,3/12,3/12,3/12;credit:3/20,3/20,3/20,4/28,3/20;star:2/32,2/32,2/32,9/1020,2/32;ladder:5/220,3/84,3/84,8/988,3/84;grid:6/332,4/140,4/140,9/2172,4/148");
+});
+
+test("the Constraint Satisfaction Lab solves problems by domain splitting with arc consistency", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-split-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-split]");
+  await expect(ex).toHaveAttribute("data-split", "queens4|1/4|split|Q1|4,4,4,4|solved");
+  const slider = ex.getByRole("slider", { name: "node", exact: true });
+  await expect(async () => {
+    await slider.fill("3");
+    await expect(ex).toHaveAttribute("data-split", "queens4|3/4|fail|-|1,1,1,0|solved", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await slider.fill("4");
+    await expect(ex).toHaveAttribute("data-split", "queens4|4/4|solution|-|1,1,1,1|solved", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australia2");
+  await expect(ex).toHaveAttribute("data-split", "australia2|1/3|split|WA|2,2,2,2,2,2,2|none");
+  await lab.getByRole("button", { name: "Fewer: 25", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-split-table]")).toHaveAttribute("data-split-table", "australia:6/133,7/32,7/15;australia2:3/64,4/12,4/10;schedule:9/183,6/37,6/20;queens4:4/157,8/48,8/36;queens8:25/3392,88/1128,113/2438;queens12:65/14329,193/3652,261/11755");
+});
+
+test("the Multi-Agent Lab compares depth-limited minimax with exact minimax", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-dl-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dl]");
+  await expect(ex).toHaveAttribute("data-dl", "corner|2|4|optimal|4|56|65");
+  const slider = ex.getByRole("slider", { name: "depth limit (plies)", exact: true });
+  await expect(async () => {
+    await slider.fill("4");
+    await expect(ex).toHaveAttribute("data-dl", "corner|4|2|not|2,4,6,8|1500|2081", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await slider.fill("6");
+    await expect(ex).toHaveAttribute("data-dl", "corner|6|4|optimal|4|10656|24425", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^position/ }).selectOption("fork");
+  await expect(ex).toHaveAttribute("data-dl", "fork|6|1|optimal|1,3,5,7|0|1053");
+  await lab.getByRole("button", { name: "Some deeper limits lose while shallower ones draw", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dl-table]")).toHaveAttribute("data-dl-table", "1:3986/draw/draw/74/10/16 2:4297/draw/draw/90/8/2 3:4420/draw/draw/94/4/2 4:4483/draw/X/77/10/13 5:4506/draw/X/79/7/14 6:4520/draw/draw/91/9/0 7:4520/draw/draw/83/17/0 8:4520/draw/draw/83/17/0 9:4520/draw/draw/83/17/0");
+});
+
+test("the Constraint Satisfaction Lab compares tabu search with hill climbing and restarts", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-tabu-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-tabu]");
+  await expect(ex).toHaveAttribute("data-tabu", /^1\|0\|0\/60\|\d+\|\d+\|-\|5\|$/);
+  const step = ex.getByRole("slider", { name: "step", exact: true });
+  await expect(async () => {
+    await step.fill("5");
+    await expect(ex).toHaveAttribute("data-tabu", /^1\|0\|5\/60\|2\|2\|-\|5\|$/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^tabu tenure/ }).selectOption("10");
+  await expect(ex).toHaveAttribute("data-tabu", /^1\|10\|0\/16\|\d+\|\d+\|16\|-\|$/);
+  await expect(async () => {
+    await step.fill("16");
+    await expect(ex).toHaveAttribute("data-tabu", /^1\|10\|16\/16\|0\|0\|16\|-\|/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Tabu search solves more boards", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-tabu-table]")).toHaveAttribute("data-tabu-table", "hill:7/2 restarts:50/38 tabu0:15/6 tabu1:27/18 tabu2:36/22 tabu5:47/49 tabu10:50/50 tabu20:50/50");
+});
+
+test("the Multi-Agent Lab compares move orders for alpha-beta pruning", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-order-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-order]");
+  await expect(ex).toHaveAttribute("data-order", "corner|natural|2338|1014|1,2,3,4,5,6,7,8|6");
+  await ex.getByRole("combobox", { name: /^move order/ }).selectOption("heuristic");
+  await expect(ex).toHaveAttribute("data-order", "corner|heuristic|1073|468|4,2,6,8,1,3,5,7|7");
+  await ex.getByRole("combobox", { name: /^position/ }).selectOption("empty");
+  await expect(ex).toHaveAttribute("data-order", "empty|heuristic|5535|2280|4,0,2,6,8,1,3,5,7|8");
+  await lab.getByRole("button", { name: "Under 5%", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-order-table]")).toHaveAttribute("data-order-table", "0:549946/18297/5535/2312/198837 1:549945/30709/13085/5943/233371 2:549936/61578/37963/19706/288188 3:274932/67150/47065/23867/182190");
+});
+
+test("the Constraint Satisfaction Lab solves problems by variable elimination", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-cspelim-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cspelim]");
+  await expect(ex).toHaveAttribute("data-cspelim", "australia|given|1/7|WA|12|9|solvable");
+  const step = ex.getByRole("slider", { name: "step", exact: true });
+  await expect(async () => {
+    await step.fill("3");
+    await expect(ex).toHaveAttribute("data-cspelim", "australia|given|3/7|SA|24|21|solvable", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("maxDegree");
+  await expect(ex).toHaveAttribute("data-cspelim", "australia|maxDegree|1/7|SA|96|93|solvable");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australia2");
+  await expect(ex).toHaveAttribute("data-cspelim", "australia2|maxDegree|1/7|SA|2|2|none");
+  await lab.getByRole("button", { name: "Eight times or more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cspelim-table]")).toHaveAttribute("data-cspelim-table", "australia:24/72,12/60,12/60,96/192 australia2:2/4,2/4,2/4,2/4 schedule:162/262,36/109,36/105,180/475 queens4:28/38,28/38,28/38,28/38 queens6:5768/6616,5768/6616,5768/6616,5768/6616");
+});
+
+test("the Planning Lab plans by solving a CSP for each horizon", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-plancsp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-plancsp]");
+  await expect(ex).toHaveAttribute("data-plancsp", "robot|2|17|26|plan|23");
+  const slider = ex.getByRole("slider", { name: "horizon k", exact: true });
+  await expect(async () => {
+    await slider.fill("1");
+    await expect(ex).toHaveAttribute("data-plancsp", "robot|1|11|16|none|6", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("key");
+  await expect(ex).toHaveAttribute("data-plancsp", "key|6|62|93|plan|159");
+  await expect(lab.getByText("0: Go(Start→Shelf) · 1: PickUpKey")).toBeVisible();
+  await lab.getByRole("button", { name: "As much or more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-plancsp-table]")).toHaveAttribute("data-plancsp-table", "sussman:3/51/86/126/49 robot:2/17/26/23/6 key:6/62/93/159/292 delivery:6/83/145/1475/1238");
+});
+
+test("the Decision Lab compares myopic and planned sequences of tests", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-voiseq-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-voiseq]");
+  await expect(ex).toHaveAttribute("data-voiseq", "0.04|0.80|1.0|3|-4.000|-4.000|-3.304|1.224");
+  const slider = ex.getByRole("slider", { name: "P(sick)", exact: true });
+  await expect(async () => {
+    await slider.fill("0.3");
+    await expect(ex).toHaveAttribute("data-voiseq", "0.30|0.80|1.0|3|-10.000|-10.000|-8.220|1.620", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Yes: a planned sequence is worth more than it costs", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-voiseq-table]")).toHaveAttribute("data-voiseq-table", "0.02@0.5 0.08@0.5 0.15@0.5 0.3@0.5 0.04@1 0.15@1 0.3@1 0.08@2 0.3@2");
+});
+
+test("the Reinforcement Learning Lab compares batch TD with batch Monte Carlo", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "TD vs Monte Carlo prediction", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-batch-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-batch-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-batch]");
+  await expect(ex).toHaveAttribute("data-batch", "two|5|0.600,0.600|0.000,0.600|0.000,0.600|178");
+  await ex.getByRole("combobox", { name: /^episodes/ }).selectOption("fork");
+  await expect(ex).toHaveAttribute("data-batch", "fork|5|0.400,0.400,0.400|1.000,0.400,0.000|1.000,0.400,0.000|178");
+  await ex.getByRole("textbox", { name: "episodes, one per line" }).fill("X 0 Y 1\nX 0 Y 0\nY 1\nY 1\nY 1\nY 0");
+  await expect(ex).toHaveAttribute("data-batch", /^custom\|6\|0\.667,0\.667\|0\.500,0\.667\|0\.500,0\.667\|/);
+  await ex.getByRole("textbox", { name: "episodes, one per line" }).fill("X 0 Y");
+  await expect(ex).toHaveAttribute("data-batch", "error");
+  await expect(ex.getByText("line 1: each state needs a reward after it")).toBeVisible();
+  await ex.getByRole("combobox", { name: /^episodes/ }).selectOption("walk");
+  await expect(ex).toHaveAttribute("data-batch", "walk|1/10|0.115,0.308,0.500,0.647,0.824|0.000,0.250,0.467,0.591,0.800|0.000,0.375,0.500,0.625,0.833|394");
+  await lab.getByRole("button", { name: "Batch TD(0)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-batch-table]")).toHaveAttribute("data-batch-table", "td:0.409/0.175/0.117/0.072/0.053/0.037:0 mcEvery:0.409/0.245/0.170/0.112/0.079/0.057:23 mcFirst:0.409/0.216/0.147/0.090/0.064/0.046:25");
+});
+
+test("the Reinforcement Learning Lab estimates one policy from another with importance sampling", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const tab = page.getByRole("button", { name: "TD vs Monte Carlo prediction", exact: true });
+  await expect(async () => {
+    await tab.click();
+    await expect(page.locator("[data-off-lab]")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  const lab = page.locator("[data-off-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-off]");
+  await expect(ex).toHaveAttribute("data-off", "0.70|0.50|10|1|0.887|0.922|0.927|1.068");
+  const target = ex.getByRole("slider", { name: "target π: P(right)", exact: true });
+  await expect(async () => {
+    await target.fill("1");
+    await expect(ex).toHaveAttribute("data-off", "1.00|0.50|10|1|0.800|1.000|1.000|2.646", { timeout: 1000 });
+  }).toPass();
+  const behaviour = ex.getByRole("slider", { name: "behaviour b: P(right)", exact: true });
+  await expect(async () => {
+    await target.fill("0.5");
+    await behaviour.fill("0.9");
+    await expect(ex).toHaveAttribute("data-off", "0.50|0.90|10|1|0.552|1.000|0.500|inf", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("infinite", { exact: true })).toBeVisible();
+  await lab.getByRole("button", { name: "Weighted importance sampling", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-off-table]")).toHaveAttribute("data-off-table", /^onpolicy10:0\.153\/0\.153\/0\/0 .* lean10:0\.339\/0\.072\/202\/0 .* always10:0\.836\/0\.000\/187\/128 .* heavy1000:0\.162\/0\.306\/11\/0$/);
+});
+
+test("the Search Lab builds conditional plans with AND-OR search", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-andor-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-andor]");
+  await expect(ex).toHaveAttribute("data-andor", "corridor|2|7/5/4|12|c1:leap,c3:leap,c2:leap,c4:step");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("door");
+  await expect(ex).toHaveAttribute("data-andor", "door|2|none|7|shut:push,open:walk");
+  await expect(ex.getByText("failure: no acyclic plan handles every outcome")).toBeVisible();
+  const box = ex.getByRole("textbox", { name: "problem description", exact: true });
+  await box.fill("start a\ngoal z\na go -> z pit");
+  await expect(ex).toHaveAttribute("data-andor", "custom|1|none|3|none");
+  await box.fill("start a\ngoal z\na go z");
+  await expect(ex).toHaveAttribute("data-andor", "error");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("bridge");
+  await expect(ex).toHaveAttribute("data-andor", "bridge|1|3/1/3|7|bank:cross,river:swim");
+  await lab.getByRole("button", { name: "The three-action detour", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-andor-table]")).toHaveAttribute("data-andor-table", "corridor:2/4/4/12/leap door:2/-/-/7/push bridge:1/3/3/7/cross trap:1/2/2/5/road");
+});
+
+test("the Decision Lab compares lotteries by stochastic dominance", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-sd-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sd]");
+  await expect(ex).toHaveAttribute("data-sd", "spread|50.0|50.0|second|none|none");
+  await ex.getByRole("combobox", { name: /^pair/ }).selectOption("sure40");
+  await expect(ex).toHaveAttribute("data-sd", "sure40|40.0|50.0|none|none|0.0082");
+  const a = ex.getByRole("textbox", { name: "lottery A", exact: true });
+  await a.fill("0:0.2 100:0.8");
+  await expect(ex).toHaveAttribute("data-sd", "custom|80.0|50.0|first|none|none");
+  await a.fill("0:0.2 100:0.7");
+  await expect(ex).toHaveAttribute("data-sd", "error");
+  await expect(ex.getByText("A: the probabilities must add up to 1")).toBeVisible();
+  await lab.getByRole("button", { name: "No: only agents that are risk-averse enough", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sd-table]")).toHaveAttribute("data-sd-table", "odds:first/-/- spread:second/-/- sure40:-/-/0.0082 floor:-/-/0.0064 shifted:first/-/-");
+});
+
+test("the CSP Lab breaks symmetries in n-queens and map colouring", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-sym-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sym]");
+  await expect(ex).toHaveAttribute("data-sym", "queens|8|plain|92|2056|12");
+  await ex.getByRole("checkbox", { name: "break the mirror symmetry" }).check();
+  await expect(ex).toHaveAttribute("data-sym", "queens|8|break|46|1028|12");
+  await expect(ex.getByRole("img", { name: "4 images" })).toHaveCount(1);
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australia");
+  await expect(ex).toHaveAttribute("data-sym", "map|australia|3|break|3|9|18");
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("wheel");
+  await expect(ex).toHaveAttribute("data-sym", "map|wheel|3|break|0|5|0");
+  await ex.getByRole("checkbox", { name: /value precedence/ }).uncheck();
+  await expect(ex).toHaveAttribute("data-sym", "map|wheel|3|plain|0|27|-");
+  await lab.getByRole("button", { name: "12", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sym-table]")).toHaveAttribute("data-sym-table", /^queens44:2\/16\/1\/8\/1 .* queens88:92\/2056\/46\/1028\/12 .* wheel3:0\/27\/0\/5\/0 wheel4:120\/304\/5\/14\/5$/);
+});
+
+test("the Bayesian Lab shows how a posterior depends on one CPT entry", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cptsens-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cptsens]");
+  await expect(ex).toHaveAttribute("data-cptsens", "burglary|P(Alarm | Burglary, ¬Earthquake)|0.940|0.2842|0.216");
+  await ex.getByRole("combobox", { name: /^CPT entry/ }).selectOption({ label: "P(Alarm | ¬Burglary, ¬Earthquake)" });
+  await expect(ex).toHaveAttribute("data-cptsens", "burglary|P(Alarm | ¬Burglary, ¬Earthquake)|0.001|0.2842|-85.576");
+  await ex.getByRole("combobox", { name: /^network/ }).selectOption("medical");
+  await expect(ex).toHaveAttribute("data-cptsens", "medical|P(Disease)|0.010|0.1538|13.149");
+  await lab.getByRole("button", { name: "The false-alarm rate", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cptsens-table]")).toHaveAttribute("data-cptsens-table", /^burglary:P\(Burglary\):203\.622;.*medical:P\(Test2 \| Disease\):0\.000;.*credit:P\(RiskAlert \| Default\):0\.323$/);
+});
+
+test("the MDP Lab solves a grid as a linear program", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-mdplp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mdplp]");
+  await expect(ex).toHaveAttribute("data-mdplp", "classic|0.9|all|(1, 1)|0.5811|E|70|23|0|0");
+  await ex.getByRole("combobox", { name: /^state/ }).selectOption({ label: "(1, 3)" });
+  await expect(ex).toHaveAttribute("data-mdplp", "classic|0.9|all|(1, 3)|0.8896|E|70|23|0|0");
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("shortVsLong");
+  await ex.getByRole("combobox", { name: /^weights/ }).selectOption("start");
+  await expect(ex).toHaveAttribute("data-mdplp", "shortVsLong|0.9|start|(1, 2)|6.5610||276|39|11|18");
+  await ex.getByRole("combobox", { name: /^grid/ }).selectOption("discount");
+  await ex.getByRole("combobox", { name: /^weights/ }).selectOption("all");
+  await ex.getByRole("combobox", { name: /^discount/ }).selectOption("0.99");
+  await expect(ex).toHaveAttribute("data-mdplp", "discount|0.99|all|(1, 2)|9.7030|E|19|11|0|0");
+  await lab.getByRole("button", { name: "They stay about the same", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mdplp-table]")).toHaveAttribute("data-mdplp-table", /^classic0\.5:65\/22\/14 .* riskyShortcut0\.99:152\/55\/146 .* discount0\.99:19\/11\/5$/);
+});
+
+test("the Decision Lab shows which scoring rules reward honest forecasts", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-scoring-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-scoring]");
+  await expect(ex).toHaveAttribute("data-scoring", /^0\.70\|0\.90\|log:0\.70:[0-9.]+;quadratic:0\.70:0\.0400;linear:1\.00:0\.0400;spherical:0\.70:[0-9.]+$/);
+  const run = lab.locator("[data-forecast]");
+  await expect(run).toHaveAttribute("data-forecast", /^20\|1\|\d+\|log:\w+;quadratic:\w+;linear:extreme;spherical:\w+$/);
+  await run.getByRole("combobox", { name: /^events per run/ }).selectOption("500");
+  await expect(run).toHaveAttribute("data-forecast", /^500\|1\|\d+\|log:honest;quadratic:honest;linear:extreme;spherical:honest$/);
+  await lab.getByRole("button", { name: "1", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-scoring-table]")).toHaveAttribute("data-scoring-table", /^0\.5log:0\.5-0\.5\/0 .* 0\.7linear:1-1\/0\.12 .* 0\.95spherical:0\.95-0\.95\/0$/);
+  await expect(lab.locator("[data-scoring-wins]")).toHaveAttribute("data-scoring-wins", /^log20:173\/199\/159 .* quadratic20:155\/186\/155 .* linear500:0\/0\/200 .* spherical500:200\/200\/200$/);
+});
+
+test("the Search Lab shows the linear-conflict heuristic on a board you can slide", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-lc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lc]");
+  await expect(ex).toHaveAttribute("data-lc", "321465780|4|6|12|14|22");
+  await ex.getByRole("combobox", { name: /^board/ }).selectOption("087654321");
+  await expect(ex).toHaveAttribute("data-lc", "087654321|7|20|28|32|28");
+  await expect(ex.getByText("(more than the true distance)")).toBeVisible();
+  await ex.getByRole("combobox", { name: /^board/ }).selectOption("132465780");
+  await ex.getByRole("button", { name: "tile 8, slide into the blank" }).click();
+  await expect(ex).toHaveAttribute("data-lc", /^132465708\|/);
+  await ex.getByRole("button", { name: "Run A* with each heuristic" }).click();
+  await expect(ex.locator("[data-lc-runs]")).toHaveAttribute("data-lc-runs", /^\d+\|\d+\|\d+\|\d+$/);
+  await lab.getByRole("button", { name: "4", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lc-table]")).toHaveAttribute("data-lc-table", "8:14.2/9.8/9.8/9.8 12:66/17.7/15.5/15.5 16:459.1/123.9/78.2/77.1 20:2646.8/345.4/170.5/168.7 24:12228.2/791.8/398/387.2");
+  await expect(lab.locator("[data-lc-stats]")).toHaveAttribute("data-lc-stats", "misplaced:0/0/0.3311/79 manhattan:0/0/0.642/2351 linear:0/0/0.6924/2914 pairwise:7/1800/0.6945/2989");
+});
+
+test("the Bayesian Lab learns the machine's HMM with Baum–Welch", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-bw-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bw]");
+  await expect(ex).toHaveAttribute("data-bw", "200|near|79|79|-103.025|0.968|0.489");
+  await ex.getByRole("combobox", { name: /^starting guess/ }).selectOption("identical");
+  await expect(ex).toHaveAttribute("data-bw", "200|identical|2|2|-109.050|0.500|0.235");
+  await ex.getByRole("combobox", { name: /^checks observed/ }).selectOption("1000");
+  await ex.getByRole("combobox", { name: /^starting guess/ }).selectOption("swapped");
+  await expect(ex).toHaveAttribute("data-bw", "1000|swapped|124|124|-581.850|0.826|0.140");
+  await lab.getByRole("button", { name: "The states stay identical for ever", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bw-table]")).toHaveAttribute("data-bw-table", /^50near:158\/-27\.058 .* 200identical:2\/-109\.05 .* 1000random1:1000\/-612\.529 .* 1000identical:2\/-612\.549$/);
+});
+
+test("the Logic Lab solves 2-SAT through the implication graph", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const lab = page.locator("[data-twosat-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-twosat]");
+  await expect(ex).toHaveAttribute("data-twosat", "4|4|sat|8|16|0111");
+  await ex.getByRole("combobox").selectOption("cycle");
+  await expect(ex).toHaveAttribute("data-twosat", "2|4|unsat|1|12|a");
+  await expect(ex.getByText("a → b → ¬a shows a cannot be true")).toBeVisible();
+  await ex.getByRole("combobox").selectOption("schedule");
+  await expect(ex).toHaveAttribute("data-twosat", "4|6|sat|4|20|1101");
+  await ex.getByRole("textbox", { name: "2-CNF formula, one clause per line" }).fill("a ∨ b\n¬a");
+  await expect(ex).toHaveAttribute("data-twosat", "2|2|sat|4|7|01");
+  await ex.getByRole("textbox", { name: "2-CNF formula, one clause per line" }).fill("a ∨ b ∨ c");
+  await expect(lab.locator("[data-twosat]")).toHaveAttribute("data-twosat", "error");
+  await lab.getByRole("button", { name: "a must be false in every model", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-twosat-table]")).toHaveAttribute("data-twosat-table", "0.5:50/600/52 0.8:50/720/54 1:48/800/54 1.2:35/880/48 1.5:3/1000/18 2:0/1200/2");
+});
+
+test("the CSP Lab runs AC-4 with support counters and compares it with AC-3", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ac4-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ac4]");
+  await expect(ex).toHaveAttribute("data-ac4", "chain|1/10|9|0|2,3,3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("10");
+    await expect(ex).toHaveAttribute("data-ac4", "chain|10/10|24|2|1,1,1", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText(/^Done: the queue is empty/)).toBeVisible();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("australiaWaNt");
+  await expect(ex).toHaveAttribute("data-ac4", "australiaWaNt|1/26|1|0|1,1,3,3,3,3,3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("26");
+    await expect(ex).toHaveAttribute("data-ac4", "australiaWaNt|26/26|42|4|1,1,1,1,1,1,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^counters of/ }).selectOption("SA");
+  await expect(ex.getByRole("table", { name: "support counters of SA" })).toBeVisible();
+  await lab.getByRole("button", { name: "It depends on the order the constraints come in", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ac4-table]")).toHaveAttribute("data-ac4-table", /^chain:23\/24\+2 australiaWaNt:37\/42\+4 .* lt40fwd:145470\/63960\+10621 lt40rev:44200\/54080\+10621 .* d12-t0\.6:3690\.7\/16260\.8\+53\.4$/);
+});
+
+test("the CSP Lab runs generalised arc consistency and solves two sudokus without search", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-gac-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-gac]");
+  await expect(ex).toHaveAttribute("data-gac", "hall5|1/5|39|3,3,3,4,4");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after revision", exact: true }).fill("5");
+    await expect(ex).toHaveAttribute("data-gac", "hall5|5/5|253|3,3,3,1,1", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^problem/ }).selectOption("kakuro");
+  await expect(ex).toHaveAttribute("data-gac", "kakuro|1/12|39|3,9,9,9,9,9");
+  await expect(ex.getByText("a + b + c = 6, all different").first()).toBeVisible();
+  await lab.getByRole("button", { name: "Exactly 81: one value per cell, the solution", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const sudoku = lab.locator("[data-sudoku]");
+  await expect(sudoku).toHaveAttribute("data-sudoku", "sudokuA|217|81");
+  await sudoku.getByRole("combobox", { name: /^puzzle/ }).selectOption("sudokuB");
+  await expect(sudoku).toHaveAttribute("data-sudoku", "sudokuB|248|81");
+  await expect(sudoku.getByRole("img", { name: "GAC on the 27 all-different constraints: 81 candidates" })).toBeVisible();
+  await expect(lab.locator("[data-gac-table]")).toHaveAttribute("data-gac-table", "hall3:7/5 hall5:17/11 kakuro:24/18 magic:81/81 sudokuA:217/81 sudokuB:248/81");
+});
+
+test("the Logic Lab eliminates variables with Davis–Putnam and compares it with DPLL", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "DPLL on clauses (CNF)" }).click();
+  const lab = page.locator("[data-dp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dp]");
+  await expect(ex).toHaveAttribute("data-dp", "given|1/4|4|5|sat");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("unsat");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after elimination", exact: true }).fill("0");
+    await ex.getByRole("slider", { name: "after elimination", exact: true }).fill("3");
+    await expect(ex).toHaveAttribute("data-dp", "given|3/3|1|7|unsat", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText(/^Unsatisfiable: the empty clause/)).toBeVisible();
+  await ex.getByRole("combobox", { name: /^elimination order/ }).selectOption("fewest");
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("pigeon");
+  await expect(ex).toHaveAttribute("data-dp", "fewest|1/6|8|11|unsat");
+  await ex.getByRole("textbox", { name: "CNF formula, one clause per line" }).fill("a ∨ b\n¬a ∨ b\n¬b ∨ c");
+  await expect(ex).toHaveAttribute("data-dp", "fewest|1/3|2|2|sat");
+  await lab.getByRole("button", { name: "So large that an elimination would hold more than 20,000 clauses", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dp-table]")).toHaveAttribute("data-dp-table", "random-2:311.3/30.1/7.3 random-4.26:9287.6/1782.4/10.8 random-6:21991.7/8165.3/10.2 php-4-3:177/55/10 php-5-4:7338/510/70 php-6-5:71765/6885/518 chain-30:29/29/0");
+});
+
+test("the Search Lab runs depth-first branch and bound and compares it with A* and IDA*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-bnb-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bnb]");
+  await expect(ex).toHaveAttribute("data-bnb", "1|natural|h|1/21|inf|8|10|6");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("4");
+    await ex.getByRole("slider", { name: "after event", exact: true }).fill("5");
+    await expect(ex).toHaveAttribute("data-bnb", "1|natural|h|5/21|20|8|10|6", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Solution 0→1→3→7→15 with cost 20", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^children tried/ }).selectOption("cheapest");
+  await expect(ex).toHaveAttribute("data-bnb", "1|cheapest|h|1/9|inf|8|4|4");
+  await ex.getByRole("checkbox", { name: "heuristic h = remaining depth" }).uncheck();
+  await expect(ex).toHaveAttribute("data-bnb", "1|cheapest|0|1/11|inf|8|5|5");
+  await lab.getByRole("button", { name: "Within about 1.5 times A*'s count, while holding far fewer nodes", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bnb-table]")).toHaveAttribute("data-bnb-table", "dfbnb-h0:533.6/31 dfbnb:228.3/31 dfbnb-cheapest:102.4/31 astar:79.2/238.6 ida:216.7/10");
+});
+
+test("the Bayesian Universe filters a dynamic Bayesian network exactly and with the factored approximation", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-dbn-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dbn]");
+  await expect(ex).toHaveAttribute("data-dbn", "0.6|0.8|1|3|0.034,0.037,0.427|0.047,0.047,0.490|0.075");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "time step", exact: true }).fill("9");
+    await ex.getByRole("slider", { name: "time step", exact: true }).fill("10");
+    await expect(ex).toHaveAttribute("data-dbn", "0.6|0.8|1|10|0.416,0.415,0.054|0.371,0.394,0.052|0.086", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Step 10: the true state is Wear = 0, Heat = 0, Fault = 0; the sensors read Noise = 1", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^sensor accuracy/ }).selectOption("0.95");
+  await expect(ex).toHaveAttribute("data-dbn", "0.6|0.95|1|10|0.006,0.006,0.006|0.006,0.006,0.007|0.000");
+  await ex.getByRole("slider", { name: "coupling c", exact: true }).fill("0");
+  await expect(ex).toHaveAttribute("data-dbn", "0|0.95|1|10|0.006,0.994,0.011|0.006,0.994,0.011|0.000");
+  await lab.getByRole("button", { name: "About the same: old errors fade as new ones arrive", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dbn-table]")).toHaveAttribute("data-dbn-table", "0:0/0/0 0.3:0.0263/0.0275/0.0272 0.6:0.0337/0.0345/0.0322 0.9:0.0276/0.0292/0.0303");
+  await expect(lab.locator("[data-dbn-params]")).toHaveAttribute("data-dbn-params", "6/12 10/56 14/240 22/4032 38/1047552");
+});
+
+test("the Reinforcement Learning Lab runs EXP3 against an adversary that beats deterministic bandit learners", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-adv-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-adv]");
+  await expect(ex).toHaveAttribute("data-adv", "adversary|1|10|0.507,0.493|9,9,5,-1,3,3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "after round", exact: true }).fill("999");
+    await ex.getByRole("slider", { name: "after round", exact: true }).fill("1000");
+    await expect(ex).toHaveAttribute("data-adv", "adversary|1|1000|0.497,0.503|999,470,500,-3,6,11", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^reward sequence/ }).selectOption("switching");
+  await expect(ex).toHaveAttribute("data-adv", "switching|1|1000|0.955,0.045|205,0,-77,3,29,22");
+  await expect(ex.getByText("Round 1000: EXP3 pulled arm 1 with probability 0.955 and got 0.", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "It scores nothing: regret about half the rounds", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-adv-table]")).toHaveAttribute("data-adv-table", "greedy:999 epsilon:467.2 ucb:500 thompson:11.7 exp3:16 exp3-0.1:25.3");
+});
+
+test("the Multi-Agent Lab runs the VCG mechanism on bundles and finds no profitable lie", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Auctions", exact: true }).click();
+  const lab = page.locator("[data-vcg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-vcg]");
+  await expect(ex).toHaveAttribute("data-vcg", "complements|120|-,A,B|0,40,40|0,60,60");
+  await ex.getByRole("button", { name: /^Search every report/ }).click();
+  await expect(ex).toHaveAttribute("data-vcg", "complements|120|-,A,B|0,40,40|0,60,60|0/0,0/15,0/15");
+  await expect(ex.getByText("bidder 2: VCG best gain 0 (truth is a best report); pay-your-bid best gain 15 by reporting 45/0/0")).toBeVisible();
+  await ex.getByRole("spinbutton", { name: "bidder 1, value of AB", exact: true }).fill("130");
+  await expect(ex).toHaveAttribute("data-vcg", "custom|130|AB,-,-|120,0,0|130,0,0");
+  await expect(ex.getByText("bidder 1 pays 120 − 0 = 120", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^example/ }).selectOption("zeroRevenue");
+  await expect(ex).toHaveAttribute("data-vcg", "zeroRevenue|200|-,A,B|0,0,0|0,100,100");
+  await lab.getByRole("button", { name: "Nothing", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-vcg-table]")).toHaveAttribute("data-vcg-table", "additive:102.7/33/30 complements:126.7/38.7/29 substitutes:92.3/40.8/30");
+});
+
+test("the Decision Lab fits prospect theory to the Allais, framing and coin-flip choices", async ({ page }) => {
+  await page.goto("/decision");
+  const lab = page.locator("[data-pt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pt]");
+  await expect(ex).toHaveAttribute("data-pt", "0.88|2.25|0.61|011|1.000/1.493,0.195/0.768,105.903/93.551,-438.526/-321.263,-19.878/0.000");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "weighting γ", exact: true }).fill("0.31");
+    await ex.getByRole("slider", { name: "weighting γ", exact: true }).fill("0.3");
+    await expect(ex).toHaveAttribute("data-pt", "0.88|2.25|0.3|111|1.000/0.909,0.139/0.572,105.903/41.400,-438.526/-114.681,-7.617/0.000", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Allais pattern (1A and 2B): yes.", { exact: false })).toBeVisible();
+  await ex.getByRole("button", { name: "expected value", exact: true }).click();
+  await expect(ex).toHaveAttribute("data-pt", "1|1|1|000|1.000/1.390,0.110/0.500,200.000/200.000,-400.000/-400.000,25.000/0.000");
+  await lab.getByRole("button", { name: "Yes: the bend of the value curve is enough", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pt-table]")).toHaveAttribute("data-pt-table", "16|67|72|39|54");
+});
+
+test("the Multi-Agent Lab solves a pursuit game by Shapley's value iteration", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Stochastic games", exact: true }).click();
+  const lab = page.locator("[data-sg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sg]");
+  await expect(ex).toHaveAttribute("data-sg", "open3|26/26|1|0.703|0.431,0.285,0.285|0.431,0.285,0.000,0.000,0.285");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("2");
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-sg", "open3|1/26|1|0.333|0.333,0.333,0.333|0.333,0.333,0.000,0.000,0.333", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("25");
+    await ex.getByRole("slider", { name: "sweep k", exact: true }).fill("26");
+    await expect(ex).toHaveAttribute("data-sg", /^open3\|26\/26\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("button", { name: "click places the chaser (C)", exact: true }).click();
+  await ex.getByRole("button", { name: /^row 3, column 3/ }).click();
+  await expect(ex).toHaveAttribute("data-sg", "open3|26/26|5|2.469|1.000,0.000,0.000|0.000,1.000,0.000");
+  await expect(ex.getByText("The runner's best strategy is pure: stay 1.000.", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "Worse: below Shapley's value, and far below its own forecast", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sg-table]")).toHaveAttribute("data-sg-table", "open3:1.974/1.367 open4:3.546/2.54 pillar:8.898/8.774 random-5x2:-0.325/-1.523 random-5x3:-0.193/-2.525 random-10x3:-0.663/-3.08");
+});
+
+test("the Multi-Agent Lab trains minimax-Q beside independent Q-learning", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Stochastic games", exact: true }).click();
+  const lab = page.locator("[data-mq-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mq]");
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|0");
+  await ex.getByRole("button", { name: "Train both learners", exact: true }).click();
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|0|1.661/1.271|6852");
+  await expect(ex.getByText("minimax-Q's frozen policy holds 1.661 against a best responder", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "seeded run" }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|2");
+  await ex.getByRole("button", { name: "Train both learners", exact: true }).click();
+  await expect(ex).toHaveAttribute("data-mq", "open3|1000|2|1.779/1.367|7156");
+  await lab.getByRole("button", { name: "Independent Q-learning, this early in training", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mq-table]")).toHaveAttribute("data-mq-table", "open3-1000:1.548/1.347 open3-4000:1.966/1.367 open3-16000:1.974/1.367 open4-1000:1.589/2.228 open4-4000:3.054/2.521 open4-16000:3.458/2.536 pillar-1000:5.184/5.306 pillar-4000:8.694/6.135 pillar-16000:8.889/8.774");
+});
+
+test("the Reinforcement Learning Lab steps through LinUCB on a contextual bandit", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-cb-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cb]");
+  await expect(ex).toHaveAttribute("data-cb", "linear|31001|1|9|1.732,1.732,1.732|0|1|53.8,192.4,122.0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "LinUCB step t", exact: true }).fill("49");
+    await ex.getByRole("slider", { name: "LinUCB step t", exact: true }).fill("50");
+    await expect(ex).toHaveAttribute("data-cb", "linear|31001|50|4|0.617,0.729,0.754|2|0|53.8,192.4,122.0", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Step 50: LinUCB plays arm 3 and receives 0. It is the best arm for this context. Regret so far: 7.35.", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "reward model" }).selectOption("xor");
+  await expect(ex).toHaveAttribute("data-cb", "xor|31001|50|4|0.619,0.667,1.128|2|0|181.5,260.3,142.5");
+  await lab.getByRole("button", { name: "One UCB per context", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cb-table]")).toHaveAttribute("data-cb-table", "linear:32.2/949.6/349.7 xor:671.5/1246.9/392");
+});
+
+test("the Reinforcement Learning Lab trains REINFORCE on the aliased corridor", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Policy gradient", exact: true }).click();
+  const lab = page.locator("[data-pg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pg]");
+  await expect(ex).toHaveAttribute("data-pg", "baseline|32001|1|69|0.051|0.486,0.579,0.950");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("499");
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("500");
+    await expect(ex).toHaveAttribute("data-pg", "baseline|32001|500|3|0.714|0.486,0.579,0.950", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("leaving π(right) = 0.714, worth J = -12.59", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "inspect learner" }).selectOption("egreedy");
+  await expect(ex).toHaveAttribute("data-pg", "egreedy|32001|500|19|0.950|0.486,0.579,0.950");
+  await expect(ex.getByText("With ε = 0.1 the policy can only be 0.05 or 0.95.", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "A little above one half, about 0.59", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pg-table]")).toHaveAttribute("data-pg-table", "reinforce:-12.26 baseline:-11.82 egreedy:-44.21");
+});
+
+test("the Logic Lab steps through SLD resolution and loses a left-recursive query", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Variables: unification and chaining", exact: true }).click();
+  const lab = page.locator("[data-sld-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sld]");
+  await expect(ex).toHaveAttribute("data-sld", "linear|ancestor(ann, W)|1/95|done|5|try");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("2");
+    await ex.getByRole("slider", { name: "step", exact: true }).fill("3");
+    await expect(ex).toHaveAttribute("data-sld", "linear|ancestor(ann, W)|3/95|done|5|answer", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("goal list empty: answer ancestor(ann, bob), substitution {W/bob}", { exact: false })).toBeVisible();
+  await expect(ex.getByText("gives 5 answers: {W/bob}, {W/cal}, {W/fay}, {W/dee}, {W/eve}", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "recursive rule" }).selectOption("doubling");
+  await ex.getByRole("combobox", { name: "query" }).selectOption("ancestor(eve, ann)");
+  await expect(ex).toHaveAttribute("data-sld", "doubling|ancestor(eve, ann)|1/400|cut|0|try");
+  await lab.getByRole("button", { name: "Never finishes", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sld-table]")).toHaveAttribute("data-sld-table", "l4:33/17/32/8 l8:259/83/128/16 l16:2055/359/512/32 l32:16399/1487/2048/64 d4:53/19/x/x d8:861/89/x/x d16:14725/373/x/x d32:247349/1517/x/x");
+});
+
+test("the Logic Lab fills answer tables and refutes a left-recursive query", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Variables: unification and chaining", exact: true }).click();
+  const lab = page.locator("[data-tab-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-tab]");
+  await expect(ex).toHaveAttribute("data-tab", "doubling|ancestor(ann, W)|1/2|12|5|129|17");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "pass", exact: true }).fill("1");
+    await ex.getByRole("slider", { name: "pass", exact: true }).fill("2");
+    await expect(ex).toHaveAttribute("data-tab", "doubling|ancestor(ann, W)|2/2|12|5|129|0", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Nothing new, so the tables are complete: 5 answers to the query, 12 tables, 129 attempts in all.", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "recursive rule" }).selectOption("linear");
+  await ex.getByRole("combobox", { name: "tabled query" }).selectOption("ancestor(eve, ann)");
+  await expect(ex).toHaveAttribute("data-tab", "linear|ancestor(eve, ann)|1/1|3|0|12|0");
+  await lab.getByRole("button", { name: "Answers no, with less work than forward chaining", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-tab-table]")).toHaveAttribute("data-tab-table", "l4:76/58/8 l8:284/214/16 l16:1084/814/32 l32:4220/3166/64 d4:122/62/10 d8:514/270/18 d16:2370/1374/34 d32:12162/8126/66");
+});
+
+test("the Logic Lab rewrites the program with magic sets and derives only relevant facts", async ({ page }) => {
+  await page.goto("/logic");
+  await page.getByRole("button", { name: "Variables: unification and chaining", exact: true }).click();
+  const lab = page.locator("[data-magic-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-magic]");
+  await expect(ex).toHaveAttribute("data-magic", "linear|ancestor(ann, W)|1/8|6|12|5|438");
+  await expect(ex.getByText("magic_ancestor_bf(Y) :- magic_ancestor_bf(X), parent(X, Y). % magic rule", { exact: false })).toBeVisible();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "round", exact: true }).fill("7");
+    await ex.getByRole("slider", { name: "round", exact: true }).fill("8");
+    await expect(ex).toHaveAttribute("data-magic", "linear|ancestor(ann, W)|8/8|6|12|5|438", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: "recursive rule" }).selectOption("doubling");
+  await ex.getByRole("combobox", { name: "query to rewrite for" }).selectOption("ancestor(A, eve)");
+  await expect(ex).toHaveAttribute("data-magic", "doubling|ancestor(A, eve)|1/7|12|26|4|792");
+  await expect(ex.getByText("a magic fact asks for everything", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "Roughly a quarter of them", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-magic-table]")).toHaveAttribute("data-magic-table", "l4:9/2/0/32 l8:35/9/0/268 l16:135/35/0/2024 l32:527/135/0/15376 d4:9/2/1/26 d8:35/9/1/200 d16:135/35/1/2272 d32:527/135/1/33024");
+});
+
+test("the Reinforcement Lab runs actor-critic and shows an aliased critic going wrong", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Policy gradient", exact: true }).click();
+  const lab = page.locator("[data-ac-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ac]");
+  await expect(ex).toHaveAttribute("data-ac", "cells|33001|1|94|0.051|0.574,0.999");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("499");
+    await ex.getByRole("slider", { name: "episode", exact: true }).fill("500");
+    await expect(ex).toHaveAttribute("data-ac", "cells|33001|500|19|0.574|0.574,0.999", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: "inspect critic" }).selectOption("aliased");
+  await expect(ex).toHaveAttribute("data-ac", "aliased|33001|500|1985|0.999|0.574,0.999");
+  await expect(ex.getByText("so right keeps being reinforced", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "It drifts towards always moving right and gets stuck", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ac-table]")).toHaveAttribute("data-ac-table", "reinforce:-43.82/-19.55/-12.26 baseline:-13.85/-11.79/-11.82 cells:-11.69/-11.67/-11.67 aliased:-22.65/-2130.79/-152122.95");
+});
+
+test("the Bayesian Universe runs PageRank power iteration and shows when it never settles", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-pr-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pr]");
+  await expect(ex).toHaveAttribute("data-pr", "ABCDEF|0.85|spread|0/30|30|0.4250|0.3504,0.1739,0.3597,0.0447,0.0463,0.0250");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "iteration", exact: true }).fill("29");
+    await ex.getByRole("slider", { name: "iteration", exact: true }).fill("30");
+    await expect(ex).toHaveAttribute("data-pr", "ABCDEF|0.85|spread|30/30|30|0.4250|0.3504,0.1739,0.3597,0.0447,0.0463,0.0250", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("The direct solve of the linear system gives the same stationary distribution.", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "link graph" }).selectOption("traps");
+  await expect(ex).toHaveAttribute("data-pr", "ABCDE|0.85|spread|0/91|91|0.8500|0.2459,0.2391,0.2459,0.2391,0.0300");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "damping d", exact: true }).fill("0.99");
+    await ex.getByRole("slider", { name: "damping d", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-pr", "ABCDE|1.00|spread|0/3000|none|1.0000|1.0000,0.0000,0.0000,0.0000,0.0000", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("textbox").fill("A B");
+  await expect(ex).toHaveAttribute("data-pr", "error");
+  await expect(ex.getByRole("alert")).toBeVisible();
+  await lab.getByRole("button", { name: "About 16 times as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pr-table]")).toHaveAttribute("data-pr-table", "web-spread:15/30/38/42/42 dangling-spread:13/21/24/26/26 dangling-drop:99/82/90/96/98 traps-spread:22/91/284/1445/x cycle-spread:22/91/284/1445/x");
+});
+
+test("the Bayesian Universe measures how fast lazy random walks mix", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mix-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mix]");
+  await expect(ex).toHaveAttribute("data-mix", "path|12|0/92|46|49.37|0.9545|0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "step t", exact: true }).fill("45");
+    await ex.getByRole("slider", { name: "step t", exact: true }).fill("46");
+    await expect(ex).toHaveAttribute("data-mix", "path|12|46/92|46|49.37|0.2492|0", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("first drops to 0.25 or below at step 46", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "graph" }).selectOption("cycle");
+  await expect(ex).toHaveAttribute("data-mix", "cycle|12|0/28|14|14.93|0.9167|0");
+  await lab.getByRole("button", { name: "About four times as long", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mix-table]")).toHaveAttribute("data-mix-table", "path4:4 path8:19 path16:86 path32:365 cycle4:1 cycle8:6 cycle16:25 cycle32:98 complete4:2 complete8:2 complete16:2 complete32:2");
+});
+
+test("the Bayesian Universe draws exact samples by coupling from the past", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cftp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cftp]");
+  await expect(ex).toHaveAttribute("data-cftp", "8|834001|8/8|128|true|1|510");
+  await expect(ex.getByText("so every starting state would end at 1: that is the exact draw", { exact: false })).toBeVisible();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "attempt", exact: true }).fill("2");
+    await ex.getByRole("slider", { name: "attempt", exact: true }).fill("1");
+    await expect(ex).toHaveAttribute("data-cftp", "8|834001|1/8|1|false|1|510", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("At time 0 they are at 7 and 0", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: "draw" }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-cftp", "8|834002|8/8|128|true|3|510");
+  await lab.getByRole("button", { name: "Every time", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cftp-table]")).toHaveAttribute("data-cftp-table", "direct:0/0 cftp:0/0 coalescence:0.75/0.875 fixedN:0.4815/0.6074 fixedN2:0.0524/0.0536");
+});
+
+test("the constraint lab treats simulated annealing as a Markov chain", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-anneal-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-anneal]");
+  await expect(ex).toHaveAttribute("data-anneal", "6|0.25|0.4778|4|46656");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "temperature T" }).fill("11");
+    await ex.getByRole("slider", { name: "temperature T" }).fill("12");
+    await expect(ex).toHaveAttribute("data-anneal", "6|0.1|0.9976|4|46656", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^queens n/ }).selectOption("4");
+  await expect(ex).toHaveAttribute("data-anneal", "4|0.1|0.9996|2|256");
+  await expect(ex.getByText("2 of the 256 boards are solutions", { exact: false })).toBeVisible();
+  const run = lab.locator("[data-anneal-run]");
+  await expect(run).toHaveAttribute("data-anneal-run", "fast|0.8625|1");
+  await run.getByRole("combobox", { name: /^schedule on 6-queens/ }).selectOption("slow");
+  await expect(run).toHaveAttribute("data-anneal-run", "slow|0.7171|1");
+  await expect(run.getByText("The chain is on a solution with probability 0.7171", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "The fixed temperature of 0.1", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-anneal-table]")).toHaveAttribute("data-anneal-table", "fixed05:0.0557 fixed025:0.4747 fixed01:0.8658 fast:0.8625 slow:0.7171 log:0.8559");
+});
+
+test("the Bayesian Universe compares parallel tempering with one Metropolis chain", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-pt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pt]");
+  await expect(ex).toHaveAttribute("data-pt", "5|2|1|0.2718|1895|0.429");
+  await ex.getByRole("combobox", { name: /^chains K/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-pt", "5|1|1|1.0000|0|");
+  await expect(ex.getByText("It never leaves the mode it started in", { exact: false })).toBeVisible();
+  await ex.getByRole("combobox", { name: /^chains K/ }).selectOption("4");
+  await expect(ex).toHaveAttribute("data-pt", "5|4|1|0.2684|476|0.761/0.789/0.809");
+  await lab.getByRole("button", { name: "2 chains", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pt-table]")).toHaveAttribute("data-pt-table", "3-1:0.0452 3-2:0.0128 3-4:0.0227 3-8:0.0449 5-1:0.6498 5-2:0.0225 5-4:0.0385 5-8:0.0688");
 });

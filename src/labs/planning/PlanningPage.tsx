@@ -1,4 +1,5 @@
 "use client";
+import { ScopeNote, TopicPapers } from "@/components/learning/ReadingDesk";
 import { useT } from "@/hooks/useT";
 import { Callout, FailureList, ModuleHeader, RepresentationTable, Section, SectionNav } from "@/components/learning/Section";
 import { Equation } from "@/components/mathematics/Equation";
@@ -12,6 +13,10 @@ import { SatPlanPanel } from "./SatPlanPanel";
 import { CdclRestartsPanel } from "./CdclRestartsPanel";
 import { SatBudgetPanel } from "./SatBudgetPanel";
 import { CdclChoicePanel } from "./CdclChoicePanel";
+import { SensorlessPanel } from "./SensorlessPanel";
+import { RegressionPrunePanel } from "./RegressionPrunePanel";
+import { HtnPanel } from "./HtnPanel";
+import { PlanCspPanel } from "./PlanCspPanel";
 import { MergeShrinkPanel } from "./MergeShrinkPanel";
 import { FindingsPanel } from "@/labs/meta-reasoning/FindingsPanel";
 
@@ -24,6 +29,7 @@ export function PlanningPage() {
         title={t("Planning Laboratory", "规划实验室 (Planning)")}
         subtitle={t("Search where states are sets of facts and actions are described by what they require and what they change.", "一种搜索：状态是事实的集合，动作由其所需条件与所做改变来描述。")}
       />
+      <ScopeNote topic="planning" />
       <SectionNav ids={["motivation", "representation", "math", "experiment", "predict", "failure", "practice", "research"]} />
       <Section id="motivation">
         <p>{t("In the Search Laboratory every state was an opaque node and the successor function was a black box. Real domains have structure: moving block C changes only the facts about C and the blocks it touches. Writing actions as preconditions and effects lets a planner reason about which facts an action affects, describe millions of states with a handful of operator schemas, and compute heuristics from the action descriptions themselves.", "在搜索实验室中，每个状态是不透明的节点，后继函数是黑箱。真实领域有结构：移动积木 C 只改变与 C 及其接触积木相关的事实。用前提条件与效果描述动作，使规划器能推理一个动作影响哪些事实，用少量算子模式描述数百万个状态，并从动作描述本身计算启发式。")}</p>
@@ -114,6 +120,18 @@ export function PlanningPage() {
         <div className="mt-4">
           <CdclChoicePanel />
         </div>
+        <div className="mt-4">
+          <SensorlessPanel />
+        </div>
+        <div className="mt-4">
+          <RegressionPrunePanel />
+        </div>
+        <div className="mt-4">
+          <HtnPanel />
+        </div>
+        <div className="mt-4">
+          <PlanCspPanel />
+        </div>
       </Section>
       <Section id="predict">
         <Predict
@@ -138,7 +156,8 @@ export function PlanningPage() {
       <Section id="practice">
         <Practice module="planning" limit={5} />
       </Section>
-      <Section id="research">
+      <Section id="research" title={t("Further reading · Research extensions", "课外拓展 · 论文与研究问题")}>
+        <TopicPapers topic="planning" />
         <h3 className="font-mono text-[11px] uppercase tracking-widest text-accent-2">{t("The record so far", "目前的记录")}</h3>
         <FindingsPanel kind="planning" />
         <Callout kind="speculative">{t("Open question: can an agent learn which subgoal orderings are dangerous from a few failed plans, and transfer that knowledge to new domains? This connects planning to meta-reasoning: deciding how much to plan before acting.", "开放问题：智能体能否从少数失败的规划中学到哪些子目标顺序是危险的，并把这种知识迁移到新领域？这把规划与元推理联系起来：决定行动之前要规划多少。")}</Callout>

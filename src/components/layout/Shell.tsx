@@ -51,7 +51,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/90 backdrop-blur">
+      <header className="sticky top-0 z-40 print:hidden border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex h-12 max-w-[1500px] items-center gap-3 px-4">
           <button className="rounded border border-line px-2 py-0.5 text-sm lg:hidden" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={t("Toggle navigation", "切换导航")}>
             ☰
@@ -82,7 +82,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
       <div className="mx-auto flex max-w-[1500px]">
-        <aside className="sticky top-12 hidden h-[calc(100vh-3rem)] w-56 shrink-0 overflow-y-auto border-r border-line px-4 py-6 lg:block">
+        <aside className="sticky top-12 hidden print:hidden h-[calc(100vh-3rem)] w-56 shrink-0 overflow-y-auto border-r border-line px-4 py-6 lg:block">
           <NavContent />
         </aside>
         {open && (

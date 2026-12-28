@@ -332,7 +332,7 @@ export function PlanningLab() {
               {res.plan && (
                 <ol className="mt-3 list-none space-y-0.5 pl-0 font-mono text-[12px]">
                   {res.plan.map((a, i) => (
-                    <li key={i} className={i === step - 1 ? "text-current" : i < step - 1 ? "text-explored" : "text-muted"}>
+                    <li key={i} className={i === step - 1 ? "text-warn" : i < step - 1 ? "text-explored" : "text-muted"}>
                       {i + 1}. {a.name}
                     </li>
                   ))}

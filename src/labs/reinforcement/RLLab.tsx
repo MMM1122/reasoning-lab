@@ -1,4 +1,9 @@
 "use client";
+import { ShapingLab } from "./ShapingLab";
+import { ApproxQLab } from "./ApproxQLab";
+import { TdPrediction } from "./TdPrediction";
+import { BatchTdLab } from "./BatchTdLab";
+import { OffPolicyLab } from "./OffPolicyLab";
 import { useEffect, useMemo, useState } from "react";
 import { Fade } from "@/components/layout/Fade";
 import { takeReopen } from "@/store/notebook";
@@ -13,11 +18,21 @@ import { toCSV } from "@/lib/statistics/stats";
 import { mulberry32 } from "@/lib/random/rng";
 import { download } from "@/lib/persistence/download";
 import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartTooltip";
+import { CliffLab } from "./CliffLab";
+import { MaxBiasLab } from "./MaxBiasLab";
+import { DynaLab } from "./DynaLab";
+import { GradientBandit } from "./GradientBandit";
+import { AdversarialBandit } from "./AdversarialBandit";
+import { ContextualBandit } from "./ContextualBandit";
+import { PolicyGradientLab } from "./PolicyGradientLab";
+import { ActorCriticLab } from "./ActorCriticLab";
+import { ThompsonPredict, ThompsonView } from "./ThompsonView";
 
 const STRATS: { id: BanditStrategy; en: string; zh: string; color: string }[] = [
   { id: "greedy", en: "Greedy", zh: "贪婪", color: "var(--error)" },
   { id: "epsilon", en: "ε-greedy", zh: "ε-贪婪", color: "var(--frontier)" },
   { id: "ucb", en: "UCB1", zh: "UCB1", color: "var(--accent)" },
+  { id: "thompson", en: "Thompson sampling", zh: "汤普森采样 (Thompson sampling)", color: "var(--warning)" },
 ];
 
 type BanditCfg = { means: number[]; sd: number; steps: number; eps: number; c: number; runs: number; seed: number };
@@ -34,7 +49,7 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
   const [tView, setTView] = useState(1000);
 
   const results = useMemo(() => {
-    const out: Record<BanditStrategy, ReturnType<typeof runBandit>[]> = { greedy: [], epsilon: [], ucb: [] };
+    const out: Record<BanditStrategy, ReturnType<typeof runBandit>[]> = { greedy: [], epsilon: [], ucb: [], thompson: [] };
     for (const s of STRATS) for (let r = 0; r < runs; r++) out[s.id].push(runBandit({ means, sd, steps, strategy: s.id, epsilon: eps, c, initialQ: 0, seed: seed * 1000 + r }));
     return out;
   }, [means, sd, steps, eps, c, runs, seed]);
@@ -147,6 +162,11 @@ export function BanditLab({ init }: { init?: BanditCfg } = {}) {
           </tbody>
         </table>
         <div className="mt-1 text-[11px] text-muted">{t("Numbers in parentheses: N(a), times the arm was pulled. Regret here is expected (pseudo-)regret: Σ (μ* − μ_{aₜ}).", "括号内：N(a)，该臂被拉动次数。此处遗憾为期望（伪）遗憾：Σ (μ* − μ_{aₜ})。")}</div>
+      </Panel>
+      <Panel title={t(`Thompson sampling, run #1 at t = ${T + 1}: what it believes about each arm`, `汤普森采样，第 1 次运行 t = ${T + 1}：它对每个臂的信念`)}>
+        <ThompsonPredict>
+          <ThompsonView means={means} Q={first("thompson").Q} N={first("thompson").N} sd={sd} t={T + 1} />
+        </ThompsonPredict>
       </Panel>
       <div className="flex gap-2">
         <button className={buttonClass} onClick={() => lab.save("bandit comparison", { means, sd, steps, eps, c, runs, seed }, STRATS.map((s) => `${s.en}: avg regret ${curve.at(-1)?.[s.id].toFixed(1)}`).join("; "), curve)}>
@@ -345,7 +365,7 @@ export function QLearningLab({ init }: { init?: QCfg } = {}) {
 
 export function RLTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"bandit" | "q">("bandit");
+  const [tab, setTab] = useState<RLTab>("bandit");
   const [init, setInit] = useState<{ k: number; b?: BanditCfg; q?: QCfg }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<BanditCfg & QCfg>("reinforcement");
@@ -359,15 +379,86 @@ export function RLTabs() {
   }, []);
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <RLGuide onPick={setTab} />
+      <div className="flex flex-wrap gap-2">
         <button className={tab === "bandit" ? btnActive : buttonClass} onClick={() => setTab("bandit")}>
           {t("Multi-armed bandit", "多臂老虎机")}
         </button>
         <button className={tab === "q" ? btnActive : buttonClass} onClick={() => setTab("q")}>
           {t("Gridworld Q-learning", "网格世界 Q-learning")}
         </button>
+        <button className={tab === "td" ? btnActive : buttonClass} onClick={() => setTab("td")}>
+          {t("TD vs Monte Carlo prediction", "TD 与蒙特卡洛预测")}
+        </button>
+        <button className={tab === "cliff" ? btnActive : buttonClass} onClick={() => setTab("cliff")}>
+          {t("Cliff: SARSA vs Q-learning", "悬崖：SARSA 对 Q-learning")}
+        </button>
+        <button className={tab === "bias" ? btnActive : buttonClass} onClick={() => setTab("bias")}>
+          {t("Maximisation bias: Double Q-learning", "最大化偏差：双 Q 学习")}
+        </button>
+        <button className={tab === "dyna" ? btnActive : buttonClass} onClick={() => setTab("dyna")}>
+          {t("Planning with a model: Dyna-Q", "用模型规划：Dyna-Q")}
+        </button>
+        <button className={tab === "pg" ? btnActive : buttonClass} onClick={() => setTab("pg")}>
+          {t("Policy gradient", "策略梯度")}
+        </button>
       </div>
-      <Fade k={tab}>{tab === "bandit" ? <BanditLab key={init.k} init={init.b} /> : <QLearningLab key={init.k} init={init.q} />}</Fade>
+      <Fade k={tab}>{tab === "bandit" ? (
+          <div className="space-y-6">
+            <BanditLab key={init.k} init={init.b} />
+            <GradientBandit />
+            <AdversarialBandit />
+            <ContextualBandit />
+          </div>
+        ) : tab === "q" ? (
+          <div className="space-y-6">
+            <QLearningLab key={init.k} init={init.q} />
+            <ShapingLab />
+            <ApproxQLab />
+          </div>
+        ) : tab === "cliff" ? <CliffLab /> : tab === "bias" ? <MaxBiasLab /> : tab === "td" ? (
+          <div className="space-y-6">
+            <TdPrediction />
+            <BatchTdLab />
+            <OffPolicyLab />
+          </div>
+        ) : tab === "pg" ? (
+          <div className="space-y-4">
+            <PolicyGradientLab />
+            <ActorCriticLab />
+          </div>
+        ) : <DynaLab />}</Fade>
     </div>
+  );
+}
+
+export type RLTab = "bandit" | "q" | "td" | "cliff" | "bias" | "dyna" | "pg";
+
+/** A reading order for the six tabs, with what each adds to the one before. */
+export function RLGuide({ onPick }: { onPick: (tab: RLTab) => void }) {
+  const { t } = useT();
+  const steps: { tab: RLTab; name: [string, string]; adds: [string, string] }[] = [
+    { tab: "bandit", name: ["Multi-armed bandit", "多臂老虎机"], adds: ["One state, many actions: the trade-off between exploring and exploiting, with nothing to plan.", "一个状态、多个动作：探索与利用之间的权衡，没有需要规划的东西。"] },
+    { tab: "q", name: ["Gridworld Q-learning", "网格世界 Q-learning"], adds: ["States and delayed reward: learning action values from experience, without a model, and comparing them with value iteration's; then shaping rewards that speed learning up or change the task.", "状态与延迟奖励：不用模型、从经验中学习动作值，并与值迭代的结果比较；然后是加快学习或改变任务的塑形奖励。"] },
+    { tab: "td", name: ["TD vs Monte Carlo prediction", "TD 与蒙特卡洛预测"], adds: ["Evaluating one fixed policy from episodes: Monte Carlo waits for the outcome, TD(0) learns from its own next estimate, and which is closer after a given number of episodes.", "从回合中评估一个固定策略：蒙特卡洛等待结果，TD(0) 从自己对下一状态的估计中学习，以及在给定回合数后哪个更接近真值。"] },
+    { tab: "cliff", name: ["Cliff", "悬崖"], adds: ["What the update's target should be: Q-learning, SARSA, Expected SARSA and n-step SARSA, and why learning the best policy is not the same as behaving well while learning.", "更新的目标应该是什么：Q-learning、SARSA、期望 SARSA 与 n 步 SARSA，以及为什么学到最佳策略不等于学习时表现好。"] },
+    { tab: "bias", name: ["Maximisation bias", "最大化偏差"], adds: ["A flaw in every max over noisy estimates, and how Double Q-learning removes it.", "所有对带噪声估计取最大值都有的缺陷，以及双 Q 学习如何消除它。"] },
+    { tab: "dyna", name: ["Planning with a model", "用模型规划"], adds: ["Using experience twice: Dyna-Q, Dyna-Q+ and prioritised sweeping, and what happens when the world or the model is wrong.", "把经验用两次：Dyna-Q、Dyna-Q+ 与优先扫描，以及当世界或模型出错时会怎样。"] },
+  ];
+  return (
+    <details className="border border-line bg-surface/50 p-3 text-sm" data-rl-guide={steps.length}>
+      <summary className="cursor-pointer font-medium">{t("Reading guide: the six tabs in order", "阅读指南：按顺序看六个标签页")}</summary>
+      <ol className="mt-2 list-decimal space-y-1.5 pl-5">
+        {steps.map((st) => (
+          <li key={st.tab}>
+            <button className="text-accent underline-offset-2 hover:underline" onClick={() => onPick(st.tab)}>
+              {t(st.name[0], st.name[1])}
+            </button>
+            <span className="text-muted"> — {t(st.adds[0], st.adds[1])}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 text-[12px] text-muted">{t("The first two are this lab's core experiments; the last three go further and are supplementary material, not confirmed course content.", "前两个是本实验室的核心实验；后三个更进一步，属于补充材料，并非已确认的课程内容。")}</p>
+    </details>
   );
 }

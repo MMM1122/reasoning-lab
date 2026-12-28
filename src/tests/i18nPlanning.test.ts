@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { leftovers, visible } from "./zhRender";
 import { CdclChoicePanel } from "@/labs/planning/CdclChoicePanel";
+import { SensorlessPanel, SensorlessRun, SensorlessTable } from "@/labs/planning/SensorlessPanel";
+import { RegressionPrunePanel, RegressionStepper, RegressionTable } from "@/labs/planning/RegressionPrunePanel";
+import { REGRESSION_PRESETS } from "@/lib/algorithms/regressionPrune";
+import { HtnExplorer, HtnPanel, HtnTable } from "@/labs/planning/HtnPanel";
+import { PlanCspExplorer, PlanCspPanel, PlanCspTable } from "@/labs/planning/PlanCspPanel";
+import { HTN_DOMAINS, htnPlan } from "@/lib/algorithms/htn";
 import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
 import { pilotSizeCurves, reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
@@ -60,5 +66,69 @@ describe("the planning lab's statistical tests in Chinese mode", () => {
   it("keep the English statistical terms beside their translations", () => {
     const all = [visible(createElement(PoweredResultText, { r: powered, predictedSize: "few", predictedOutcome: "holds" })), visible(createElement(CdclChoicePanel))].join(" ");
     for (const term of ["pilot", "power calculation", "sign test", "non-inferiority test", "false-pass rate", "power curve"]) expect(all, term).toContain(term);
+  });
+});
+
+describe("sensorless planning in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["POMDP"]);
+    const intro = visible(createElement(SensorlessPanel));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("信念状态（belief state）");
+    for (const initialN of [2, 5]) for (const initialK of ["none", "pos", "dirt"] as const) expect(leftovers(visible(createElement(SensorlessRun, { initialN, initialK })), keep)).toEqual([]);
+    const table = visible(createElement(SensorlessTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("2,678 对 160");
+  });
+});
+
+describe("regression pruning in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // predicate and action names, and add/pre in the regression formula, are formal identifiers and stay as written
+    const keep = new Set(["Sussman", "add", "pre", "On", "Clear", "Move", "At", "Go", "KeyAt", "HasKey", "DoorOpen", "PickUpKey", "Unlock", "DropKeyInWell", "KeyLost", "Truck", "Pkg", "InTruck", "Load", "Unload", "Drive"]);
+    const intro = visible(createElement(RegressionPrunePanel));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("不变式（invariant）");
+    for (const p of REGRESSION_PRESETS) expect(leftovers(visible(createElement(RegressionStepper, { initialPreset: p.id })), keep)).toEqual([]);
+    const acts = REGRESSION_PRESETS[0].make().actions;
+    for (const name of ["Move(B, Table, C)", "Move(A, Table, B)"]) {
+      const deep = visible(createElement(RegressionStepper, { initialPreset: "sussman", initialPath: [acts.findIndex((a) => a.name === name)] }));
+      expect(leftovers(deep, keep)).toEqual([]);
+      expect(deep).toContain("回归 1 步后的子目标");
+    }
+    const table = visible(createElement(RegressionTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("33 对 32");
+  });
+});
+
+describe("HTN planning in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // task, method, action, predicate and place names (method names carry places in brackets) are formal identifiers and stay as written
+    const keep = new Set(["HTN", "BFS", "STRIPS", "deliver", "goto", "travel", "carry", "stay", "drive", "here", "arrived", "step", "hop", "Load", "Unload", "Drive", "Go", "Truck", "Pkg", "InTruck", "At", "NextHop", "Depot", "Hall", "Lab", "Office", "Kitchen", "Library"]);
+    const intro = visible(createElement(HtnPanel));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("方法（method）");
+    for (const d of HTN_DOMAINS) {
+      const n = htnPlan(d).trace.length;
+      for (const initialStep of [0, 1, 2, n - 1, n]) expect(leftovers(visible(createElement(HtnExplorer, { initialDomain: d.id, initialStep })), keep)).toEqual([]);
+    }
+    const table = visible(createElement(HtnTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("13 个节点");
+  });
+});
+
+describe("planning as a CSP in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from facts, actions and variable names", () => {
+    const keep = new Set(["CSP", "SAT", "k", "f", "p", "g", "A", "T", "F", "Sussman"]);
+    const strip = (s: string) => s.replace(/[A-Za-z]+\([^)]*\)(@\d+)?/g, "").replace(/\b(?:HasKey|DoorOpen|KeyLost|PickUpKey|Unlock)\b/g, "").replace(/\b[A-Za-z]@(?:t\+1|t|k|0|\d+)\b/g, "");
+    const intro = visible(createElement(PlanCspPanel));
+    expect(leftovers(strip(intro), keep)).toEqual([]);
+    expect(intro).toContain("约束满足问题（constraint satisfaction problem）");
+    for (const initialPreset of ["sussman", "robot", "key", "delivery"] as const) for (const initialHorizon of [0, 1, 3, 7]) expect(leftovers(strip(visible(createElement(PlanCspExplorer, { initialPreset, initialHorizon }))), keep)).toEqual([]);
+    const table = visible(createElement(PlanCspTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("1,475");
   });
 });

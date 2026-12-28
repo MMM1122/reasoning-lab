@@ -223,3 +223,19 @@ export function mutexLevelWith(state: Iterable<string>, goal: string[], source: 
   }
   return Infinity;
 }
+
+/**
+ * Expand the planning graph from `state` until it levels off (two consecutive fact layers with the same facts
+ * and the same mutex pairs) and return the last fact layer. Mutexes only disappear as the graph grows, so a pair
+ * still mutex at that layer holds in no state reachable at any depth: it is a state invariant, and a fact missing
+ * from the layer is unreachable.
+ */
+export function levelledOffLayer(problem: PlanningProblem, state: Iterable<string> = problem.init, maxLevels = 60): { facts: Set<string>; factMutex: Set<string>; level: number } {
+  const levels: GPLevel[] = [{ facts: [...new Set(state)].sort(), factMutex: new Set(), actions: [], actionMutex: new Set() }];
+  for (let k = 0; k < maxLevels; k++) {
+    if (k > 0 && leveled(levels[k - 1], levels[k])) break;
+    expand(levels, groundSource(problem));
+  }
+  const last = levels[levels.length - 1];
+  return { facts: new Set(last.facts), factMutex: last.factMutex, level: levels.length - 1 };
+}
