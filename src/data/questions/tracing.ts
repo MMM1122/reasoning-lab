@@ -3441,6 +3441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An all-different constraint is the same as its pairwise ≠ constraints. It has the same solutions, but checking it whole finds groups of variables that use up a set of values, which pairwise checks cannot see.", "两两不同约束等同于它的成对 ≠ 约束。它们的解相同，但整体检查能找出用尽一组值的变量组，这是成对检查看不到的。"),
   },
   {
+    id: "bayesian-47",
+    module: "bayesian",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A pixel-grid Markov network P(x) ∝ e^(J·S(x)), where S(x) is the agreement sum over neighbouring pixels, is trained by CD-1 with learning rate 0.02. The current coupling is J = 0.5 and there are two training images, with S = 16 and S = 12. One Gibbs sweep at J = 0.5 started at each training image gives images with S = 10 and S = 8. After this contrastive-divergence step, what is J? (2 decimal places)",
+      "一个像素网格马尔可夫网络（Markov network）P(x) ∝ e^(J·S(x))，其中 S(x) 是相邻像素的一致和，用学习率 0.02 的 CD-1 训练。当前耦合 J = 0.5，有两张训练图像，S 分别为 16 和 12。从每张训练图像出发、在 J = 0.5 下做一次吉布斯扫描（Gibbs sweep），得到的图像 S 分别为 10 和 8。这一步对比散度（contrastive divergence）之后，J 是多少？（保留 2 位小数）",
+    ),
+    answer: 0.6,
+    why: B(
+      "The likelihood gradient is the data's mean agreement minus the model's expected agreement. CD-1 replaces the expectation by the mean over the one-sweep samples: (16 + 12)/2 − (10 + 8)/2 = 14 − 9 = 5. The step is J ← 0.5 + 0.02 × 5 = 0.6. One sweep lowered the agreement, so CD-1 concludes that the model at J = 0.5 is not smooth enough and raises J.",
+      "似然梯度是数据的平均一致减去模型的期望一致。CD-1 用一次扫描后样本的平均代替期望：(16 + 12)/2 − (10 + 8)/2 = 14 − 9 = 5。这一步为 J ← 0.5 + 0.02 × 5 = 0.6。一次扫描降低了一致程度，所以 CD-1 认为 J = 0.5 时模型不够平滑，于是增大 J。",
+    ),
+    whyNot: B(
+      "0.4 has the sign backwards (samples minus data), which would make the model even less smooth than the data. 0.78 uses only the data's mean agreement 14, as if the model expected none. 0.68 uses only the samples' mean 9. 5.5 forgets the learning rate.",
+      "0.4 把符号弄反了（样本减数据），那会让模型比数据更不平滑。0.78 只用了数据的平均一致 14，好像模型期望为 0。0.68 只用了样本的平均 9。5.5 忘了学习率。",
+    ),
+    assumption: B("The one-sweep samples stand in for the model's own distribution; that is only accurate when a sweep from the data already lands near typical model images, which fails when the data look nothing like what the model can produce.", "一次扫描后的样本被当作模型自身的分布；只有当从数据出发的一次扫描已经落在模型的典型图像附近时，这才准确；当数据与模型能产生的图像毫不相像时就不成立。"),
+    misconception: B("CD-1 follows the likelihood gradient, just with noise. Its samples start at the data and take one sweep, so on average it estimates a different quantity: how far one sweep moves the data, not how far the data are from the model's typical images. Where those differ, it converges to a different J.", "CD-1 走的是似然梯度，只是带有噪声。它的样本从数据出发只做一次扫描，所以平均而言它估计的是另一个量：一次扫描把数据移动了多远，而不是数据离模型的典型图像有多远。两者不同时，它会收敛到另一个 J。"),
+  },
+  {
     id: "bayesian-46",
     module: "bayesian",
     kind: "numeric",

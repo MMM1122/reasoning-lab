@@ -18,6 +18,7 @@ import { MeanFieldExplorer, MeanFieldLab, MeanFieldTable } from "@/labs/bayesian
 import { LearnMrfExplorer, LearnMrfLab, LearnMrfTable } from "@/labs/bayesian/LearnMrfLab";
 import { CrfExplorer, CrfLab, CrfTable } from "@/labs/bayesian/CrfLab";
 import { SpExplorer, SpTable, StructPerceptronLab } from "@/labs/bayesian/StructPerceptronLab";
+import { CdExplorer, CdTable, ContrastiveLab } from "@/labs/bayesian/ContrastiveLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
@@ -504,5 +505,19 @@ describe("The structured perceptron in Chinese mode", () => {
     const table = visible(createElement(SpTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("从不需要 Z(y)");
+  }, 120000);
+});
+
+describe("Contrastive divergence in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // method names, symbols and TeX command words in the equations
+    const keep = new Set(["CD-1", "CD-10", "PCD", "CD", "ML", "J", "S", "n", "E", "k", "c", "x", "D", "ln", "P", "frac", "partial", "bar", "mathbb", "mathcal", "approx", "sum", "big", "leftarrow", "eta", "widehat", "lo", "g", "ar"]);
+    const intro = visible(createElement(ContrastiveLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("对比散度（contrastive divergence，CD-k）");
+    for (const [initialSource, initialN, initialSet] of [[1, 0, 0], [0, 1, 2], [2, 0, 4]]) expect(leftovers(visible(createElement(CdExplorer, { initialSource, initialN, initialSet })), keep)).toEqual([]);
+    const table = visible(createElement(CdTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("平行回火（parallel tempering");
   }, 120000);
 });

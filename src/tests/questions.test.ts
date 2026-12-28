@@ -1021,6 +1021,9 @@ describe("question bank", () => {
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
     });
+    it("bayesian-47: one contrastive-divergence step", () => {
+      expect(0.5 + 0.02 * ((16 + 12) / 2 - (10 + 8) / 2)).toBeCloseTo(ans("bayesian-47"), 12);
+    });
     it("bayesian-46: one structured perceptron update", () => {
       expect(0.5 + 16 - 20).toBe(ans("bayesian-46"));
       // the same rule in the implementation: with zero weights every image ties, the lowest mask (all dark) is predicted

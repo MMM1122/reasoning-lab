@@ -5485,3 +5485,24 @@ test("the Bayesian Universe trains the pixel-grid CRF with the structured percep
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sp-table]")).toHaveAttribute("data-sp-table", "symmetric/5:4.2267/2.821/3.0007 symmetric/20:4.3267/2.656/2.631 symmetric/100:4.0537/2.6587/2.499 asymmetric/5:4.3403/2.786/2.427 asymmetric/20:3.3613/2.637/2.3057 asymmetric/100:4.1083/2.6337/2.299");
 });
+
+test("the Bayesian Universe learns the grid's coupling by contrastive divergence", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cd-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cd]");
+  await expect(ex).toHaveAttribute("data-cd", "blocks|20|1|200|16.000|0.5309|2.0040,0.5380,0.5920,0.5309|1.8727,0.5316,0.5429,0.5309|24,24,24,24");
+  await ex.getByRole("combobox", { name: /^images to learn from/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-cd", "grid|20|1|200|15.500|0.5164|0.5320,0.5160,0.4560,0.5164|0.5111,0.5091,0.5210,0.5164|14,4,10,14");
+  await ex.getByRole("combobox", { name: /^how many images/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-cd", "grid|100|1|200|14.980|0.5017|0.4944,0.4904,0.5168,0.5017|0.4896,0.5015,0.5050,0.5017|8,4,16,10");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "CD training set" }).fill("1");
+    await ex.getByRole("slider", { name: "CD training set" }).fill("2");
+    await expect(ex).toHaveAttribute("data-cd", "grid|100|3|200|15.080|0.5045|0.4980,0.5072,0.4964,0.5045|0.5099,0.5065,0.5012,0.5045|4,14,14,16", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "A much larger J", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cd-table]")).toHaveAttribute("data-cd-table", "grid/20:0.5017/0.5092/0.503/0.505 grid/100:0.5004/0.4996/0.5011/0.5013 blocks/20:0.5309/1.8767/0.5348/0.5332 blocks/100:0.5309/1.8803/0.5336/0.5313 noisyBlocks/20:0.3675/0.457/0.3677/0.372 noisyBlocks/100:0.3657/0.447/0.3654/0.3665");
+});
