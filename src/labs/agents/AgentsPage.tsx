@@ -10,6 +10,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { AgentsLab } from "./AgentsLab";
 import { AgentBatch } from "./AgentBatch";
 import { Localization } from "./Localization";
+import { FrontierAgents } from "./FrontierAgents";
 
 export function AgentsPage() {
   const { t } = useT();
@@ -31,6 +32,10 @@ export function AgentsPage() {
       <a className="mb-5 flex items-center justify-between gap-2 border-l-2 border-accent bg-surface px-4 py-3 text-sm hover:bg-surface-2" href="#explorer">
         <span>{t("Optional · When should an agent pay to double-check? Explore noisy tools and limited computation.", "课外拓展 · 智能体什么时候值得付费复核？在有噪声的工具和有限预算下试一试。")}</span>
         <span className="shrink-0 font-mono text-accent">E ↓</span>
+      </a>
+      <a className="mb-5 flex items-center justify-between gap-2 border-l-2 border-accent bg-surface px-4 py-3 text-sm hover:bg-surface-2" href="#frontier">
+        <span>{t("Optional · Beyond classical agents: six modern design dimensions, experiments and research readings.", "课外拓展 · 超越经典智能体：六个现代设计维度、实验与研究阅读。")}</span>
+        <span className="shrink-0 font-mono text-accent">↓</span>
       </a>
       <Section id="motivation">
         <p>{t("Every module in this laboratory studies one part of a single loop: an agent perceives its environment, maintains some internal representation, reasons, decides, and acts. Before studying search or probability, we need a vocabulary for what kind of agent a problem requires. A thermostat needs no memory; a robot in a building it cannot fully see does.", "本实验室的每个模块都研究同一个循环的一部分：智能体感知环境、维护内部表示、推理、决策并行动。在学习搜索或概率之前，我们需要描述问题需要何种智能体的词汇。恒温器不需要记忆；在无法完全看见的建筑中的机器人则需要。")}</p>
@@ -84,6 +89,9 @@ export function AgentsPage() {
       </Section>
       <Section id="explorer" title={t("Optional · Fog crossing and verification", "课外拓展 · 雾中选路与复核")}>
         <FogLab key={saved ? "reopened" : "new"} saved={saved}/>
+      </Section>
+      <Section id="frontier" title={t("Beyond Classical Agents · Research Frontier", "超越经典智能体 · 前沿研究拓展")}>
+        <FrontierAgents />
       </Section>
       <Section id="predict">
         <Predict
