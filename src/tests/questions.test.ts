@@ -8,6 +8,12 @@ import { magicEval } from "@/lib/algorithms/magic";
 import { parseLinks, prStep, type LinkGraph } from "@/lib/algorithms/pagerank";
 import { eigenvalues } from "@/lib/algorithms/mixing";
 import { acceptProb as annealAccept } from "@/lib/algorithms/annealChain";
+import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
+import { meanFieldUpdate } from "@/lib/algorithms/meanField";
+import { localSums, partition as mrfPartition } from "@/lib/algorithms/learnMrf";
+import { rmObjective } from "@/lib/algorithms/ratioMatching";
+import { features as crfFeatures } from "@/lib/algorithms/crf";
+import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
 import { update as cftpUpdate } from "@/lib/algorithms/cftp";
 import { parseAtom, parseProgram } from "@/lib/algorithms/fol";
@@ -1015,6 +1021,40 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("bayesian-48: one image's ratio-matching objective", () => {
+      const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);
+      expect(value).toBeCloseTo(4 / 25 + 8 / 81 + 4 / 289, 12);
+      expect(+value.toFixed(3)).toBe(ans("bayesian-48"));
+    });
+    it("bayesian-47: one contrastive-divergence step", () => {
+      expect(0.5 + 0.02 * ((16 + 12) / 2 - (10 + 8) / 2)).toBeCloseTo(ans("bayesian-47"), 12);
+    });
+    it("bayesian-46: one structured perceptron update", () => {
+      expect(0.5 + 16 - 20).toBe(ans("bayesian-46"));
+      // the same rule in the implementation: with zero weights every image ties, the lowest mask (all dark) is predicted
+      const pair = { x: 0b1010, y: 0b1110 };
+      const { w } = perceptronStep([0, 0, 0], pair);
+      const f = crfFeatures(pair.x, pair.y);
+      const g = crfFeatures(0, pair.y);
+      expect(w).toEqual([f[0] - g[0], f[1] - g[1], f[2] - g[2]]);
+    });
+    it("bayesian-45: the conditional log-likelihood gradient in h", () => {
+      // a clean image that differs from the noisy one on exactly 3 pixels
+      const [, A] = crfFeatures(0b111, 0);
+      expect(A).toBe(13 - 3);
+      expect(+(A - 8.6).toFixed(1)).toBe(ans("bayesian-45"));
+    });
+    it("bayesian-44: the log-likelihood gradient in a Markov network's coupling", () => {
+      const e = mrfPartition(0.5).mean;
+      expect(+e.toFixed(2)).toBe(14.92);
+      expect(+((18 + 12 + 20 + 14) / 4 - 14.92).toFixed(2)).toBe(ans("bayesian-44"));
+    });
+    it("bayesian-43: one mean-field update of a pixel", () => {
+      expect(+meanFieldUpdate([0.6, 0.6, -0.2], -1, 0.5, 0.5 * Math.log(4)).toFixed(2)).toBe(ans("bayesian-43"));
+    });
+    it("bayesian-42: a pixel's conditional probability in a Markov network", () => {
+      expect(+mrfConditional(1 + 1 + 1 - 1, -1, 0.5, 0.5 * Math.log(4)).toFixed(2)).toBe(ans("bayesian-42"));
     });
     it("bayesian-41: a parallel-tempering swap probability", () => {
       expect(+ptSwap(-2, -6, 1, 4).toFixed(2)).toBe(ans("bayesian-41"));

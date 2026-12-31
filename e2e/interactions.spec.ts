@@ -5370,3 +5370,162 @@ test("the Bayesian Universe compares parallel tempering with one Metropolis chai
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-pt-table]")).toHaveAttribute("data-pt-table", "3-1:0.0452 3-2:0.0128 3-4:0.0227 3-8:0.0449 5-1:0.6498 5-2:0.0225 5-4:0.0385 5-8:0.0688");
 });
+
+test("the Bayesian Universe cleans a noisy image with a Markov network", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mrf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mrf]");
+  await expect(ex).toHaveAttribute("data-mrf", "0.5|1|1|3|3|3|3|21.287");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "coupling J" }).fill("1");
+    await ex.getByRole("slider", { name: "coupling J" }).fill("0");
+    await expect(ex).toHaveAttribute("data-mrf", "0|1|1|1|1|1|1|14.661", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("With J = 0 the pixels are independent, so every method returns the observation.", { exact: false })).toBeVisible();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "coupling J" }).fill("1");
+    await ex.getByRole("slider", { name: "coupling J" }).fill("2");
+    await expect(ex).toHaveAttribute("data-mrf", "0.5|1|1|3|3|3|3|21.287", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^noisy image/ }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-mrf", "0.5|3|3|1|1|1|1|18.940");
+  await lab.getByRole("button", { name: "Each pixel's more likely value", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mrf-table]")).toHaveAttribute("data-mrf-table", "0:3.07/3.07 0.25:2.965/2.535 0.5:2.315/2.535 0.75:2.75/3.14 1:2.965/3.21 1.5:3.005/3.25 2:3.005/3.25");
+});
+
+test("the Bayesian Universe compares mean field and loopy BP with the exact marginals", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-mf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mf]");
+  await expect(ex).toHaveAttribute("data-mf", "0.5|2|44|0.1863|0.0375|15.062|16.191|22|44");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "sweeps" }).fill("1");
+    await ex.getByRole("slider", { name: "sweeps" }).fill("0");
+    await expect(ex).toHaveAttribute("data-mf", "0.5|2|0|0.1521|0.1521|12.501|16.191|22|44", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("slider", { name: "coupling J (approximations)" }).fill("6");
+  await ex.getByRole("combobox", { name: /^image to clean/ }).selectOption("10");
+  await expect(ex).toHaveAttribute("data-mf", "2|11|11|0.4996|0.0002|36.286|52.161|10|11");
+  await expect(ex.getByText("Mean field is stuck in the wrong mode here", { exact: false })).toBeVisible();
+  await ex.getByRole("slider", { name: "coupling J (approximations)" }).fill("5");
+  await ex.getByRole("combobox", { name: /^image to clean/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-mf", "1.5|2|200|0.4931|0.4981|36.032|36.720|6|none");
+  await expect(ex.getByText("Loopy BP never settles on this image", { exact: false })).toBeVisible();
+  await lab.getByRole("button", { name: "Loopy belief propagation", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mf-table]")).toHaveAttribute("data-mf-table", "0:0/0/0.0229/1 0.25:0.0171/0.0006/0.0231/1 0.5:0.0534/0.0073/0.025/1 0.75:0.064/0.0251/0.0315/1 1:0.0561/0.0405/0.0607/0.99 1.5:0.0622/0.0523/0.0908/0.93 2:0.0782/0.0519/0.0606/0.935");
+});
+
+test("the Bayesian Universe learns a Markov network's coupling by likelihood and pseudo-likelihood", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-learn-mrf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-learn-mrf]");
+  await expect(ex).toHaveAttribute("data-learn-mrf", "0.5|20|1|15.500|0.5164|0.5437");
+  await ex.getByRole("combobox", { name: /^true J/ }).selectOption("2");
+  await ex.getByRole("combobox", { name: /^training images/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-learn-mrf", "0.75|5|1|21.600|0.7615|0.8305");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "training set" }).fill("18");
+    await ex.getByRole("slider", { name: "training set" }).fill("19");
+    await expect(ex).toHaveAttribute("data-learn-mrf", "0.75|5|20|22.400|0.8323|3.0000", { timeout: 1000 });
+  }).toPass();
+  await expect(ex.getByText("Pseudo-likelihood runs off to the cap", { exact: false })).toBeVisible();
+  await ex.getByRole("slider", { name: "training set" }).fill("9");
+  await expect(ex).toHaveAttribute("data-learn-mrf", "0.75|5|10|24.000|3.0000|3.0000");
+  await lab.getByRole("button", { name: "Both centre on the true J; pseudo-likelihood spreads more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-learn-mrf-table]")).toHaveAttribute("data-learn-mrf-table", "0.25/5:0.0818/0.0955/0/0 0.25/20:0.0422/0.047/0/0 0.25/100:0.0177/0.0205/0/0 0.25/500:0.0083/0.0093/0/0 0.5/5:0.0724/0.1096/0/0 0.5/20:0.0354/0.0518/0/0 0.5/100:0.0157/0.0219/0/0 0.5/500:0.0079/0.0098/0/0 0.75/5:0.7393/0.7999/24/29 0.75/20:0.0698/0.0978/0/0 0.75/100:0.0251/0.0329/0/0 0.75/500:0.0117/0.0156/0/0");
+});
+
+test("the Bayesian Universe trains a conditional random field against joint models", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-crf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-crf]");
+  await expect(ex).toHaveAttribute("data-crf", "asymmetric|20|1|12|0.583,0.809,0.301|0.570,0.627,0.000|0.570,0.808,0.307|2,7,2");
+  await ex.getByRole("combobox", { name: /^noise/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-crf", "symmetric|20|1|12|0.533,0.762,0.086|0.528,0.703,0.000|0.528,0.708,0.031|0,0,0");
+  await ex.getByRole("combobox", { name: /^training pairs/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-crf", "symmetric|5|1|12|0.536,0.666,-0.153|0.543,0.655,0.000|0.543,0.718,-0.096|0,0,0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "CRF training set" }).fill("3");
+    await ex.getByRole("slider", { name: "CRF training set" }).fill("4");
+    await expect(ex).toHaveAttribute("data-crf", "symmetric|5|5|12|0.606,0.770,-0.051|0.607,0.693,0.000|0.607,0.637,-0.082|0,0,0", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "The CRF", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-crf-table]")).toHaveAttribute("data-crf-table", "symmetric/5:2.7523/2.5707/2.667 symmetric/20:2.5353/2.503/2.5087 symmetric/100:2.4957/2.4967/2.4927 asymmetric/5:2.2493/3.5967/3.0753 asymmetric/20:2.121/3.5793/2.1033 asymmetric/100:2.0583/3.577/2.0553");
+});
+
+test("the Bayesian Universe trains the pixel-grid CRF with the structured perceptron", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-sp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sp]");
+  await expect(ex).toHaveAttribute("data-sp", "symmetric|20|7|10|5|14,2,10|9.010,20.100,2.500|16,3,0|8.43|2.69");
+  await ex.getByRole("combobox", { name: /^pairs to learn from/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-sp", "symmetric|5|7|10|5|14,12,8|11.360,19.920,3.360|16,3,0|8.01|2.76");
+  await ex.getByRole("combobox", { name: /^noise type/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-sp", "asymmetric|5|7|10|5|-2,36,24|9.840,35.160,21.240|1,2,2|3.35|2.29");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "perceptron training set" }).fill("1");
+    await ex.getByRole("slider", { name: "perceptron training set" }).fill("2");
+    await expect(ex).toHaveAttribute("data-sp", "asymmetric|5|3|10|5|22,24,0|10.360,24.280,6.600|1,2,1|4.2|2.82", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Worse than not cleaning at all, on average", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sp-table]")).toHaveAttribute("data-sp-table", "symmetric/5:4.2267/2.821/3.0007 symmetric/20:4.3267/2.656/2.631 symmetric/100:4.0537/2.6587/2.499 asymmetric/5:4.3403/2.786/2.427 asymmetric/20:3.3613/2.637/2.3057 asymmetric/100:4.1083/2.6337/2.299");
+});
+
+test("the Bayesian Universe learns the grid's coupling by contrastive divergence", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-cd-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cd]");
+  await expect(ex).toHaveAttribute("data-cd", "blocks|20|1|200|16.000|0.5309|2.0040,0.5380,0.5920,0.5309|1.8727,0.5316,0.5429,0.5309|24,24,24,24");
+  await ex.getByRole("combobox", { name: /^images to learn from/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-cd", "grid|20|1|200|15.500|0.5164|0.5320,0.5160,0.4560,0.5164|0.5111,0.5091,0.5210,0.5164|14,4,10,14");
+  await ex.getByRole("combobox", { name: /^how many images/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-cd", "grid|100|1|200|14.980|0.5017|0.4944,0.4904,0.5168,0.5017|0.4896,0.5015,0.5050,0.5017|8,4,16,10");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "CD training set" }).fill("1");
+    await ex.getByRole("slider", { name: "CD training set" }).fill("2");
+    await expect(ex).toHaveAttribute("data-cd", "grid|100|3|200|15.080|0.5045|0.4980,0.5072,0.4964,0.5045|0.5099,0.5065,0.5012,0.5045|4,14,14,16", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "A much larger J", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cd-table]")).toHaveAttribute("data-cd-table", "grid/20:0.5017/0.5092/0.503/0.505 grid/100:0.5004/0.4996/0.5011/0.5013 blocks/20:0.5309/1.8767/0.5348/0.5332 blocks/100:0.5309/1.8803/0.5336/0.5313 noisyBlocks/20:0.3675/0.457/0.3677/0.372 noisyBlocks/100:0.3657/0.447/0.3654/0.3665");
+});
+
+test("the Bayesian Universe learns the grid's coupling by ratio matching", async ({ page }) => {
+  await page.goto("/bayesian");
+  const lab = page.locator("[data-rm-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rm]");
+  await expect(ex).toHaveAttribute("data-rm", "grid|20|1|15.500|0.5164|0.5437|0.4951|0,4,6,19,39,34,70,103,45");
+  await ex.getByRole("combobox", { name: /^images to fit/ }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-rm", "noisyBlocks|20|1|10.400|0.3741|0.4593|0.5092|1,6,14,22,34,70,106,62,5");
+  await ex.getByRole("combobox", { name: /^number of images/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-rm", "noisyBlocks|100|1|10.580|0.3793|0.4838|0.5510|0,34,71,100,142,382,561,284,26");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "ratio-matching training set" }).fill("1");
+    await ex.getByRole("slider", { name: "ratio-matching training set" }).fill("2");
+    await expect(ex).toHaveAttribute("data-rm", "noisyBlocks|100|3|9.800|0.3566|0.4217|0.4642|5,35,82,121,160,357,530,287,23", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^images to fit/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-rm", "blocks|100|3|16.000|0.5309|3.0000|3.0000|0,0,0,0,0,400,800,400,0");
+  await lab.getByRole("button", { name: "Next to CD-1", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-rm-table]")).toHaveAttribute("data-rm-table", "grid/20:0.5017/0.5132/0.5078/0,0 grid/100:0.5004/0.5016/0.5093/0,0 blocks/20:0.5309/3/3/30,30 blocks/100:0.5309/3/3/30,30 noisyBlocks/20:0.3675/0.4581/0.5228/0,0 noisyBlocks/100:0.3657/0.4476/0.51/0,0");
+});

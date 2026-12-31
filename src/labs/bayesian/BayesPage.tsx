@@ -19,6 +19,13 @@ import { StructureLab } from "./StructureLab";
 import { CptSensitivityLab } from "./CptSensitivityLab";
 import { ElimOrderLab } from "./ElimOrderLab";
 import { BeliefPropLab } from "./BeliefPropLab";
+import { MrfLab } from "./MrfLab";
+import { MeanFieldLab } from "./MeanFieldLab";
+import { LearnMrfLab } from "./LearnMrfLab";
+import { CrfLab } from "./CrfLab";
+import { StructPerceptronLab } from "./StructPerceptronLab";
+import { ContrastiveLab } from "./ContrastiveLab";
+import { RatioMatchingLab } from "./RatioMatchingLab";
 import { NaiveBayesLab } from "./NaiveBayesLab";
 import { DecisionTreeLab } from "./DecisionTreeLab";
 import { LogisticLab } from "./LogisticLab";
@@ -154,6 +161,13 @@ export function BayesPage() {
         <BiasVarianceLab />
         <NoisyOrLab />
         <BeliefPropLab />
+        <MrfLab />
+        <MeanFieldLab />
+        <LearnMrfLab />
+        <ContrastiveLab />
+        <RatioMatchingLab />
+        <CrfLab />
+        <StructPerceptronLab />
         <PageRankLab />
         <MixingLab />
         <CftpLab />

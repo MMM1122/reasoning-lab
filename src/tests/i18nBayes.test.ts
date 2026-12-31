@@ -14,6 +14,12 @@ import { withConfounding } from "@/lib/algorithms/intervention";
 import { BN_PRESETS } from "@/data/presets/bayes";
 import { learningCurve } from "@/lib/algorithms/bnLearn";
 import { BeliefPropLab, BpExplorer, BpTable, LoopyChart } from "@/labs/bayesian/BeliefPropLab";
+import { MeanFieldExplorer, MeanFieldLab, MeanFieldTable } from "@/labs/bayesian/MeanFieldLab";
+import { LearnMrfExplorer, LearnMrfLab, LearnMrfTable } from "@/labs/bayesian/LearnMrfLab";
+import { CrfExplorer, CrfLab, CrfTable } from "@/labs/bayesian/CrfLab";
+import { SpExplorer, SpTable, StructPerceptronLab } from "@/labs/bayesian/StructPerceptronLab";
+import { CdExplorer, CdTable, ContrastiveLab } from "@/labs/bayesian/ContrastiveLab";
+import { RatioMatchingLab, RmExplorer, RmTable } from "@/labs/bayesian/RatioMatchingLab";
 import { BP_LOOPY_KEYS, BP_TREE_KEYS } from "@/lib/algorithms/bp";
 import { NaiveBayesLab, NbExplorer, NbTable } from "@/labs/bayesian/NaiveBayesLab";
 import { DecisionTreeLab, TreeExplorer, TreeTable } from "@/labs/bayesian/DecisionTreeLab";
@@ -34,6 +40,7 @@ import { StructureExplorer, StructureLab, StructureTable } from "@/labs/bayesian
 import { CptSensExplorer, CptSensTable, CptSensitivityLab, SENS_PRESETS } from "@/labs/bayesian/CptSensitivityLab";
 import { ElimExplorer, ElimOrderLab, ElimTable } from "@/labs/bayesian/ElimOrderLab";
 import { ELIM_CASES } from "@/lib/algorithms/elimOrder";
+import { MrfExplorer, MrfLab, MrfTable } from "@/labs/bayesian/MrfLab";
 import { TemperingExplorer, TemperingLab, TemperingTable } from "@/labs/bayesian/TemperingLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
@@ -425,5 +432,107 @@ describe("parallel tempering in Chinese mode", () => {
     const table = visible(createElement(TemperingTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("彻底失败");
+  }, 120000);
+});
+
+describe("Markov networks in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the method's short name
+    const keep = new Set(["ICM", "J", "h", "x", "y", "Z", "N", "e", "i", "j", "ln", "frac", "prod", "sum", "mid", "in", "text", "rest", "qquad", "lo", "g"]);
+    const intro = visible(createElement(MrfLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("马尔可夫网络（Markov network");
+    for (const initialJ of [0, 2, 6]) for (const initialImage of [0, 7]) expect(leftovers(visible(createElement(MrfExplorer, { initialJ, initialImage })), keep)).toEqual([]);
+    expect(visible(createElement(MrfExplorer, { initialJ: 0, initialImage: 0 }))).toContain("每种方法都返回观测");
+    const table = visible(createElement(MrfTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("决策论预言");
+  }, 120000);
+});
+
+describe("Mean field and loopy BP in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the methods' short names
+    const keep = new Set(["BP", "KL", "J", "h", "m", "m_i", "m_j", "q", "q_i", "x", "y", "Z", "N", "H", "P", "u", "i", "j", "k", "ln", "tanh", "artanh", "operatorname", "tfrac", "sum", "ge", "setminus", "to", "textstyle", "big", "Big", "qquad", "leftarrow", "in", "lo", "g", "approx", "cdot"]);
+    const intro = visible(createElement(MeanFieldLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("平均场（mean field）");
+    for (const initialJ of [0, 2, 5, 6]) for (const initialImage of [1, 10]) expect(leftovers(visible(createElement(MeanFieldExplorer, { initialJ, initialImage })), keep)).toEqual([]);
+    expect(visible(createElement(MeanFieldExplorer, { initialJ: 5, initialImage: 1 }))).toContain("始终停不下来");
+    const table = visible(createElement(MeanFieldTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("偶然结果");
+  }, 120000);
+});
+
+describe("Learning a Markov network's coupling in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the estimators' short names
+    const keep = new Set(["ML", "PL", "S", "J", "n", "L", "Z", "E", "N", "D", "x", "i", "j", "z", "e", "d", "ln", "frac", "bar", "mathbb", "mathrm", "mathcal", "sigma", "Big", "sum", "in", "qquad", "lo", "g", "Var", "dJ"]);
+    const intro = visible(createElement(LearnMrfLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("伪似然（pseudo-likelihood）");
+    for (const [initialJ, initialN, initialSet] of [[1, 1, 0], [2, 0, 9], [2, 0, 19], [0, 3, 0]]) expect(leftovers(visible(createElement(LearnMrfExplorer, { initialJ, initialN, initialSet })), keep)).toEqual([]);
+    expect(visible(createElement(LearnMrfExplorer, { initialJ: 2, initialN: 0, initialSet: 9 }))).toContain("全是一种颜色");
+    expect(visible(createElement(LearnMrfExplorer, { initialJ: 2, initialN: 0, initialSet: 19 }))).toContain("伪似然一直上升");
+    const table = visible(createElement(LearnMrfTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("贝叶斯估计");
+  }, 120000);
+});
+
+describe("Conditional random fields in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equations, and the method's short name
+    const keep = new Set(["CRF", "J", "h", "b", "x", "y", "Z", "L", "P", "E", "i", "j", "ln", "frac", "exp", "sum", "partial", "mathbb", "mathcal", "D", "in", "Big", "big", "textstyle", "mid", "lo", "g"]);
+    const intro = visible(createElement(CrfLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("条件随机场（conditional random field");
+    for (const [initialSource, initialN, initialSet, initialTest] of [[1, 1, 0, 11], [0, 0, 4, 2], [1, 2, 3, 7]]) expect(leftovers(visible(createElement(CrfExplorer, { initialSource, initialN, initialSet, initialTest })), keep)).toEqual([]);
+    const table = visible(createElement(CrfTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("噪声模型存疑");
+  }, 120000);
+});
+
+describe("The structured perceptron in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // symbols and TeX command words in the equation, and the model's short name
+    const keep = new Set(["CRF", "J", "h", "b", "J/h", "b/h", "S", "A", "B", "w", "f", "x", "y", "Z", "x*", "hat", "arg", "max", "cdot", "leftarrow", "star", "text", "if", "ne", "qquad", "lo", "g", "ar"]);
+    const intro = visible(createElement(StructPerceptronLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("结构化感知机（structured perceptron）");
+    for (const [initialSource, initialN, initialSet, initialTest] of [[0, 1, 0, 0], [1, 0, 2, 5]]) expect(leftovers(visible(createElement(SpExplorer, { initialSource, initialN, initialSet, initialTest })), keep)).toEqual([]);
+    const table = visible(createElement(SpTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("从不需要 Z(y)");
+  }, 120000);
+});
+
+describe("Contrastive divergence in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // method names, symbols and TeX command words in the equations
+    const keep = new Set(["CD-1", "CD-10", "PCD", "CD", "ML", "J", "S", "n", "E", "k", "c", "x", "D", "ln", "P", "frac", "partial", "bar", "mathbb", "mathcal", "approx", "sum", "big", "leftarrow", "eta", "widehat", "lo", "g", "ar"]);
+    const intro = visible(createElement(ContrastiveLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("对比散度（contrastive divergence，CD-k）");
+    for (const [initialSource, initialN, initialSet] of [[1, 0, 0], [0, 1, 2], [2, 0, 4]]) expect(leftovers(visible(createElement(CdExplorer, { initialSource, initialN, initialSet })), keep)).toEqual([]);
+    const table = visible(createElement(CdTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("平行回火（parallel tempering");
+  }, 120000);
+});
+
+describe("Ratio matching in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // method names, symbols and TeX command words in the equations
+    const keep = new Set(["CD-1", "CD", "ML", "J", "S", "n", "v", "d", "x", "D", "N", "j", "RM", "PL", "Z", "P", "mathrm", "arg", "min", "frac", "sum", "in", "mathcal", "sigma", "qquad", "ln", "lo", "g", "ar"]);
+    const intro = visible(createElement(RatioMatchingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("比率匹配（ratio matching，Hyvärinen，2007）");
+    for (const [initialSource, initialN, initialSet] of [[0, 0, 0], [1, 1, 2], [2, 0, 4]]) expect(leftovers(visible(createElement(RmExplorer, { initialSource, initialN, initialSet })), keep)).toEqual([]);
+    const table = visible(createElement(RmTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("到达上限");
   }, 120000);
 });
