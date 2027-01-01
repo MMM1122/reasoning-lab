@@ -4181,6 +4181,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Priorities in distributed search are fixed in advance. Weak commitment changes them during the search, so the agent that got stuck leads instead of the one that chose first.", "分布式搜索中的优先级是事先固定的。弱承诺搜索在搜索中改变优先级，于是由卡住的智能体领头，而不是由先选值的那个。"),
   },
   {
+    id: "constraints-26",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Limited discrepancy search on a binary tree of depth 3 with no goal leaf. At every node the heuristic prefers the left child (L); taking the right child (R) is a discrepancy. As in Harvey and Ginsberg's probe, at a node with discrepancies left the search first takes the right child (spending one) and then the left child (keeping them). In which order does iteration 1, which allows at most one discrepancy, reach the leaves?",
+      "在一棵深度为 3、没有目标叶子的二叉树上运行有限偏离搜索。每个节点上启发式偏好左孩子（L）；走右孩子（R）是一次偏离。按 Harvey 和 Ginsberg 的探查方式，在还有偏离额度的节点上，搜索先走右孩子（用掉一次），再走左孩子（保留额度）。允许最多一次偏离的第 1 轮按什么顺序到达叶子？",
+    ),
+    options: [
+      B("RLL, LRL, LLR, LLL", "RLL、LRL、LLR、LLL"),
+      B("LLL, LLR, LRL, RLL", "LLL、LLR、LRL、RLL"),
+      B("RLL, LRL, LLR; LLL is skipped because iteration 0 already visited it", "RLL、LRL、LLR；LLL 被跳过，因为第 0 轮已经访问过"),
+      B("LLR, LRL, RLL, LLL", "LLR、LRL、RLL、LLL"),
+    ],
+    answer: 0,
+    why: B(
+      "At the root, with one discrepancy, the search goes right first and must follow the heuristic below: RLL. Then it goes left keeping the discrepancy, and at depth 1 it again goes right first: LRL. Then left, and at depth 2 right: LLR. Finally left all the way: LLL. So the discrepancy moves from the top of the path to the bottom, and the heuristic path comes last.",
+      "在根上，还有一次偏离，搜索先向右走，之后只能跟着启发式走：RLL。然后它向左走并保留偏离额度，在深度 1 处又先向右：LRL。然后向左，在深度 2 处向右：LLR。最后一路向左：LLL。所以偏离从路径顶部移到底部，启发式路径排在最后。",
+    ),
+    whyNot: B(
+      "The original algorithm does not remember earlier iterations, so iteration 1 reaches LLL again; Korf's improved version avoids such repeats. Going left first would reach LLL first and put the early discrepancy (RLL) last, which is the opposite of the bet that the heuristic's mistakes are most likely near the root.",
+      "原始算法不记住前几轮，所以第 1 轮会再次到达 LLL；Korf 的改进版本避免了这种重复。先向左走会先到达 LLL，并把早期偏离（RLL）排到最后，这与「启发式的错误最可能出现在靠近根处」的赌注正好相反。",
+    ),
+    assumption: B("A discrepancy is any move against the heuristic, and iteration k allows at most k of them on a path.", "偏离是任何违背启发式的一步，第 k 轮在一条路径上最多允许 k 次。"),
+    misconception: B("Limited discrepancy search explores the tree in a different order but never repeats work. Each iteration starts from the root, so it pays for paths it has already seen, and on wide trees that cost can outweigh the benefit.", "有限偏离搜索只是换了一种顺序遍历树，从不重复工作。每一轮都从根开始，所以要为已经看过的路径付出代价，在宽树上这个代价可能超过收益。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

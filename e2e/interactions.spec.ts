@@ -6082,3 +6082,25 @@ test("the constraint lab's weak-commitment search promotes stuck agents", async 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-awc-table]")).toHaveAttribute("data-awc-table", "queens8/27,18 queens12/136,51 queens16/261,42 planted10/5,6 planted20/12,10 planted40/37,46 random10/36,80 random15/65,101 random20/92,184");
 });
+
+test("the constraint lab's limited discrepancy search runs iterations against depth-first backtracking", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-lds-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lds]");
+  await expect(ex).toHaveAttribute("data-lds", "queens12|lds|1|172,1|261");
+  await ex.getByRole("combobox", { name: /^tree search method/ }).selectOption("ldsRank");
+  await expect(ex).toHaveAttribute("data-lds", "queens12|ldsRank|1|75,2|261");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "heuristic seed" }).fill("3");
+    await ex.getByRole("slider", { name: "heuristic seed" }).fill("4");
+    await expect(ex).toHaveAttribute("data-lds", "queens12|ldsRank|5|538,3|265", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("slider", { name: "heuristic seed" }).fill("0");
+  await ex.getByRole("combobox", { name: /^discrepancy problem/ }).selectOption("queens20");
+  await expect(ex).toHaveAttribute("data-lds", "queens20|ldsRank|1|804,2|1367");
+  await lab.getByRole("button", { name: "Depth-first backtracking, clearly", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lds-table]")).toHaveAttribute("data-lds-table", "queens12/28:30:30:30,17:29:30:30,21:30:30:30 queens20/10:25:29:30,0:6:22:30,7:17:25:30 colour30/29:30:30:30,30:30:30:30,30:30:30:30 colour60/15:24:27:30,12:18:25:30,12:21:27:30 colour100/2:3:10:27,2:5:5:16,2:3:7:18");
+});

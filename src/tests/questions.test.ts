@@ -21,10 +21,11 @@ import { cbs, conflicts as mapfConflicts, prioritized } from "@/lib/algorithms/m
 import { cbsTrace } from "@/lib/algorithms/cbsTree";
 import { focalPick } from "@/lib/algorithms/ecbs";
 import { fixedGoals, lifelong } from "@/lib/algorithms/lifelong";
-import { colouringCsp, localCsp } from "@/lib/algorithms/breakout";
+import { colouringCsp, localCsp, type BinaryCsp } from "@/lib/algorithms/breakout";
 import { distributedBreakout } from "@/lib/algorithms/distributedBreakout";
 import { abt } from "@/lib/algorithms/abt";
 import { awc } from "@/lib/algorithms/awc";
+import { ldsSearch } from "@/lib/algorithms/lds";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1295,6 +1296,13 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("constraints-26: the leaf order of a discrepancy iteration", () => {
+      const tree: BinaryCsp = { name: "tree", n: 4, size: 2, pairs: [[0, 3], [2, 3]], violated: (c, _a, b) => (c === 0 ? b === 0 : b === 1) };
+      const r = ldsSearch(tree, 1, 1000, [0, 1, 2, 3], 1, true);
+      const lr = (path: string) => path.split(" ").map((x) => (x === "h" ? "L" : "R")).join("");
+      expect(r.trace![1].map(lr)).toEqual(["RLL", "LRL", "LLR", "LLL"]);
+      expect(ans("constraints-26")).toBe(0);
     });
     it("constraints-25: a weak-commitment promotion", () => {
       const r = awc(colouringCsp("q", 3, 2, [[0, 2], [1, 2]]), [0, 1, 0], "resolvent", 50);

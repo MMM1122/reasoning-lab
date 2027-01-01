@@ -10,6 +10,7 @@ import { BreakoutExplorer, BreakoutLab, BreakoutTable } from "@/labs/constraints
 import { DbExplorer, DbTable, DistributedBreakoutLab } from "@/labs/constraints/DistributedBreakoutLab";
 import { AbtExplorer, AbtLab, AbtTable } from "@/labs/constraints/AbtLab";
 import { AwcExplorer, AwcLab, AwcTable } from "@/labs/constraints/AwcLab";
+import { LdsExplorer, LdsLab, LdsTable } from "@/labs/constraints/LdsLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -277,5 +278,16 @@ describe("weak-commitment search in Chinese mode", () => {
     expect(intro).toContain("弱承诺搜索");
     for (const props of [{}, { initialProblem: "planted10", initialSeed: 1 }, { initialProblem: "random10" }]) expect(leftovers(visible(createElement(AwcExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(AwcTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("limited discrepancy search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Harvey", "Ginsberg", "Limited", "discrepancy", "search", "IJCAI", "n"]);
+    const intro = visible(createElement(LdsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("有限偏离搜索");
+    for (const props of [{}, { initialProblem: "colour30", initialMethod: "dfs" as const }, { initialProblem: "queens20", initialMethod: "ldsRank" as const, initialSeed: 3 }]) expect(leftovers(visible(createElement(LdsExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(LdsTable)), keep)).toEqual([]);
   }, 120000);
 });
