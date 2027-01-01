@@ -6201,3 +6201,28 @@ test("the meta lab's bandit of computations compares UCB1 with the value of info
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sc-table]")).toHaveAttribute("data-sc-table", "3/30:lookahead/ucb1 3/100:lookahead/ucb1 3/300:ucb1/ucb1 10/30:lookahead/lookahead 10/100:lookahead/lookahead 10/300:lookahead/ucb1");
 });
+
+test("the meta lab's anytime monitor learns a profile and stops when going on no longer pays", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  const lab = page.locator("[data-mon-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-mon]")).toHaveAttribute("data-mon", "untrained");
+  await expect(async () => {
+    await lab.getByRole("button", { name: /Learn the profile/ }).click({ timeout: 1000 });
+    await expect(lab.locator("[data-mon]")).toHaveAttribute("data-mon", "0.01|both|1|17,10,9|10", { timeout: 15000 });
+  }).toPass();
+  const ex = lab.locator("[data-mon]");
+  await ex.getByRole("combobox", { name: /^state the monitor watches/ }).selectOption("length");
+  await expect(ex).toHaveAttribute("data-mon", "0.01|length|1|17,13,9|13");
+  await ex.getByRole("combobox", { name: /^cost per step/ }).selectOption("0.03");
+  await expect(ex).toHaveAttribute("data-mon", "0.03|length|1|12,7,9|7");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "anytime step" }).fill("2");
+    await ex.getByRole("slider", { name: "anytime step" }).fill("1");
+    await expect(ex).toHaveAttribute("data-mon", "0.03|length|1|12,7,9|1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "A real part (10% to 70%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mon-table]")).toHaveAttribute("data-mon-table", "0.001:2%/9% 0.003:20%/18% 0.01:45%/54% 0.03:49%/48%");
+});

@@ -4301,6 +4301,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The most uncertain option is always the most valuable to explore. A pull is worth something only if some result could change the choice; here several pulls of B in a row would be needed, which is why the myopic value can be 0 everywhere and a look-ahead is needed.", "最不确定的选项总是最值得探索。一次拉臂只有在某个结果可能改变选择时才有价值；这里需要连续拉 B 好几次，所以短视价值可能处处为 0，需要前瞻。"),
   },
   {
+    id: "decision-19",
+    module: "decision",
+    kind: "numeric",
+    tags: ["tracing"],
+    prompt: B(
+      "An anytime search may run at most two more steps, each costing 0.02. Its learned profile says: from now, the next step shortens the answer by 0.05 with probability 0.6 (the search is still improving) and by 0 with probability 0.4 (it has stalled, and stalled runs never improve again). After an improving step, a further step shortens it by 0.04 with probability 0.5 and by 0 otherwise. Acting optimally afterwards, what is the expected net gain (expected shortening minus step costs) of running one more step now?",
+      "一个随时搜索最多还能运行两步，每步代价 0.02。它学到的性能曲线表明：从现在起，下一步以 0.6 的概率把答案缩短 0.05（搜索仍在改进），以 0.4 的概率缩短 0（已停滞，停滞的运行不会再改进）。在一次改进之后，再走一步以 0.5 的概率缩短 0.04，否则缩短 0。之后按最优方式行动，现在再运行一步的期望净收益（期望缩短量减去步数代价）是多少？",
+    ),
+    answer: 0.01,
+    tolerance: 0.0005,
+    why: B(
+      "Work backwards. After an improving step, a second step is worth 0.5 × 0.04 − 0.02 = 0, so stopping there loses nothing; after a stall a second step is worth −0.02, so the search stops. The first step is therefore worth 0.6 × 0.05 + 0.4 × 0 − 0.02 = 0.01 > 0: run it.",
+      "向后推。在一次改进之后，第二步的价值为 0.5 × 0.04 − 0.02 = 0，所以在那里停止没有损失；停滞之后第二步的价值为 −0.02，所以搜索停止。因此第一步的价值为 0.6 × 0.05 + 0.4 × 0 − 0.02 = 0.01 > 0：应该运行。",
+    ),
+    whyNot: B(
+      "0.03 leaves out the step's own cost. Counting the second step as if it were free (0.01 + 0.5 × 0.04 = 0.03) is wrong too: it is worth exactly its cost, so it adds nothing. 0 would mean stopping now, which gives up the 0.01 the step is worth.",
+      "0.03 漏掉了这一步本身的代价。把第二步当作免费（0.01 + 0.5 × 0.04 = 0.03）也不对：它的价值恰好等于其代价，不增加任何收益。0 意味着现在就停止，放弃了这一步值的 0.01。",
+    ),
+    assumption: B("The profile is a Markov model of the run: the next change depends only on the watched state (improving or stalled), and the agent can stop after any step.", "性能曲线是运行的马尔可夫（Markov）模型：下一次变化只取决于被监视的状态（改进中或停滞），智能体可以在任何一步后停止。"),
+    misconception: B("If the average run still improves, one should keep running. The decision depends on the state of this run: a monitor weighs the expected improvement from where it is now, and the value of later steps already accounts for stopping when they are not worth it.", "如果平均来看运行还在改进，就应该继续运行。决策取决于这次运行的状态：监视器从当前所处的位置权衡期望改进，而后续步骤的价值已经考虑了不值得时就停止。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

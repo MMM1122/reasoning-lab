@@ -14,6 +14,7 @@ import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQ
 import { QUESTIONS } from "@/data/questions/bank";
 import { VocExplorer, VocLab, VocTable } from "@/labs/meta-reasoning/VocLab";
 import { SelectComputationLab, SelectExplorer, SelectTable } from "@/labs/meta-reasoning/SelectComputationLab";
+import { AnytimeMonitorLab, MonitorExplorer, MonitorTable } from "@/labs/meta-reasoning/AnytimeMonitorLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -945,4 +946,14 @@ describe("the selecting-computations lab in Chinese mode", () => {
     }
     expect(visible(createElement(SelectTable))).toContain("简单遗憾");
   });
+});
+
+describe("the anytime-monitoring lab in Chinese mode", () => {
+  it("the lab, the trained explorer for each state, and the tables leave no English outside the kept terms", () => {
+    const keep = new Set([...ALLOWED, "Hansen", "Zilberstein", "Monitoring", "and", "control", "of", "anytime", "algorithms", "A", "dynamic", "programming", "approach", "Artificial", "Intelligence", "algorithm", "performance", "profile", "minimum", "spanning", "tree", "opt", "MST", "Markov"]);
+    for (const el of [createElement(AnytimeMonitorLab), createElement(MonitorExplorer, { initialTrained: true }), createElement(MonitorExplorer, { initialTrained: true, initialState: "length", initialCost: 0.03 }), createElement(MonitorExplorer, { initialTrained: true, initialState: "ratio", initialRun: 5 }), createElement(MonitorTable)]) {
+      expect(leftovers(visible(el), keep)).toEqual([]);
+    }
+    expect(visible(createElement(MonitorTable))).toContain("事后最优");
+  }, 60000);
 });

@@ -9,6 +9,7 @@ import { PortfolioPanel } from "./PortfolioPanel";
 import { FindingsPanel } from "./FindingsPanel";
 import { VocLab } from "./VocLab";
 import { SelectComputationLab } from "./SelectComputationLab";
+import { AnytimeMonitorLab } from "./AnytimeMonitorLab";
 
 export function MetaPage() {
   const { t } = useT();
@@ -64,6 +65,7 @@ export function MetaPage() {
         </div>
         <VocLab />
         <SelectComputationLab />
+        <AnytimeMonitorLab />
       </Section>
       <Section id="predict">
         <Predict

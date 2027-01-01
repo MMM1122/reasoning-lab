@@ -30,6 +30,7 @@ import { expectedWithCutoff } from "@/lib/algorithms/restarts";
 import { ibSearch } from "@/lib/algorithms/broadening";
 import { discreteVoc } from "@/lib/algorithms/voc";
 import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
+import { monPolicy } from "@/lib/algorithms/anytimeMonitor";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1300,6 +1301,22 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("decision-19: the monitor's expected gain from one more step, by dynamic programming over the profile", () => {
+      // states 0 = improving, 1 = stalled; three steps in all, so two more from step 1
+      const counts = [
+        [[60, 40], [0, 10]],
+        [[50, 50], [0, 10]],
+      ];
+      const drop = [
+        [[60 * 0.05, 0], [0, 0]],
+        [[50 * 0.04, 0], [0, 0]],
+      ];
+      const pol = monPolicy({ kind: "length", counts, drop, mean: [3, 2.97, 2.96] }, 0.02);
+      expect(pol.gain[1][0]).toBeCloseTo(0, 12);
+      expect(pol.stop[1][0]).toBe(true);
+      expect(pol.gain[0][0]).toBeCloseTo(ans("decision-19"), 12);
+      expect(pol.stop[0][0]).toBe(false);
     });
     it("reinforcement-32: UCB1's next pull and the myopic value of one more pull", () => {
       const st = { s: [3, 0], p: [3, 1] };
