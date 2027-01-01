@@ -14,6 +14,7 @@ import { localSums, partition as mrfPartition } from "@/lib/algorithms/learnMrf"
 import { rmObjective } from "@/lib/algorithms/ratioMatching";
 import { jps, octile, parseMap, randomMap } from "@/lib/algorithms/jps";
 import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
+import { biAstar } from "@/lib/algorithms/biAstar";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
@@ -1060,6 +1061,15 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-30: bidirectional A* may not stop at its first meeting", () => {
+      const lb = Math.max(10, 11, 4 + 3 + 1);
+      expect(lb).toBe(11);
+      expect(12 > lb).toBe(true);
+      expect(ans("search-30")).toBe(2);
+      // on a real map the first path found is not the cheapest
+      const r = biAstar(randomMap(2, 4));
+      expect(r.firstMeetCost).toBeGreaterThan(r.cost + 1e-9);
     });
     it("bayesian-48: one image's ratio-matching objective", () => {
       const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);

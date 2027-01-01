@@ -463,6 +463,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("k_m is raised after every step. It is raised only when the robot is about to repair its search, by the whole distance since the previous repair, which is what keeps the queue valid.", "每走一步都要增大 k_m。只有在机器人即将修复搜索时才增大，增加量是自上次修复以来的全部距离，正是这一点保证了队列有效。"),
   },
   {
+    id: "search-30",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing", "failure"],
+    prompt: B(
+      "Bidirectional A* with admissible heuristics has just found its first complete path, of cost 12, where the two searches meet. On the forward open list the smallest f is 10 and the smallest g is 4; on the backward open list the smallest f is 11 and the smallest g is 3. Every step costs at least 1. Can it stop and return the path of cost 12?",
+      "使用可采纳启发式的双向 A* 刚在两个搜索相遇处找到第一条完整路径，代价为 12。正向开放列表上最小的 f 为 10，最小的 g 为 4；反向开放列表上最小的 f 为 11，最小的 g 为 3。每一步的代价至少为 1。它能停下并返回这条代价为 12 的路径吗？",
+    ),
+    options: [
+      B("Yes: the first path where the searches meet is always optimal", "能：两个搜索相遇处的第一条路径总是最优的"),
+      B("Yes: 12 is above both smallest f values", "能：12 高于两个最小的 f 值"),
+      B("No: a path costing as little as 11 may still exist", "不能：可能仍存在代价低至 11 的路径"),
+      B("No: a path costing as little as 8 may still exist", "不能：可能仍存在代价低至 8 的路径"),
+    ],
+    answer: 2,
+    why: B(
+      "Any path not yet found still has a cell on each open list, so its cost is at least each of 10 and 11 (the f values never overestimate) and at least 4 + 3 + 1 = 8 (two different cells, at least one step apart). The strongest of these is the largest, 11. Since 12 > 11, a cheaper path is still possible and the search must go on; it may stop once the best path found costs no more than that bound.",
+      "任何尚未找到的路径在每个开放列表上都还有一个格子，所以它的代价至少为 10 和 11 中的每一个（f 值从不高估），也至少为 4 + 3 + 1 = 8（两个不同的格子，至少相隔一步）。其中最强的是最大的那个，11。因为 12 > 11，仍可能有更便宜的路径，搜索必须继续；当找到的最好路径的代价不超过这个界时，它才可以停下。",
+    ),
+    whyNot: B(
+      "The first meeting is just the first cell both searches happen to reach; the cheapest path may pass through a cell neither has reached yet. Being above the f values is the reason it cannot stop, not the reason it can. 8 is a valid lower bound too, but a weaker one: the three bounds all hold at once, so the largest counts.",
+      "第一次相遇只是两个搜索碰巧都到达的第一个格子；最便宜的路径可能经过一个两者都还没到达的格子。高于 f 值正是它不能停下的原因，而不是能停下的原因。8 也是有效的下界，但更弱：三个界同时成立，所以取最大的。",
+    ),
+    assumption: B("Both heuristics are admissible (never above the true remaining cost), and every path found so far through a cell both sides reached has been recorded.", "两个启发式都可采纳（从不高于真实剩余代价），并且已经记录了通过两侧都到达的格子的每条已找到路径。"),
+    misconception: B("Bidirectional search is done when the two frontiers touch. Touching gives a path; proving it optimal often takes most of the work.", "双向搜索在两个前沿接触时就完成了。接触只给出一条路径；证明它最优往往要花掉大部分工作。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

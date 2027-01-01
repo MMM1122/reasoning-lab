@@ -5628,3 +5628,31 @@ test("the Search lab walks a D* Lite robot beside a replanning A* robot", async 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-dstar-table]")).toHaveAttribute("data-dstar-table", "0.1r1:98/344.3571/212.3469/50.5487/49.5115/0 0.1r3:98/353.8571/254.1224/48.5797/48.2493/0 0.2r1:82/725/406.561/62.9394/61.3805/0 0.2r3:82/680.4756/440.5366/54.1446/53.7569/0 0.3r1:59/1400.5424/718.0678/90.3805/91.4236/0 0.3r3:59/1128.8644/735.4915/69.2594/69.1095/0");
 });
+
+test("the Search lab runs bidirectional A* beside A*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-bi-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bi]");
+  await expect(ex).toHaveAttribute("data-bi", "0.2|5|51.4558|360,212,288|212,54.3848|804,564|500");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "bidirectional expansions shown" }).fill("201");
+    await ex.getByRole("slider", { name: "bidirectional expansions shown" }).fill("200");
+    await expect(ex).toHaveAttribute("data-bi", "0.2|5|51.4558|360,212,288|212,54.3848|804,564|200", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("5");
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("6");
+    await expect(ex).toHaveAttribute("data-bi", "0.2|7|∞|810,5,8|-1,∞|810,14|13", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on this map/ }).selectOption("3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("2");
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("1");
+    await expect(ex).toHaveAttribute("data-bi", "0.3|2|57.7990|341,338,253|152,57.7990|680,417|591", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More than A*", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bi-table]")).toHaveAttribute("data-bi-table", "0:100/32/31/1024/691/0 0.1:98/180.3265/262.8061/922.398/677.2653/0 0.2:82/295.8293/481.1341/814/595.8415/0 0.3:59/338/561.5085/690.3051/456.1695/0");
+});

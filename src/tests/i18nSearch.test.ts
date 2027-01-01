@@ -13,6 +13,7 @@ import { JpsExplorer, JpsLab, JpsTable } from "@/labs/search/JpsLab";
 import { AraExplorer, AraLab, AraTable } from "@/labs/search/AraLab";
 import { LpaExplorer, LpaLab, LpaTable } from "@/labs/search/LpaLab";
 import { DstarExplorer, DstarLab, DstarTable } from "@/labs/search/DstarLab";
+import { BiAstarLab, BiExplorer, BiTable } from "@/labs/search/BiAstarLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -181,4 +182,16 @@ describe("D* Lite in Chinese mode", () => {
     for (const [initialRadius, initialMap] of [[0, 4], [1, 1], [0, 0]]) expect(leftovers(visible(createElement(DstarExplorer, { initialRadius, initialMap })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(DstarTable)), keep)).toEqual([]);
   }, 120000);
+});
+
+describe("bidirectional A* in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // algorithm names, symbols and TeX command words in the equation
+    const keep = new Set(["A*", "MM", "LB", "Pohl", "Kaindl", "Kainz", "f", "g", "h", "F", "B", "min", "max", "mathrm", "varepsilon", "mu", "le", "big", "f_min", "g_min", "g_min,F", "g_min,B"]);
+    const intro = visible(createElement(BiAstarLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("双向 A*（bidirectional A*）");
+    for (const [initialDensity, initialMap] of [[2, 4], [0, 0], [2, 6]]) expect(leftovers(visible(createElement(BiExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(BiTable)), keep)).toEqual([]);
+  }, 60000);
 });
