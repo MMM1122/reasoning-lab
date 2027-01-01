@@ -12,13 +12,13 @@
  * as lifelong.ts, so nothing guarantees that every agent can always move.
  */
 import { bfsFrom, emptyBlocks, spaceTimeAstar, MAPF_DENSITIES, MAPF_HORIZON, type Blocks } from "./mapf";
-import { lifelongInstance, LIFELONG_AGENTS, LIFELONG_MAPS, LIFELONG_STEPS, type LifelongInstance } from "./lifelong";
+import { lifelongInstance, parkingInstance, LIFELONG_AGENTS, LIFELONG_MAPS, LIFELONG_STEPS, type LifelongInstance } from "./lifelong";
 
 export interface TokenEvent {
   t: number;
   agent: number;
-  /** "goal": a path to its goal; "aside": stepped aside; "wait": no path, stays */
-  kind: "goal" | "aside" | "wait";
+  /** "goal": a path to its goal; "aside": stepped aside; "park": a path to a parking cell; "wait": no path, stays */
+  kind: "goal" | "aside" | "park" | "wait";
   /** planned cells from time t on (length 1 for a wait) */
   path: number[];
 }
@@ -54,7 +54,12 @@ export function tokenBlocks(fut: number[][], i: number): Blocks {
   return b;
 }
 
-export function tokenPassing(inst: LifelongInstance, steps = LIFELONG_STEPS): TokenResult {
+/**
+ * With `parking`, an agent with no path to its goal instead goes to the nearest parking cell that no path ends on
+ * (trying every one, nearest first), and waits only if it is already on a parking cell or none can be reached; the
+ * step-aside rule is then not used.
+ */
+export function tokenPassing(inst: LifelongInstance, steps = LIFELONG_STEPS, parking?: number[]): TokenResult {
   const k = inst.starts.length;
   const distCache = new Map<number, Int32Array>();
   const dist = (g: number) => {
@@ -81,6 +86,24 @@ export function tokenPassing(inst: LifelongInstance, steps = LIFELONG_STEPS): To
       // a goal where another path ends is blocked for good, so there is no need to search
       let p = b.parked.has(goal) ? null : spaceTimeAstar(inst.map, cur, goal, b, dist(goal), counter);
       let kind: TokenEvent["kind"] = "goal";
+      if (!p && parking) {
+        if (!parking.includes(cur)) {
+          const d0 = dist(cur);
+          const cand = parking.filter((c) => d0[c] > 0 && !b.parked.has(c)).sort((x, y) => d0[x] - d0[y] || x - y);
+          for (const c of cand) {
+            const bb: Blocks = { ...b, goalBlockedUntil: -1 };
+            for (let d = 0; d <= H; d++) if (b.vertex.has(vkey(c, d))) bb.goalBlockedUntil = d;
+            p = spaceTimeAstar(inst.map, cur, c, bb, dist(c), counter);
+            if (p) break;
+          }
+          if (p) kind = "park";
+        }
+        if (!p) {
+          p = [cur];
+          kind = "wait";
+          waits++;
+        }
+      }
       if (!p) {
         const others = new Set(inst.starts.map((_, j) => inst.goal(j, next[j])));
         others.delete(goal);
@@ -157,5 +180,43 @@ export function tokenAt(res: TokenResult, t: number): { path: number[]; kind: To
     if (!e) return { path: [p[Math.min(t, p.length - 1)]], kind: "wait" as const, since: 0 };
     const rest = e.path.slice(Math.min(t - e.t, e.path.length - 1));
     return { path: rest, kind: e.kind, since: e.t };
+  });
+}
+
+export interface ParkingRow {
+  density: number;
+  agents: number;
+  maps: number;
+  /** maps with fewer parking cells than agents */
+  short: number;
+  /** plain token passing (wait or step aside) and token passing with parking cells, on the same instances */
+  plain: { throughput: number; stuck: number };
+  parked: { throughput: number; stuck: number };
+  /** stuck runs with parking cells on maps that have at least one parking cell per agent */
+  stuckEnough: number;
+}
+
+const stuckRun = (r: TokenResult) => !r.arrivals.some((a) => a.some((x) => x > (3 * LIFELONG_STEPS) / 4));
+
+export function parkingRows(di: number, maps = LIFELONG_MAPS): ParkingRow[] {
+  return LIFELONG_AGENTS.map((k) => {
+    const row: ParkingRow = { density: MAPF_DENSITIES[di], agents: k, maps, short: 0, plain: { throughput: 0, stuck: 0 }, parked: { throughput: 0, stuck: 0 }, stuckEnough: 0 };
+    for (let s = 0; s < maps; s++) {
+      const inst = parkingInstance(di, k, s);
+      const enough = inst.parking.length >= k;
+      if (!enough) row.short++;
+      const a = tokenPassing(inst, LIFELONG_STEPS);
+      const b = tokenPassing(inst, LIFELONG_STEPS, inst.parking);
+      row.plain.throughput += a.delivered;
+      row.parked.throughput += b.delivered;
+      if (stuckRun(a)) row.plain.stuck++;
+      if (stuckRun(b)) {
+        row.parked.stuck++;
+        if (enough) row.stuckEnough++;
+      }
+    }
+    row.plain.throughput = (100 * row.plain.throughput) / LIFELONG_STEPS / maps;
+    row.parked.throughput = (100 * row.parked.throughput) / LIFELONG_STEPS / maps;
+    return row;
   });
 }

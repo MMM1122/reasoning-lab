@@ -25,6 +25,7 @@ import { WhcaExplorer, WhcaLab, WhcaTable } from "@/labs/search/WhcaLab";
 import { WhcaPriorityLab, WhcaPriorityTable } from "@/labs/search/WhcaPriorityLab";
 import { LifelongExplorer, LifelongLab, LifelongTable } from "@/labs/search/LifelongLab";
 import { TokenExplorer, TokenLab, TokenTable } from "@/labs/search/TokenLab";
+import { ParkingExplorer, ParkingLab, ParkingTable } from "@/labs/search/ParkingLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -328,5 +329,16 @@ describe("token passing in Chinese mode", () => {
     expect(intro).toContain("令牌");
     expect(leftovers(visible(createElement(TokenExplorer, { initialDensity: 0, initialAgents: 4 })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(TokenTable, { initialDensity: 3 })), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("parking cells in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Ma"]);
+    const intro = visible(createElement(ParkingLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("停靠格");
+    expect(leftovers(visible(createElement(ParkingExplorer, { initialPark: false, initialDensity: 1, initialAgents: 4 })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(ParkingTable, { initialDensity: 0 })), keep)).toEqual([]);
   }, 120000);
 });

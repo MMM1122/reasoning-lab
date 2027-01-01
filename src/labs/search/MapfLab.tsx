@@ -29,7 +29,7 @@ export const MAPF_RECORDED: MapfRow[] = [
 type Method = "independent" | "prioritized" | "cbs";
 const CELL = 28;
 
-export function AgentsView({ inst, paths, t, clash, label }: { inst: MapfInstance; paths: number[][] | null; t: number; clash: Set<number>; label: string }) {
+export function AgentsView({ inst, paths, t, clash, label, marks = [] }: { inst: MapfInstance; paths: number[][] | null; t: number; clash: Set<number>; label: string; marks?: number[] }) {
   const { map } = inst;
   const cx = (i: number) => ((i % map.w) + 0.5) * CELL;
   const cy = (i: number) => (Math.floor(i / map.w) + 0.5) * CELL;
@@ -37,6 +37,9 @@ export function AgentsView({ inst, paths, t, clash, label }: { inst: MapfInstanc
     <svg viewBox={`0 0 ${map.w * CELL} ${map.h * CELL}`} className="w-full max-w-[18rem] border border-line" role="img" aria-label={label}>
       {Array.from(map.blocked, (b, i) => (
         <rect key={`c${i}`} x={(i % map.w) * CELL} y={Math.floor(i / map.w) * CELL} width={CELL} height={CELL} fill={b ? "var(--text)" : "none"} opacity={b ? 0.75 : 1} stroke="var(--border)" strokeWidth={0.5} />
+      ))}
+      {marks.map((c) => (
+        <rect key={`m${c}`} x={(c % map.w) * CELL + 3} y={Math.floor(c / map.w) * CELL + 3} width={CELL - 6} height={CELL - 6} fill="none" stroke="var(--current)" strokeWidth={1} strokeDasharray="3 2" />
       ))}
       {paths?.map((p, a) => <polyline key={`p${a}`} points={p.map((c) => `${cx(c)},${cy(c)}`).join(" ")} fill="none" stroke="var(--muted)" strokeWidth={1.5} opacity={0.6} />)}
       {inst.goals.map((g, a) => (

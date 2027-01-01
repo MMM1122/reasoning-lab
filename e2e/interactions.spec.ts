@@ -5970,3 +5970,29 @@ test("the Search lab passes a token of whole paths and compares it with windowed
   await table.getByRole("combobox", { name: /^obstacles in the token table/ }).selectOption("3");
   await expect(table).toHaveAttribute("data-token-table", "0.3:1/17.5,0,17.5 2/29.1,3,33.8 4/41.8,7,54.9 8/49.5,10,80.1 12/32.8,15,90.9 16/12.0,20,88.5 20/6.4,20,74.3");
 });
+
+test("the Search lab gives token passing parking cells and counts stuck runs", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-parking-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-parking]");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|8|1|park|17|98,693,200|200:98,4,5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "parking time shown" }).fill("29");
+    await ex.getByRole("slider", { name: "parking time shown" }).fill("30");
+    await expect(ex).toHaveAttribute("data-parking", "0.3|8|1|park|17|98,693,200|30:17,2,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^an agent with no path/ }).selectOption("plain");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|8|1|plain|17|11,1511,16|200:11,8,3");
+  await ex.getByRole("combobox", { name: /^agents with parking cells/ }).selectOption("20");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|20|1|plain|17|15,3900,17|200:15,20,14");
+  await ex.getByRole("combobox", { name: /^an agent with no path/ }).selectOption("park");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|20|1|park|17|99,2868,197|200:99,17,14");
+  await lab.getByRole("button", { name: "Under half, all on maps without a parking cell for every agent", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-parking-table]");
+  await expect(table).toHaveAttribute("data-parking-table", "0.3:1/0,0,0,0 2/0,3,0,0 4/0,9,0,0 8/1,13,0,0 12/2,14,2,0 16/8,19,3,0 20/15,20,9,0");
+  await table.getByRole("combobox", { name: /^obstacles in the parking table/ }).selectOption("2");
+  await expect(table).toHaveAttribute("data-parking-table", "0.2:1/0,0,0,0 2/0,0,0,0 4/0,1,0,0 8/0,5,0,0 12/0,10,0,0 16/0,12,0,0 20/6,19,0,0");
+});

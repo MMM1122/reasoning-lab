@@ -1071,6 +1071,12 @@ describe("question bank", () => {
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
     });
+    it("search-42: a held goal sends agent 1 to park", () => {
+      const inst = { map: parseMap(["....", ".##."]), starts: [1, 3], goal: (i: number, n: number) => [[3, 1], [0, 3]][i][n % 2], parking: [4, 7] };
+      const r = tokenPassing(inst, 4, inst.parking);
+      expect(r.events.filter((e) => e.t === 0).map((e) => e.path)).toEqual([[1, 0, 4], [3, 2, 1, 0]]);
+      expect(ans("search-42")).toBe(0);
+    });
     it("search-41: the token after two agents plan", () => {
       const r = tokenPassing(fixedGoals(parseMap(["...", "...", "..."]), [0, 1], [[2, 0], [7, 1]]), 4);
       expect(r.events.filter((e) => e.t === 0).map((e) => e.path)).toEqual([[0, 3, 4, 5, 2], [1, 4, 7]]);

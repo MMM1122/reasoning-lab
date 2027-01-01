@@ -24,6 +24,8 @@ export const LIFELONG_STEPS = 200;
 export const LIFELONG_AGENTS = [1, 2, 4, 8, 12, 16, 20];
 export const LIFELONG_WINDOWS = [2, 4, 8];
 export const LIFELONG_MAPS = 20;
+/** parking cells sought for well-formed instances (one per agent at the largest agent count) */
+export const LIFELONG_PARKING = 20;
 
 export interface LifelongInstance {
   map: GridMap;
@@ -198,4 +200,78 @@ export function lifelongRows(di: number, maps = LIFELONG_MAPS): LifelongRow[] {
         rows.push({ density: MAPF_DENSITIES[di], agents: k, w, rotate, maps, throughput: (100 * total) / LIFELONG_STEPS / maps, stopped });
       }
   return rows;
+}
+
+export interface ParkingInstance extends LifelongInstance {
+  /** parking cells: no goal is ever one of them, the other free cells stay connected without them, and each has a neighbour among those cells */
+  parking: number[];
+}
+
+/**
+ * The map of lifelongInstance(di, k, s) with up to LIFELONG_PARKING parking cells, chosen in seeded order and kept
+ * only if the rest of the region stays connected without them and every parking cell keeps a neighbour outside the
+ * parking set. Agents start on the parking cells in order (any
+ * agents beyond them start on other free cells), and goals are drawn from the region without the parking cells.
+ * The parking set does not depend on k, and the instance with k + 1 agents is again the one with k plus one more.
+ */
+export function parkingInstance(di: number, k: number, s: number): ParkingInstance {
+  const { map } = lifelongInstance(di, 1, s);
+  const n = map.w * map.h;
+  const free = (c: number) => !map.blocked[c];
+  // the largest region, as in lifelongInstance
+  const label = new Int32Array(n).fill(-1);
+  let region: number[] = [];
+  for (let c = 0; c < n; c++) {
+    if (!free(c) || label[c] >= 0) continue;
+    const cells = [c];
+    label[c] = c;
+    for (let q = 0; q < cells.length; q++) for (const j of steps4(map, cells[q])) if (label[j] < 0) {
+      label[j] = c;
+      cells.push(j);
+    }
+    if (cells.length > region.length) region = cells;
+  }
+  region.sort((a, b) => a - b);
+  const rng = mulberry32(LIFELONG_SEED + 900000 + 10000 * di + s + 1);
+  const order = region.slice();
+  for (let i = 0; i < order.length; i++) {
+    const j = i + Math.floor(rng() * (order.length - i));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  const parked = new Set<number>();
+  const connected = () => {
+    const rest = region.filter((c) => !parked.has(c));
+    if (!rest.length) return false;
+    const seen = new Set([rest[0]]);
+    const q = [rest[0]];
+    for (let h = 0; h < q.length; h++) for (const j of steps4(map, q[h])) if (!parked.has(j) && !seen.has(j) && label[j] === label[rest[0]]) {
+      seen.add(j);
+      q.push(j);
+    }
+    return seen.size === rest.length;
+  };
+  for (const c of order) {
+    if (parked.size >= LIFELONG_PARKING) break;
+    parked.add(c);
+    // every parking cell keeps a free neighbour that is not a parking cell, so it can be reached without crossing another
+    const reachable = [...parked].every((x) => steps4(map, x).some((j) => j !== x && !parked.has(j)));
+    if (!reachable || !connected() || region.length - parked.size < 2) parked.delete(c);
+  }
+  const parking = order.filter((c) => parked.has(c));
+  const others = order.filter((c) => !parked.has(c));
+  const starts = [...parking, ...others].slice(0, Math.min(k, region.length));
+  const goalCells = region.filter((c) => !parked.has(c));
+  const streams = starts.map(() => [] as number[]);
+  const rngs = starts.map((_, i) => mulberry32(LIFELONG_SEED + 700000 + 10000 * di + 100 * s + i + 1));
+  const goal = (i: number, m: number) => {
+    const st = streams[i];
+    while (st.length <= m) {
+      const prev = st.length ? st[st.length - 1] : starts[i];
+      let c = prev;
+      while (c === prev) c = goalCells[Math.floor(rngs[i]() * goalCells.length)];
+      st.push(c);
+    }
+    return st[m];
+  };
+  return { map, starts, goal, parking };
 }

@@ -777,6 +777,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Planning whole paths one agent at a time gives the best joint plan. Each agent plans around the others' current promises, so it can take a detour that a joint plan would avoid.", "逐个智能体规划整条路径就能得到最好的联合计划。每个智能体都绕开别人当前的承诺来规划，所以可能走联合计划会避免的绕路。"),
   },
   {
+    id: "search-42",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Token passing with parking cells on a 2 × 4 map: the top row free; in the bottom row only (1, 0) and (1, 3), which are the parking cells. Agent 1 stands at (0, 1) with goal (0, 3); agent 2 stands on (0, 3) with goal (0, 0). At time 0 both take the token, agent 1 first. An agent with no path to its goal goes to the nearest parking cell it can reach. What does the token hold after both have planned?",
+      "在 2 × 4 的地图上运行带停靠格的令牌传递：上面一行空闲；下面一行只有 (1, 0) 和 (1, 3)，它们是停靠格。智能体 1 站在 (0, 1)，目标 (0, 3)；智能体 2 站在 (0, 3)，目标 (0, 0)。时刻 0 两者依次拿令牌，智能体 1 先。没有路径到达目标的智能体前往它能到达的最近停靠格。两者都规划完后，令牌里存的是什么？",
+    ),
+    options: [
+      B("Agent 1: (0, 1) → (0, 0) → (1, 0), to park; agent 2: (0, 3) → (0, 2) → (0, 1) → (0, 0)", "智能体 1：(0, 1) → (0, 0) → (1, 0)，去停靠；智能体 2：(0, 3) → (0, 2) → (0, 1) → (0, 0)"),
+      B("Agent 1 waits at (0, 1); agent 2 has no way past it and steps aside to (0, 2)", "智能体 1 在 (0, 1) 等待；智能体 2 无法越过它，让到 (0, 2)"),
+      B("Agent 1 heads for the parking cell (1, 3) beside its goal", "智能体 1 前往目标旁边的停靠格 (1, 3)"),
+      B("Agent 1 walks to its goal, arriving after agent 2 has left", "智能体 1 走向目标，在智能体 2 离开后到达"),
+    ],
+    answer: 0,
+    why: B(
+      "When agent 1 plans, agent 2 has not planned, so its cell (0, 3), agent 1's goal, is held for good: agent 1 has no path to its goal. The parking cell (1, 3) can only be entered from (0, 3), which is held too, so the nearest reachable parking cell is (1, 0), two steps away via (0, 0). Agent 2 then plans around that: at time 1 agent 1 is at (0, 0) and from time 2 on it is parked at (1, 0), so agent 2 walks left along the top row and reaches (0, 0) at time 3, after agent 1 has left it.",
+      "智能体 1 规划时，智能体 2 还没有规划，所以它的格子 (0, 3)，也就是智能体 1 的目标，被永久占住：智能体 1 没有路径到达目标。停靠格 (1, 3) 只能从 (0, 3) 进入，而 (0, 3) 也被占住，所以最近的可达停靠格是 (1, 0)，经 (0, 0) 两步可到。接着智能体 2 绕开它规划：时刻 1 智能体 1 在 (0, 0)，从时刻 2 起它停在 (1, 0)，所以智能体 2 沿上面一行向左走，在时刻 3 到达 (0, 0)，这时智能体 1 已经离开。",
+    ),
+    whyNot: B(
+      "Waiting at (0, 1) is the plain rule of the section before; there agent 2 then finds no way past and steps aside, and neither makes progress at time 0. The parking cell (1, 3) is unreachable while (0, 3) is held. And agent 1 cannot plan to its goal, because to the token agent 2 is staying on (0, 3) for good.",
+      "在 (0, 1) 等待是上一部分的普通规则；那样智能体 2 找不到路越过它，只好让路，时刻 0 两者都没有进展。在 (0, 3) 被占住时，停靠格 (1, 3) 无法到达。智能体 1 也不能规划到目标，因为在令牌看来智能体 2 会一直留在 (0, 3)。",
+    ),
+    assumption: B("An agent that has not planned yet holds its cell for good, and a parking cell counts as reachable only by a path that avoids every held cell.", "还没有规划的智能体永久占住它的格子，只有避开所有被占格子的路径才算能到达停靠格。"),
+    misconception: B("An agent blocked from its goal should wait as close to the goal as it can. Waiting near a busy goal often blocks the agent that has to leave it; a parking cell out of the way frees the corridor.", "被挡住目标的智能体应该尽量靠近目标等待。在繁忙的目标附近等待常常挡住必须离开那里的智能体；远离通道的停靠格能把走廊让出来。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",
