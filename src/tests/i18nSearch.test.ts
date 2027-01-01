@@ -16,6 +16,7 @@ import { DstarExplorer, DstarLab, DstarTable } from "@/labs/search/DstarLab";
 import { BiAstarLab, BiExplorer, BiTable } from "@/labs/search/BiAstarLab";
 import { AltExplorer, AltLab, AltTable } from "@/labs/search/AltLab";
 import { FringeExplorer, FringeLab, FringeTable } from "@/labs/search/FringeLab";
+import { AnyAngleExplorer, AnyAngleLab, AnyAngleTable } from "@/labs/search/AnyAngleLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -220,5 +221,16 @@ describe("fringe search in Chinese mode", () => {
     expect(intro).toContain("边缘搜索（fringe search）");
     for (const [initialDensity, initialMap] of [[2, 4], [2, 6], [0, 0]]) expect(leftovers(visible(createElement(FringeExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(FringeTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("any-angle paths in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A*", "Theta*", "Theta", "Nash", "Daniel", "Koenig", "Felner"]);
+    const intro = visible(createElement(AnyAngleLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("可见性图（visibility graph）");
+    for (const [initialDensity, initialMap] of [[2, 4], [2, 6], [0, 0]]) expect(leftovers(visible(createElement(AnyAngleExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AnyAngleTable)), keep)).toEqual([]);
   }, 120000);
 });

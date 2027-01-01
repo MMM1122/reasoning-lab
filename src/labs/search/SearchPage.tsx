@@ -20,6 +20,7 @@ import { DstarLab } from "./DstarLab";
 import { BiAstarLab } from "./BiAstarLab";
 import { AltLab } from "./AltLab";
 import { FringeLab } from "./FringeLab";
+import { AnyAngleLab } from "./AnyAngleLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -210,6 +211,7 @@ export function SearchPage() {
         <BiAstarLab />
         <AltLab />
         <FringeLab />
+        <AnyAngleLab />
         <EightPuzzle />
         <LinearConflictLab />
         <RbfsLab />

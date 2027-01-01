@@ -15,6 +15,7 @@ import { rmObjective } from "@/lib/algorithms/ratioMatching";
 import { jps, octile, parseMap, randomMap } from "@/lib/algorithms/jps";
 import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
 import { biAstar } from "@/lib/algorithms/biAstar";
+import { anyAngleCase } from "@/lib/algorithms/anyAngle";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
@@ -1062,6 +1063,12 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-33: Theta* is not always shortest", () => {
+      const c = anyAngleCase(randomMap(2, 4));
+      expect(c.theta.cost).toBeCloseTo(49.0872, 4);
+      expect(c.best.cost).toBeCloseTo(46.4539, 4);
+      expect(ans("search-33")).toBe(1);
     });
     it("search-32: one fringe-search pass", () => {
       // walk P, T, S, Q, R with threshold 10 (children of P already inserted)

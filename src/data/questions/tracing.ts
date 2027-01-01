@@ -539,6 +539,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Each pass only handles the cells that were in the list when it began. New cells inserted after the current one are handled in the same pass.", "每一遍只处理开始时已在列表中的格子。插在当前格子之后的新格子会在同一遍中处理。"),
   },
   {
+    id: "search-33",
+    module: "search",
+    kind: "mcq",
+    tags: ["counterexample", "failure"],
+    prompt: B(
+      "On a grid map, Theta* (with the straight-line distance to the goal as its heuristic, which never overestimates) returns a path of length 49.09, while the shortest path made of straight segments between cell centres with clear lines of sight has length 46.45. What explains the gap?",
+      "在一张网格地图上，Theta*（用到目标的直线距离作为启发式，它从不高估）返回长度为 49.09 的路径，而由格子中心之间视线畅通的直线段组成的最短路径长度为 46.45。差距的原因是什么？",
+    ),
+    options: [
+      B("The heuristic overestimates on cluttered maps", "启发式在拥挤的地图上会高估"),
+      B("Theta* only shortcuts back to the parent of the cell being expanded, so a path can only turn at cells its search tree happened to keep", "Theta* 只抄近路回到正在扩展的格子的父节点，所以路径只能在搜索树恰好保留的格子处转弯"),
+      B("Theta* stops when the goal is generated instead of when it is expanded", "Theta* 在生成目标时就停止，而不是在扩展目标时"),
+      B("Line of sight is checked only between neighbouring cells", "只在相邻格子之间检查视线"),
+    ],
+    answer: 1,
+    why: B(
+      "When Theta* generates a cell s' from s, it considers only two parents for s': s itself, or s's parent if that can see s'. The parent pointers were fixed by earlier, local decisions, so the best turning point for s' (a corner that neither s nor its parent is) is never tried. The shortest path needs every cell linked to every cell it can see, which is what the visibility graph does, at tens of thousands of sight checks instead of about a thousand.",
+      "当 Theta* 从 s 生成格子 s' 时，它只考虑 s' 的两个父节点候选：s 本身，或者 s 的父节点（如果它能看到 s'）。父指针是由较早的局部决定确定的，所以 s' 的最佳转弯点（一个既不是 s 也不是它父节点的角）从未被尝试。最短路径需要每个格子与它能看到的每个格子相连，这正是可见性图做的事，代价是几万次而不是大约一千次视线检查。",
+    ),
+    whyNot: B(
+      "The straight-line distance never overestimates any path made of straight segments. Theta* accepts the goal when it is expanded, as A* does. It does check lines of sight between non-neighbouring cells: that is how it shortcuts to the parent.",
+      "直线距离从不高估任何由直线段组成的路径。Theta* 和 A* 一样，在扩展目标时才接受它。它确实会检查不相邻格子之间的视线：它正是这样抄近路回到父节点的。",
+    ),
+    assumption: B("Paths turn only at cell centres, and a segment is allowed when every cell it touches is free.", "路径只在格子中心转弯，线段接触的每个格子都空闲时才允许。"),
+    misconception: B("An admissible heuristic makes any A*-like search optimal. It does for A* on a fixed graph; Theta* changes the graph's edges as it goes and only looks at some of them.", "可采纳的启发式让任何类似 A* 的搜索都最优。对固定图上的 A* 是这样；Theta* 在搜索中改变图的边，而且只看其中一部分。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",
