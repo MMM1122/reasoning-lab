@@ -6466,3 +6466,30 @@ test("the Multi-Agent lab's quiescence search follows forced moves past the dept
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-qs-table]")).toHaveAttribute("data-qs-table", /^1p:3986\/4\.6\/draw\/draw 1q:4453\/6\.6\/draw\/draw .* 3q:4516\/47\/draw\/X 4p:4483\/83\/draw\/X 4q:4520\/99\.1\/draw\/draw .*6q:4520\/286\.2\/draw\/draw$/);
 });
+
+test("the Planning lab's enforced hill-climbing shows where helpful actions prune a needed move", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-ehc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ehc]");
+  await expect(ex).toHaveAttribute("data-ehc", "fuel3|helpful|5|1|6|1|1");
+  await expect(ex.locator("[data-ehc-step]")).toContainText("Refuel(f1) was not helpful");
+  await ex.getByRole("combobox", { name: /^successors/ }).selectOption("all");
+  await expect(ex).toHaveAttribute("data-ehc", "fuel3|all|9|9|0|0|3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("3");
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("2");
+    await expect(ex.locator("[data-ehc-step]")).toContainText("after 6 actions", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^hill-climbing problem/ }).selectOption("drone");
+  await expect(ex).toHaveAttribute("data-ehc", "drone|all|3|2|4|1|2");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("1");
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("2");
+    await expect(ex.locator("[data-ehc-step]")).toContainText("dead end that h_FF did not detect", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Problems where a needed action only restores something the state still has, such as refuelling while some fuel is left", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ehc-table]")).toContainText("1102");
+});

@@ -8,6 +8,8 @@ import { REGRESSION_PRESETS } from "@/lib/algorithms/regressionPrune";
 import { HtnExplorer, HtnPanel, HtnTable } from "@/labs/planning/HtnPanel";
 import { PlanCspExplorer, PlanCspPanel, PlanCspTable } from "@/labs/planning/PlanCspPanel";
 import { HTN_DOMAINS, htnPlan } from "@/lib/algorithms/htn";
+import { EhcExplorer, EhcPanel, EhcTable } from "@/labs/planning/EhcPanel";
+import { EHC_CASES, isRandomCase } from "@/lib/algorithms/ehc";
 import { InferiorResultText, PoweredResultText, PilotSizeView, ReestimateCurveView, ReestimateResultText, ReestimateSimText, SequentialResultText, SpreadResultView } from "@/labs/planning/PlanTestResults";
 import { pilotSizeCurves, reestimationCurve, type ReestimateSimResult } from "@/lib/statistics/reestimateSim";
 import type { PlanInferiorReport, PlanPoweredReport, PlanReestimateReport, PlanSequentialReport, PlanSpreadReport } from "@/lib/simulation/planJobs";
@@ -130,5 +132,20 @@ describe("planning as a CSP in Chinese mode", () => {
     const table = visible(createElement(PlanCspTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("1,475");
+  });
+});
+
+describe("enforced hill-climbing in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from facts, actions and symbols", () => {
+    const keep = new Set(["FF", "h_FF", "h_max", "max", "Sussman", "Refuel", "PickUpKey", "Unlock", "DropKeyInWell", "HasKey", "DoorOpen", "A", "Journal", "of", "Artificial", "Intelligence", "Research"]);
+    const strip = (s: string) => s.replace(/[A-Za-z]+\([^)]*\)/g, "").replace(/\b[a-zA-Z]+\d*\b(?=[,，、 ]|$)/g, (w) => (/^(?:f|c)\d+$|^[A-Z]\d*$/.test(w) ? "" : w));
+    const intro = visible(createElement(EhcPanel));
+    expect(leftovers(strip(intro), keep)).toEqual([]);
+    expect(intro).toContain("有益动作（helpful actions）");
+    for (const initial of EHC_CASES.filter((c) => !isRandomCase(c)))
+      for (const initialHelpful of [true, false]) for (const initialStep of [1, 2, 9]) expect(leftovers(strip(visible(createElement(EhcExplorer, { initial, initialHelpful, initialStep }))), keep)).toEqual([]);
+    const table = visible(createElement(EhcTable));
+    expect(leftovers(table, keep)).toEqual([]);
+    expect(table).toContain("1102");
   });
 });

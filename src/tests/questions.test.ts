@@ -4,6 +4,7 @@ import { gapShares } from "@/lib/algorithms/brtdp";
 import { infosetStep } from "@/lib/algorithms/cfr";
 import { srUpdate } from "@/lib/algorithms/successor";
 import { quiesce, winningCells } from "@/lib/algorithms/quiescence";
+import { relaxedInfo } from "@/lib/algorithms/ehc";
 import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
@@ -748,6 +749,13 @@ describe("question bank", () => {
       const p = sussmanAnomaly();
       expect([factsOf(p).length, p.actions.length]).toEqual([12, 18]);
       expect(tryHorizon(p, 3).variables).toBe(ans("planning-26"));
+    });
+    it("planning-27: helpful actions in a delivery state", () => {
+      const p = packageDelivery();
+      const info = relaxedInfo(p, new Set(["Truck(A)", "InTruck(P1)", "Pkg(P2,A)"]));
+      expect([info.h, info.plan.map((a) => a.name)]).toEqual([4, ["Drive(A→B)", "Load(P2@A)", "Unload(P1@B)", "Unload(P2@B)"]]);
+      expect(info.g1).toEqual(["InTruck(P2)", "Truck(B)"]);
+      expect(["Drive(A→B) Load(P2@A)", "Drive(A→B)"][ans("planning-27")]).toBe(info.helpful.map((a) => a.name).sort().join(" "));
     });
     it("planning-25: the length of the HTN delivery plan", () => {
       const r = htnPlan(HTN_DOMAINS.find((d) => d.id === "delivery")!);

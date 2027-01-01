@@ -2193,6 +2193,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Each action needs its own variable at every step. In the CSP encoding the choice of action is one variable whose domain is the set of actions.", "每个动作在每一步都需要自己的变量。实际上在 CSP 编码中，动作的选择是一个以动作集合为定义域的变量。"),
   },
   {
+    id: "planning-27",
+    module: "planning",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Package Delivery: the truck is at A with P1 loaded, and P2 waits at A; the goal is both packages at B. The relaxed plan is Drive(A→B), Load(P2@A), Unload(P1@B), Unload(P2@B), so h_FF = 4, and its subgoals at layer 1 are Truck(B) and InTruck(P2). The applicable actions are Drive(A→Depot), Drive(A→B), Load(P2@A) and Unload(P1@A). Which of them are helpful actions?",
+      "包裹配送：卡车在 A，已装上 P1，P2 在 A 等待；目标是两个包裹都在 B。松弛规划是 Drive(A→B)、Load(P2@A)、Unload(P1@B)、Unload(P2@B)，所以 h_FF = 4，它在第 1 层的子目标是 Truck(B) 和 InTruck(P2)。可执行的动作有 Drive(A→Depot)、Drive(A→B)、Load(P2@A) 和 Unload(P1@A)。其中哪些是有益动作（helpful actions）？",
+    ),
+    options: [
+      B("Drive(A→B) and Load(P2@A)", "Drive(A→B) 和 Load(P2@A)"),
+      B("Drive(A→B) only", "只有 Drive(A→B)"),
+      B("All four applicable actions", "全部四个可执行动作"),
+      B("Drive(A→B), Load(P2@A) and Unload(P1@A)", "Drive(A→B)、Load(P2@A) 和 Unload(P1@A)"),
+    ],
+    answer: 0,
+    why: B(
+      "An applicable action is helpful when it adds a subgoal at layer 1. Drive(A→B) adds Truck(B) and Load(P2@A) adds InTruck(P2), so both are helpful. Drive(A→Depot) adds Truck(Depot) and Unload(P1@A) adds Pkg(P1,A); neither fact is needed by the relaxed plan, so hill-climbing with pruning never tries them from this state.",
+      "一个可执行动作如果添加了第 1 层的某个子目标，它就是有益的。Drive(A→B) 添加 Truck(B)，Load(P2@A) 添加 InTruck(P2)，所以两者都有益。Drive(A→Depot) 添加 Truck(Depot)，Unload(P1@A) 添加 Pkg(P1,A)；松弛规划都不需要这两个事实，所以带剪枝的爬山在这个状态下从不尝试它们。",
+    ),
+    whyNot: B(
+      "Drive(A→B) only takes the first action of the relaxed plan's layer order, but Load(P2@A) also sits at layer 0 and achieves a layer-1 subgoal. All four confuses applicable with helpful. Adding Unload(P1@A) counts an action whose effect, P1 at A, moves away from the goal; it is applicable but adds no subgoal.",
+      "只有 Drive(A→B) 只取了松弛规划层序中的第一个动作，但 Load(P2@A) 也在第 0 层并达成第 1 层的子目标。全部四个把可执行和有益混为一谈。加上 Unload(P1@A) 则算进了一个效果（P1 在 A）远离目标的动作；它可执行，但不添加任何子目标。",
+    ),
+    assumption: B("Helpful actions are defined from the relaxed plan the extraction chose: the applicable actions that add one of its layer-1 subgoals.", "有益动作由提取出的松弛规划定义：添加其第 1 层某个子目标的可执行动作。"),
+    misconception: B("Every action that is applicable is worth trying, or only the relaxed plan's very first action is. Pruning keeps exactly the actions that start some part of the relaxed plan, and it can cut a needed action the relaxed plan never mentions.", "每个可执行动作都值得尝试，或者只有松弛规划的第一个动作值得尝试。实际上剪枝恰好保留那些开始松弛规划某一部分的动作，而且可能剪掉松弛规划从未提到但实际需要的动作。"),
+  },
+  {
     id: "multi-agent-16",
     module: "multi-agent",
     kind: "mcq",
