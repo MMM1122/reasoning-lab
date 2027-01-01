@@ -17,6 +17,7 @@ import { BiAstarLab, BiExplorer, BiTable } from "@/labs/search/BiAstarLab";
 import { AltExplorer, AltLab, AltTable } from "@/labs/search/AltLab";
 import { FringeExplorer, FringeLab, FringeTable } from "@/labs/search/FringeLab";
 import { AnyAngleExplorer, AnyAngleLab, AnyAngleTable } from "@/labs/search/AnyAngleLab";
+import { HpaExplorer, HpaLab, HpaTable } from "@/labs/search/HpaLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -232,5 +233,16 @@ describe("any-angle paths in Chinese mode", () => {
     expect(intro).toContain("可见性图（visibility graph）");
     for (const [initialDensity, initialMap] of [[2, 4], [2, 6], [0, 0]]) expect(leftovers(visible(createElement(AnyAngleExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(AnyAngleTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("hierarchical pathfinding in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A*", "HPA*", "HPA", "Botea", "Müller", "M", "ller", "Schaeffer"]);
+    const intro = visible(createElement(HpaLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("抽象图（abstract graph）");
+    for (const props of [{}, { initialDensity: 0, initialMap: 0, initialQuery: 0 }, { initialDensity: 3, initialMap: 2, initialQuery: 9 }]) expect(leftovers(visible(createElement(HpaExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(HpaTable)), keep)).toEqual([]);
   }, 120000);
 });

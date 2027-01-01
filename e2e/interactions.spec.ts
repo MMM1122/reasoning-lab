@@ -5736,3 +5736,33 @@ test("the Search lab compares any-angle paths", async ({ page }) => {
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-any-table]")).toHaveAttribute("data-any-table", "0:43.8406/43.8406/43.8406/43.8406/0-0 0.1:47.3553/45.3959/45.3379/44.6535/52-39 0.2:50.976/48.155/48.5287/46.7867/22-58 0.3:56.5467/53.2596/54.3775/51.7894/6-52");
 });
+
+test("the Search lab plans hierarchically with HPA*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-hpa-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-hpa]");
+  await expect(ex).toHaveAttribute("data-hpa", "0.2|2|7|46,101,334,4820|30.0711,142|33.8284,10,31,85");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("2");
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("3");
+    await expect(ex).toHaveAttribute("data-hpa", "0.2|2|4|46,101,334,4820|21.6569,51|22.8284,8,16,97", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("5");
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("6");
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("3");
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("4");
+    await expect(ex).toHaveAttribute("data-hpa", "0.2|5|7|58,114,376,5191|31.1421,177|31.1421,8,29,95", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("0");
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("1");
+    await ex.getByRole("combobox", { name: /^obstacles on the clustered map/ }).selectOption("0");
+    await expect(ex).toHaveAttribute("data-hpa", "0|2|7|24,60,132,3840|13.8995,17|15.6569,5,7,128", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More than A*", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-hpa-table]")).toHaveAttribute("data-hpa-table", "0:34.7767/7.6483/128/1.0931/91/0 0.1:42.5483/11.5933/115.2017/1.0791/125/0 0.2:70.0133/16.88/98.2433/1.0609/128/0 0.3:100.4717/21.265/77.7117/1.0489/183/0");
+});

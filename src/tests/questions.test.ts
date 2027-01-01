@@ -16,6 +16,7 @@ import { jps, octile, parseMap, randomMap } from "@/lib/algorithms/jps";
 import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
 import { biAstar } from "@/lib/algorithms/biAstar";
 import { anyAngleCase } from "@/lib/algorithms/anyAngle";
+import { findEntrances } from "@/lib/algorithms/hpa";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
@@ -1063,6 +1064,22 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-34: HPA* transitions on a wide entrance", () => {
+      // an 8 × 16 map: two clusters side by side; border between columns 7 and 8
+      const rows = Array.from({ length: 8 }, (_, r) => {
+        const row = [..."................"];
+        if (r === 0) row[7] = "#"; // position 1 blocked on the left
+        if (r === 7) row[8] = "#"; // position 8 blocked on the right
+        return row.join("");
+      });
+      rows[0] = "S" + rows[0].slice(1);
+      rows[7] = rows[7].slice(0, 15) + "G";
+      const map = parseMap(rows);
+      const es = findEntrances(map);
+      expect(es).toHaveLength(1);
+      expect(es[0].transitions.map(([a]) => Math.floor(a / map.w) + 1)).toEqual([2, 7]);
+      expect(ans("search-34")).toBe(1);
     });
     it("search-33: Theta* is not always shortest", () => {
       const c = anyAngleCase(randomMap(2, 4));

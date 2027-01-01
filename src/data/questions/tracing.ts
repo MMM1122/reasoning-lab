@@ -566,6 +566,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An admissible heuristic makes any A*-like search optimal. It does for A* on a fixed graph; Theta* changes the graph's edges as it goes and only looks at some of them.", "可采纳的启发式让任何类似 A* 的搜索都最优。对固定图上的 A* 是这样；Theta* 在搜索中改变图的边，而且只看其中一部分。"),
   },
   {
+    id: "search-34",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "HPA* builds transitions along a border between two 8-cell cluster sides, positions 1 to 8. Position 1 is blocked on one side and position 8 on the other; at positions 2 to 7 the cells on both sides are free. Entrances shorter than 6 get one transition at their middle, longer ones two at their ends. Which transitions does this border get?",
+      "HPA* 在两个 8 格簇边之间的边界上建立转换点，位置为 1 到 8。位置 1 在一侧被阻挡，位置 8 在另一侧被阻挡；在位置 2 到 7，两侧的格子都空闲。短于 6 的入口在中间得到一个转换点，更长的在两端得到两个。这条边界得到哪些转换点？",
+    ),
+    options: [
+      B("One, in the middle, at position 4 or 5", "一个，在中间，位于位置 4 或 5"),
+      B("Two, at positions 2 and 7", "两个，位于位置 2 和 7"),
+      B("Six, one at each free position", "六个，每个空闲位置一个"),
+      B("Two, at positions 1 and 8", "两个，位于位置 1 和 8"),
+    ],
+    answer: 1,
+    why: B(
+      "An entrance is a maximal run of positions where both sides are free: positions 2 to 7, length 6. That is not shorter than 6, so it gets two transitions, at its ends, positions 2 and 7. Two transitions on a wide gap let paths cross near either end instead of detouring to one middle point.",
+      "入口是两侧都空闲的最长连续位置段：位置 2 到 7，长度 6。它不短于 6，所以在两端得到两个转换点，位置 2 和 7。宽缺口上的两个转换点让路径可以在靠近任一端的地方穿过，而不必绕到中间的一个点。",
+    ),
+    whyNot: B(
+      "The middle is used only for entrances shorter than 6. One transition per free position would keep the map's full detail, which defeats the point of abstracting it. Positions 1 and 8 are blocked on one side, so a path cannot cross there.",
+      "只有短于 6 的入口才用中间位置。每个空闲位置一个转换点会保留地图的全部细节，违背了抽象的目的。位置 1 和 8 有一侧被阻挡，路径不能从那里穿过。",
+    ),
+    assumption: B("A crossing needs the cells on both sides of the border free; this is the rule of Botea, Müller and Schaeffer's HPA*, with 6 as the width threshold.", "穿越需要边界两侧的格子都空闲；这是 Botea、Müller 与 Schaeffer 的 HPA* 的规则，宽度阈值为 6。"),
+    misconception: B("The abstract graph keeps every crossing point. It keeps one or two per gap, which is why its paths can be longer than optimal.", "抽象图保留每个穿越点。它每个缺口只保留一到两个，这正是它的路径可能比最优更长的原因。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",
