@@ -32,6 +32,7 @@ import { discreteVoc } from "@/lib/algorithms/voc";
 import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
 import { monPolicy } from "@/lib/algorithms/anytimeMonitor";
 import { pick as eesPick } from "@/lib/algorithms/ees";
+import { ptsPick } from "@/lib/algorithms/potential";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1302,6 +1303,19 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("search-44: the node potential search expands next for budget 20, against A*, greedy and weighted A*", () => {
+      const open = [
+        { id: 0, g: 4, h: 8 },
+        { id: 1, g: 10, h: 4 },
+        { id: 2, g: 2, h: 12 },
+        { id: 3, g: 14, h: 3 },
+      ];
+      for (const c of open) expect(c.g + c.h).toBeLessThanOrEqual(20);
+      expect(ptsPick(open, "pts", 20)).toBe(1);
+      expect(QUESTIONS.find((q) => q.id === "search-44")!.answer).toBe(1);
+      expect(ptsPick(open, "astar", 20)).toBe(0);
+      expect(ptsPick(open, "greedy", 20)).toBe(3);
     });
     it("search-43: the node explicit estimation search expands next, against weighted A* and A*ε", () => {
       const open = [

@@ -777,6 +777,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Planning whole paths one agent at a time gives the best joint plan. Each agent plans around the others' current promises, so it can take a detour that a joint plan would avoid.", "逐个智能体规划整条路径就能得到最好的联合计划。每个智能体都绕开别人当前的承诺来规划，所以可能走联合计划会避免的绕路。"),
   },
   {
+    id: "search-44",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Potential search is looking for any path of cost at most C = 20. Its open list holds four nodes, each with (g, admissible h): A (4, 8), B (10, 4), C (2, 12), D (14, 3). Which node does it expand next?",
+      "潜力搜索在寻找任意一条代价至多为 C = 20 的路径。它的开放列表中有四个节点，各自的 (g, 可采纳 h) 为：A (4, 8)、B (10, 4)、C (2, 12)、D (14, 3)。它下一个扩展哪个节点？",
+    ),
+    options: [B("A, the node of least g + h", "A，g + h 最小的节点"), B("B", "B"), B("C, the node with the most budget left", "C，剩余预算最多的节点"), B("D, the node of least h", "D，h 最小的节点")],
+    answer: 1,
+    why: B(
+      "Potential search expands the greatest (C − g)/h: A (20 − 4)/8 = 2, B (20 − 10)/4 = 2.5, C (20 − 2)/12 = 1.5, D (20 − 14)/3 = 2. B has the most budget left per unit of estimated cost still to pay. None is pruned, since every g + h (12, 14, 14, 17) is at most 20.",
+      "潜力搜索扩展 (C − g)/h 最大的节点：A (20 − 4)/8 = 2，B (20 − 10)/4 = 2.5，C (20 − 2)/12 = 1.5，D (20 − 14)/3 = 2。B 每单位仍需支付的估计代价所对应的剩余预算最多。没有节点被剪枝，因为每个 g + h（12、14、14、17）都不超过 20。",
+    ),
+    whyNot: B(
+      "A is A*'s choice (f = 12): A* ignores the budget and keeps expanding in order of f. C has the most budget left (18) but also the most still to pay, so its ratio is the lowest. D is greedy best-first's choice (h = 3); its ratio is only 2, because it has already spent 14 of the 20.",
+      "A 是 A* 的选择（f = 12）：A* 不理会预算，始终按 f 的顺序扩展。C 剩余预算最多（18），但仍需支付的也最多，所以它的比值最低。D 是贪婪最佳优先的选择（h = 3）；它的比值只有 2，因为它已经花掉了 20 中的 14。",
+    ),
+    assumption: B("h is admissible, so a node with g + h > C could be pruned; the ratio assumes h's relative error is alike at every node.", "h 可采纳，所以 g + h > C 的节点可以被剪枝；比值假设 h 的相对误差在每个节点都相近。"),
+    misconception: B("A bounded-cost search should head for the node nearest the goal, or the one with the most budget left. Potential search weighs both at once: the budget left divided by what h says is still to pay.", "有界代价搜索应当奔向离目标最近的节点，或剩余预算最多的节点。潜力搜索同时权衡两者：剩余预算除以 h 所说的仍需支付的代价。"),
+  },
+  {
     id: "search-43",
     module: "search",
     kind: "mcq",

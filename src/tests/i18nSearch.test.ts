@@ -32,6 +32,7 @@ import { presetGrid } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
 import { EesExplorer, EesLab, EesTable } from "@/labs/search/EesLab";
+import { PtsExplorer, PtsLab, PtsTable } from "@/labs/search/PtsLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -351,5 +352,15 @@ describe("explicit estimation search in Chinese mode", () => {
     expect(leftovers(intro, keep)).toEqual([]);
     expect(intro).toContain("显式估计搜索");
     for (const el of [createElement(EesExplorer), createElement(EesExplorer, { initialAlgo: "aeps", initialDomain: "random", initialW: 3 }), createElement(EesExplorer, { initialAlgo: "wastar" }), createElement(EesTable)]) expect(leftovers(visible(el), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("potential search in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["Stern", "Puzis", "Felner", "Potential", "Search", "A", "Bounded", "Cost", "Algorithm", "ICAPS", "life", "PTS", "S", "G", "C"]);
+    const intro = visible(createElement(PtsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("潜力搜索");
+    for (const el of [createElement(PtsExplorer), createElement(PtsExplorer, { initialAlgo: "greedy", initialDomain: "life", initialFactor: 3 }), createElement(PtsExplorer, { initialAlgo: "wastar" }), createElement(PtsTable)]) expect(leftovers(visible(el), keep)).toEqual([]);
   }, 120000);
 });

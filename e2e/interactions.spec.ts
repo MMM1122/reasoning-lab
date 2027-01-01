@@ -6250,3 +6250,27 @@ test("the search lab's explicit estimation search stays within its bound with fe
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-ees-table]")).toHaveAttribute("data-ees-table", "life/1.2:ees life/1.5:ees life/2:ees life/3:ees random/1.2:ees random/1.5:ees random/2:ees random/3:ees");
 });
+
+test("the search lab's potential search finds a path within the budget with fewer expansions than A*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-pts-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pts]");
+  await expect(ex).toHaveAttribute("data-pts", "random|1.1|pts|1|121,110|71,110|71");
+  await ex.getByRole("combobox", { name: /^bounded-cost search/ }).selectOption("astar");
+  await expect(ex).toHaveAttribute("data-pts", "random|1.1|astar|1|121,110|182,110|182");
+  await ex.getByRole("combobox", { name: /^grid costs/ }).selectOption("life");
+  await ex.getByRole("combobox", { name: /^budget C/ }).selectOption("3");
+  await expect(ex).toHaveAttribute("data-pts", "life|3|astar|1|303,101|132,101|132");
+  await ex.getByRole("combobox", { name: /^bounded-cost search/ }).selectOption("pts");
+  await expect(ex).toHaveAttribute("data-pts", "life|3|pts|1|303,101|32,163|32");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "bounded-cost expansions" }).fill("2");
+    await ex.getByRole("slider", { name: "bounded-cost expansions" }).fill("1");
+    await expect(ex).toHaveAttribute("data-pts", "life|3|pts|1|303,101|32,163|1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Less than half as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pts-table]")).toHaveAttribute("data-pts-table", "life/1.1:astar life/1.25:astar life/1.5:astar life/2:greedy life/3:greedy random/1.1:pts random/1.25:pts random/1.5:pts random/2:greedy random/3:greedy");
+});

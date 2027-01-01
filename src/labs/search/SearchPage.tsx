@@ -31,6 +31,7 @@ import { LifelongLab } from "./LifelongLab";
 import { TokenLab } from "./TokenLab";
 import { ParkingLab } from "./ParkingLab";
 import { EesLab } from "./EesLab";
+import { PtsLab } from "./PtsLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -217,6 +218,7 @@ export function SearchPage() {
         <JpsLab />
         <AraLab />
         <EesLab />
+        <PtsLab />
         <LpaLab />
         <DstarLab />
         <BiAstarLab />
