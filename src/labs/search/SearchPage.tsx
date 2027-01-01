@@ -30,6 +30,7 @@ import { WhcaPriorityLab } from "./WhcaPriorityLab";
 import { LifelongLab } from "./LifelongLab";
 import { TokenLab } from "./TokenLab";
 import { ParkingLab } from "./ParkingLab";
+import { EesLab } from "./EesLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -215,6 +216,7 @@ export function SearchPage() {
         <BeamSearch />
         <JpsLab />
         <AraLab />
+        <EesLab />
         <LpaLab />
         <DstarLab />
         <BiAstarLab />

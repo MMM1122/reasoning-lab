@@ -777,6 +777,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Planning whole paths one agent at a time gives the best joint plan. Each agent plans around the others' current promises, so it can take a detour that a joint plan would avoid.", "逐个智能体规划整条路径就能得到最好的联合计划。每个智能体都绕开别人当前的承诺来规划，所以可能走联合计划会避免的绕路。"),
   },
   {
+    id: "search-43",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Explicit estimation search with bound w = 1.5 has four nodes on its open list, each with (g, admissible h, inadmissible cost estimate ĥ, distance estimate d̂): A (4, 4, 7, 3), B (2, 5, 9, 6), C (6, 4, 12, 1), D (3, 6, 7, 5). With f = g + h and f̂ = g + ĥ, which node does it expand next?",
+      "界限 w = 1.5 的显式估计搜索的开放列表中有四个节点，各自的 (g, 可采纳 h, 不可采纳代价估计 ĥ, 距离估计 d̂) 为：A (4, 4, 7, 3)、B (2, 5, 9, 6)、C (6, 4, 12, 1)、D (3, 6, 7, 5)。记 f = g + h、f̂ = g + ĥ，它下一个扩展哪个节点？",
+    ),
+    options: [B("A, the nearest node among those with f̂ within 1.5 of the best f̂", "A，f̂ 与最好 f̂ 相差不超过 1.5 倍的节点中最近的"), B("B, the node of least f", "B，f 最小的节点"), B("C, the node nearest the goal", "C，离目标最近的节点"), B("D, the node of least f̂", "D，f̂ 最小的节点")],
+    answer: 3,
+    why: B(
+      "f = 8, 7, 10, 9 and f̂ = 11, 11, 18, 10, so min f = 7 and w·min f = 10.5; min f̂ = 10 (D). The nodes with f̂ ≤ 1.5 × 10 = 15 are A, B and D; the nearest of them is A (d̂ = 3), but f̂(A) = 11 > 10.5, so the bound forbids it. The second rule takes the node of least f̂, D, since 10 ≤ 10.5.",
+      "f = 8、7、10、9，f̂ = 11、11、18、10，所以 min f = 7，w·min f = 10.5；min f̂ = 10（D）。f̂ ≤ 1.5 × 10 = 15 的节点是 A、B 和 D；其中最近的是 A（d̂ = 3），但 f̂(A) = 11 > 10.5，界限不允许。第二条规则取 f̂ 最小的节点 D，因为 10 ≤ 10.5。",
+    ),
+    whyNot: B(
+      "A would be chosen if its estimated total were within w of min f; it is not. B is what weighted A* would expand (g + 1.5h = 10, 9.5, 12, 12) and what EES falls back to only when even the least f̂ breaks the bound. C is what A*ε would expand: all four have f ≤ 10.5 and C is nearest, but EES never considers C because its f̂ of 18 is far outside the window.",
+      "如果 A 的估计总代价在 min f 的 w 倍之内，就会选 A；但并非如此。B 是加权 A* 会扩展的节点（g + 1.5h = 10、9.5、12、12），也是只有当连最小的 f̂ 都超出界限时 EES 才退回去选的节点。C 是 A*ε 会扩展的节点：四个节点都满足 f ≤ 10.5 且 C 最近，但 EES 从不考虑 C，因为它的 f̂ 为 18，远在窗口之外。",
+    ),
+    assumption: B("h is admissible, so w·min f bounds w times the optimal cost; ĥ and d̂ may be wrong in either direction.", "h 可采纳，所以 w·min f 不超过最优代价的 w 倍；ĥ 和 d̂ 可能在任一方向上出错。"),
+    misconception: B("A bounded-suboptimal search should always head for the node nearest the goal within the bound. EES filters by estimated total cost first, and the bound check uses the admissible f, so the nearest node can be the wrong choice twice over.", "有界次优搜索总应该奔向界限内离目标最近的节点。EES 先按估计总代价筛选，界限检查用可采纳的 f，所以最近的节点可能在两方面都是错误的选择。"),
+  },
+  {
     id: "search-42",
     module: "search",
     kind: "mcq",

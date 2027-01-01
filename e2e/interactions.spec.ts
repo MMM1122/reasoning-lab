@@ -6226,3 +6226,27 @@ test("the meta lab's anytime monitor learns a profile and stops when going on no
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mon-table]")).toHaveAttribute("data-mon-table", "0.001:2%/9% 0.003:20%/18% 0.01:45%/54% 0.03:49%/48%");
 });
+
+test("the search lab's explicit estimation search stays within its bound with fewer expansions than A*ε", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-ees-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ees]");
+  await expect(ex).toHaveAttribute("data-ees", "life|2|ees|1|43,119,101|43");
+  await ex.getByRole("combobox", { name: /^bounded search/ }).selectOption("aeps");
+  await expect(ex).toHaveAttribute("data-ees", "life|2|aeps|1|495,126,101|495");
+  await ex.getByRole("combobox", { name: /^cost model/ }).selectOption("random");
+  await ex.getByRole("combobox", { name: /^suboptimality bound/ }).selectOption("3");
+  await expect(ex).toHaveAttribute("data-ees", "random|3|aeps|1|451,110,110|451");
+  await ex.getByRole("combobox", { name: /^bounded search/ }).selectOption("ees");
+  await expect(ex).toHaveAttribute("data-ees", "random|3|ees|1|87,118,110|87");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "bounded-search expansions" }).fill("2");
+    await ex.getByRole("slider", { name: "bounded-search expansions" }).fill("1");
+    await expect(ex).toHaveAttribute("data-ees", "random|3|ees|1|87,118,110|1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More (by more than 20%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ees-table]")).toHaveAttribute("data-ees-table", "life/1.2:ees life/1.5:ees life/2:ees life/3:ees random/1.2:ees random/1.5:ees random/2:ees random/3:ees");
+});

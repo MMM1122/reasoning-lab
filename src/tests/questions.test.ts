@@ -31,6 +31,7 @@ import { ibSearch } from "@/lib/algorithms/broadening";
 import { discreteVoc } from "@/lib/algorithms/voc";
 import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
 import { monPolicy } from "@/lib/algorithms/anytimeMonitor";
+import { pick as eesPick } from "@/lib/algorithms/ees";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1301,6 +1302,18 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("search-43: the node explicit estimation search expands next, against weighted A* and A*ε", () => {
+      const open = [
+        { id: 0, g: 4, h: 4, hHat: 7, dHat: 3 },
+        { id: 1, g: 2, h: 5, hHat: 9, dHat: 6 },
+        { id: 2, g: 6, h: 4, hHat: 12, dHat: 1 },
+        { id: 3, g: 3, h: 6, hHat: 7, dHat: 5 },
+      ];
+      expect(eesPick(open, "ees", 1.5)).toEqual({ id: 3, rule: "fhat", minF: 7 });
+      expect(QUESTIONS.find((q) => q.id === "search-43")!.answer).toBe(3);
+      expect(eesPick(open, "wastar", 1.5).id).toBe(1);
+      expect(eesPick(open, "aeps", 1.5).id).toBe(2);
     });
     it("decision-19: the monitor's expected gain from one more step, by dynamic programming over the profile", () => {
       // states 0 = improving, 1 = stalled; three steps in all, so two more from step 1

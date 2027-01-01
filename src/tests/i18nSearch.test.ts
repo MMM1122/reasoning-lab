@@ -31,6 +31,7 @@ import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
 import { GRID_PRESETS } from "@/data/presets/search";
 import { weightedSweep } from "@/lib/algorithms/weightedAstar";
+import { EesExplorer, EesLab, EesTable } from "@/labs/search/EesLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -340,5 +341,15 @@ describe("parking cells in Chinese mode", () => {
     expect(intro).toContain("停靠格");
     expect(leftovers(visible(createElement(ParkingExplorer, { initialPark: false, initialDensity: 1, initialAgents: 4 })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(ParkingTable, { initialDensity: 0 })), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("explicit estimation search in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["Thayer", "Ruml", "Bounded", "suboptimal", "search", "a", "direct", "approach", "using", "inadmissible", "estimates", "IJCAI", "Pearl", "Kim", "life", "best", "min", "EES", "S", "G"]);
+    const intro = visible(createElement(EesLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("显式估计搜索");
+    for (const el of [createElement(EesExplorer), createElement(EesExplorer, { initialAlgo: "aeps", initialDomain: "random", initialW: 3 }), createElement(EesExplorer, { initialAlgo: "wastar" }), createElement(EesTable)]) expect(leftovers(visible(el), keep)).toEqual([]);
   }, 120000);
 });
