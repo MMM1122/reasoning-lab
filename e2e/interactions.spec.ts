@@ -5656,3 +5656,32 @@ test("the Search lab runs bidirectional A* beside A*", async ({ page }) => {
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-bi-table]")).toHaveAttribute("data-bi-table", "0:100/32/31/1024/691/0 0.1:98/180.3265/262.8061/922.398/677.2653/0 0.2:82/295.8293/481.1341/814/595.8415/0 0.3:59/338/561.5085/690.3051/456.1695/0");
 });
+
+test("the Search lab compares landmark heuristics with the octile distance", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-alt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-alt]");
+  await expect(ex).toHaveAttribute("data-alt", "0.2|2|6|farthest|4|17.2426|77,22|14.4142,17.2426|3180");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "query on this map" }).fill("4");
+    await ex.getByRole("slider", { name: "query on this map" }).fill("6");
+    await expect(ex).toHaveAttribute("data-alt", "0.2|2|7|farthest|4|30.0711|142,84|25.4853,28.6569|3180", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("slider", { name: "query on this map" }).fill("5");
+  await ex.getByRole("combobox", { name: /^landmark placement/ }).selectOption("random");
+  await expect(ex).toHaveAttribute("data-alt", "0.2|2|6|random|4|17.2426|77,37|14.4142,14.4142|3180");
+  await ex.getByRole("combobox", { name: /^landmark placement/ }).selectOption("farthest");
+  await ex.getByRole("combobox", { name: /^landmarks/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-alt", "0.2|2|6|farthest|1|17.2426|77,77|14.4142,14.4142|795");
+  await ex.getByRole("combobox", { name: /^obstacles on the landmark map/ }).selectOption("0");
+  await ex.getByRole("combobox", { name: /^landmarks/ }).selectOption("4");
+  await expect(ex).toHaveAttribute("data-alt", "0|2|6|farthest|4|26.7990|104,104|26.7990,26.7990|4096");
+  await lab.getByRole("button", { name: "About half", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-alt-table]");
+  await expect(table).toHaveAttribute("data-alt-table", "0.2:70.0133/0 63.2967/122 57.61/132 48.7933/154 40.7583/223 61.1733/93 55.1367/110 42.575/119 35.3317/188");
+  await table.getByRole("combobox", { name: /^obstacles in the table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-alt-table", "0.3:100.4717/0 81.95/38 69.59/46 57.6583/66 44.3283/100 74.9983/28 60.5133/35 44.1667/50 35.9283/87");
+});

@@ -30,7 +30,8 @@ interface Entry {
 }
 const cmp = (a: Entry, b: Entry) => a.f - b.f || b.g - a.g || a.i - b.i;
 
-function moves(map: GridMap, s: number): [number, number][] {
+/** The legal 8-connected moves from s with their costs (no corner cutting). */
+export function moves(map: GridMap, s: number): [number, number][] {
   const { w, h, blocked } = map;
   const x = s % w;
   const y = Math.floor(s / w);

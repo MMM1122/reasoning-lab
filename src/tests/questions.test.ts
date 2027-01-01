@@ -15,6 +15,7 @@ import { rmObjective } from "@/lib/algorithms/ratioMatching";
 import { jps, octile, parseMap, randomMap } from "@/lib/algorithms/jps";
 import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
 import { biAstar } from "@/lib/algorithms/biAstar";
+import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
@@ -1061,6 +1062,16 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-31: a differential heuristic from two landmarks", () => {
+      const h = Math.max(Math.abs(7 - 12), Math.abs(15 - 9.5), 4.8);
+      expect(h).toBeCloseTo(ans("search-31"), 2);
+      // on a real map, the value altH computes is the same maximum
+      const map = randomMap(2, 1);
+      const lm = placeLandmarks(map, 2, "farthest", landmarkSeed(2, 1));
+      const [s, g] = altQueries(map, 2, 1)[5];
+      const manual = Math.max(octile(map, s, g), ...lm.dist.map((d) => Math.abs(d[s] - d[g])));
+      expect(altH(map, lm, 2, g)(s)).toBeCloseTo(manual, 9);
     });
     it("search-30: bidirectional A* may not stop at its first meeting", () => {
       const lb = Math.max(10, 11, 4 + 3 + 1);

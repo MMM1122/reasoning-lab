@@ -14,6 +14,7 @@ import { AraExplorer, AraLab, AraTable } from "@/labs/search/AraLab";
 import { LpaExplorer, LpaLab, LpaTable } from "@/labs/search/LpaLab";
 import { DstarExplorer, DstarLab, DstarTable } from "@/labs/search/DstarLab";
 import { BiAstarLab, BiExplorer, BiTable } from "@/labs/search/BiAstarLab";
+import { AltExplorer, AltLab, AltTable } from "@/labs/search/AltLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -193,5 +194,18 @@ describe("bidirectional A* in Chinese mode", () => {
     expect(intro).toContain("双向 A*（bidirectional A*）");
     for (const [initialDensity, initialMap] of [[2, 4], [0, 0], [2, 6]]) expect(leftovers(visible(createElement(BiExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(BiTable)), keep)).toEqual([]);
+  }, 60000);
+});
+
+describe("landmark heuristics in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // algorithm names, symbols and TeX command words in the equations
+    const keep = new Set(["A*", "ALT", "Goldberg", "Harrelson", "d", "s", "g", "L", "a", "b", "h", "start", "ge", "max", "mathrm", "octile", "big", "h(start)", "d(L,", "s)", "g)", "d(a,", "b)", "d(b,", "a)", "d(s,"]);
+    const intro = visible(createElement(AltLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("差分启发式（differential heuristic）");
+    for (const props of [{}, { initialDensity: 0, initialMap: 0, initialQuery: 0 }, { initialPlacement: "random" as const, initialCount: 8 }]) expect(leftovers(visible(createElement(AltExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AltTable)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AltTable, { initialDensity: 0 })), keep)).toEqual([]);
   }, 60000);
 });

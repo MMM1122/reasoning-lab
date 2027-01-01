@@ -490,6 +490,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Bidirectional search is done when the two frontiers touch. Touching gives a path; proving it optimal often takes most of the work.", "双向搜索在两个前沿接触时就完成了。接触只给出一条路径；证明它最优往往要花掉大部分工作。"),
   },
   {
+    id: "search-31",
+    module: "search",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "On an 8-connected grid, true distances from two landmarks have been stored. For a cell s and the goal g: d(L1, s) = 7, d(L1, g) = 12, d(L2, s) = 15, d(L2, g) = 9.5, and the octile distance from s to g is 4.8. What is the heuristic value h(s) that A* with these landmarks uses, taking the largest lower bound available?",
+      "在 8 连通网格上，已经存下了两个地标的真实距离。对格子 s 和目标 g：d(L1, s) = 7，d(L1, g) = 12，d(L2, s) = 15，d(L2, g) = 9.5，s 到 g 的八方向距离为 4.8。使用这些地标、取可用的最大下界时，A* 用的启发式值 h(s) 是多少？",
+    ),
+    answer: 5.5,
+    why: B(
+      "Each landmark gives d(s, g) ≥ |d(L, s) − d(L, g)| by the triangle inequality: |7 − 12| = 5 from L1 and |15 − 9.5| = 5.5 from L2. The octile distance, 4.8, is a third lower bound. All three hold at once, so the tightest is their maximum, 5.5, and it still never overestimates.",
+      "由三角不等式，每个地标给出 d(s, g) ≥ |d(L, s) − d(L, g)|：L1 给出 |7 − 12| = 5，L2 给出 |15 − 9.5| = 5.5。八方向距离 4.8 是第三个下界。三者同时成立，所以最紧的是它们的最大值 5.5，它仍然从不高估。",
+    ),
+    whyNot: B(
+      "Adding the landmark bounds (10.5) or using d(L, s) + d(L, g) (19 or 24.5) can overestimate: those are upper bounds on a path through the landmark, not lower bounds on d(s, g). Averaging the bounds (about 5.1) is admissible but wastes the tighter one.",
+      "把地标的界相加（10.5）或用 d(L, s) + d(L, g)（19 或 24.5）可能高估：那是经过地标的路径的上界，而不是 d(s, g) 的下界。对各个界取平均（约 5.1）是可采纳的，但浪费了更紧的那个。",
+    ),
+    assumption: B("Moves are reversible at the same cost, so d(a, b) = d(b, a); otherwise the forward and backward distances from each landmark give separate bounds.", "移动可以以相同代价反向进行，所以 d(a, b) = d(b, a)；否则每个地标的正向和反向距离分别给出不同的界。"),
+    misconception: B("The distance through a landmark, d(s, L) + d(L, g), estimates d(s, g). It bounds it from above, so as a heuristic it can make A* return a worse path.", "经过地标的距离 d(s, L) + d(L, g) 可以估计 d(s, g)。它是从上方界住 d(s, g) 的，所以作为启发式它可能让 A* 返回更差的路径。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",
