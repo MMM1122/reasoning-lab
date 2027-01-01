@@ -11,6 +11,7 @@ import { DbExplorer, DbTable, DistributedBreakoutLab } from "@/labs/constraints/
 import { AbtExplorer, AbtLab, AbtTable } from "@/labs/constraints/AbtLab";
 import { AwcExplorer, AwcLab, AwcTable } from "@/labs/constraints/AwcLab";
 import { LdsExplorer, LdsLab, LdsTable } from "@/labs/constraints/LdsLab";
+import { RestartExplorer, RestartLab, RestartTable } from "@/labs/constraints/RestartLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -289,5 +290,16 @@ describe("limited discrepancy search in Chinese mode", () => {
     expect(intro).toContain("有限偏离搜索");
     for (const props of [{}, { initialProblem: "colour30", initialMethod: "dfs" as const }, { initialProblem: "queens20", initialMethod: "ldsRank" as const, initialSeed: 3 }]) expect(leftovers(visible(createElement(LdsExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(LdsTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("randomised restarts in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Gomes", "Selman", "Kautz", "Boosting", "combinatorial", "search", "through", "randomization", "AAAI", "E", "q", "P", "c"]);
+    const intro = visible(createElement(RestartLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("随机重启");
+    for (const props of [{}, { initialProblem: "colour60", initialStrategy: "none" }, { initialProblem: "colour100", initialStrategy: "fixed100", initialSeed: 4 }]) expect(leftovers(visible(createElement(RestartExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(RestartTable)), keep)).toEqual([]);
   }, 120000);
 });

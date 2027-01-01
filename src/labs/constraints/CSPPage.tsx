@@ -16,6 +16,7 @@ import { DistributedBreakoutLab } from "./DistributedBreakoutLab";
 import { AbtLab } from "./AbtLab";
 import { AwcLab } from "./AwcLab";
 import { LdsLab } from "./LdsLab";
+import { RestartLab } from "./RestartLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -140,6 +141,8 @@ export function CSPPage() {
         <SymmetryLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Limited discrepancy search: how often to go against the heuristic", "有限偏离搜索：违背启发式多少次")}</h3>
         <LdsLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Randomised restarts: abandoning long runs", "随机重启：放弃长运行")}</h3>
+        <RestartLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />

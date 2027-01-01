@@ -6104,3 +6104,29 @@ test("the constraint lab's limited discrepancy search runs iterations against de
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-lds-table]")).toHaveAttribute("data-lds-table", "queens12/28:30:30:30,17:29:30:30,21:30:30:30 queens20/10:25:29:30,0:6:22:30,7:17:25:30 colour30/29:30:30:30,30:30:30:30,30:30:30:30 colour60/15:24:27:30,12:18:25:30,12:21:27:30 colour100/2:3:10:27,2:5:5:16,2:3:7:18");
 });
+
+test("the constraint lab's randomised restarts cut long runs short and compare cutoffs", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-restart-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-restart]");
+  await expect(ex).toHaveAttribute("data-restart", "colour100|doubling100|2|1357,4|185,17");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("none");
+  await expect(ex).toHaveAttribute("data-restart", "colour100|none|2|49497,1|185,17");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("fixed1000");
+  await expect(ex).toHaveAttribute("data-restart", "colour100|fixed1000|2|1746,2|185,17");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("none");
+  await ex.getByRole("combobox", { name: /^restart problem/ }).selectOption("colour60");
+  await expect(ex).toHaveAttribute("data-restart", "colour60|none|2|117,1|60,30");
+  await ex.getByRole("combobox", { name: /^restart problem/ }).selectOption("colour100");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("fixed100");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "restart instance" }).fill("3");
+    await ex.getByRole("slider", { name: "restart instance" }).fill("4");
+    await expect(ex).toHaveAttribute("data-restart", "colour100|fixed100|5|800,8|100,30", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Between half and nine tenths", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-restart-table]")).toHaveAttribute("data-restart-table", "colour60:none/30 colour60:fixed100/19 colour60:fixed300/26 colour60:fixed1000/27 colour60:fixed3000/30 colour60:doubling100/30 colour100:none/29 colour100:fixed100/6 colour100:fixed300/16 colour100:fixed1000/20 colour100:fixed3000/27 colour100:doubling100/30");
+});

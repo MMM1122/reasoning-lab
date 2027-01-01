@@ -4208,6 +4208,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Limited discrepancy search explores the tree in a different order but never repeats work. Each iteration starts from the root, so it pays for paths it has already seen, and on wide trees that cost can outweigh the benefit.", "有限偏离搜索只是换了一种顺序遍历树，从不重复工作。每一轮都从根开始，所以要为已经看过的路径付出代价，在宽树上这个代价可能超过收益。"),
   },
   {
+    id: "constraints-27",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["tracing"],
+    prompt: B(
+      "A randomised backtracking search finishes after 10 nodes with probability 1/2 and after 1,000 nodes with probability 1/2, independently on every run. You restart it whenever a run reaches 10 nodes without finishing. What is the expected total number of nodes until it finishes?",
+      "一个随机化回溯搜索每次运行独立地以 1/2 的概率在 10 个节点后结束，以 1/2 的概率在 1,000 个节点后结束。每当一次运行到达 10 个节点还没结束，你就重启它。到它结束为止，期望的总节点数是多少？",
+    ),
+    answer: 20,
+    tolerance: 0.01,
+    why: B(
+      "Every attempt costs exactly 10 nodes: a short run finishes at 10, and a long one is cut off at 10. Each attempt succeeds with probability q = 1/2, so the number of attempts is geometric with mean 1/q = 2, and the expected total is 2 × 10 = 20. In the general formula (E[run; run ≤ c] + (1 − q)c) / q = (1/2 × 10 + 1/2 × 10) / (1/2) = 20.",
+      "每次尝试恰好花 10 个节点：短运行在 10 处结束，长运行在 10 处被截断。每次尝试以 q = 1/2 的概率成功，所以尝试次数服从均值为 1/q = 2 的几何分布，期望总量为 2 × 10 = 20。用一般公式 (E[运行; 运行 ≤ c] + (1 − q)c) / q = (1/2 × 10 + 1/2 × 10) / (1/2) = 20。",
+    ),
+    whyNot: B(
+      "Without restarts the expected cost is 1/2 × 10 + 1/2 × 1,000 = 505. 10 would be the cost if the first attempt always succeeded, and 15 averages one short run with one cut-off attempt without accounting for repeated failures.",
+      "不重启时期望代价为 1/2 × 10 + 1/2 × 1,000 = 505。10 是第一次尝试总是成功时的代价；15 把一次短运行和一次被截断的尝试做了平均，没有考虑反复失败。",
+    ),
+    assumption: B("Runs are independent and identically distributed, and the cutoff counts every node of a failed attempt.", "各次运行独立同分布，截断时失败尝试的每个节点都计入。"),
+    misconception: B("Restarting throws away work, so it can only cost more. When run lengths have a heavy tail, abandoning long runs is exactly what lowers the expected cost; when every run is long, restarting with a short cutoff never finishes.", "重启丢掉了已做的工作，所以只会更贵。当运行长度有重尾时，放弃长运行恰恰降低了期望代价；而当每次运行都很长时，用短截断重启永远不会结束。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",
