@@ -130,16 +130,19 @@ export interface RtdpRun {
   trials: RtdpTrial[];
   /** V(start) after every backup, starting with the initial value */
   startTrace: number[];
+  /** the cell (r · cols + c) each backup updated, in order */
+  cells: number[];
 }
 
 /** Run RTDP for a number of trials with the given seed. */
-export function rtdp(g: RtdpGrid, init: RtdpInit, seed: number, trials = RTDP_TRIALS): RtdpRun {
+export function rtdp(g: RtdpGrid, init: RtdpInit, seed: number, trials = RTDP_TRIALS, keepTrials = true): RtdpRun {
   const { m, start } = g;
   const rng = mulberry32(seed);
   const V = rtdpInitValues(m, init);
   const visits = m.cells.map((row) => row.map(() => 0));
   const out: RtdpTrial[] = [];
   const startTrace = [V[start[0]][start[1]]];
+  const cells: number[] = [];
   let backups = 0;
   for (let t = 0; t < trials; t++) {
     let [r, c] = start;
@@ -149,6 +152,7 @@ export function rtdp(g: RtdpGrid, init: RtdpInit, seed: number, trials = RTDP_TR
       V[r][c] = b.value;
       visits[r][c]++;
       backups++;
+      cells.push(r * m.cols + c);
       startTrace.push(V[start[0]][start[1]]);
       const u = rng();
       const outs = transitionsOf(m, r, c, b.action);
@@ -165,9 +169,9 @@ export function rtdp(g: RtdpGrid, init: RtdpInit, seed: number, trials = RTDP_TR
       c = next.c;
       path.push([r, c]);
     }
-    out.push({ path, V: V.map((row) => [...row]), visits: visits.map((row) => [...row]), backups, startValue: V[start[0]][start[1]] });
+    if (keepTrials) out.push({ path, V: V.map((row) => [...row]), visits: visits.map((row) => [...row]), backups, startValue: V[start[0]][start[1]] });
   }
-  return { trials: out, startTrace };
+  return { trials: out, startTrace, cells };
 }
 
 /** V* to 1e-12 by value iteration. */

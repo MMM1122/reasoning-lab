@@ -6274,3 +6274,26 @@ test("the search lab's potential search finds a path within the budget with fewe
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-pts-table]")).toHaveAttribute("data-pts-table", "life/1.1:astar life/1.25:astar life/1.5:astar life/2:greedy life/3:greedy random/1.1:pts random/1.25:pts random/1.5:pts random/2:greedy random/3:greedy");
 });
+
+test("the MDP lab's LAO* expands only part of the grid and settles the start value", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-lao-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lao]");
+  await expect(ex).toHaveAttribute("data-lao", "near|1|distance|ilao|20,57,917|20|0.4308");
+  await ex.getByRole("combobox", { name: /^LAO\* version/ }).selectOption("lao");
+  await expect(ex).toHaveAttribute("data-lao", "near|1|distance|lao|51,50,3365|51|0.4308");
+  await ex.getByRole("combobox", { name: /^LAO\* grid/ }).selectOption("room");
+  await expect(ex).toHaveAttribute("data-lao", "room|1|distance|lao|62,61,8032|62|0.5540");
+  await ex.getByRole("combobox", { name: /^LAO\* version/ }).selectOption("ilao");
+  await expect(ex).toHaveAttribute("data-lao", "room|1|distance|ilao|25,76,1334|25|0.5540");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "LAO* step" }).fill("2");
+    await ex.getByRole("slider", { name: "LAO* step" }).fill("1");
+    await expect(ex).toHaveAttribute("data-lao", /^room\|1\|distance\|ilao\|25,76,1334\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Fewer than 50", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lao-table]")).toHaveAttribute("data-lao-table", "room/distance:rtdp room/loose:vi near/distance:ilao near/loose:vi far/distance:ilao far/loose:vi");
+});

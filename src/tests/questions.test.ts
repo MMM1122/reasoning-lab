@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { lao } from "@/lib/algorithms/lao";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
@@ -53,7 +54,7 @@ import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon, zeros } from "@/lib/algorithms/mdp";
-import { rtdpBackup } from "@/lib/algorithms/rtdp";
+import { rtdpBackup, rtdpInitValues } from "@/lib/algorithms/rtdp";
 import { bagTrees } from "@/lib/algorithms/bagging";
 import { mhLogDensity } from "@/lib/algorithms/metropolis";
 import { kalman } from "@/lib/algorithms/kalman";
@@ -1457,6 +1458,16 @@ describe("question bank", () => {
       expect(r.V[0][1]).toBeCloseTo(1.25, 10);
       expect(r.tight[i]).toEqual(["E"]);
       expect(r.slack[i][3]).toBeCloseTo(ans("mdp-16"), 10);
+    });
+    it("mdp-17: the start value after LAO*'s first expansion and backup", () => {
+      const m = parseGrid(["S.G"], { G: 1 }, { gamma: 0.9, pIntended: 0.8, stepReward: -0.04 });
+      const H = rtdpInitValues(m, "distance");
+      expect(H[0][0]).toBeCloseTo(0.824, 10);
+      expect(H[0][1]).toBeCloseTo(0.96, 10);
+      const r = lao({ m, start: [0, 0] }, "distance", "ilao", true);
+      expect(r.events[0].added).toEqual([0]);
+      expect(r.startTrace[1]).toBeCloseTo(0.79952, 10);
+      expect(Math.abs(r.startTrace[1] - ans("mdp-17"))).toBeLessThanOrEqual(0.005);
     });
     it("bayesian-35: a posterior with a different false-positive rate", () => {
       const bn: BayesNet = { nodes: [makeNode("D", [], [0.01], 0, 0), makeNode("T", ["D"], [0.05, 0.9], 0, 0)] };

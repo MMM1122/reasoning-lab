@@ -3338,6 +3338,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("Every state has positive weight in the objective, so the LP's solution is V*, and a state's value equals its largest Q(s, a).", "目标函数中每个状态的权重都为正，所以线性规划的解就是 V*，每个状态的值等于它最大的 Q(s, a)。"),
     misconception: B("The LP maximises the values. It minimises them subject to V(s) ≥ Q(s, a) for every action, which leaves each V(s) on its largest Q(s, a); the tight constraints mark the optimal actions.", "线性规划是在最大化值。实际上它在 V(s) ≥ Q(s, a)（对每个动作）的约束下最小化值，这让每个 V(s) 落在它最大的 Q(s, a) 上；紧约束标出了最优动作。"),
   },
+  {
+    id: "mdp-17",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A one-row grid S, M, G: G is terminal (+1 on entering), every move also earns −0.04, γ = 0.9, and a move goes the intended way with probability 0.8 and sideways with 0.1 each (sideways, or off the grid, leaves the agent where it is). LAO* starts from the distance bounds H(S) = 0.824 and H(M) = 0.96. Its first step expands S and backs it up once. What is V(S) afterwards, to two decimals?",
+      "一行网格 S、M、G：G 为终止格（进入时 +1），每次移动还得到 −0.04，γ = 0.9，移动按意图方向的概率为 0.8，向两侧各 0.1（向两侧或走出网格都会留在原地）。LAO* 从距离上界 H(S) = 0.824 和 H(M) = 0.96 出发。它的第一步扩展 S 并对它备份一次。之后 V(S) 是多少（保留两位小数）？",
+    ),
+    answer: 0.8,
+    why: B(
+      "Each outcome is worth −0.04 + 0.9 × V(next). Staying at S is worth −0.04 + 0.9 × 0.824 = 0.7016; reaching M is worth −0.04 + 0.9 × 0.96 = 0.824. East reaches M with 0.8 and stays with 0.2: 0.8 × 0.824 + 0.2 × 0.7016 = 0.7995. North or South reach M only by a sideways slip, 0.1 × 0.824 + 0.9 × 0.7016 = 0.7138, and West never leaves S: 0.7016. The backup takes the best, East, so V(S) = 0.7995 ≈ 0.80.",
+      "每个结果的价值是 −0.04 + 0.9 × V(下一个)。留在 S 的价值是 −0.04 + 0.9 × 0.824 = 0.7016；到达 M 的价值是 −0.04 + 0.9 × 0.96 = 0.824。向东以 0.8 到达 M、以 0.2 留在原地：0.8 × 0.824 + 0.2 × 0.7016 = 0.7995。向北或向南只能靠侧滑到达 M：0.1 × 0.824 + 0.9 × 0.7016 = 0.7138；向西永远离不开 S：0.7016。备份取最大者向东，所以 V(S) = 0.7995 ≈ 0.80。",
+    ),
+    whyNot: B(
+      "0.82 is H(S) itself: before the backup LAO* has only the bound. 0.86 uses 0.9 × 0.96 without the step reward and ignores the chance of staying. 0.70 is what staying put is worth, the value of West.",
+      "0.82 是 H(S) 本身：备份之前 LAO* 只有上界。0.86 用了 0.9 × 0.96，却没算步奖励，也忽略了留在原地的概率。0.70 是留在原地的价值，也就是向西的值。",
+    ),
+    assumption: B("H is an upper bound on V*, so the backed-up value is one too; M is not expanded yet, so its value is still its bound.", "H 是 V* 的上界，所以备份后的值也是上界；M 还没有被扩展，所以它的值仍是上界。"),
+    misconception: B("A backup uses only the expanded states' values. It uses the current value of every successor, and an unexpanded successor's value is its heuristic bound.", "备份只用已扩展状态的值。实际上它使用每个后继的当前值，而未扩展后继的值就是它的启发式上界。"),
+  },
 
 
   {
