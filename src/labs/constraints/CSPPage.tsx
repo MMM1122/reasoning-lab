@@ -14,6 +14,7 @@ import { TabuLab } from "./TabuLab";
 import { BreakoutLab } from "./BreakoutLab";
 import { DistributedBreakoutLab } from "./DistributedBreakoutLab";
 import { AbtLab } from "./AbtLab";
+import { AwcLab } from "./AwcLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -149,6 +150,8 @@ export function CSPPage() {
         <DistributedBreakoutLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Asynchronous backtracking: a complete search spread over agents", "异步回溯：分散在智能体之间的完备搜索")}</h3>
         <AbtLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Weak-commitment search: agents that promote themselves when stuck", "弱承诺搜索：卡住时提升自己的智能体")}</h3>
+        <AwcLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Genetic algorithms: breeding n-queens boards", "遗传算法：繁殖 n 皇后棋盘")}</h3>
         <GaLab />
       </Section>

@@ -24,6 +24,7 @@ import { fixedGoals, lifelong } from "@/lib/algorithms/lifelong";
 import { colouringCsp, localCsp } from "@/lib/algorithms/breakout";
 import { distributedBreakout } from "@/lib/algorithms/distributedBreakout";
 import { abt } from "@/lib/algorithms/abt";
+import { awc } from "@/lib/algorithms/awc";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1294,6 +1295,14 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("constraints-25: a weak-commitment promotion", () => {
+      const r = awc(colouringCsp("q", 3, 2, [[0, 2], [1, 2]]), [0, 1, 0], "resolvent", 50);
+      expect(r.cycles[1].priorities).toEqual([0, 0, 1]);
+      expect(r.cycles[2].sent.filter((m) => m.kind === "nogood").map((m) => [m.from, m.to, m.nogood])).toEqual([[1, 0, [[0, 0], [2, 0]]], [1, 2, [[0, 0], [2, 0]]]]);
+      expect(r.cycles[2].priorities).toEqual([0, 2, 1]);
+      expect(r.cycles[r.cycles.length - 1].values).toEqual([1, 1, 0]);
+      expect(ans("constraints-25")).toBe(0);
     });
     it("constraints-24: the first nogood message", () => {
       const r = abt(colouringCsp("q", 3, 2, [[0, 2], [1, 2]]), [0, 1, 0], "view", 50);

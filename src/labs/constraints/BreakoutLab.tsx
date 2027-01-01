@@ -107,7 +107,7 @@ export function GraphView({ csp, a, w, label, moved, raised }: { csp: BinaryCsp;
   );
 }
 
-function BoardView({ n, a, csp, label }: { n: number; a: number[]; csp: BinaryCsp; label: string }) {
+export function BoardView({ n, a, csp, label }: { n: number; a: number[]; csp: BinaryCsp; label: string }) {
   const C = 240 / n;
   const bad = violatedList(csp, a);
   return (

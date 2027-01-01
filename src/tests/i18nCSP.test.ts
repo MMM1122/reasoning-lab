@@ -9,6 +9,7 @@ import { TabuExplorer, TabuLab, TabuTable } from "@/labs/constraints/TabuLab";
 import { BreakoutExplorer, BreakoutLab, BreakoutTable } from "@/labs/constraints/BreakoutLab";
 import { DbExplorer, DbTable, DistributedBreakoutLab } from "@/labs/constraints/DistributedBreakoutLab";
 import { AbtExplorer, AbtLab, AbtTable } from "@/labs/constraints/AbtLab";
+import { AwcExplorer, AwcLab, AwcTable } from "@/labs/constraints/AwcLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -265,5 +266,16 @@ describe("asynchronous backtracking in Chinese mode", () => {
     expect(intro).toContain("异步回溯");
     for (const props of [{}, { initialProblem: "planted15", initialKind: "view" as const, initialSeed: 2 }, { initialProblem: "planted10" }]) expect(leftovers(visible(createElement(AbtExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(AbtTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("weak-commitment search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Yokoo", "Asynchronous", "weak", "commitment", "search", "for", "solving", "distributed", "constraint", "satisfaction", "problems", "CP", "ok", "n"]);
+    const intro = visible(createElement(AwcLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("弱承诺搜索");
+    for (const props of [{}, { initialProblem: "planted10", initialSeed: 1 }, { initialProblem: "random10" }]) expect(leftovers(visible(createElement(AwcExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AwcTable)), keep)).toEqual([]);
   }, 120000);
 });

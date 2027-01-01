@@ -4154,6 +4154,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Without a central controller, agents cannot backtrack. The nogood message is the backtrack: it carries exactly the information the higher-priority agent needs, and stored nogoods become new constraints.", "没有中央控制器，智能体就无法回溯。无解组合消息本身就是回溯：它恰好携带高优先级智能体需要的信息，而存储下来的无解组合成为新的约束。"),
   },
   {
+    id: "constraints-25",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Weak-commitment search with agents A, B, C, colours 1 and 2, constraints A ≠ C and B ≠ C, and start A = 1, B = 2, C = 1. All priorities start at 0 (ties rank by name, A first). In cycle 1, C finds no acceptable value, sends the nogood {A = 1, B = 2} to A and B, and promotes itself to priority 1, keeping colour 1. In cycle 2, B receives that nogood and C's new priority. What does B do?",
+      "弱承诺搜索，智能体 A、B、C，颜色 1 和 2，约束 A ≠ C 和 B ≠ C，起点 A = 1，B = 2，C = 1。所有优先级从 0 开始（相等时按名字排序，A 在前）。在第 1 周期，C 找不到可接受的值，把无解组合 {A = 1, B = 2} 发给 A 和 B，并把自己提升到优先级 1，保持颜色 1。在第 2 周期，B 收到这个无解组合和 C 的新优先级。B 会怎么做？",
+    ),
+    options: [
+      B("It sends the nogood {A = 1, C = 1} to A and C and promotes itself to priority 2", "把无解组合 {A = 1, C = 1} 发给 A 和 C，并把自己提升到优先级 2"),
+      B("It switches to colour 1, since B and A share no constraint", "改为颜色 1，因为 B 和 A 之间没有约束"),
+      B("It sends {A = 1, C = 1} only to C, the lowest-ranked agent in it, and keeps priority 0", "只把 {A = 1, C = 1} 发给其中排名最低的 C，并保持优先级 0"),
+      B("It promotes itself to priority 1, one more than its own", "把自己提升到优先级 1，即比自己原来的高一"),
+    ],
+    answer: 0,
+    why: B(
+      "B now ranks below both others: below C, whose priority 1 beats B's 0, and below A, which ties at 0 and comes first by name. Colour 1 clashes with C = 1. Colour 2 completes the stored nogood {A = 1, B = 2}, in which B ranks lowest, so it is B's to respect. No value passes, so B builds a nogood from the reasons, {C = 1} for colour 1 and {A = 1} for colour 2, sends {A = 1, C = 1} to both agents it names, and takes priority 1 + max(1, 0) = 2. Now above everyone, it keeps colour 2, which clashes with no neighbour. In the same cycle A, now below C, moves to colour 2, and the run settles at A = 2, B = 2, C = 1.",
+      "B 现在排在另外两个之下：在 C 之下，因为 C 的优先级 1 高于 B 的 0；也在 A 之下，因为 A 同为 0 而名字在前。颜色 1 与 C = 1 冲突。颜色 2 凑齐了存储的无解组合 {A = 1, B = 2}，而 B 在其中排名最低，所以由 B 负责遵守。没有值通过，于是 B 由理由构造无解组合：颜色 1 的理由是 {C = 1}，颜色 2 的理由是 {A = 1}；它把 {A = 1, C = 1} 发给其中提到的两个智能体，并取优先级 1 + max(1, 0) = 2。现在它排在所有智能体之上，保持颜色 2，它不与任何邻居冲突。同一周期里，排到 C 之下的 A 改为颜色 2，运行停在 A = 2、B = 2、C = 1。",
+    ),
+    whyNot: B(
+      "Colour 1 would clash with C, which now ranks above B, so it is not allowed. Sending only to the lowest-ranked agent and keeping the old priority is asynchronous backtracking's rule; weak commitment sends to every agent named and promotes the sender. The new priority is one more than the highest among the neighbours (C's 1), not one more than the agent's own.",
+      "颜色 1 会与现在排在 B 之上的 C 冲突，所以不允许。只发给排名最低的智能体并保持原优先级是异步回溯的规则；弱承诺搜索发给提到的每个智能体并提升发送者。新优先级是邻居中最高优先级（C 的 1）加一，而不是自己原优先级加一。",
+    ),
+    assumption: B("B learns A's value from the nogood and asks A for a link, because B and A share no constraint.", "B 从无解组合中得知 A 的值，并因为它和 A 之间没有约束而向 A 请求连接。"),
+    misconception: B("Priorities in distributed search are fixed in advance. Weak commitment changes them during the search, so the agent that got stuck leads instead of the one that chose first.", "分布式搜索中的优先级是事先固定的。弱承诺搜索在搜索中改变优先级，于是由卡住的智能体领头，而不是由先选值的那个。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

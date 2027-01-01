@@ -6061,3 +6061,24 @@ test("the constraint lab's asynchronous backtracking proves a graph has no colou
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-abt-table]")).toHaveAttribute("data-abt-table", "planted10/30/0,0,0 planted15/30/0,0,0 planted20/30/0,0,0 random10/0/30,30,30 random15/3/27,27,27 random20/2/28,28,28");
 });
+
+test("the constraint lab's weak-commitment search promotes stuck agents", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-awc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-awc]");
+  await expect(ex).toHaveAttribute("data-awc", "queens8|1|solved,18,486,20|18:0,0,0/14/0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "weak-commitment cycle shown" }).fill("4");
+    await ex.getByRole("slider", { name: "weak-commitment cycle shown" }).fill("5");
+    await expect(ex).toHaveAttribute("data-awc", "queens8|1|solved,18,486,20|5:14,10,0/4/3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^weak-commitment problem/ }).selectOption("random10");
+  await expect(ex).toHaveAttribute("data-awc", "random10|1|no solution,137,5702,383|137:0,0,0/132/4");
+  await ex.getByRole("combobox", { name: /^weak-commitment problem/ }).selectOption("planted10");
+  await expect(ex).toHaveAttribute("data-awc", "planted10|1|solved,6,139,6|6:0,0,0/3/0");
+  await lab.getByRole("button", { name: "Weak commitment needs less than half as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-awc-table]")).toHaveAttribute("data-awc-table", "queens8/27,18 queens12/136,51 queens16/261,42 planted10/5,6 planted20/12,10 planted40/37,46 random10/36,80 random15/65,101 random20/92,184");
+});
