@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lao } from "@/lib/algorithms/lao";
 import { gapShares } from "@/lib/algorithms/brtdp";
 import { infosetStep } from "@/lib/algorithms/cfr";
+import { srUpdate } from "@/lib/algorithms/successor";
 import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
@@ -1525,6 +1526,12 @@ describe("question bank", () => {
       const m75 = parseGrid(["AXY"], { A: 0.8 }, { gamma: 0.75, pIntended: 1, stepReward: 0 });
       const Q75 = planRmax(m75, known, model);
       expect(Q75[4 + 3]).toBeGreaterThan(Q75[4 + 1]);
+    });
+    it("reinforcement-34: one successor-representation update", () => {
+      const row = srUpdate([1, 0.5, 0.2], 0, [0, 1, 0.6], 0.8, 0.5);
+      expect(row[0]).toBeCloseTo(1, 12);
+      expect(row[1]).toBeCloseTo(0.65, 12);
+      expect(Math.abs(row[2] - ans("reinforcement-34"))).toBeLessThanOrEqual(0.005);
     });
     it("mdp-17: the start value after LAO*'s first expansion and backup", () => {
       const m = parseGrid(["S.G"], { G: 1 }, { gamma: 0.9, pIntended: 0.8, stepReward: -0.04 });

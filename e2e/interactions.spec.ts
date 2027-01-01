@@ -6419,3 +6419,26 @@ test("the Multi-Agent lab's CFR on Kuhn poker: the average converges, plain CFR'
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-cfr-table]")).toHaveAttribute("data-cfr-table", /^cfr\/average:0\.096209,0\.025675,0\.007269,0\.002318 cfr\/current:0\.190972,.* cfrplus\/current:0\.038973,0\.040624,0\.019432,0\.008542$/);
 });
+
+test("the RL lab's successor representation fixes only the cell next to its old route when a reward moves", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Planning with a model: Dyna-Q", exact: true }).click();
+  const lab = page.locator("[data-sr-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sr]");
+  await expect(ex).toHaveAttribute("data-sr", "1|6|0|LLLLLLRRRRR|LLLLLLLRRRR|LLLRRRRRRRR|0.262,0.176");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "visit-count cell" }).fill("8");
+    await ex.getByRole("slider", { name: "visit-count cell" }).fill("7");
+    await expect(ex).toHaveAttribute("data-sr", "1|7|0|LLLLLLRRRRR|LLLLLLLRRRR|LLLRRRRRRRR|0.210,0.983", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "relearning episodes" }).fill("10");
+    await ex.getByRole("slider", { name: "relearning episodes" }).fill("11");
+    await expect(ex).toHaveAttribute("data-sr", "1|7|2000|LLLRRRRRRRR|LLLRRRRRRRR|LLLRRRRRRRR|0.210,0.983", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About one, next to where it already went right", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sr-table]")).toHaveAttribute("data-sr-table", "sr:11/1.03/0,0,0.03,1/1408.5/30 q:11/0/0,0,0,0/1652/28 model:11/4/1,1,1,1/0/30");
+});

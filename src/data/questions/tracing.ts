@@ -4472,6 +4472,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("An optimistic agent explores only the moves of the state it is in. Planning carries the optimism back, so a fully known state can still send the agent towards a distant unknown move, as long as the discounted optimism beats what is known.", "乐观的智能体只探索它所在状态的动作。规划会把乐观传回来，所以一个完全已知的状态仍可能把智能体送向远处的未知动作，只要折扣后的乐观胜过已知的收益。"),
   },
   {
+    id: "reinforcement-34",
+    module: "reinforcement",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    tolerance: 0.005,
+    prompt: B(
+      "A successor-representation agent on three cells X, Y, Z holds M(X, →) = (1, 0.5, 0.2): the discounted visits to X, Y and Z after moving right from X. It moves right from X to Y, where its greedy move is also right, with M(Y, →) = (0, 1, 0.6). With γ = 0.8 and α = 0.5, what is the new expected discounted number of visits to Z in M(X, →)? Give two decimals.",
+      "一个后继表示智能体在三个格子 X、Y、Z 上，持有 M(X, →) = (1, 0.5, 0.2)：从 X 向右移动后对 X、Y、Z 的折扣访问次数。它从 X 向右走到 Y，在 Y 它的贪婪移动也是向右，M(Y, →) = (0, 1, 0.6)。取 γ = 0.8、α = 0.5，M(X, →) 中对 Z 的新的期望折扣访问次数是多少？保留两位小数。",
+    ),
+    answer: 0.34,
+    why: B(
+      "The target is e_X + γ M(Y, →) = (1, 0, 0) + 0.8 × (0, 1, 0.6) = (1, 0.8, 0.48): X is visited now, and everything after that is what Y's row predicts, one step later. The update moves halfway to it: Z's entry becomes 0.2 + 0.5 × (0.48 − 0.2) = 0.34. (The whole row becomes (1, 0.65, 0.34).)",
+      "目标是 e_X + γ M(Y, →) = (1, 0, 0) + 0.8 × (0, 1, 0.6) = (1, 0.8, 0.48)：现在访问 X，之后的一切都是 Y 那一行的预测，晚一步。更新朝它移动一半：Z 的项变为 0.2 + 0.5 × (0.48 − 0.2) = 0.34。（整行变为 (1, 0.65, 0.34)。）",
+    ),
+    whyNot: B(
+      "0.48 is the target itself: it forgets α. 0.40 moves halfway to Y's 0.6 without discounting it. 0.20 is the old entry, as if only rewards, not visits, were updated.",
+      "0.48 是目标本身：忘了 α。0.40 朝 Y 的 0.6 移动一半却没有打折。0.20 是旧的项，好像只更新奖励而不更新访问次数。",
+    ),
+    assumption: B("M counts discounted visits starting with the current cell, so the target is the indicator of the current cell plus γ times the next cell's row, exactly as a TD target is the reward plus γ times the next value.", "M 统计从当前格开始的折扣访问次数，所以目标是当前格的指示向量加上 γ 乘以下一格的那一行，正如 TD 目标是奖励加上 γ 乘以下一个值。"),
+    misconception: B("The successor representation is a model of the next state. It predicts all future visits, discounted, so it is learned by temporal differences like a value, one vector entry per state.", "后继表示是对下一状态的模型。实际上它预测未来所有的（带折扣）访问，所以像价值一样用时间差分学习，每个状态一个向量分量。"),
+  },
+  {
     id: "reinforcement-32",
     module: "reinforcement",
     kind: "mcq",
