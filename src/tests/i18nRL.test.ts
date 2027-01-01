@@ -22,6 +22,7 @@ import { ApproxExplorer, ApproxQLab, ApproxTable } from "@/labs/reinforcement/Ap
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
 import { RmaxExplorer, RmaxLab, RmaxTable } from "@/labs/reinforcement/RmaxLab";
 import { SuccessorExplorer, SuccessorLab, SuccessorTable } from "@/labs/reinforcement/SuccessorLab";
+import { GittinsExplorer, GittinsLab, GittinsTable } from "@/labs/reinforcement/GittinsLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -312,4 +313,15 @@ describe("the successor representation in Chinese mode", () => {
     for (const initialShow of [0, 6, 11]) expect(leftovers(visible(createElement(SuccessorExplorer, { initialShow })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(SuccessorTable)), keep)).toEqual([]);
   }, 120000);
+});
+
+describe("the Gittins index in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from symbols and the citation", () => {
+    const keep = new Set(["Gittins", "Beta", "UCB", "UCB1", "ln", "Bandit", "processes", "and", "dynamic", "allocation", "indices", "Journal", "of", "the", "Royal", "Statistical", "Society", "Series", "B", "V", "p", "t", "n", "a", "b", "max"]);
+    const intro = visible(createElement(GittinsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("Gittins 指数（Gittins index）");
+    for (const initialGamma of [0.5, 0.9, 0.99]) for (const [initialS, initialF] of [[0, 0], [1, 0], [5, 5]]) expect(leftovers(visible(createElement(GittinsExplorer, { initialGamma, initialS, initialF })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(GittinsTable)), keep)).toEqual([]);
+  });
 });

@@ -5,6 +5,7 @@ import { infosetStep } from "@/lib/algorithms/cfr";
 import { srUpdate } from "@/lib/algorithms/successor";
 import { quiesce, winningCells } from "@/lib/algorithms/quiescence";
 import { relaxedInfo } from "@/lib/algorithms/ehc";
+import { index as gittinsIdx } from "@/lib/algorithms/gittins";
 import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
@@ -1540,6 +1541,11 @@ describe("question bank", () => {
       const m75 = parseGrid(["AXY"], { A: 0.8 }, { gamma: 0.75, pIntended: 1, stepReward: 0 });
       const Q75 = planRmax(m75, known, model);
       expect(Q75[4 + 3]).toBeGreaterThan(Q75[4 + 1]);
+    });
+    it("reinforcement-35: a new arm's Gittins index against a known arm's mean", () => {
+      const v = gittinsIdx(1, 1, 0.9);
+      expect(v).toBeCloseTo(0.703, 3);
+      expect(["known", "new", "either"][ans("reinforcement-35")]).toBe(v > 0.6 ? "new" : v < 0.6 ? "known" : "either");
     });
     it("reinforcement-34: one successor-representation update", () => {
       const row = srUpdate([1, 0.5, 0.2], 0, [0, 1, 0.6], 0.8, 0.5);

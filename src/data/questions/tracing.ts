@@ -4543,6 +4543,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The successor representation is a model of the next state. It predicts all future visits, discounted, so it is learned by temporal differences like a value, one vector entry per state.", "后继表示是对下一状态的模型。实际上它预测未来所有的（带折扣）访问，所以像价值一样用时间差分学习，每个状态一个向量分量。"),
   },
   {
+    id: "reinforcement-35",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["tracing", "comparison"],
+    prompt: B(
+      "A discounted bandit with γ = 0.9 has two arms. One is known to pay 1 with probability 0.6 on every pull. The other is new: its mean has a uniform prior, Beta(1, 1), so its posterior mean is 0.5. Which arm does the Gittins index policy pull first?",
+      "一个 γ = 0.9 的折扣老虎机有两个臂。一个已知每次拉动以概率 0.6 给出 1。另一个是新的：它的均值先验均匀，为 Beta(1, 1)，所以后验均值是 0.5。Gittins 指数策略先拉哪个臂？",
+    ),
+    options: [B("The known arm: 0.6 beats 0.5", "已知臂：0.6 胜过 0.5"), B("The new arm: its index is about 0.70", "新臂：它的指数约为 0.70"), B("Either: the two indices are equal", "都可以：两个指数相等")],
+    answer: 1,
+    why: B(
+      "A known arm's index is its mean, 0.6, because pulling it teaches nothing. The new arm's index is the retirement pay λ at which one more pull and retiring are worth the same; calibration gives about 0.703 at γ = 0.9. If the new arm does well it will be kept for a long time, and if it does badly the policy can switch to the known arm, so trying it is worth more than its mean of 0.5. 0.703 > 0.6, so the new arm goes first.",
+      "已知臂的指数就是它的均值 0.6，因为拉它学不到任何东西。新臂的指数是使再拉一次与退休价值相同的退休报酬 λ；γ = 0.9 时校准得到约 0.703。如果新臂表现好，它会被长期保留；如果表现差，策略可以换回已知臂，所以尝试它的价值高于它 0.5 的均值。0.703 > 0.6，所以先拉新臂。",
+    ),
+    whyNot: B(
+      "The known arm compares posterior means only, which is the greedy rule and ignores the value of information. Equal indices would need the new arm's index to be exactly 0.6; it is not, and the index of an arm never falls below its mean.",
+      "选已知臂只比较了后验均值，那是贪婪规则，忽略了信息的价值。指数相等要求新臂的指数恰好是 0.6；事实并非如此，而且臂的指数从不低于它的均值。",
+    ),
+    assumption: B("Rewards are discounted by γ per pull, the arms are independent, and only the pulled arm's belief changes.", "奖励每拉一次按 γ 折扣，各臂相互独立，只有被拉的臂的信念会改变。"),
+    misconception: B("The best arm to pull is the one with the highest estimated mean. Under uncertainty the index adds the value of what a pull can reveal.", "应该拉的是估计均值最高的臂。实际上在不确定时，指数还要加上一次拉动可能揭示的信息的价值。"),
+  },
+  {
     id: "reinforcement-32",
     module: "reinforcement",
     kind: "mcq",

@@ -1,4 +1,5 @@
 "use client";
+import { GittinsLab } from "./GittinsLab";
 import { ShapingLab } from "./ShapingLab";
 import { ApproxQLab } from "./ApproxQLab";
 import { TdPrediction } from "./TdPrediction";
@@ -411,6 +412,7 @@ export function RLTabs() {
             <GradientBandit />
             <AdversarialBandit />
             <ContextualBandit />
+            <GittinsLab />
           </div>
         ) : tab === "q" ? (
           <div className="space-y-6">

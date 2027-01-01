@@ -6493,3 +6493,27 @@ test("the Planning lab's enforced hill-climbing shows where helpful actions prun
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-ehc-table]")).toContainText("1102");
 });
+
+test("the Reinforcement lab's Gittins index is found by calibration against a retirement pay", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-gittins-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-gittins]");
+  await expect(ex).toHaveAttribute("data-gittins", "0.9|0|0|0.7029");
+  await ex.getByRole("combobox", { name: /^Gittins discount/ }).selectOption("0.99");
+  await expect(ex).toHaveAttribute("data-gittins", "0.99|0|0|0.8699");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "successes seen" }).fill("1");
+    await ex.getByRole("slider", { name: "successes seen" }).fill("2");
+    await expect(ex).toHaveAttribute("data-gittins", "0.99|2|0|0.9285", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "failures seen" }).fill("2");
+    await ex.getByRole("slider", { name: "failures seen" }).fill("1");
+    await expect(ex).toHaveAttribute("data-gittins", "0.99|2|1|0.8268", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Not reliably: with 2 arms Thompson sampling has lower regret, and with 5 arms the two are within noise", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-gittins-table]")).toContainText("6.020");
+});
