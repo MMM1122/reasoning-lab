@@ -512,6 +512,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The distance through a landmark, d(s, L) + d(L, g), estimates d(s, g). It bounds it from above, so as a heuristic it can make A* return a worse path.", "经过地标的距离 d(s, L) + d(L, g) 可以估计 d(s, g)。它是从上方界住 d(s, g) 的，所以作为启发式它可能让 A* 返回更差的路径。"),
   },
   {
+    id: "search-32",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Fringe search starts a pass with threshold 10 and the list P (f = 9.5), Q (f = 11.4), R (f = 10), in that order. Expanding P inserts its two children right after P, giving P, T (f = 9.9), S (f = 10.4), Q, R. T and R turn out to have no children with a better g. Which cells does this pass expand, and what threshold does the next pass use?",
+      "边缘搜索以阈值 10 开始一遍，列表依次为 P（f = 9.5）、Q（f = 11.4）、R（f = 10）。扩展 P 时把它的两个子节点插到 P 之后，得到 P、T（f = 9.9）、S（f = 10.4）、Q、R。T 和 R 都没有 g 更好的子节点。这一遍扩展哪些格子？下一遍用什么阈值？",
+    ),
+    options: [
+      B("P and R; next threshold 9.9", "P 和 R；下一个阈值 9.9"),
+      B("P, T and R; next threshold 10.4", "P、T 和 R；下一个阈值 10.4"),
+      B("P, T, S and R; next threshold 11.4", "P、T、S 和 R；下一个阈值 11.4"),
+      B("P only; next threshold 10", "只有 P；下一个阈值 10"),
+    ],
+    answer: 1,
+    why: B(
+      "The pass walks the list in order. P (9.5 ≤ 10) is expanded, and its children are inserted right after it, so the same pass reaches them next. T (9.9) is within the threshold and is expanded; S (10.4) and Q (11.4) are above it and are left for later; R (10) is within it and is expanded. The next threshold is the smallest f skipped in this pass: min(10.4, 11.4) = 10.4.",
+      "这一遍按顺序遍历列表。P（9.5 ≤ 10）被扩展，它的子节点插在它后面，所以同一遍接下来就会到达它们。T（9.9）在阈值内，被扩展；S（10.4）和 Q（11.4）高于阈值，留到之后；R（10）在阈值内，被扩展。下一个阈值是这一遍跳过的最小 f：min(10.4, 11.4) = 10.4。",
+    ),
+    whyNot: B(
+      "Children inserted after the current cell are not deferred to the next pass: that is what lets fringe search go deep in one pass, like IDA*. A cell with f exactly equal to the threshold (R) is within it. S is above the threshold, so it is skipped, and 10 cannot be the next threshold because the threshold rises to a value that was actually skipped.",
+      "插在当前格子之后的子节点不会推迟到下一遍：正是这一点让边缘搜索能像 IDA* 一样在一遍中深入。f 恰好等于阈值的格子（R）在阈值内。S 高于阈值，所以被跳过；10 不可能是下一个阈值，因为阈值会提高到某个真正被跳过的值。",
+    ),
+    assumption: B("Cells within the threshold are expanded and removed when reached; cells above it stay where they are.", "阈值内的格子一被到达就扩展并移除；高于阈值的格子留在原处。"),
+    misconception: B("Each pass only handles the cells that were in the list when it began. New cells inserted after the current one are handled in the same pass.", "每一遍只处理开始时已在列表中的格子。插在当前格子之后的新格子会在同一遍中处理。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

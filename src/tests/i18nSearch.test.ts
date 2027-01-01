@@ -15,6 +15,7 @@ import { LpaExplorer, LpaLab, LpaTable } from "@/labs/search/LpaLab";
 import { DstarExplorer, DstarLab, DstarTable } from "@/labs/search/DstarLab";
 import { BiAstarLab, BiExplorer, BiTable } from "@/labs/search/BiAstarLab";
 import { AltExplorer, AltLab, AltTable } from "@/labs/search/AltLab";
+import { FringeExplorer, FringeLab, FringeTable } from "@/labs/search/FringeLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -208,4 +209,16 @@ describe("landmark heuristics in Chinese mode", () => {
     expect(leftovers(visible(createElement(AltTable)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(AltTable, { initialDensity: 0 })), keep)).toEqual([]);
   }, 60000);
+});
+
+describe("fringe search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // algorithm names, symbols and pseudocode identifiers
+    const keep = new Set(["A*", "IDA*", "IDA", "start", "min", "Bj", "rnsson", "Björnsson", "Enzenberger", "Holte", "Schaeffer", "limit", "h(start)", "fringe", "[start]", "fmin", "min(fmin,", "f)", "f", "g(n)", "h(n)", "n", "goal", "g", "h", "later", "now", "∞"]);
+    const intro = visible(createElement(FringeLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("边缘搜索（fringe search）");
+    for (const [initialDensity, initialMap] of [[2, 4], [2, 6], [0, 0]]) expect(leftovers(visible(createElement(FringeExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(FringeTable)), keep)).toEqual([]);
+  }, 120000);
 });

@@ -5685,3 +5685,31 @@ test("the Search lab compares landmark heuristics with the octile distance", asy
   await table.getByRole("combobox", { name: /^obstacles in the table/ }).selectOption("3");
   await expect(table).toHaveAttribute("data-alt-table", "0.3:100.4717/0 81.95/38 69.59/46 57.6583/66 44.3283/100 74.9983/28 60.5133/35 44.1667/50 35.9283/87");
 });
+
+test("the Search lab runs fringe search pass by pass", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-fringe-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-fringe]");
+  await expect(ex).toHaveAttribute("data-fringe", "0.2|5|51.4558|360,5990|393,1519,25|17196,35|25:51.4558:393:59");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "fringe pass shown" }).fill("10");
+    await ex.getByRole("slider", { name: "fringe pass shown" }).fill("9");
+    await expect(ex).toHaveAttribute("data-fringe", "0.2|5|51.4558|360,5990|393,1519,25|17196,35|10:48.1838:78:24", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("5");
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("6");
+    await expect(ex).toHaveAttribute("data-fringe", "0.2|7|∞|810,12944|810,5282,156|capped,89|156:72.7279:810:0", { timeout: 3000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on the fringe map/ }).selectOption("3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("2");
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("1");
+    await expect(ex).toHaveAttribute("data-fringe", "0.3|2|57.7990|341,4275|343,2036,64|70267,77|64:57.7990:343:36", { timeout: 3000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About as many as A*, slightly more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-fringe-table]")).toHaveAttribute("data-fringe-table", "0:32/32/0/154/32/0 0.1:180.3265/207.3571/0/606.8776/2090.1939/0 0.2:295.8293/316.9024/0/1155.1341/16419.7561/0 0.3:338/346.1695/0/1720.2373/97165.678/0");
+});

@@ -1063,6 +1063,15 @@ describe("question bank", () => {
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
     });
+    it("search-32: one fringe-search pass", () => {
+      // walk P, T, S, Q, R with threshold 10 (children of P already inserted)
+      const list: [string, number][] = [["P", 9.5], ["T", 9.9], ["S", 10.4], ["Q", 11.4], ["R", 10]];
+      const expanded = list.filter(([, f]) => f <= 10).map(([n]) => n);
+      const next = Math.min(...list.filter(([, f]) => f > 10).map(([, f]) => f));
+      expect(expanded).toEqual(["P", "T", "R"]);
+      expect(next).toBe(10.4);
+      expect(ans("search-32")).toBe(1);
+    });
     it("search-31: a differential heuristic from two landmarks", () => {
       const h = Math.max(Math.abs(7 - 12), Math.abs(15 - 9.5), 4.8);
       expect(h).toBeCloseTo(ans("search-31"), 2);
