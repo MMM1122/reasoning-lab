@@ -31,6 +31,7 @@ import { dfsSearch, ldsSearch } from "@/lib/algorithms/lds";
 import { expectedWithCutoff } from "@/lib/algorithms/restarts";
 import { ibSearch } from "@/lib/algorithms/broadening";
 import { neighbours, pickVariable } from "@/lib/algorithms/wdeg";
+import { lookaheadDomains } from "@/lib/algorithms/mac";
 import { discreteVoc } from "@/lib/algorithms/voc";
 import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
 import { monPolicy } from "@/lib/algorithms/anytimeMonitor";
@@ -1359,6 +1360,17 @@ describe("question bank", () => {
     it("decision-18: the value of a computation that may change the choice", () => {
       expect(discreteVoc([[3, 0.5], [-1, 0.5]], 1.5)).toBeCloseTo(ans("decision-18"), 12);
       expect(discreteVoc([[1.4, 0.5], [0.6, 0.5]], 1.5)).toBe(0);
+    });
+    it("constraints-30: the values maintaining arc consistency removes beyond forward checking", () => {
+      // X, Y, Z = 0..2 with values 1..3 stored as 0..2; X < Y, Y < Z
+      const csp = { name: "q", n: 3, size: 3, pairs: [[0, 1], [1, 2]] as [number, number][], violated: (_c: number, a: number, b: number) => !(a < b) };
+      const la = lookaheadDomains(csp, [0, -1, -1]);
+      expect(la.fc).toEqual([[0], [1, 2], [0, 1, 2]]);
+      expect(la.mac).toEqual([[0], [1], [2]]);
+      // removed by arc consistency but not by forward checking, as (variable, value) with values 1-based
+      const extra = la.fc!.flatMap((d, x) => d.filter((v) => !la.mac![x].includes(v)).map((v) => `${"XYZ"[x]}${v + 1}`));
+      expect(extra).toEqual(["Y3", "Z1", "Z2"]);
+      expect(ans("constraints-30")).toBe(1);
     });
     it("constraints-29: the variable dom/wdeg chooses", () => {
       // A, B, C, D = 0..3; constraints A–B, A–C, B–D, C–D with weights 1, 4, 1, 3

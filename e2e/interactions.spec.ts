@@ -6342,3 +6342,24 @@ test("the CSP lab's dom/wdeg ordering refutes an unsatisfiable core far sooner t
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-wdeg-table]")).toHaveAttribute("data-wdeg-table", /core\/domdeg:29\/6608 core\/domwdeg:30\/872 /);
 });
+
+test("the CSP lab's maintaining arc consistency visits fewer nodes but can make more checks", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-mac-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mac]");
+  await expect(ex).toHaveAttribute("data-mac", "mac|domwdeg|pigeon|1|130|38945|65|49|45");
+  await ex.getByRole("combobox", { name: /^look-ahead$/ }).selectOption("fc");
+  await expect(ex).toHaveAttribute("data-mac", "fc|domwdeg|pigeon|1|641|10583|321|92|63");
+  await ex.getByRole("combobox", { name: /^look-ahead ordering/ }).selectOption("domdeg");
+  await expect(ex).toHaveAttribute("data-mac", "fc|domdeg|pigeon|1|4101|47058|1500|39|38");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "look-ahead node" }).fill("2");
+    await ex.getByRole("slider", { name: "look-ahead node" }).fill("1");
+    await expect(ex).toHaveAttribute("data-mac", "fc|domdeg|pigeon|1|4101|47058|1|294|236", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "MAC makes 1.25 to 3 times as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mac-table]")).toHaveAttribute("data-mac-table", /pigeon\/fc\/domwdeg:30\/1061\/22933 pigeon\/mac\/domdeg:30\/418\/83291 pigeon\/mac\/domwdeg:30\/152\/46167 /);
+});

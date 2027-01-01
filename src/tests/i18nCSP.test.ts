@@ -14,6 +14,7 @@ import { LdsExplorer, LdsLab, LdsTable } from "@/labs/constraints/LdsLab";
 import { RestartExplorer, RestartLab, RestartTable } from "@/labs/constraints/RestartLab";
 import { BreadthTree, IbExplorer, IbLab, IbTable } from "@/labs/constraints/IbLab";
 import { WdegExplorer, WdegLab, WdegTable } from "@/labs/constraints/WdegLab";
+import { MacExplorer, MacLab, MacTable } from "@/labs/constraints/MacLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -303,6 +304,17 @@ describe("randomised restarts in Chinese mode", () => {
     expect(intro).toContain("随机重启");
     for (const props of [{}, { initialProblem: "colour60", initialStrategy: "none" }, { initialProblem: "colour100", initialStrategy: "fixed100", initialSeed: 4 }]) expect(leftovers(visible(createElement(RestartExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(RestartTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("maintaining arc consistency in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Sabin", "Freuder", "Contradicting", "conventional", "wisdom", "in", "constraint", "satisfaction", "PPCP", "MAC", "AC", "dom", "deg", "wdeg", "x", "y", "z"]);
+    const intro = visible(createElement(MacLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("维持弧一致性");
+    for (const props of [{}, { initialLook: "fc" as const, initialHeuristic: "domdeg" as const, initialProblem: "random", initialSeed: 2 }, { initialLook: "mac" as const, initialProblem: "core" }, { initialLook: "none" as const, initialProblem: "queens30" }]) expect(leftovers(visible(createElement(MacExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(MacTable)), keep)).toEqual([]);
   }, 120000);
 });
 

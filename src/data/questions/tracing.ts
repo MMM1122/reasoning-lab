@@ -4340,6 +4340,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The heuristic looks only at the smallest domain, or at the single most troublesome constraint. It combines both: a variable with a slightly larger domain comes first when its constraints, taken together, have caused more dead ends.", "这个启发式只看最小的定义域，或只看最麻烦的那一个约束。它把两者结合起来：如果一个变量的约束合起来造成了更多死路，即使它的定义域稍大，也会被先选。"),
   },
   {
+    id: "constraints-30",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "X, Y and Z each have the domain {1, 2, 3}, with constraints X < Y and Y < Z. The search assigns X = 1. Which values does maintaining arc consistency remove at this point that forward checking leaves in place?",
+      "X、Y、Z 的定义域都是 {1, 2, 3}，约束为 X < Y 和 Y < Z。搜索赋值 X = 1。此时维持弧一致性删去了哪些前向检查保留的值？",
+    ),
+    options: [B("Z = 1 and Z = 2 only", "只有 Z = 1 和 Z = 2"), B("Y = 3, Z = 1 and Z = 2", "Y = 3、Z = 1 和 Z = 2"), B("Y = 3 only", "只有 Y = 3"), B("None: both leave Y ∈ {2, 3} and Z ∈ {1, 2, 3}", "没有：两者都留下 Y ∈ {2, 3} 和 Z ∈ {1, 2, 3}")],
+    answer: 1,
+    why: B(
+      "Forward checking revises only X's neighbour Y: Y = 1 is removed, leaving Y ∈ {2, 3}; Z shares no constraint with X, so it keeps {1, 2, 3}. Arc consistency continues from Y: Z needs a Y below it, and the smallest Y left is 2, so Z = 1 and Z = 2 lose their support, leaving Z = 3. Then Y needs a Z above it, so Y = 3 goes, leaving Y = 2. MAC removes Y = 3, Z = 1 and Z = 2, and has in effect solved the problem: X = 1, Y = 2, Z = 3.",
+      "前向检查只修正 X 的邻居 Y：删去 Y = 1，留下 Y ∈ {2, 3}；Z 与 X 之间没有约束，所以保持 {1, 2, 3}。弧一致性从 Y 继续：Z 需要有比它小的 Y，而剩下最小的 Y 是 2，所以 Z = 1 和 Z = 2 失去支持，只剩 Z = 3。接着 Y 需要有比它大的 Z，于是删去 Y = 3，只剩 Y = 2。MAC 删去了 Y = 3、Z = 1 和 Z = 2，实际上已经解出了问题：X = 1，Y = 2，Z = 3。",
+    ),
+    whyNot: B(
+      "Stopping after Z's revision misses that Z's smaller domain takes away Y = 3's support; arc consistency repeats until nothing changes. Y = 3 alone would need Z revised first, which cannot happen before Y has changed. \"None\" describes forward checking: it is the algorithm that never looks past X's neighbours.",
+      "在修正 Z 之后就停下，会漏掉 Z 变小的定义域让 Y = 3 失去支持；弧一致性要重复到不再变化为止。只删 Y = 3 需要先修正 Z，而在 Y 改变之前这不会发生。\"没有\"描述的是前向检查：它正是从不看 X 的邻居之外的算法。",
+    ),
+    assumption: B("Arc consistency runs to a fixed point over every constraint between unassigned variables, not just those touching the assigned one.", "弧一致性在未赋值变量之间的所有约束上运行到不动点，而不只是与被赋值变量相连的那些。"),
+    misconception: B("Forward checking and arc consistency differ only in how fast they run. They leave different domains: forward checking reasons about one constraint per future variable, while arc consistency passes the consequences of every removal on through chains of constraints.", "前向检查和弧一致性的区别只在运行速度。它们留下的定义域不同：前向检查对每个未来变量只考虑一个约束，而弧一致性会把每次删除的后果沿着约束链继续传下去。"),
+  },
+  {
     id: "decision-18",
     module: "decision",
     kind: "numeric",

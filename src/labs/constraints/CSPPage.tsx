@@ -19,6 +19,7 @@ import { LdsLab } from "./LdsLab";
 import { RestartLab } from "./RestartLab";
 import { IbLab } from "./IbLab";
 import { WdegLab } from "./WdegLab";
+import { MacLab } from "./MacLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -149,6 +150,8 @@ export function CSPPage() {
         <IbLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Constraint weighting: an order that learns from dead ends", "约束加权：从死路中学习的变量顺序")}</h3>
         <WdegLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Maintaining arc consistency: propagating past the neighbours", "维持弧一致性：传播到邻居之外")}</h3>
+        <MacLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />

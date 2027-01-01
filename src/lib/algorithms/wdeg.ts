@@ -20,7 +20,9 @@
  * a fixed number of value pairs. A hidden assignment is planted (no constraint forbids its values), so the random part
  * is satisfiable. "Core" instances add three variables, outside every random constraint, with x < y, y < z and z < x:
  * no assignment satisfies all three, so the whole instance is unsatisfiable, and a search that does not reach the
- * three core variables early explores the random part again and again before it can prove that.
+ * three core variables early explores the random part again and again before it can prove that. "Pigeon" instances
+ * (used by mac.ts) add four variables instead, every pair required to differ and to stay below 3: arc consistency
+ * cannot refute that core, because every remaining value has a support in every neighbour.
  */
 import { mulberry32 } from "@/lib/random/rng";
 import { queensCsp, type BinaryCsp } from "./breakout";
@@ -35,9 +37,10 @@ export interface WdegInstance {
 }
 
 /** Model-B random CSP on n variables with d values, m constraints, t forbidden pairs each, planted solution; with core, three extra variables in a cyclic order. */
-export function randomWdegCsp(n: number, d: number, m: number, t: number, seed: number, core: boolean): WdegInstance {
+export function randomWdegCsp(n: number, d: number, m: number, t: number, seed: number, core: boolean | "pigeon"): WdegInstance {
   const rng = mulberry32(seed);
-  const total = n + (core ? 3 : 0);
+  const coreSize = core === "pigeon" ? 4 : core ? 3 : 0;
+  const total = n + coreSize;
   // the core variables sit at random positions among the total
   const ids = Array.from({ length: total }, (_, i) => i);
   for (let k = ids.length - 1; k > 0; k--) {
@@ -68,15 +71,23 @@ export function randomWdegCsp(n: number, d: number, m: number, t: number, seed: 
     pairs.push([i, j]);
     forbidden.push(f);
   }
-  const kinds: ("table" | "lt" | "gt")[] = pairs.map(() => "table");
-  if (core) {
+  const kinds: ("table" | "lt" | "gt" | "pigeon")[] = pairs.map(() => "table");
+  if (core === "pigeon") {
+    // four variables, every pair different and both below 3: arc consistent once values 3 and up are gone, yet four variables cannot take three values
+    for (let a = 0; a < 4; a++)
+      for (let b = a + 1; b < 4; b++) {
+        pairs.push([coreVars[a], coreVars[b]]);
+        forbidden.push(new Set());
+        kinds.push("pigeon");
+      }
+  } else if (core) {
     // x < y, y < z and z < x; each pair is stored with the lower-numbered variable first
     const [x, y, z] = coreVars;
     pairs.push([x, y], [y, z], [x, z]);
     kinds.push("lt", "lt", "gt");
   }
-  const violated = (c: number, a: number, b: number) => (kinds[c] === "lt" ? !(a < b) : kinds[c] === "gt" ? !(a > b) : forbidden[c].has(a * d + b));
-  return { csp: { name: core ? "core" : "random", n: total, size: d, pairs, violated }, core: coreVars };
+  const violated = (c: number, a: number, b: number) => (kinds[c] === "lt" ? !(a < b) : kinds[c] === "gt" ? !(a > b) : kinds[c] === "pigeon" ? a === b || a >= 3 || b >= 3 : forbidden[c].has(a * d + b));
+  return { csp: { name: core === "pigeon" ? "pigeon" : core ? "core" : "random", n: total, size: d, pairs, violated }, core: coreVars };
 }
 
 export interface WdegState {
@@ -225,7 +236,7 @@ export const WDEG_PROBLEMS = ["random", "core", "queens30", "queens60"];
 
 export function wdegInstance(problem: string, s: number): WdegInstance {
   if (problem.startsWith("queens")) return { csp: queensCsp(Number(problem.slice(6))), core: [] };
-  return randomWdegCsp(WDEG_N, WDEG_D, WDEG_M, WDEG_T, WDEG_SEED + 1000 * s + 1, problem === "core");
+  return randomWdegCsp(WDEG_N, WDEG_D, WDEG_M, WDEG_T, WDEG_SEED + 1000 * s + 1, problem === "pigeon" ? "pigeon" : problem === "core");
 }
 
 export interface WdegRow {
