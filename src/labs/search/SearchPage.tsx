@@ -15,6 +15,7 @@ import { WeightedAstar } from "./WeightedAstar";
 import { BeamSearch } from "./BeamSearch";
 import { JpsLab } from "./JpsLab";
 import { AraLab } from "./AraLab";
+import { LpaLab } from "./LpaLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -200,6 +201,7 @@ export function SearchPage() {
         <BeamSearch />
         <JpsLab />
         <AraLab />
+        <LpaLab />
         <EightPuzzle />
         <LinearConflictLab />
         <RbfsLab />

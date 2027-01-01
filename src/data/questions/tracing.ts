@@ -414,6 +414,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The weight ε is the only guarantee an anytime search can give. After each pass the open list and INCONS also give a lower bound on the optimal cost, and the ratio to it is often much tighter than ε.", "权重 ε 是随时可用的搜索能给出的唯一保证。每一轮之后，开放列表和 INCONS 还给出最优代价的一个下界，与它的比值往往比 ε 紧得多。"),
   },
   {
+    id: "search-28",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing", "prediction"],
+    prompt: B(
+      "LPA* had settled g(X) = 5 for a cell X. Then a wall is added, X's old route is cut, and recomputing its one-step lookahead gives rhs(X) = 7. X is now on the queue with g(X) = 5 < rhs(X) = 7. When LPA* pops X, what does it do first?",
+      "LPA* 曾为格子 X 确定 g(X) = 5。随后加了一堵墙，X 原来的路线被切断，重新计算它的一步前瞻得到 rhs(X) = 7。X 现在在队列中，g(X) = 5 < rhs(X) = 7。当 LPA* 弹出 X 时，它首先做什么？",
+    ),
+    options: [
+      B("Sets g(X) = 7, as A* would for a better estimate", "令 g(X) = 7，就像 A* 对待更好的估计那样"),
+      B("Sets g(X) = ∞, recomputes the neighbours' rhs values, and puts X back on the queue", "令 g(X) = ∞，重新计算邻居的 rhs 值，并把 X 放回队列"),
+      B("Skips X: g below rhs means its value is already good enough", "跳过 X：g 小于 rhs 说明它的值已经足够好"),
+      B("Restarts the whole search from the start", "从起点重新开始整个搜索"),
+    ],
+    answer: 1,
+    why: B(
+      "X is underconsistent: its settled value is too optimistic. LPA* cannot trust rhs(X) = 7 either, because that lookahead uses neighbours' g values, and some of those neighbours may have got their g through X's old value of 5. Raising g(X) to ∞ makes every cell that relied on X recompute its rhs, and X goes back on the queue with the key of rhs(X). If its true cost is still 7, it is popped again later, now overconsistent, and g(X) becomes 7.",
+      "X 是欠一致的：它确定的值过于乐观。LPA* 也不能相信 rhs(X) = 7，因为这个前瞻用的是邻居的 g 值，而其中一些邻居可能正是通过 X 原来的值 5 得到它们的 g。把 g(X) 抬高到 ∞，会让每个依赖 X 的格子重新计算 rhs，X 则按 rhs(X) 的键回到队列。如果它的真实代价仍是 7，之后它会再次被弹出，这时是过一致的，g(X) 变为 7。",
+    ),
+    whyNot: B(
+      "Setting g(X) = 7 at once could lock in a value that only exists because of X's own stale 5, passed back through a neighbour. Skipping X would leave every cell that depended on it with a value that is too low, and the path could run through the wall's gap that no longer exists. Restarting throws away what LPA* is for.",
+      "立即令 g(X) = 7 可能会锁定一个只因 X 自己过时的 5 经由邻居传回才存在的值。跳过 X 会让所有依赖它的格子保留过低的值，路径可能会穿过已不存在的缺口。重新开始则丢掉了 LPA* 存在的意义。",
+    ),
+    assumption: B("Costs only change by blocking or freeing cells, and rhs is always recomputed from the current g values of the neighbours.", "代价只会因格子被挡住或放开而改变，rhs 总是根据邻居当前的 g 值重新计算。"),
+    misconception: B("A repair only ever lowers estimates, like A*. When routes get worse, stale values must first be raised, which is why repairs near the start, where many g values depend on the changed cells, can cost more than a new search.", "修复只会像 A* 那样降低估计。当路线变差时，过时的值必须先被抬高，这就是为什么在起点附近（很多 g 值依赖于被改变的格子）修复的代价可能比一次新搜索还高。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

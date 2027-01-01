@@ -11,6 +11,7 @@ import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { JpsExplorer, JpsLab, JpsTable } from "@/labs/search/JpsLab";
 import { AraExplorer, AraLab, AraTable } from "@/labs/search/AraLab";
+import { LpaExplorer, LpaLab, LpaTable } from "@/labs/search/LpaLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -154,5 +155,17 @@ describe("ARA* in Chinese mode", () => {
     expect(intro).toContain("随时修复 A*（Anytime Repairing A*，ARA*；Likhachev、Gordon 与 Thrun，2003）");
     for (const [initialDensity, initialMap] of [[2, 4], [0, 0], [3, 0], [3, 1]]) expect(leftovers(visible(createElement(AraExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(AraTable)), keep)).toEqual([]);
+  }, 60000);
+});
+
+describe("LPA* in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // algorithm names, symbols and TeX command words in the equations
+    const keep = new Set(["LPA*", "LPA", "A*", "D*", "D", "Lite", "rhs", "g", "h", "s", "c", "X", "nb", "key", "start", "min", "mathrm", "in", "big", "quad"]);
+    const intro = visible(createElement(LpaLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("终身规划 A*（Lifelong Planning A*，LPA*；Koenig、Likhachev 与 Furcy，2004）");
+    for (const [initialScenario, initialMap] of [[0, 4], [3, 0], [7, 1], [0, 0]]) expect(leftovers(visible(createElement(LpaExplorer, { initialScenario, initialMap })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(LpaTable)), keep)).toEqual([]);
   }, 60000);
 });

@@ -12,7 +12,8 @@ import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { meanFieldUpdate } from "@/lib/algorithms/meanField";
 import { localSums, partition as mrfPartition } from "@/lib/algorithms/learnMrf";
 import { rmObjective } from "@/lib/algorithms/ratioMatching";
-import { jps, parseMap } from "@/lib/algorithms/jps";
+import { jps, parseMap, randomMap } from "@/lib/algorithms/jps";
+import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
@@ -1037,6 +1038,21 @@ describe("question bank", () => {
       expect(bound).toBeCloseTo(ans("search-27"), 2);
       expect(30 / Math.max(...left.map(([g, h]) => g + h))).toBeCloseTo(1.03, 2);
       expect(30 / Math.min(...left.map(([g, h]) => g + 2.5 * h))).toBeCloseTo(0.86, 2);
+    });
+    it("search-28: an underconsistent cell is raised to ∞ first", () => {
+      const lpa = new Lpa(randomMap(2, 4));
+      const first = lpa.computeShortestPath();
+      const before = lpa.g.slice();
+      lpa.toggle(scenarioCells(lpa.map, first.path, 0, 4));
+      const repair = lpa.computeShortestPath();
+      // cells popped as underconsistent (g raised to ∞) and later as overconsistent (g lowered to the new, larger cost)
+      const both = repair.pops.filter((p, k) => p.kind === "under" && repair.pops.slice(k + 1).some((q) => q.cell === p.cell && q.kind === "over")).map((p) => p.cell);
+      expect(both.length).toBeGreaterThan(10);
+      for (const x of both) {
+        expect(lpa.g[x]).toBeGreaterThan(before[x]);
+        expect(lpa.g[x]).toBeLessThan(Infinity);
+      }
+      expect(ans("search-28")).toBe(1);
     });
     it("bayesian-48: one image's ratio-matching objective", () => {
       const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);
