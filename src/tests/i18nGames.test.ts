@@ -21,6 +21,7 @@ import { ShapleyExplorer, ShapleyLab, ShapleyTable } from "@/labs/multi-agent/Sh
 import { VcgExplorer, VcgLab, VcgTable } from "@/labs/multi-agent/VcgLab";
 import { PursuitExplorer, StochasticGameLab, StochasticGameTable } from "@/labs/multi-agent/StochasticGameLab";
 import { MinimaxQExplorer, MinimaxQLab, MinimaxQTable } from "@/labs/multi-agent/MinimaxQLab";
+import { CfrExplorer, CfrLab, CfrTable } from "@/labs/multi-agent/CfrLab";
 import { COOP_KEYS } from "@/lib/algorithms/shapley";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
@@ -238,4 +239,16 @@ describe("minimax-Q in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("早期顺序可能颠倒");
   }, 120000);
+});
+
+describe("counterfactual regret minimization in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["CFR", "Zinkevich", "Johanson", "Bowling", "Piccione", "Regret", "minimization", "in", "games", "with", "incomplete", "information", "NeurIPS", "Kuhn", "A", "simplified", "two", "person", "poker", "Contributions", "to", "the", "Theory", "of", "Games", "Tammelin", "Solving", "large", "imperfect", "using", "J", "Q", "K", "P", "e"]);
+    const intro = visible(createElement(CfrLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("反事实遗憾最小化（counterfactual regret minimization，CFR）");
+    for (const initialAlgo of ["cfr", "rmplus", "cfrplus"] as const) expect(leftovers(visible(createElement(CfrExplorer, { initialAlgo })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(CfrExplorer, { initialIndex: 0 })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(CfrTable)), keep)).toEqual([]);
+  }, 60000);
 });

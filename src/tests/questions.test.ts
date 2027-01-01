@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lao } from "@/lib/algorithms/lao";
 import { gapShares } from "@/lib/algorithms/brtdp";
+import { infosetStep } from "@/lib/algorithms/cfr";
 import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
@@ -1022,6 +1023,11 @@ describe("question bank", () => {
         [-2, 2],
       ]).value;
       expect(2 + 0.5 * (1 + 0.9 * next - 2)).toBeCloseTo(ans("multi-agent-23"), 9);
+    });
+    it("multi-agent-24: the next strategy after one CFR regret update", () => {
+      const st = infosetStep([0.6, 0.2], [0.1, 0.9]);
+      expect(st.value).toBeCloseTo(0.3, 12);
+      expect(Math.abs(st.nextStrategy[1] - ans("multi-agent-24"))).toBeLessThanOrEqual(0.005);
     });
     it("reinforcement-29: a LinUCB score", () => {
       const sc = linUcbScore(

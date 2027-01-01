@@ -6399,3 +6399,23 @@ test("the MDP lab's Bounded RTDP brackets V* between two bounds and stops once t
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-brtdp-table]")).toHaveAttribute("data-brtdp-table", /^room\/distance\/2:126\.8\/340 .*near\/distance\/10:322\.1\/667\.8 .*far\/loose\/50:45526\/45549\.8$/);
 });
+
+test("the Multi-Agent lab's CFR on Kuhn poker: the average converges, plain CFR's current strategy does not", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Hidden information", exact: true }).click();
+  const lab = page.locator("[data-cfr-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cfr]");
+  await expect(ex).toHaveAttribute("data-cfr", "cfr|100|0.0257|0.2283|0.194");
+  await ex.getByRole("combobox", { name: /^CFR version/ }).selectOption("cfrplus");
+  await expect(ex).toHaveAttribute("data-cfr", "cfrplus|100|0.0012|0.0406|0.187");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "CFR iterations" }).fill("15");
+    await ex.getByRole("slider", { name: "CFR iterations" }).fill("16");
+    await expect(ex).toHaveAttribute("data-cfr", "cfrplus|10000|0.0000|0.0085|0.223", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "It never settles", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cfr-table]")).toHaveAttribute("data-cfr-table", /^cfr\/average:0\.096209,0\.025675,0\.007269,0\.002318 cfr\/current:0\.190972,.* cfrplus\/current:0\.038973,0\.040624,0\.019432,0\.008542$/);
+});

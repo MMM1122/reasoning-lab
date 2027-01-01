@@ -18,6 +18,7 @@ import { ReplicatorLab } from "./ReplicatorLab";
 import { Auctions } from "./Auctions";
 import { VcgLab } from "./VcgLab";
 import { StochasticGameLab } from "./StochasticGameLab";
+import { CfrLab } from "./CfrLab";
 import { MinimaxQLab } from "./MinimaxQLab";
 import { Expectimax } from "./Expectimax";
 import { MctsLab } from "./MctsLab";
@@ -359,7 +360,7 @@ export function RepeatedPDLab() {
 
 export function GamesTabs() {
   const { t } = useT();
-  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "ce" | "auction" | "vote" | "match" | "commit" | "coop" | "stoch">("nf");
+  const [tab, setTab] = useState<"nf" | "tree" | "pd" | "dyn" | "ce" | "auction" | "vote" | "match" | "commit" | "coop" | "stoch" | "poker">("nf");
   const [init, setInit] = useState<{ k: number; g?: NormalFormGame }>({ k: 0 });
   useEffect(() => {
     const re = takeReopen<NormalFormGame>("multi-agent");
@@ -404,6 +405,9 @@ export function GamesTabs() {
         <button className={tab === "stoch" ? btnActive : buttonClass} onClick={() => setTab("stoch")}>
           {t("Stochastic games", "随机博弈")}
         </button>
+        <button className={tab === "poker" ? btnActive : buttonClass} onClick={() => setTab("poker")}>
+          {t("Hidden information", "隐藏信息")}
+        </button>
       </div>
       <Fade k={tab}>{tab === "nf" ? <NormalFormLab key={init.k} init={init.g} /> : tab === "tree" ? (
           <div className="space-y-6">
@@ -428,7 +432,7 @@ export function GamesTabs() {
             <StochasticGameLab />
             <MinimaxQLab />
           </div>
-        ) : <DominanceLab />}</Fade>
+        ) : tab === "poker" ? <CfrLab /> : <DominanceLab />}</Fade>
     </div>
   );
 }

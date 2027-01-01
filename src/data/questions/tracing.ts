@@ -2390,6 +2390,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Minimax-Q bootstraps from the best entry of the next matrix, as Q-learning takes the best next action. In a game the opponent also chooses, so the right summary of the next state is the matrix game's value, not its maximum entry.", "minimax-Q 像 Q 学习取最好的下一个动作那样，从下一矩阵中最好的元素自举。在博弈中对手也在选择，所以对下一状态的正确概括是矩阵博弈的值，而不是其最大元素。"),
   },
   {
+    id: "multi-agent-24",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    prompt: B(
+      "CFR is solving Kuhn poker. At the information set J (player 1 holds the jack and acts first) the cumulative regrets are 0.6 for pass and 0.2 for bet. In this iteration the counterfactual values of the two actions are 0.1 for pass and 0.9 for bet. After CFR updates the regrets, with what probability will it bet with the jack in the next iteration? Give two decimals.",
+      "CFR 正在求解 Kuhn 扑克。在信息集 J（玩家 1 拿到 J 并先行动）上，累积遗憾是过牌 0.6、下注 0.2。本次迭代中两个动作的反事实值是过牌 0.1、下注 0.9。CFR 更新遗憾之后，下一次迭代它拿 J 下注的概率是多少？保留两位小数。",
+    ),
+    answer: 0.67,
+    tolerance: 0.005,
+    why: B(
+      "This iteration's strategy comes from the old regrets by regret matching: pass 0.6 / 0.8 = 0.75, bet 0.2 / 0.8 = 0.25. The information set's value under it is 0.75 × 0.1 + 0.25 × 0.9 = 0.3. Each regret grows by its action's value minus 0.3: pass 0.6 + (0.1 − 0.3) = 0.4, bet 0.2 + (0.9 − 0.3) = 0.8. Regret matching on the new regrets bets with 0.8 / 1.2 = 0.667 ≈ 0.67.",
+      "本次迭代的策略由旧遗憾经遗憾匹配得到：过牌 0.6 / 0.8 = 0.75，下注 0.2 / 0.8 = 0.25。该信息集在此策略下的值是 0.75 × 0.1 + 0.25 × 0.9 = 0.3。每个遗憾增加其动作的值减去 0.3：过牌 0.6 + (0.1 − 0.3) = 0.4，下注 0.2 + (0.9 − 0.3) = 0.8。对新遗憾做遗憾匹配，下注概率为 0.8 / 1.2 = 0.667 ≈ 0.67。",
+    ),
+    whyNot: B(
+      "0.25 is the strategy before the update. 0.61 adds the values to the regrets without subtracting the strategy's value (0.7 and 1.1): the comparison with what was actually played is what makes it a regret. 0.90 treats this iteration's values as the regrets and forgets the 0.6 and 0.2 accumulated before.",
+      "0.25 是更新前的策略。0.61 把值直接加到遗憾上而没有减去策略的值（0.7 和 1.1）：正是与实际所玩策略的比较才使它成为遗憾。0.90 把本次迭代的值当作遗憾，忘了之前累积的 0.6 和 0.2。",
+    ),
+    assumption: B("Regret matching plays each action in proportion to its positive cumulative regret, and a regret is an action's counterfactual value minus the value of the strategy actually played, summed over iterations.", "遗憾匹配按每个动作的正累积遗憾比例来玩，而遗憾是动作的反事实值减去实际所玩策略的值，并在各次迭代上累加。"),
+    misconception: B("The strategy CFR plays next is the answer it has found. What converges to an equilibrium is the average of the strategies played; the one played next can keep swinging, as the lab's table shows for plain CFR.", "CFR 下一次要玩的策略就是它找到的答案。收敛到均衡的是所玩策略的平均；下一次要玩的策略可能一直摆动，实验的表格对普通 CFR 正显示了这一点。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",
