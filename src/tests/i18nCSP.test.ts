@@ -6,6 +6,7 @@ import { BackjumpLab, JumpChart, JumpExplorer, JumpTable } from "@/labs/constrai
 import { SymmetryExplorer, SymmetryLab, SymmetryTable } from "@/labs/constraints/SymmetryLab";
 import { CspElimLab, ElimCspTable, ElimExplorer } from "@/labs/constraints/CspElimLab";
 import { TabuExplorer, TabuLab, TabuTable } from "@/labs/constraints/TabuLab";
+import { BreakoutExplorer, BreakoutLab, BreakoutTable } from "@/labs/constraints/BreakoutLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -230,4 +231,15 @@ describe("simulated annealing as a Markov chain in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("到过解");
   });
+});
+
+describe("the breakout method in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Morris", "The", "breakout", "method", "for", "escaping", "from", "local", "minima", "AAAI", "n"]);
+    const intro = visible(createElement(BreakoutLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("突围法");
+    for (const props of [{ initialProblem: "queens8", initialKind: "tabu" as const }, { initialKind: "restart" as const }, { initialKind: "hill" as const, initialProblem: "queens16" }]) expect(leftovers(visible(createElement(BreakoutExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(BreakoutTable)), keep)).toEqual([]);
+  }, 120000);
 });

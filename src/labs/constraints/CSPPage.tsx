@@ -11,6 +11,7 @@ import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
 import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TabuLab } from "./TabuLab";
+import { BreakoutLab } from "./BreakoutLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -140,6 +141,8 @@ export function CSPPage() {
         <AnnealLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tabu search: local search with a short memory", "禁忌搜索：带短期记忆的局部搜索")}</h3>
         <TabuLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("The breakout method: weights that remember where search gets stuck", "突围法：记住搜索在哪里卡住的权重")}</h3>
+        <BreakoutLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Genetic algorithms: breeding n-queens boards", "遗传算法：繁殖 n 皇后棋盘")}</h3>
         <GaLab />
       </Section>

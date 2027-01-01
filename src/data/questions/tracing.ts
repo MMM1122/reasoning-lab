@@ -4073,6 +4073,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The acceptance probability depends on how bad the new board is. It depends only on how much worse it is than the current board, scaled by the temperature.", "接受概率取决于新棋盘有多差。其实它只取决于新棋盘比当前棋盘差多少，再按温度缩放。"),
   },
   {
+    id: "constraints-22",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Breakout on a graph with vertices A–E and six constraints A ≠ B, A ≠ C, A ≠ E, B ≠ C, B ≠ D, C ≠ D, all weighted 1, with colours 1, 2, 3. Start: A = 3, B = 3, C = 1, D = 2, E = 2. Each step makes the change that lowers the weighted cost most (ties: first vertex in alphabetical order, then lowest colour), or, if no change lowers it, adds 1 to the weight of every violated constraint. What are the weights after the second local minimum?",
+      "在一个图上运行突围法，顶点为 A–E，六个约束 A ≠ B、A ≠ C、A ≠ E、B ≠ C、B ≠ D、C ≠ D，权重都为 1，颜色为 1、2、3。起点：A = 3，B = 3，C = 1，D = 2，E = 2。每一步做能使加权代价降低最多的改动（平局时取字母顺序最前的顶点，再取最小的颜色）；如果没有改动能降低代价，就把每个被违反约束的权重加 1。第二个局部极小之后各权重是多少？",
+    ),
+    options: [
+      B("A ≠ B and A ≠ C weigh 2; the other four weigh 1", "A ≠ B 和 A ≠ C 权重为 2；其他四个为 1"),
+      B("A ≠ B weighs 3; the other five weigh 1", "A ≠ B 权重为 3；其他五个为 1"),
+      B("Every constraint weighs 2", "每个约束权重都是 2"),
+      B("A ≠ B weighs 2 and the rest 1: after the first raise, one change solves the graph", "A ≠ B 权重为 2，其余为 1：第一次加权后，一个改动就解出了这个图"),
+    ],
+    answer: 0,
+    why: B(
+      "At the start only A ≠ B is violated, and every change is useless: A or B to colour 1 clashes with C, to colour 2 with E or D, and recolouring C, D or E fixes nothing. So A ≠ B goes up to 2. Now moving A or B off colour 3 saves 2 and costs 1; the tie goes to A and colour 1. A = 1 now clashes with C (weight 1), and again no change helps: A to 2 clashes with E, A back to 3 clashes with B at weight 2, and C's other colours clash with B or D. So A ≠ C goes up to 2. Two more moves (A to 2, then E to 1) solve the graph.",
+      "开始时只有 A ≠ B 被违反，而且每个改动都没用：A 或 B 改成颜色 1 会与 C 冲突，改成颜色 2 会与 E 或 D 冲突，给 C、D 或 E 重新着色什么也修复不了。所以 A ≠ B 升到 2。现在把 A 或 B 从颜色 3 移开能省 2、多花 1；平局取 A 和颜色 1。A = 1 现在与 C 冲突（权重 1），而且又没有改动有帮助：A 改 2 与 E 冲突，A 改回 3 与权重为 2 的 B 冲突，C 的其他颜色与 B 或 D 冲突。所以 A ≠ C 升到 2。再走两步（A 改 2，然后 E 改 1）就解出了这个图。",
+    ),
+    whyNot: B(
+      "Breakout raises only the constraints violated at that moment, never all of them, and the second minimum violates A ≠ C, not A ≠ B, because A has moved. No single change solves the graph after the first raise: A = 1 clashes with C.",
+      "突围法只给当时被违反的约束加权，从不给全部约束加权；而第二个极小违反的是 A ≠ C 而不是 A ≠ B，因为 A 已经移动了。第一次加权后没有哪个单独改动能解出这个图：A = 1 与 C 冲突。",
+    ),
+    assumption: B("A change is made only if it lowers the weighted cost strictly; a change that leaves it equal counts as no improvement.", "只有严格降低加权代价的改动才会被采用；使代价不变的改动不算改进。"),
+    misconception: B("At a local minimum the search must jump somewhere at random. Breakout stays put and changes the cost function instead, so the same assignment stops being a minimum.", "在局部极小处搜索必须随机跳到别处。突围法留在原地，改为修改代价函数，使同一个赋值不再是极小。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

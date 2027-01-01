@@ -5996,3 +5996,28 @@ test("the Search lab gives token passing parking cells and counts stuck runs", a
   await table.getByRole("combobox", { name: /^obstacles in the parking table/ }).selectOption("2");
   await expect(table).toHaveAttribute("data-parking-table", "0.2:1/0,0,0,0 2/0,0,0,0 4/0,1,0,0 8/0,5,0,0 12/0,10,0,0 16/0,12,0,0 20/6,19,0,0");
 });
+
+test("the constraint lab's breakout method raises weights at local minima", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-breakout-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-breakout]");
+  await expect(ex).toHaveAttribute("data-breakout", "colour30|breakout|1|67,23,4|67:0,0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "breakout step shown" }).fill("29");
+    await ex.getByRole("slider", { name: "breakout step shown" }).fill("30");
+    await expect(ex).toHaveAttribute("data-breakout", "colour30|breakout|1|67,23,4|30:1,1", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^local search method/ }).selectOption("tabu");
+  await expect(ex).toHaveAttribute("data-breakout", "colour30|tabu|1|112,0,1|112:0,0");
+  await ex.getByRole("combobox", { name: /^local search method/ }).selectOption("hill");
+  await expect(ex).toHaveAttribute("data-breakout", "colour30|hill|1|-,0,1|10:5,5");
+  await ex.getByRole("combobox", { name: /^breakout problem/ }).selectOption("queens8");
+  await expect(ex).toHaveAttribute("data-breakout", "queens8|hill|1|-,0,1|4:2,2");
+  await ex.getByRole("combobox", { name: /^local search method/ }).selectOption("breakout");
+  await expect(ex).toHaveAttribute("data-breakout", "queens8|breakout|1|42,18,3|42:0,0");
+  await lab.getByRole("button", { name: "Breakout", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-breakout-table]")).toHaveAttribute("data-breakout-table", "queens8/4,30,30,30 queens16/1,30,30,30 colour30/2,23,30,30 colour60/0,1,17,30 colour100/0,0,1,25");
+});
