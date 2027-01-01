@@ -750,6 +750,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("More agents always get more work done. One extra agent can block the only passage and stop everything.", "智能体越多完成的工作就越多。多一个智能体就可能堵住唯一的通道，让一切停下来。"),
   },
   {
+    id: "search-41",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Token passing on an empty 3 × 3 grid. Agent 1 stands at (0, 0) with goal (0, 2); agent 2 stands at (0, 1) with goal (2, 1). At time 0 both are at the end of their (one-cell) paths, so both take the token in turn, agent 1 first, each planning a whole path with space-time A* around every path in the token and every path's end cell. What does the token hold after both have planned?",
+      "在空的 3 × 3 网格上运行令牌传递。智能体 1 站在 (0, 0)，目标 (0, 2)；智能体 2 站在 (0, 1)，目标 (2, 1)。时刻 0 两者都处在各自（只有一格的）路径终点，所以它们依次拿令牌，智能体 1 先，各自用时空 A* 绕开令牌里的每条路径和每条路径的终点格子，规划一条完整路径。两者都规划完后，令牌里存的是什么？",
+    ),
+    options: [
+      B("Agent 1: (0, 0) → (1, 0) → (1, 1) → (1, 2) → (0, 2); agent 2: (0, 1) → (1, 1) → (2, 1)", "智能体 1：(0, 0) → (1, 0) → (1, 1) → (1, 2) → (0, 2)；智能体 2：(0, 1) → (1, 1) → (2, 1)"),
+      B("Agent 1: (0, 0) → (0, 1) → (0, 2); agent 2: (0, 1) → (1, 1) → (2, 1)", "智能体 1：(0, 0) → (0, 1) → (0, 2)；智能体 2：(0, 1) → (1, 1) → (2, 1)"),
+      B("Agent 1: (0, 0) → (1, 0) → (1, 1) → (1, 2) → (0, 2); agent 2 waits one step at (0, 1), then goes down", "智能体 1：(0, 0) → (1, 0) → (1, 1) → (1, 2) → (0, 2)；智能体 2 在 (0, 1) 等一步再往下走"),
+      B("Agent 1 has no path and stays at (0, 0); agent 2: (0, 1) → (1, 1) → (2, 1)", "智能体 1 没有路径，留在 (0, 0)；智能体 2：(0, 1) → (1, 1) → (2, 1)"),
+    ],
+    answer: 0,
+    why: B(
+      "When agent 1 plans, the token holds agent 2's one-cell path, whose end (0, 1) is held for good, because agent 2 has not planned yet. So agent 1 must go around: (1, 0), (1, 1), (1, 2), then (0, 2), four steps. Agent 2 then plans around agent 1's path: stepping to (1, 1) at time 1 is fine (agent 1 is at (1, 0)), and at time 2 agent 2 moves on to (2, 1) while agent 1 moves into (1, 1), which is not a swap. So agent 2 goes straight down in two steps.",
+      "智能体 1 规划时，令牌里存着智能体 2 只有一格的路径，因为智能体 2 还没有规划，它的终点 (0, 1) 被永久占住。所以智能体 1 必须绕行：(1, 0)、(1, 1)、(1, 2)，然后 (0, 2)，共四步。接着智能体 2 绕开智能体 1 的路径规划：在时刻 1 走到 (1, 1) 没问题（智能体 1 在 (1, 0)），在时刻 2 智能体 2 走到 (2, 1)，同时智能体 1 走进 (1, 1)，这不是对换。所以智能体 2 用两步直接往下走。",
+    ),
+    whyNot: B(
+      "The two-step path through (0, 1) would in fact be collision-free, since agent 2 leaves at time 1, but agent 1 cannot know that: agent 2's plan is not in the token yet, and its current cell counts as held. Agent 1 is not left without a path, because the detour exists. Agent 2 does not need to wait, because no swap or shared cell occurs when it steps down at once.",
+      "经过 (0, 1) 的两步路径其实不会碰撞，因为智能体 2 在时刻 1 就离开了，但智能体 1 无从得知：智能体 2 的计划还不在令牌里，它当前的格子算作被占住。智能体 1 并非没有路径，因为绕行路径存在。智能体 2 不必等待，因为它立即往下走时既没有对换也没有共用格子。",
+    ),
+    assumption: B("An agent that has not planned yet holds its current cell for good, and agents plan one at a time in a fixed order.", "还没有规划的智能体永久占住它当前的格子，智能体按固定顺序逐个规划。"),
+    misconception: B("Planning whole paths one agent at a time gives the best joint plan. Each agent plans around the others' current promises, so it can take a detour that a joint plan would avoid.", "逐个智能体规划整条路径就能得到最好的联合计划。每个智能体都绕开别人当前的承诺来规划，所以可能走联合计划会避免的绕路。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

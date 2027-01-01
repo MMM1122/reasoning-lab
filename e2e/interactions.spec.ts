@@ -5948,3 +5948,25 @@ test("the Search lab runs lifelong pathfinding and compares throughput", async (
   await table.getByRole("combobox", { name: /^obstacles in the throughput table/ }).selectOption("0");
   await expect(table).toHaveAttribute("data-lifelong-table", "0|rotate:1/18.4+0,16.9+0,14.3+0 2/37.1+0,33.9+0,28.7+0 4/71.9+0,66.2+0,56.3+0 8/137.9+0,126.9+0,109.3+0 12/199.7+0,185.8+0,160.4+0 16/256.4+0,239.5+0,209.0+0 20/306.3+0,287.8+0,250.7+0");
 });
+
+test("the Search lab passes a token of whole paths and compares it with windowed planning", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-token-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-token]");
+  await expect(ex).toHaveAttribute("data-token", "0.3|8|1|18,1474,27|200:18,8");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "token passing time shown" }).fill("19");
+    await ex.getByRole("slider", { name: "token passing time shown" }).fill("20");
+    await expect(ex).toHaveAttribute("data-token", "0.3|8|1|18,1474,27|20:13,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles for token passing/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-token", "0|8|1|259,114,200|200:259,0");
+  await lab.getByRole("button", { name: "Clearly fewer, about two thirds as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-token-table]");
+  await expect(table).toHaveAttribute("data-token-table", "0:1/18.4,0,18.4 2/36.6,0,37.1 4/69.5,0,72.1 8/126.8,0,138.4 12/172.1,0,201.0 16/200.6,0,257.8 20/208.1,0,307.1");
+  await table.getByRole("combobox", { name: /^obstacles in the token table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-token-table", "0.3:1/17.5,0,17.5 2/29.1,3,33.8 4/41.8,7,54.9 8/49.5,10,80.1 12/32.8,15,90.9 16/12.0,20,88.5 20/6.4,20,74.3");
+});

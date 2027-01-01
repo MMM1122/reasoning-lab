@@ -21,6 +21,7 @@ import { cbs, conflicts as mapfConflicts, prioritized } from "@/lib/algorithms/m
 import { cbsTrace } from "@/lib/algorithms/cbsTree";
 import { focalPick } from "@/lib/algorithms/ecbs";
 import { fixedGoals, lifelong } from "@/lib/algorithms/lifelong";
+import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
@@ -1069,6 +1070,11 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-41: the token after two agents plan", () => {
+      const r = tokenPassing(fixedGoals(parseMap(["...", "...", "..."]), [0, 1], [[2, 0], [7, 1]]), 4);
+      expect(r.events.filter((e) => e.t === 0).map((e) => e.path)).toEqual([[0, 3, 4, 5, 2], [1, 4, 7]]);
+      expect(ans("search-41")).toBe(0);
     });
     it("search-40: one more agent stops a lifelong run", () => {
       const map = parseMap(["....", "#.##"]);

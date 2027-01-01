@@ -24,6 +24,7 @@ import { EcbsExplorer, EcbsLab, EcbsTable } from "@/labs/search/EcbsLab";
 import { WhcaExplorer, WhcaLab, WhcaTable } from "@/labs/search/WhcaLab";
 import { WhcaPriorityLab, WhcaPriorityTable } from "@/labs/search/WhcaPriorityLab";
 import { LifelongExplorer, LifelongLab, LifelongTable } from "@/labs/search/LifelongLab";
+import { TokenExplorer, TokenLab, TokenTable } from "@/labs/search/TokenLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -316,5 +317,16 @@ describe("lifelong pathfinding in Chinese mode", () => {
     expect(intro).toContain("终身");
     for (const props of [{ initialRotate: true, initialAgents: 4 }, { initialDensity: 0, initialWindow: 2 }]) expect(leftovers(visible(createElement(LifelongExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(LifelongTable, { initialRotate: true })), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("token passing in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Ma", "Li", "Kumar", "Koenig", "AAMAS", "A*", "W"]);
+    const intro = visible(createElement(TokenLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("令牌");
+    expect(leftovers(visible(createElement(TokenExplorer, { initialDensity: 0, initialAgents: 4 })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(TokenTable, { initialDensity: 3 })), keep)).toEqual([]);
   }, 120000);
 });
