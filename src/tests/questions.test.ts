@@ -3,6 +3,7 @@ import { lao } from "@/lib/algorithms/lao";
 import { gapShares } from "@/lib/algorithms/brtdp";
 import { infosetStep } from "@/lib/algorithms/cfr";
 import { srUpdate } from "@/lib/algorithms/successor";
+import { quiesce, winningCells } from "@/lib/algorithms/quiescence";
 import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
@@ -1029,6 +1030,11 @@ describe("question bank", () => {
       const st = infosetStep([0.6, 0.2], [0.1, 0.9]);
       expect(st.value).toBeCloseTo(0.3, 12);
       expect(Math.abs(st.nextStrategy[1] - ans("multi-agent-24"))).toBeLessThanOrEqual(0.005);
+    });
+    it("multi-agent-25: quiescence resolves a double threat at the depth limit", () => {
+      expect(openLines("XXO.OO..X").score).toBe(0);
+      expect(winningCells("XXO.OO..X", "O")).toEqual([3, 6]);
+      expect(quiesce("XXO.OO..X").value).toBe(ans("multi-agent-25"));
     });
     it("reinforcement-29: a LinUCB score", () => {
       const sc = linUcbScore(

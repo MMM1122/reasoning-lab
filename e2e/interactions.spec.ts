@@ -6442,3 +6442,27 @@ test("the RL lab's successor representation fixes only the cell next to its old 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-sr-table]")).toHaveAttribute("data-sr-table", "sr:11/1.03/0,0,0.03,1/1408.5/30 q:11/0/0,0,0,0/1652/28 model:11/4/1,1,1,1/0/30");
 });
+
+test("the Multi-Agent lab's quiescence search follows forced moves past the depth limit", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-qs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-qs]");
+  await expect(ex).toHaveAttribute("data-qs", "corner|4|2|4|2081|3841|1760");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("4");
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("3");
+    await expect(ex).toHaveAttribute("data-qs", "corner|3|4|1|401|621|220", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^quiescence position/ }).selectOption("fork");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("2");
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("1");
+    await expect(ex).toHaveAttribute("data-qs", "fork|1|2|1|7|33|26", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "It draws, and chooses an optimal move in every position", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-qs-table]")).toHaveAttribute("data-qs-table", /^1p:3986\/4\.6\/draw\/draw 1q:4453\/6\.6\/draw\/draw .* 3q:4516\/47\/draw\/X 4p:4483\/83\/draw\/X 4q:4520\/99\.1\/draw\/draw .*6q:4520\/286\.2\/draw\/draw$/);
+});

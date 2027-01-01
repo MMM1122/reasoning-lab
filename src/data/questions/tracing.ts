@@ -2412,6 +2412,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The strategy CFR plays next is the answer it has found. What converges to an equilibrium is the average of the strategies played; the one played next can keep swinging, as the lab's table shows for plain CFR.", "CFR 下一次要玩的策略就是它找到的答案。收敛到均衡的是所玩策略的平均；下一次要玩的策略可能一直摆动，实验的表格对普通 CFR 正显示了这一点。"),
   },
   {
+    id: "multi-agent-25",
+    module: "multi-agent",
+    kind: "numeric",
+    tags: ["calculation", "tracing"],
+    tolerance: 0.5,
+    prompt: B(
+      "A depth-limited search reaches its limit at this tic-tac-toe position, X to move (cells row by row): X X O / . O O / . . X. The open-lines evaluation (lines still open to X minus lines still open to O) scores it 2 − 2 = 0. What value does quiescence search return instead, from X's side, with a win worth 100?",
+      "深度受限搜索在这个井字棋局面到达限制，轮到 X（按行排列）：X X O / . O O / . . X。开放线评估（对 X 仍开放的线数减去对 O 仍开放的线数）给它打分 2 − 2 = 0。静态搜索会返回什么值（从 X 的角度，胜记 100）？",
+    ),
+    answer: -100,
+    why: B(
+      "The position is not quiet. X has no line to complete (the top row is blocked by O), but O has two: the middle row needs cell 3 and the diagonal 2–4–6 needs cell 6. Quiescence searches only X's blocks. After X takes 3, O completes the diagonal at 6; after X takes 6, O completes the row at 3. Both blocks lose, so the value is −100: O wins by force, whatever the open-lines score says.",
+      "这个局面不平静。X 没有可以连成的线（顶行被 O 挡住），但 O 有两条：中间一行差第 3 格，对角线 2–4–6 差第 6 格。静态搜索只搜索 X 的堵法。X 占 3 后，O 在 6 连成对角线；X 占 6 后，O 在 3 连成中间一行。两种堵法都输，所以价值是 −100：无论开放线得分怎么说，O 都必胜。",
+    ),
+    whyNot: B(
+      "0 is the evaluation quiescence refuses to trust here: it counts open lines, not how close they are to completion. +100 would need X to have a line to complete. −1 or other small numbers come from evaluating after one block, but the position after a block is not quiet either, since O can win at once.",
+      "0 正是静态搜索在这里拒绝相信的评估：它数开放线，而不看它们离连成有多近。+100 需要 X 有可以连成的线。−1 之类的小数来自堵一次之后就评估，但堵之后的局面也不平静，因为 O 可以立刻赢。",
+    ),
+    assumption: B("A position is quiet when neither player can complete a line on the next move; until then only the forcing moves (a win, or a block when the opponent threatens one) are searched.", "当双方都不能在下一步连成一条线时，局面才算平静；在此之前只搜索强制着法（胜着，或对手威胁时的堵法）。"),
+    misconception: B("Searching deeper everywhere is the only cure for the horizon effect. Quiescence searches deeper only where the position is unstable, which here costs a few extra positions, not a whole extra ply.", "治疗地平线效应的唯一办法是处处搜索更深。静态搜索只在局面不稳定的地方搜得更深，这里只多花几个局面，而不是整整多一层。"),
+  },
+  {
     id: "logic-14",
     module: "logic",
     kind: "mcq",

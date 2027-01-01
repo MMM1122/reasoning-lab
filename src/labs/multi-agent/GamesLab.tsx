@@ -23,6 +23,7 @@ import { MinimaxQLab } from "./MinimaxQLab";
 import { Expectimax } from "./Expectimax";
 import { MctsLab } from "./MctsLab";
 import { DepthLimitedLab } from "./DepthLimitedLab";
+import { QuiescenceLab } from "./QuiescenceLab";
 import { MoveOrderLab } from "./MoveOrderLab";
 import { SimControls, buttonClass, btnActive, selectClass } from "@/components/simulation/Controls";
 import { Metric, Panel, Slider } from "@/components/simulation/StatePanel";
@@ -413,6 +414,7 @@ export function GamesTabs() {
           <div className="space-y-6">
             <GameTreeLab />
             <DepthLimitedLab />
+            <QuiescenceLab />
             <MoveOrderLab />
             <Expectimax />
             <MctsLab />

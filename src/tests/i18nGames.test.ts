@@ -22,6 +22,7 @@ import { VcgExplorer, VcgLab, VcgTable } from "@/labs/multi-agent/VcgLab";
 import { PursuitExplorer, StochasticGameLab, StochasticGameTable } from "@/labs/multi-agent/StochasticGameLab";
 import { MinimaxQExplorer, MinimaxQLab, MinimaxQTable } from "@/labs/multi-agent/MinimaxQLab";
 import { CfrExplorer, CfrLab, CfrTable } from "@/labs/multi-agent/CfrLab";
+import { QuiescenceExplorer, QuiescenceLab, QuiescenceTable } from "@/labs/multi-agent/QuiescenceLab";
 import { COOP_KEYS } from "@/lib/algorithms/shapley";
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
 
@@ -250,5 +251,16 @@ describe("counterfactual regret minimization in Chinese mode", () => {
     for (const initialAlgo of ["cfr", "rmplus", "cfrplus"] as const) expect(leftovers(visible(createElement(CfrExplorer, { initialAlgo })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(CfrExplorer, { initialIndex: 0 })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(CfrTable)), keep)).toEqual([]);
+  }, 60000);
+});
+
+describe("quiescence search in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["Shannon", "Programming", "a", "computer", "for", "playing", "chess", "Philosophical", "Magazine", "X", "O"]);
+    const intro = visible(createElement(QuiescenceLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("静态搜索（quiescence search）");
+    for (const initial of ["corner", "fork", "block", "empty"] as const) expect(leftovers(visible(createElement(QuiescenceExplorer, { initial, initialDepth: 3 })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(QuiescenceTable)), keep)).toEqual([]);
   }, 60000);
 });
