@@ -27,6 +27,7 @@ import { CbsLab } from "./CbsLab";
 import { EcbsLab } from "./EcbsLab";
 import { WhcaLab } from "./WhcaLab";
 import { WhcaPriorityLab } from "./WhcaPriorityLab";
+import { LifelongLab } from "./LifelongLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -224,6 +225,7 @@ export function SearchPage() {
         <EcbsLab />
         <WhcaLab />
         <WhcaPriorityLab />
+        <LifelongLab />
         <EightPuzzle />
         <LinearConflictLab />
         <RbfsLab />

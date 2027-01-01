@@ -23,6 +23,7 @@ import { CbsChoiceTable, CbsExplorer, CbsLab } from "@/labs/search/CbsLab";
 import { EcbsExplorer, EcbsLab, EcbsTable } from "@/labs/search/EcbsLab";
 import { WhcaExplorer, WhcaLab, WhcaTable } from "@/labs/search/WhcaLab";
 import { WhcaPriorityLab, WhcaPriorityTable } from "@/labs/search/WhcaPriorityLab";
+import { LifelongExplorer, LifelongLab, LifelongTable } from "@/labs/search/LifelongLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -304,5 +305,16 @@ describe("rotating priorities in Chinese mode", () => {
     expect(intro).toContain("轮换优先级");
     for (const props of [{ initialRotate: true }, { initialYield: true }, { initialRotate: true, initialYield: true, initialWindow: 2 }]) expect(leftovers(visible(createElement(WhcaExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(WhcaPriorityTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("lifelong pathfinding in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Li", "AAAI", "W", "R", "k", "max"]);
+    const intro = visible(createElement(LifelongLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("终身");
+    for (const props of [{ initialRotate: true, initialAgents: 4 }, { initialDensity: 0, initialWindow: 2 }]) expect(leftovers(visible(createElement(LifelongExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(LifelongTable, { initialRotate: true })), keep)).toEqual([]);
   }, 120000);
 });

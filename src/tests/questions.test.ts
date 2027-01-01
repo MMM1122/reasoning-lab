@@ -20,6 +20,7 @@ import { findEntrances } from "@/lib/algorithms/hpa";
 import { cbs, conflicts as mapfConflicts, prioritized } from "@/lib/algorithms/mapf";
 import { cbsTrace } from "@/lib/algorithms/cbsTree";
 import { focalPick } from "@/lib/algorithms/ecbs";
+import { fixedGoals, lifelong } from "@/lib/algorithms/lifelong";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
@@ -1068,6 +1069,13 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-40: one more agent stops a lifelong run", () => {
+      const map = parseMap(["....", "#.##"]);
+      expect(lifelong(fixedGoals(map, [0], [[5, 1]]), 2, 20).delivered).toBe(19);
+      const both = lifelong(fixedGoals(map, [0, 5], [[5, 1], [0, 5]]), 2, 20);
+      expect([both.delivered, both.stopped, both.rounds[0].attempts]).toEqual([0, 0, 2]);
+      expect(ans("search-40")).toBe(0);
     });
     it("search-39: rotating priorities in the corridor", () => {
       const r = whca({ map: parseMap([".....", "#.###"]), starts: [0, 1], goals: [3, 2] }, 2, 100, { rotate: true });

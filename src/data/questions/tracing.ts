@@ -723,6 +723,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Taking turns guarantees progress. Rotation can turn a permanent blockage into a livelock, where agents keep moving without getting anywhere.", "轮流就能保证进展。轮换可能把永久阻塞变成活锁：智能体一直在动，却哪儿也到不了。"),
   },
   {
+    id: "search-40",
+    module: "search",
+    kind: "mcq",
+    tags: ["failure", "counterexample"],
+    prompt: B(
+      "A 2 × 4 map: the top row free, and in the bottom row only (1, 1). Agent 1 starts at (0, 0) and cycles between the goals (1, 1) and (0, 1); with a window of 2 steps re-planned every step, on its own it reaches 19 goals in 20 steps. Agent 2 is added at (1, 1), cycling between the goals (0, 0) and (1, 1), and agent 1 plans first. A boxed-in agent moves to the front and the round is planned again; if that goes round in a circle, the run stops. How many goals do the two agents reach in 20 steps?",
+      "一张 2 × 4 的地图：上面一行空闲，下面一行只有 (1, 1)。智能体 1 从 (0, 0) 出发，在目标 (1, 1) 和 (0, 1) 之间循环；窗口为 2 步、每步重新规划时，它单独在 20 步内到达 19 个目标。现在在 (1, 1) 加入智能体 2，它在目标 (0, 0) 和 (1, 1) 之间循环，智能体 1 先规划。被困住的智能体移到最前面，这一轮重新规划；如果这样兜了一圈，运行停止。两个智能体在 20 步内一共到达多少个目标？",
+    ),
+    options: [
+      B("0: the run stops at time 0, because each agent's best window boxes the other in, whichever plans first", "0：运行在时刻 0 停止，因为不论谁先规划，每个智能体的最佳窗口都会把另一个困住"),
+      B("About 19: agent 2 waits in the pocket while agent 1 carries on", "大约 19：智能体 2 在凹处等待，智能体 1 照常工作"),
+      B("About 38: each agent reaches a goal almost every step", "大约 38：每个智能体几乎每步都到达一个目标"),
+      B("About 10: the agents take turns through the corridor", "大约 10：两个智能体轮流通过走廊"),
+    ],
+    answer: 0,
+    why: B(
+      "Agent 1 plans first: its best window is (0, 0) → (0, 1) → (1, 1), reaching its goal at time 2. Agent 2 is then boxed in: it cannot stay in the pocket at time 2, cannot step to (0, 1) at time 1, and stepping there at time 2 would swap places with agent 1. Agent 2 moves to the front and plans (1, 1) → (0, 1) → (0, 0), its own best window; now agent 1, at the dead end (0, 0), cannot stay there at time 2 and cannot step to (0, 1) without a swap, so it is boxed in too. Both agents have been moved to the front, so the run stops with no goal reached.",
+      "智能体 1 先规划：它的最佳窗口是 (0, 0) → (0, 1) → (1, 1)，在时刻 2 到达目标。于是智能体 2 被困住：它不能在时刻 2 留在凹处，不能在时刻 1 走到 (0, 1)，而在时刻 2 走到那里会与智能体 1 对换位置。智能体 2 移到最前面，规划 (1, 1) → (0, 1) → (0, 0)，这是它自己的最佳窗口；现在处在死角 (0, 0) 的智能体 1 不能在时刻 2 留在原地，也不能不对换就走到 (0, 1)，所以它也被困住了。两个智能体都已被移到最前面，运行停止，一个目标也没有到达。",
+    ),
+    whyNot: B(
+      "Agent 2 cannot wait in the pocket, because agent 1's window enters it, and the pocket's only exit is the cell agent 1 passes through; so 19, 38 and 10 are all too many. A joint plan exists in which agent 2 steps out to (0, 1) and on to (0, 2) while agent 1 waits one step, but neither agent's own best window does that.",
+      "智能体 2 不能在凹处等待，因为智能体 1 的窗口要进入凹处，而凹处唯一的出口正是智能体 1 经过的格子；所以 19、38 和 10 都太多了。存在一个联合计划：智能体 2 先走到 (0, 1) 再到 (0, 2)，同时智能体 1 等一步，但两个智能体各自的最佳窗口都不会这样走。",
+    ),
+    assumption: B("Each agent plans the best window for itself, avoiding only the reservations of the agents that planned before it.", "每个智能体为自己规划最佳窗口，只避开在它之前规划的智能体的预约。"),
+    misconception: B("More agents always get more work done. One extra agent can block the only passage and stop everything.", "智能体越多完成的工作就越多。多一个智能体就可能堵住唯一的通道，让一切停下来。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

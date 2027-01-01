@@ -5920,3 +5920,31 @@ test("the Search lab rotates priorities and lets resting agents yield", async ({
   await table.getByRole("combobox", { name: /^window in the priority table/ }).selectOption("8");
   await expect(table).toHaveAttribute("data-whca-priority-table", "0.3|8:2/0+2,0+0,0+0,0+0 4/1+5,1+0,1+0,1+0 6/3+15,9+2,7+1,6+1 8/5+32,20+4,15+2,16+2");
 });
+
+test("the Search lab runs lifelong pathfinding and compares throughput", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-lifelong-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lifelong]");
+  await expect(ex).toHaveAttribute("data-lifelong", "0.3|16|2|4|fixed|202,108|108:202,108,16");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "lifelong time shown" }).fill("49");
+    await ex.getByRole("slider", { name: "lifelong time shown" }).fill("50");
+    await expect(ex).toHaveAttribute("data-lifelong", "0.3|16|2|4|fixed|202,108|50:90,50,2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^lifelong priority order/ }).selectOption("rotate");
+  await expect(ex).toHaveAttribute("data-lifelong", "0.3|16|2|4|rotate|159,94|94:159,94,16");
+  await ex.getByRole("combobox", { name: /^agents for lifelong planning/ }).selectOption("20");
+  await expect(ex).toHaveAttribute("data-lifelong", "0.3|20|2|4|rotate|79,40|40:79,40,20");
+  await ex.getByRole("combobox", { name: /^obstacles for lifelong planning/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-lifelong", "0|20|2|4|rotate|556,-|200:556,198,1");
+  await lab.getByRole("button", { name: "It levels off from 12 to 16 and falls at 20, where most runs stop early", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-lifelong-table]");
+  await expect(table).toHaveAttribute("data-lifelong-table", "0.3|fixed:1/17.5+0,15.9+0,13.6+0 2/33.8+0,30.6+0,26.2+0 4/52.6+2,54.9+0,46.8+1 8/71.5+4,79.4+3,75.5+2 12/77.6+7,85.3+5,87.7+5 16/70.3+13,85.6+10,88.5+8 20/64.4+14,74.3+13,70.9+13");
+  await table.getByRole("combobox", { name: /^priorities in the throughput table/ }).selectOption("rotate");
+  await expect(table).toHaveAttribute("data-lifelong-table", "0.3|rotate:1/17.5+0,15.9+0,13.6+0 2/15.3+0,28.7+0,26.4+0 4/50.3+0,53.3+1,48.5+0 8/73.5+9,80.1+5,75.2+2 12/84.3+11,90.9+7,89.8+6 16/66.4+15,84.7+12,86.4+10 20/65.0+14,72.6+13,71.7+12");
+  await table.getByRole("combobox", { name: /^obstacles in the throughput table/ }).selectOption("0");
+  await expect(table).toHaveAttribute("data-lifelong-table", "0|rotate:1/18.4+0,16.9+0,14.3+0 2/37.1+0,33.9+0,28.7+0 4/71.9+0,66.2+0,56.3+0 8/137.9+0,126.9+0,109.3+0 12/199.7+0,185.8+0,160.4+0 16/256.4+0,239.5+0,209.0+0 20/306.3+0,287.8+0,250.7+0");
+});
