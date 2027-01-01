@@ -4127,6 +4127,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A distributed algorithm moves one agent at a time, the globally best one. No agent sees the whole graph; each compares itself only with its neighbours, so several agents far apart can move at once.", "分布式算法一次只动一个智能体，即全局最好的那个。没有哪个智能体能看到整个图；每个只和邻居比较，所以相距较远的几个智能体可以同时动。"),
   },
   {
+    id: "constraints-24",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Asynchronous backtracking with three agents in priority order A, B, C, two colours 1 and 2, and constraints A ≠ C and B ≠ C (A and B share no constraint). They start with A = 1, B = 2, C = 1, and A and B send their values to C. An agent with no acceptable value sends its whole agent view as a nogood to the lowest-priority agent in it. What is the first nogood message?",
+      "异步回溯，三个智能体按优先级 A、B、C 排序，两种颜色 1 和 2，约束为 A ≠ C 和 B ≠ C（A 和 B 之间没有约束）。起点为 A = 1，B = 2，C = 1，A 和 B 把自己的值发给 C。没有可接受值的智能体把整个智能体视图作为无解组合（nogood）发给其中优先级最低的智能体。第一条无解组合消息是什么？",
+    ),
+    options: [
+      B("C sends {A = 1, B = 2} to B", "C 把 {A = 1, B = 2} 发给 B"),
+      B("C sends {A = 1, B = 2} to A, the highest-priority agent", "C 把 {A = 1, B = 2} 发给 A，即优先级最高的智能体"),
+      B("C sends {B = 2} to B, because B is the agent that must change", "C 把 {B = 2} 发给 B，因为 B 是必须改值的智能体"),
+      B("B sends {A = 1} to A, because B cannot see C's problem", "B 把 {A = 1} 发给 A，因为 B 看不到 C 的问题"),
+    ],
+    answer: 0,
+    why: B(
+      "C hears A = 1 and B = 2. Colour 1 clashes with A and colour 2 with B, so C has no acceptable value and sends its view {A = 1, B = 2} to B, the lower-priority agent in it. C then drops B from its view and, seeing only A = 1, takes colour 2. B stores the nogood; since it is not linked to A, it asks A for a link and adds A = 1 to its view, so its own colour 2 now completes the nogood and it switches to colour 1. C hears B = 1, keeps colour 2, and the run falls quiet with A = 1, B = 1, C = 2.",
+      "C 听到 A = 1 和 B = 2。颜色 1 与 A 冲突，颜色 2 与 B 冲突，所以 C 没有可接受的值，它把视图 {A = 1, B = 2} 发给其中优先级较低的 B。然后 C 把 B 从视图中去掉，只看到 A = 1，于是取颜色 2。B 存下这个无解组合；由于它和 A 没有连接，它向 A 请求连接，并把 A = 1 加入视图，这样它自己的颜色 2 就凑齐了这个无解组合，它改为颜色 1。C 听到 B = 1，保持颜色 2，运行在 A = 1、B = 1、C = 2 时静止。",
+    ),
+    whyNot: B(
+      "A nogood goes to the lowest-priority agent in it, not the highest, so that the agent nearest the clash changes first and A's value, which others may rely on, stays put. With whole-view nogoods C sends both assignments, not just B's: B = 2 alone is fine when A = 2. B never sees a conflict of its own; it learns of one only through C's nogood.",
+      "无解组合发给其中优先级最低的智能体，而不是最高的，这样离冲突最近的智能体先改值，而别人可能依赖的 A 的值保持不变。用整个视图作无解组合时，C 发送两个取值，而不只是 B 的：当 A = 2 时，单独的 B = 2 并没有问题。B 自己从不遇到冲突；它只是通过 C 的无解组合才得知冲突。",
+    ),
+    assumption: B("Priorities are fixed and messages between two agents arrive in the order they were sent.", "优先级固定，两个智能体之间的消息按发送顺序到达。"),
+    misconception: B("Without a central controller, agents cannot backtrack. The nogood message is the backtrack: it carries exactly the information the higher-priority agent needs, and stored nogoods become new constraints.", "没有中央控制器，智能体就无法回溯。无解组合消息本身就是回溯：它恰好携带高优先级智能体需要的信息，而存储下来的无解组合成为新的约束。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

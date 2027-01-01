@@ -6040,3 +6040,24 @@ test("the constraint lab's distributed breakout moves agents that beat their nei
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-db-table]")).toHaveAttribute("data-db-table", "queens8/30,15/30,15 queens16/30,23/30,23 colour30/30,22/30,37 colour60/30,96/30,172 colour100/23,192/25,366");
 });
+
+test("the constraint lab's asynchronous backtracking proves a graph has no colouring", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-abt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-abt]");
+  await expect(ex).toHaveAttribute("data-abt", "random10|resolvent|1|no solution,52,413|52:0,0,0/68/4");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "cycle shown" }).fill("2");
+    await ex.getByRole("slider", { name: "cycle shown" }).fill("3");
+    await expect(ex).toHaveAttribute("data-abt", "random10|resolvent|1|no solution,52,413|3:6,0,2/3/2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^nogood contents/ }).selectOption("view");
+  await expect(ex).toHaveAttribute("data-abt", "random10|view|1|no solution,68,530|68:0,0,0/91/2");
+  await ex.getByRole("combobox", { name: /^backtracking problem/ }).selectOption("planted10");
+  await expect(ex).toHaveAttribute("data-abt", "planted10|view|1|solved,17,192|17:0,0,0/29/0");
+  await lab.getByRole("button", { name: "Fewer than a fifth as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-abt-table]")).toHaveAttribute("data-abt-table", "planted10/30/0,0,0 planted15/30/0,0,0 planted20/30/0,0,0 random10/0/30,30,30 random15/3/27,27,27 random20/2/28,28,28");
+});

@@ -23,6 +23,7 @@ import { focalPick } from "@/lib/algorithms/ecbs";
 import { fixedGoals, lifelong } from "@/lib/algorithms/lifelong";
 import { colouringCsp, localCsp } from "@/lib/algorithms/breakout";
 import { distributedBreakout } from "@/lib/algorithms/distributedBreakout";
+import { abt } from "@/lib/algorithms/abt";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1293,6 +1294,14 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("constraints-24: the first nogood message", () => {
+      const r = abt(colouringCsp("q", 3, 2, [[0, 2], [1, 2]]), [0, 1, 0], "view", 50);
+      const first = r.cycles.flatMap((c) => c.sent).find((m) => m.kind === "nogood")!;
+      expect([first.from, first.to, first.nogood]).toEqual([2, 1, [[0, 0], [1, 1]]]);
+      expect(r.outcome).toBe("solved");
+      expect(r.cycles[r.cycles.length - 1].values).toEqual([0, 0, 1]);
+      expect(ans("constraints-24")).toBe(0);
     });
     it("constraints-23: distributed breakout's first round", () => {
       const csp = colouringCsp("q", 6, 3, [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4], [3, 5], [4, 5]]);

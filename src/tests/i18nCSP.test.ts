@@ -8,6 +8,7 @@ import { CspElimLab, ElimCspTable, ElimExplorer } from "@/labs/constraints/CspEl
 import { TabuExplorer, TabuLab, TabuTable } from "@/labs/constraints/TabuLab";
 import { BreakoutExplorer, BreakoutLab, BreakoutTable } from "@/labs/constraints/BreakoutLab";
 import { DbExplorer, DbTable, DistributedBreakoutLab } from "@/labs/constraints/DistributedBreakoutLab";
+import { AbtExplorer, AbtLab, AbtTable } from "@/labs/constraints/AbtLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -253,5 +254,16 @@ describe("distributed breakout in Chinese mode", () => {
     expect(intro).toContain("分布式突围法");
     for (const props of [{}, { initialProblem: "colour60", initialSeed: 3 }]) expect(leftovers(visible(createElement(DbExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(DbTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("asynchronous backtracking in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Yokoo", "Durfee", "Ishida", "Kuwabara", "The", "distributed", "constraint", "satisfaction", "problem", "formalization", "and", "algorithms", "IEEE", "Transactions", "on", "Knowledge", "Data", "Engineering", "ok", "nogood"]);
+    const intro = visible(createElement(AbtLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("异步回溯");
+    for (const props of [{}, { initialProblem: "planted15", initialKind: "view" as const, initialSeed: 2 }, { initialProblem: "planted10" }]) expect(leftovers(visible(createElement(AbtExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AbtTable)), keep)).toEqual([]);
   }, 120000);
 });
