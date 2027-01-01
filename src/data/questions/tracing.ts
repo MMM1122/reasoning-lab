@@ -620,6 +620,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("If prioritized planning fails, the instance has no solution. It is incomplete: the order matters, and some instances are solvable in no fixed order at all yet still have a solution.", "如果优先级规划失败，实例就无解。它是不完备的：顺序很重要，有些实例在任何固定顺序下都解不出来，却仍然有解。"),
   },
   {
+    id: "search-36",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "The same 2 × 4 grid: the top row free, and in the bottom row only (1, 1). Agent 1 goes from (0, 0) to (0, 1), agent 2 from (0, 2) to (1, 1). Conflict-based search plans each alone: agent 1 takes 1 step, agent 2 takes 2 steps through (0, 1), so the root costs 3 and both agents are at (0, 1) at time 1. The root splits on that conflict. What are its two children?",
+      "同样的 2 × 4 网格：上面一行空闲，下面一行只有 (1, 1)。智能体 1 从 (0, 0) 到 (0, 1)，智能体 2 从 (0, 2) 到 (1, 1)。基于冲突的搜索先单独规划每个智能体：智能体 1 走 1 步，智能体 2 经过 (0, 1) 走 2 步，所以根节点代价为 3，两个智能体在时刻 1 都在 (0, 1)。根节点在这个冲突上分支。它的两个子节点是什么？",
+    ),
+    options: [
+      B("Both cost 4; only the one that keeps agent 1 out of (0, 1) at time 1 is conflict-free", "两个都代价 4；只有禁止智能体 1 在时刻 1 位于 (0, 1) 的那个无冲突"),
+      B("Both cost 4 and both are conflict-free", "两个都代价 4，而且都无冲突"),
+      B("Only one child exists: agent 1 cannot be constrained at its own goal", "只有一个子节点：智能体 1 不能在自己的目标处受约束"),
+      B("Both cost 3: each constrained agent just takes another shortest path", "两个都代价 3：每个受约束的智能体只是换一条最短路径"),
+    ],
+    answer: 0,
+    why: B(
+      "Keeping agent 1 out of (0, 1) at time 1 makes it wait: (0, 0), (0, 0), (0, 1), cost 2, total 4, and agent 2 passes (0, 1) at time 1 while agent 1 is still at (0, 0), so no conflict is left. Keeping agent 2 out of (0, 1) at time 1 makes it wait at (0, 2): cost 3, total 4; but agent 1 now sits on (0, 1) from time 1 for good, and agent 2 enters it at time 2, a new conflict. Both children cost more than the root, so this is a cardinal conflict.",
+      "禁止智能体 1 在时刻 1 位于 (0, 1) 会让它等待：(0, 0)、(0, 0)、(0, 1)，代价 2，总和 4；智能体 2 在时刻 1 经过 (0, 1) 时智能体 1 还在 (0, 0)，所以不再有冲突。禁止智能体 2 在时刻 1 位于 (0, 1) 会让它在 (0, 2) 等待：代价 3，总和 4；但智能体 1 从时刻 1 起就永远停在 (0, 1)，智能体 2 在时刻 2 进入那里，产生新的冲突。两个子节点的代价都高于根节点，所以这是一个关键冲突（cardinal conflict）。",
+    ),
+    whyNot: B(
+      "The second child still collides, because a constraint only forbids one cell at one time, and agent 1 stays on its goal. A vertex constraint on a goal is allowed: it only means the agent may not be there at that time, so it must arrive later. Neither agent has another shortest path: agent 1's only 1-step path and agent 2's only 2-step path both use (0, 1) at time 1.",
+      "第二个子节点仍然有碰撞，因为一个约束只禁止一个格子在一个时刻，而智能体 1 停在它的目标上。在目标上加顶点约束是允许的：它只表示该智能体在那个时刻不能在那里，所以它必须晚些到达。两个智能体都没有别的最短路径：智能体 1 唯一的 1 步路径和智能体 2 唯一的 2 步路径都在时刻 1 用到 (0, 1)。",
+    ),
+    assumption: B("Each child adds one constraint for one of the two agents and replans only that agent; agents stay on their goals after arriving.", "每个子节点只为两个智能体之一加一条约束，并且只为该智能体重新规划；智能体到达后停在目标上。"),
+    misconception: B("A child that resolves its conflict is conflict-free. Replanning one agent can create new conflicts, which later nodes must split again.", "解决了冲突的子节点就无冲突。重新规划一个智能体可能产生新的冲突，后面的节点还要再分支。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

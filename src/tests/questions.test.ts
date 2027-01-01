@@ -17,7 +17,8 @@ import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
 import { biAstar } from "@/lib/algorithms/biAstar";
 import { anyAngleCase } from "@/lib/algorithms/anyAngle";
 import { findEntrances } from "@/lib/algorithms/hpa";
-import { cbs, prioritized } from "@/lib/algorithms/mapf";
+import { cbs, conflicts as mapfConflicts, prioritized } from "@/lib/algorithms/mapf";
+import { cbsTrace } from "@/lib/algorithms/cbsTree";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
@@ -1065,6 +1066,17 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-36: the two children of a cardinal conflict", () => {
+      const tr = cbsTrace({ map: parseMap(["S..G", "#.##"]), starts: [0, 2], goals: [1, 5] });
+      const [root, c1, c2] = tr.nodes;
+      expect(root.cost).toBe(3);
+      expect([c1.cost, c2.cost]).toEqual([4, 4]);
+      expect(c1.paths[0]).toEqual([0, 0, 1]);
+      expect(mapfConflicts(c1.paths)).toHaveLength(0);
+      expect(mapfConflicts(c2.paths)).toHaveLength(1);
+      expect(root.splitClass).toBe("cardinal");
+      expect(ans("search-36")).toBe(0);
     });
     it("search-35: prioritized planning depends on the order", () => {
       const map = parseMap(["S..G", "#.##"]);

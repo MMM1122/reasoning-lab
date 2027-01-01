@@ -29,7 +29,7 @@ export const MAPF_RECORDED: MapfRow[] = [
 type Method = "independent" | "prioritized" | "cbs";
 const CELL = 28;
 
-function AgentsView({ inst, paths, t, clash, label }: { inst: MapfInstance; paths: number[][] | null; t: number; clash: Set<number>; label: string }) {
+export function AgentsView({ inst, paths, t, clash, label }: { inst: MapfInstance; paths: number[][] | null; t: number; clash: Set<number>; label: string }) {
   const { map } = inst;
   const cx = (i: number) => ((i % map.w) + 0.5) * CELL;
   const cy = (i: number) => (Math.floor(i / map.w) + 0.5) * CELL;

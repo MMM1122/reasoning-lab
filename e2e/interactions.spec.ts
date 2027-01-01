@@ -5794,3 +5794,35 @@ test("the Search lab plans several agents without collisions", async ({ page }) 
   await table.getByRole("combobox", { name: /^obstacles in the agent table/ }).selectOption("3");
   await expect(table).toHaveAttribute("data-mapf-table", "0.3:2/50/0/40/2/3 4/50/0/8/6/14 6/41/9/1/9/24 8/16/34/1/7/7");
 });
+
+test("the Search lab steps through conflict-based search's constraint tree", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-cbs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cbs]");
+  await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|first|8,15,28|1:0,26,2,non");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("2");
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("3");
+    await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|first|8,15,28|4:4,27,1,cardinal", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^conflict to split on/ }).selectOption("cardinal");
+  await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|cardinal|5,9,28|1:0,26,2,cardinal");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("3");
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("4");
+    await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|cardinal|5,9,28|5:7,28,0,-", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "tree instance" }).fill("3");
+    await ex.getByRole("slider", { name: "tree instance" }).fill("4");
+    await expect(ex).toHaveAttribute("data-cbs", "0.2|4|5|cardinal|3,5,25|1:0,25,2,semi", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About a sixth", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-cbs-table]");
+  await expect(table).toHaveAttribute("data-cbs-table", "0.2:2/50/50/1.2/1.2/0 4/50/50/19.4/9.2/1 6/47/50/99.3/15.4/2 8/40/45/250.3/38.7/1");
+  await table.getByRole("combobox", { name: /^obstacles in the tree table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-cbs-table", "0.3:2/50/50/1.6/1.6/0 4/50/50/82.6/29.2/1 6/41/45/459.9/99.8/1 8/16/27/447.8/151.2/0");
+});
