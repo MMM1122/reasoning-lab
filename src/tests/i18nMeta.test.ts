@@ -12,6 +12,9 @@ import { GLOSSARY, PracticeLinkView, ReviewMissedView, StudyPage, studyDecisions
 import { StudySummaryPage, studySummary, summaryMarkdown } from "@/labs/meta-reasoning/StudySummary";
 import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQuestions, sectionScore, missedStudyQuestions } from "@/data/questions/sources";
 import { QUESTIONS } from "@/data/questions/bank";
+import { VocExplorer, VocLab, VocTable } from "@/labs/meta-reasoning/VocLab";
+import { SelectComputationLab, SelectExplorer, SelectTable } from "@/labs/meta-reasoning/SelectComputationLab";
+import { AnytimeMonitorLab, MonitorExplorer, MonitorTable } from "@/labs/meta-reasoning/AnytimeMonitorLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -922,4 +925,35 @@ describe("the meta lab's replication in Chinese mode", () => {
     expect(text).toContain("运行保存的复现");
     expect(leftovers(text, ALLOWED)).toEqual([]);
   });
+});
+
+describe("the value-of-computation lab in Chinese mode", () => {
+  it("the lab, the explorer at a stopped and a running step, and the table leave no English outside the kept terms", () => {
+    const keep = new Set([...ALLOWED, "Russell", "Wefald", "Principles", "of", "metareasoning", "Artificial", "Intelligence", "rational", "myopic", "value", "computation", "look-ahead"]);
+    for (const el of [createElement(VocLab), createElement(VocExplorer), createElement(VocExplorer, { initialPolicy: "fixed12", initialSigma: 1, initialCost: 0.1 }), createElement(VocTable)]) {
+      const text = visible(el);
+      expect(leftovers(text, keep)).toEqual([]);
+    }
+    expect(visible(createElement(VocTable))).toContain("前瞻（look-ahead）");
+  });
+});
+
+describe("the selecting-computations lab in Chinese mode", () => {
+  it("the lab, the explorer for each rule, and the tables leave no English outside the kept terms", () => {
+    const keep = new Set([...ALLOWED, "Hay", "Russell", "Tolpin", "Shimony", "Selecting", "Computations", "Theory", "and", "Applications", "UAI", "bandit", "simple", "regret", "cumulative", "uniform", "myopic", "look-ahead", "UCB1", "UCB", "Uniform", "ln"]);
+    for (const el of [createElement(SelectComputationLab), createElement(SelectExplorer), createElement(SelectExplorer, { initialRule: "ucb1", initialArms: 3, initialBudget: 100 }), createElement(SelectExplorer, { initialRule: "myopic" }), createElement(SelectExplorer, { initialRule: "uniform" }), createElement(SelectTable)]) {
+      expect(leftovers(visible(el), keep)).toEqual([]);
+    }
+    expect(visible(createElement(SelectTable))).toContain("简单遗憾");
+  });
+});
+
+describe("the anytime-monitoring lab in Chinese mode", () => {
+  it("the lab, the trained explorer for each state, and the tables leave no English outside the kept terms", () => {
+    const keep = new Set([...ALLOWED, "Hansen", "Zilberstein", "Monitoring", "and", "control", "of", "anytime", "algorithms", "A", "dynamic", "programming", "approach", "Artificial", "Intelligence", "algorithm", "performance", "profile", "minimum", "spanning", "tree", "opt", "MST", "Markov"]);
+    for (const el of [createElement(AnytimeMonitorLab), createElement(MonitorExplorer, { initialTrained: true }), createElement(MonitorExplorer, { initialTrained: true, initialState: "length", initialCost: 0.03 }), createElement(MonitorExplorer, { initialTrained: true, initialState: "ratio", initialRun: 5 }), createElement(MonitorTable)]) {
+      expect(leftovers(visible(el), keep)).toEqual([]);
+    }
+    expect(visible(createElement(MonitorTable))).toContain("事后最优");
+  }, 60000);
 });

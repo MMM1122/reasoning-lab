@@ -13,6 +13,25 @@ import { runSearch, euclidHeuristic, iddfsGenerated, bfsGenerated } from "@/lib/
 import { FrontierGrowth } from "./FrontierGrowth";
 import { WeightedAstar } from "./WeightedAstar";
 import { BeamSearch } from "./BeamSearch";
+import { JpsLab } from "./JpsLab";
+import { AraLab } from "./AraLab";
+import { LpaLab } from "./LpaLab";
+import { DstarLab } from "./DstarLab";
+import { BiAstarLab } from "./BiAstarLab";
+import { AltLab } from "./AltLab";
+import { FringeLab } from "./FringeLab";
+import { AnyAngleLab } from "./AnyAngleLab";
+import { HpaLab } from "./HpaLab";
+import { MapfLab } from "./MapfLab";
+import { CbsLab } from "./CbsLab";
+import { EcbsLab } from "./EcbsLab";
+import { WhcaLab } from "./WhcaLab";
+import { WhcaPriorityLab } from "./WhcaPriorityLab";
+import { LifelongLab } from "./LifelongLab";
+import { TokenLab } from "./TokenLab";
+import { ParkingLab } from "./ParkingLab";
+import { EesLab } from "./EesLab";
+import { PtsLab } from "./PtsLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -196,6 +215,25 @@ export function SearchPage() {
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Weighted A*: trading optimality for speed", "加权 A*：用最优性换速度")}</h3>
         <WeightedAstar />
         <BeamSearch />
+        <JpsLab />
+        <AraLab />
+        <EesLab />
+        <PtsLab />
+        <LpaLab />
+        <DstarLab />
+        <BiAstarLab />
+        <AltLab />
+        <FringeLab />
+        <AnyAngleLab />
+        <HpaLab />
+        <MapfLab />
+        <CbsLab />
+        <EcbsLab />
+        <WhcaLab />
+        <WhcaPriorityLab />
+        <LifelongLab />
+        <TokenLab />
+        <ParkingLab />
         <EightPuzzle />
         <LinearConflictLab />
         <RbfsLab />

@@ -6,6 +6,16 @@ import { BackjumpLab, JumpChart, JumpExplorer, JumpTable } from "@/labs/constrai
 import { SymmetryExplorer, SymmetryLab, SymmetryTable } from "@/labs/constraints/SymmetryLab";
 import { CspElimLab, ElimCspTable, ElimExplorer } from "@/labs/constraints/CspElimLab";
 import { TabuExplorer, TabuLab, TabuTable } from "@/labs/constraints/TabuLab";
+import { BreakoutExplorer, BreakoutLab, BreakoutTable } from "@/labs/constraints/BreakoutLab";
+import { DbExplorer, DbTable, DistributedBreakoutLab } from "@/labs/constraints/DistributedBreakoutLab";
+import { AbtExplorer, AbtLab, AbtTable } from "@/labs/constraints/AbtLab";
+import { AwcExplorer, AwcLab, AwcTable } from "@/labs/constraints/AwcLab";
+import { LdsExplorer, LdsLab, LdsTable } from "@/labs/constraints/LdsLab";
+import { RestartExplorer, RestartLab, RestartTable } from "@/labs/constraints/RestartLab";
+import { BreadthTree, IbExplorer, IbLab, IbTable } from "@/labs/constraints/IbLab";
+import { WdegExplorer, WdegLab, WdegTable } from "@/labs/constraints/WdegLab";
+import { MacExplorer, MacLab, MacTable } from "@/labs/constraints/MacLab";
+import { NogoodExplorer, NogoodLab, NogoodTable } from "@/labs/constraints/NogoodLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -230,4 +240,115 @@ describe("simulated annealing as a Markov chain in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("到过解");
   });
+});
+
+describe("the breakout method in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Morris", "The", "breakout", "method", "for", "escaping", "from", "local", "minima", "AAAI", "n"]);
+    const intro = visible(createElement(BreakoutLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("突围法");
+    for (const props of [{ initialProblem: "queens8", initialKind: "tabu" as const }, { initialKind: "restart" as const }, { initialKind: "hill" as const, initialProblem: "queens16" }]) expect(leftovers(visible(createElement(BreakoutExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(BreakoutTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("distributed breakout in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Yokoo", "Hirayama", "Distributed", "breakout", "algorithm", "for", "solving", "distributed", "constraint", "satisfaction", "problems", "The", "algorithms", "Artificial", "Intelligence", "agent"]);
+    const intro = visible(createElement(DistributedBreakoutLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("分布式突围法");
+    for (const props of [{}, { initialProblem: "colour60", initialSeed: 3 }]) expect(leftovers(visible(createElement(DbExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(DbTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("asynchronous backtracking in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Yokoo", "Durfee", "Ishida", "Kuwabara", "The", "distributed", "constraint", "satisfaction", "problem", "formalization", "and", "algorithms", "IEEE", "Transactions", "on", "Knowledge", "Data", "Engineering", "ok", "nogood"]);
+    const intro = visible(createElement(AbtLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("异步回溯");
+    for (const props of [{}, { initialProblem: "planted15", initialKind: "view" as const, initialSeed: 2 }, { initialProblem: "planted10" }]) expect(leftovers(visible(createElement(AbtExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AbtTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("weak-commitment search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Yokoo", "Asynchronous", "weak", "commitment", "search", "for", "solving", "distributed", "constraint", "satisfaction", "problems", "CP", "ok", "n"]);
+    const intro = visible(createElement(AwcLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("弱承诺搜索");
+    for (const props of [{}, { initialProblem: "planted10", initialSeed: 1 }, { initialProblem: "random10" }]) expect(leftovers(visible(createElement(AwcExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AwcTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("limited discrepancy search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Harvey", "Ginsberg", "Limited", "discrepancy", "search", "IJCAI", "n"]);
+    const intro = visible(createElement(LdsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("有限偏离搜索");
+    for (const props of [{}, { initialProblem: "colour30", initialMethod: "dfs" as const }, { initialProblem: "queens20", initialMethod: "ldsRank" as const, initialSeed: 3 }]) expect(leftovers(visible(createElement(LdsExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(LdsTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("randomised restarts in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Gomes", "Selman", "Kautz", "Boosting", "combinatorial", "search", "through", "randomization", "AAAI", "E", "q", "P", "c"]);
+    const intro = visible(createElement(RestartLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("随机重启");
+    for (const props of [{}, { initialProblem: "colour60", initialStrategy: "none" }, { initialProblem: "colour100", initialStrategy: "fixed100", initialSeed: 4 }]) expect(leftovers(visible(createElement(RestartExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(RestartTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("nogood recording in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Dechter", "Enhancement", "schemes", "for", "constraint", "processing", "backjumping", "learning", "and", "cutset", "decomposition", "Artificial", "Intelligence", "nogood", "dom", "deg", "i", "x"]);
+    const intro = visible(createElement(NogoodLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("学习 nogood");
+    for (const props of [{}, { initialProblem: "random", initialConfig: "all", initialSeed: 2 }, { initialProblem: "core", initialConfig: "fc" }, { initialProblem: "core", initialConfig: "empty", initialSeed: 1 }]) expect(leftovers(visible(createElement(NogoodExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(NogoodTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("maintaining arc consistency in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Sabin", "Freuder", "Contradicting", "conventional", "wisdom", "in", "constraint", "satisfaction", "PPCP", "MAC", "AC", "dom", "deg", "wdeg", "x", "y", "z"]);
+    const intro = visible(createElement(MacLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("维持弧一致性");
+    for (const props of [{}, { initialLook: "fc" as const, initialHeuristic: "domdeg" as const, initialProblem: "random", initialSeed: 2 }, { initialLook: "mac" as const, initialProblem: "core" }, { initialLook: "none" as const, initialProblem: "queens30" }]) expect(leftovers(visible(createElement(MacExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(MacTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("constraint weighting in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Boussemart", "Hemery", "Lecoutre", "Sais", "Boosting", "systematic", "search", "by", "weighting", "constraints", "ECAI", "dom", "deg", "wdeg", "x", "y", "z", "ddeg"]);
+    const intro = visible(createElement(WdegLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("给约束加权");
+    for (const props of [{}, { initialHeuristic: "dom" as const, initialProblem: "random", initialSeed: 2 }, { initialHeuristic: "lex" as const, initialProblem: "core", initialSeed: 1 }]) expect(leftovers(visible(createElement(WdegExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(WdegTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("iterative broadening in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Ginsberg", "Harvey", "Iterative", "broadening", "Artificial", "Intelligence", "b", "bᵈ", "d"]);
+    const intro = visible(createElement(IbLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("迭代加宽");
+    expect(leftovers(visible(createElement(BreadthTree)), keep)).toEqual([]);
+    for (const props of [{}, { initialProblem: "colour100", initialSeed: 3 }, { initialProblem: "colour60", initialSeed: 0 }]) expect(leftovers(visible(createElement(IbExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(IbTable)), keep)).toEqual([]);
+  }, 120000);
 });

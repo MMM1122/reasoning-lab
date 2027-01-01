@@ -1,4 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { lao } from "@/lib/algorithms/lao";
+import { gapShares } from "@/lib/algorithms/brtdp";
+import { infosetStep } from "@/lib/algorithms/cfr";
+import { srUpdate } from "@/lib/algorithms/successor";
+import { quiesce, winningCells } from "@/lib/algorithms/quiescence";
+import { relaxedInfo } from "@/lib/algorithms/ehc";
+import { index as gittinsIdx } from "@/lib/algorithms/gittins";
+import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
@@ -12,6 +20,33 @@ import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { meanFieldUpdate } from "@/lib/algorithms/meanField";
 import { localSums, partition as mrfPartition } from "@/lib/algorithms/learnMrf";
 import { rmObjective } from "@/lib/algorithms/ratioMatching";
+import { jps, octile, parseMap, randomMap } from "@/lib/algorithms/jps";
+import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
+import { biAstar } from "@/lib/algorithms/biAstar";
+import { anyAngleCase } from "@/lib/algorithms/anyAngle";
+import { findEntrances } from "@/lib/algorithms/hpa";
+import { cbs, conflicts as mapfConflicts, prioritized } from "@/lib/algorithms/mapf";
+import { cbsTrace } from "@/lib/algorithms/cbsTree";
+import { focalPick } from "@/lib/algorithms/ecbs";
+import { fixedGoals, lifelong } from "@/lib/algorithms/lifelong";
+import { colouringCsp, localCsp, type BinaryCsp } from "@/lib/algorithms/breakout";
+import { distributedBreakout } from "@/lib/algorithms/distributedBreakout";
+import { abt } from "@/lib/algorithms/abt";
+import { awc } from "@/lib/algorithms/awc";
+import { dfsSearch, ldsSearch } from "@/lib/algorithms/lds";
+import { expectedWithCutoff } from "@/lib/algorithms/restarts";
+import { ibSearch } from "@/lib/algorithms/broadening";
+import { neighbours, pickVariable } from "@/lib/algorithms/wdeg";
+import { lookaheadDomains } from "@/lib/algorithms/mac";
+import { nogoodSearch } from "@/lib/algorithms/nogood";
+import { discreteVoc } from "@/lib/algorithms/voc";
+import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
+import { monPolicy } from "@/lib/algorithms/anytimeMonitor";
+import { pick as eesPick } from "@/lib/algorithms/ees";
+import { ptsPick } from "@/lib/algorithms/potential";
+import { tokenPassing } from "@/lib/algorithms/tokenPassing";
+import { whca } from "@/lib/algorithms/whca";
+import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
@@ -29,7 +64,7 @@ import { australia, countSolutions, nQueens, searchSpaceSize, solveCSP } from "@
 import { plan, sussmanAnomaly } from "@/lib/algorithms/planning";
 import { evpi, DECISION_PRESETS, sampleInformation, elicitedUtility } from "@/lib/algorithms/decision";
 import { MDP_PRESETS, parseGrid, policyEvaluation, policyIteration, presetMDP, valueIteration, valueIterationInPlace, finiteHorizon, zeros } from "@/lib/algorithms/mdp";
-import { rtdpBackup } from "@/lib/algorithms/rtdp";
+import { rtdpBackup, rtdpInitValues } from "@/lib/algorithms/rtdp";
 import { bagTrees } from "@/lib/algorithms/bagging";
 import { mhLogDensity } from "@/lib/algorithms/metropolis";
 import { kalman } from "@/lib/algorithms/kalman";
@@ -716,6 +751,13 @@ describe("question bank", () => {
       expect([factsOf(p).length, p.actions.length]).toEqual([12, 18]);
       expect(tryHorizon(p, 3).variables).toBe(ans("planning-26"));
     });
+    it("planning-27: helpful actions in a delivery state", () => {
+      const p = packageDelivery();
+      const info = relaxedInfo(p, new Set(["Truck(A)", "InTruck(P1)", "Pkg(P2,A)"]));
+      expect([info.h, info.plan.map((a) => a.name)]).toEqual([4, ["Drive(A→B)", "Load(P2@A)", "Unload(P1@B)", "Unload(P2@B)"]]);
+      expect(info.g1).toEqual(["InTruck(P2)", "Truck(B)"]);
+      expect(["Drive(A→B) Load(P2@A)", "Drive(A→B)"][ans("planning-27")]).toBe(info.helpful.map((a) => a.name).sort().join(" "));
+    });
     it("planning-25: the length of the HTN delivery plan", () => {
       const r = htnPlan(HTN_DOMAINS.find((d) => d.id === "delivery")!);
       expect(["6", "7", "8"][ans("planning-25")]).toBe(String(r.plan!.length));
@@ -993,6 +1035,16 @@ describe("question bank", () => {
       ]).value;
       expect(2 + 0.5 * (1 + 0.9 * next - 2)).toBeCloseTo(ans("multi-agent-23"), 9);
     });
+    it("multi-agent-24: the next strategy after one CFR regret update", () => {
+      const st = infosetStep([0.6, 0.2], [0.1, 0.9]);
+      expect(st.value).toBeCloseTo(0.3, 12);
+      expect(Math.abs(st.nextStrategy[1] - ans("multi-agent-24"))).toBeLessThanOrEqual(0.005);
+    });
+    it("multi-agent-25: quiescence resolves a double threat at the depth limit", () => {
+      expect(openLines("XXO.OO..X").score).toBe(0);
+      expect(winningCells("XXO.OO..X", "O")).toEqual([3, 6]);
+      expect(quiesce("XXO.OO..X").value).toBe(ans("multi-agent-25"));
+    });
     it("reinforcement-29: a LinUCB score", () => {
       const sc = linUcbScore(
         [
@@ -1021,6 +1073,164 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("search-26: where a diagonal jump stops", () => {
+      const map = parseMap(["S.....", "......", "......", "...#..", "......", ".....G"]);
+      const run = jps(map);
+      expect(run.jumpPoints[0]).toBe(2 * 6 + 2);
+      expect(run.sweeps[0]).toContain(1 * 6 + 1);
+      expect(run.sweeps[0]).toContain(2 * 6 + 4);
+      expect(["(1, 1)", "(2, 2)", "(4, 4)"][ans("search-26") as number]).toBe("(2, 2)");
+    });
+    it("search-27: the bound ARA* reports after one pass", () => {
+      const left = [[12, 14], [20, 9], [8, 20], [25, 4]];
+      const bound = Math.min(2.5, 30 / Math.min(...left.map(([g, h]) => g + h)));
+      expect(bound).toBeCloseTo(ans("search-27"), 2);
+      expect(30 / Math.max(...left.map(([g, h]) => g + h))).toBeCloseTo(1.03, 2);
+      expect(30 / Math.min(...left.map(([g, h]) => g + 2.5 * h))).toBeCloseTo(0.86, 2);
+    });
+    it("search-28: an underconsistent cell is raised to ∞ first", () => {
+      const lpa = new Lpa(randomMap(2, 4));
+      const first = lpa.computeShortestPath();
+      const before = lpa.g.slice();
+      lpa.toggle(scenarioCells(lpa.map, first.path, 0, 4));
+      const repair = lpa.computeShortestPath();
+      // cells popped as underconsistent (g raised to ∞) and later as overconsistent (g lowered to the new, larger cost)
+      const both = repair.pops.filter((p, k) => p.kind === "under" && repair.pops.slice(k + 1).some((q) => q.cell === p.cell && q.kind === "over")).map((p) => p.cell);
+      expect(both.length).toBeGreaterThan(10);
+      for (const x of both) {
+        expect(lpa.g[x]).toBeGreaterThan(before[x]);
+        expect(lpa.g[x]).toBeLessThan(Infinity);
+      }
+      expect(ans("search-28")).toBe(1);
+    });
+    it("search-29: the D* Lite key modifier after a move", () => {
+      const map = parseMap(["S.......", "........", "........", "........", "........", "........", "........", ".......G"]);
+      const h = octile(map, 3 * 8 + 4, 6 * 8 + 6);
+      expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
+      expect(2 + h).toBeCloseTo(ans("search-29"), 2);
+      expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-42: a held goal sends agent 1 to park", () => {
+      const inst = { map: parseMap(["....", ".##."]), starts: [1, 3], goal: (i: number, n: number) => [[3, 1], [0, 3]][i][n % 2], parking: [4, 7] };
+      const r = tokenPassing(inst, 4, inst.parking);
+      expect(r.events.filter((e) => e.t === 0).map((e) => e.path)).toEqual([[1, 0, 4], [3, 2, 1, 0]]);
+      expect(ans("search-42")).toBe(0);
+    });
+    it("search-41: the token after two agents plan", () => {
+      const r = tokenPassing(fixedGoals(parseMap(["...", "...", "..."]), [0, 1], [[2, 0], [7, 1]]), 4);
+      expect(r.events.filter((e) => e.t === 0).map((e) => e.path)).toEqual([[0, 3, 4, 5, 2], [1, 4, 7]]);
+      expect(ans("search-41")).toBe(0);
+    });
+    it("search-40: one more agent stops a lifelong run", () => {
+      const map = parseMap(["....", "#.##"]);
+      expect(lifelong(fixedGoals(map, [0], [[5, 1]]), 2, 20).delivered).toBe(19);
+      const both = lifelong(fixedGoals(map, [0, 5], [[5, 1], [0, 5]]), 2, 20);
+      expect([both.delivered, both.stopped, both.rounds[0].attempts]).toEqual([0, 0, 2]);
+      expect(ans("search-40")).toBe(0);
+    });
+    it("search-39: rotating priorities in the corridor", () => {
+      const r = whca({ map: parseMap([".....", "#.###"]), starts: [0, 1], goals: [3, 2] }, 2, 100, { rotate: true });
+      expect(r.rounds.slice(0, 4).map((x) => x.order[0])).toEqual([0, 1, 0, 1]);
+      expect(r.outcome).toBe("timeout");
+      expect(r.paths.map((p) => p.slice(0, 7))).toEqual([[0, 1, 1, 2, 1, 2, 1], [1, 2, 2, 3, 2, 3, 2]]);
+      expect(r.rounds.every((x) => x.plans.every((p) => p))).toBe(true);
+      expect(ans("search-39")).toBe(0);
+    });
+    it("search-38: a short window pushes an agent past its goal", () => {
+      const inst = { map: parseMap([".....", "#.###"]), starts: [0, 1], goals: [3, 2] };
+      const short = whca(inst, 2);
+      expect(short.outcome).toBe("timeout");
+      expect([short.paths[0].at(-1), short.paths[1].at(-1)]).toEqual([3, 4]);
+      // the first round's two choices for agent 2 tie: right (0,2),(0,3) and aside (1,1),(0,1), each 2 steps + distance 1
+      expect(short.rounds[0].plans[1]).toEqual([1, 2, 3]);
+      const long = whca(inst, 16);
+      expect([long.outcome, long.cost]).toEqual(["solved", 6]);
+      expect(long.paths[1]).toEqual([1, 6, 1, 2]);
+      expect(ans("search-38")).toBe(0);
+    });
+    it("search-37: the node a focal list takes", () => {
+      const pick = focalPick(
+        [
+          { id: 0, lb: 20, cost: 20, conflicts: 5 },
+          { id: 1, lb: 22, cost: 29, conflicts: 1 },
+          { id: 2, lb: 24, cost: 30, conflicts: 0 },
+          { id: 3, lb: 21, cost: 31, conflicts: 0 },
+        ],
+        1.5,
+      );
+      expect(pick.id).toBe(ans("search-37"));
+    });
+    it("search-36: the two children of a cardinal conflict", () => {
+      const tr = cbsTrace({ map: parseMap(["S..G", "#.##"]), starts: [0, 2], goals: [1, 5] });
+      const [root, c1, c2] = tr.nodes;
+      expect(root.cost).toBe(3);
+      expect([c1.cost, c2.cost]).toEqual([4, 4]);
+      expect(c1.paths[0]).toEqual([0, 0, 1]);
+      expect(mapfConflicts(c1.paths)).toHaveLength(0);
+      expect(mapfConflicts(c2.paths)).toHaveLength(1);
+      expect(root.splitClass).toBe("cardinal");
+      expect(ans("search-36")).toBe(0);
+    });
+    it("search-35: prioritized planning depends on the order", () => {
+      const map = parseMap(["S..G", "#.##"]);
+      const inst = { map, starts: [0, 2], goals: [1, 5] };
+      expect(prioritized(inst, [0, 1]).paths).toBeNull();
+      const rev = prioritized(inst, [1, 0]);
+      expect(rev.paths).toEqual([[0, 0, 1], [2, 1, 5]]);
+      expect(rev.cost).toBe(4);
+      expect(cbs(inst).cost).toBe(4);
+      expect(ans("search-35")).toBe(0);
+    });
+    it("search-34: HPA* transitions on a wide entrance", () => {
+      // an 8 × 16 map: two clusters side by side; border between columns 7 and 8
+      const rows = Array.from({ length: 8 }, (_, r) => {
+        const row = [..."................"];
+        if (r === 0) row[7] = "#"; // position 1 blocked on the left
+        if (r === 7) row[8] = "#"; // position 8 blocked on the right
+        return row.join("");
+      });
+      rows[0] = "S" + rows[0].slice(1);
+      rows[7] = rows[7].slice(0, 15) + "G";
+      const map = parseMap(rows);
+      const es = findEntrances(map);
+      expect(es).toHaveLength(1);
+      expect(es[0].transitions.map(([a]) => Math.floor(a / map.w) + 1)).toEqual([2, 7]);
+      expect(ans("search-34")).toBe(1);
+    });
+    it("search-33: Theta* is not always shortest", () => {
+      const c = anyAngleCase(randomMap(2, 4));
+      expect(c.theta.cost).toBeCloseTo(49.0872, 4);
+      expect(c.best.cost).toBeCloseTo(46.4539, 4);
+      expect(ans("search-33")).toBe(1);
+    });
+    it("search-32: one fringe-search pass", () => {
+      // walk P, T, S, Q, R with threshold 10 (children of P already inserted)
+      const list: [string, number][] = [["P", 9.5], ["T", 9.9], ["S", 10.4], ["Q", 11.4], ["R", 10]];
+      const expanded = list.filter(([, f]) => f <= 10).map(([n]) => n);
+      const next = Math.min(...list.filter(([, f]) => f > 10).map(([, f]) => f));
+      expect(expanded).toEqual(["P", "T", "R"]);
+      expect(next).toBe(10.4);
+      expect(ans("search-32")).toBe(1);
+    });
+    it("search-31: a differential heuristic from two landmarks", () => {
+      const h = Math.max(Math.abs(7 - 12), Math.abs(15 - 9.5), 4.8);
+      expect(h).toBeCloseTo(ans("search-31"), 2);
+      // on a real map, the value altH computes is the same maximum
+      const map = randomMap(2, 1);
+      const lm = placeLandmarks(map, 2, "farthest", landmarkSeed(2, 1));
+      const [s, g] = altQueries(map, 2, 1)[5];
+      const manual = Math.max(octile(map, s, g), ...lm.dist.map((d) => Math.abs(d[s] - d[g])));
+      expect(altH(map, lm, 2, g)(s)).toBeCloseTo(manual, 9);
+    });
+    it("search-30: bidirectional A* may not stop at its first meeting", () => {
+      const lb = Math.max(10, 11, 4 + 3 + 1);
+      expect(lb).toBe(11);
+      expect(12 > lb).toBe(true);
+      expect(ans("search-30")).toBe(2);
+      // on a real map the first path found is not the cheapest
+      const r = biAstar(randomMap(2, 4));
+      expect(r.firstMeetCost).toBeGreaterThan(r.cost + 1e-9);
     });
     it("bayesian-48: one image's ratio-matching objective", () => {
       const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);
@@ -1122,6 +1332,139 @@ describe("question bank", () => {
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
     });
+    it("search-44: the node potential search expands next for budget 20, against A*, greedy and weighted A*", () => {
+      const open = [
+        { id: 0, g: 4, h: 8 },
+        { id: 1, g: 10, h: 4 },
+        { id: 2, g: 2, h: 12 },
+        { id: 3, g: 14, h: 3 },
+      ];
+      for (const c of open) expect(c.g + c.h).toBeLessThanOrEqual(20);
+      expect(ptsPick(open, "pts", 20)).toBe(1);
+      expect(QUESTIONS.find((q) => q.id === "search-44")!.answer).toBe(1);
+      expect(ptsPick(open, "astar", 20)).toBe(0);
+      expect(ptsPick(open, "greedy", 20)).toBe(3);
+    });
+    it("search-43: the node explicit estimation search expands next, against weighted A* and A*ε", () => {
+      const open = [
+        { id: 0, g: 4, h: 4, hHat: 7, dHat: 3 },
+        { id: 1, g: 2, h: 5, hHat: 9, dHat: 6 },
+        { id: 2, g: 6, h: 4, hHat: 12, dHat: 1 },
+        { id: 3, g: 3, h: 6, hHat: 7, dHat: 5 },
+      ];
+      expect(eesPick(open, "ees", 1.5)).toEqual({ id: 3, rule: "fhat", minF: 7 });
+      expect(QUESTIONS.find((q) => q.id === "search-43")!.answer).toBe(3);
+      expect(eesPick(open, "wastar", 1.5).id).toBe(1);
+      expect(eesPick(open, "aeps", 1.5).id).toBe(2);
+    });
+    it("decision-19: the monitor's expected gain from one more step, by dynamic programming over the profile", () => {
+      // states 0 = improving, 1 = stalled; three steps in all, so two more from step 1
+      const counts = [
+        [[60, 40], [0, 10]],
+        [[50, 50], [0, 10]],
+      ];
+      const drop = [
+        [[60 * 0.05, 0], [0, 0]],
+        [[50 * 0.04, 0], [0, 0]],
+      ];
+      const pol = monPolicy({ kind: "length", counts, drop, mean: [3, 2.97, 2.96] }, 0.02);
+      expect(pol.gain[1][0]).toBeCloseTo(0, 12);
+      expect(pol.stop[1][0]).toBe(true);
+      expect(pol.gain[0][0]).toBeCloseTo(ans("decision-19"), 12);
+      expect(pol.stop[0][0]).toBe(false);
+    });
+    it("reinforcement-32: UCB1's next pull and the myopic value of one more pull", () => {
+      const st = { s: [3, 0], p: [3, 1] };
+      expect(ucbIndex(st, 0, 4)).toBeGreaterThan(ucbIndex(st, 1, 4));
+      expect(ucbIndex(st, 0, 4)).toBeCloseTo(1.961, 3);
+      expect(ucbIndex(st, 1, 4)).toBeCloseTo(1.665, 3);
+      expect([voi(st, 0), voi(st, 1)]).toEqual([0, 0]);
+      expect(QUESTIONS.find((q) => q.id === "reinforcement-32")!.answer).toBe(0);
+    });
+    it("decision-18: the value of a computation that may change the choice", () => {
+      expect(discreteVoc([[3, 0.5], [-1, 0.5]], 1.5)).toBeCloseTo(ans("decision-18"), 12);
+      expect(discreteVoc([[1.4, 0.5], [0.6, 0.5]], 1.5)).toBe(0);
+    });
+    it("constraints-31: the nogood learned at a dead end", () => {
+      // A, B, C, D = 0..3, values 1, 2 stored as 0, 1; D ≠ A, D ≠ C, C ≠ B
+      const csp = { name: "q", n: 4, size: 2, pairs: [[0, 3], [2, 3], [1, 2]] as [number, number][], violated: (_c: number, a: number, b: number) => a === b };
+      const r = nogoodSearch(csp, Infinity, 1000, true, true, [0, 1, 2, 3]);
+      expect(r.learned![0]).toEqual({ at: 3, vars: [0, 1], vals: [0, 0] });
+      expect(ans("constraints-31")).toBe(1);
+    });
+    it("constraints-30: the values maintaining arc consistency removes beyond forward checking", () => {
+      // X, Y, Z = 0..2 with values 1..3 stored as 0..2; X < Y, Y < Z
+      const csp = { name: "q", n: 3, size: 3, pairs: [[0, 1], [1, 2]] as [number, number][], violated: (_c: number, a: number, b: number) => !(a < b) };
+      const la = lookaheadDomains(csp, [0, -1, -1]);
+      expect(la.fc).toEqual([[0], [1, 2], [0, 1, 2]]);
+      expect(la.mac).toEqual([[0], [1], [2]]);
+      // removed by arc consistency but not by forward checking, as (variable, value) with values 1-based
+      const extra = la.fc!.flatMap((d, x) => d.filter((v) => !la.mac![x].includes(v)).map((v) => `${"XYZ"[x]}${v + 1}`));
+      expect(extra).toEqual(["Y3", "Z1", "Z2"]);
+      expect(ans("constraints-30")).toBe(1);
+    });
+    it("constraints-29: the variable dom/wdeg chooses", () => {
+      // A, B, C, D = 0..3; constraints A–B, A–C, B–D, C–D with weights 1, 4, 1, 3
+      const csp = { name: "q", n: 4, size: 3, pairs: [[0, 1], [0, 2], [1, 3], [2, 3]] as [number, number][], violated: () => false };
+      const nb = neighbours(csp);
+      const dom = [[0, 1, 2], [0, 1], [0, 1, 2], [0, 1]];
+      const un = [-1, -1, -1, -1];
+      const w = [1, 4, 1, 3];
+      expect(pickVariable("domwdeg", dom, un, nb, w)).toBe(ans("constraints-29"));
+      expect(pickVariable("dom", dom, un, nb, w)).toBe(1);
+      expect(pickVariable("domdeg", dom, un, nb, w)).toBe(1);
+    });
+    it("constraints-28: leaves reached by iterative broadening on a dead-end tree", () => {
+      // 4 variables with 3 values; the fourth loses values 0 and 1 to the first and value 2 to the third, so every assignment of the third is a dead end
+      const tree = { name: "tree", n: 4, size: 3, pairs: [[0, 3], [2, 3]] as [number, number][], violated: (c: number, _a: number, b: number) => (c === 0 ? b !== 2 : b === 2) };
+      const r = ibSearch(tree, 1, 1e6, [0, 1, 2, 3]);
+      expect(r.passes.map((p) => [p.breadth, p.leaves, p.cut])).toEqual([[2, 8, true], [3, 27, false]]);
+      expect(r.leaves).toBe(ans("constraints-28"));
+      expect(dfsSearch(tree, 1, 1e6, [0, 1, 2, 3]).leaves).toBe(27);
+    });
+    it("constraints-27: expected nodes with a restart cutoff", () => {
+      expect(expectedWithCutoff([[10, 0.5], [1000, 0.5]], 10)).toBe(20);
+      expect(expectedWithCutoff([[10, 0.5], [1000, 0.5]], 1000)).toBe(505);
+      expect(ans("constraints-27")).toBe(20);
+    });
+    it("constraints-26: the leaf order of a discrepancy iteration", () => {
+      const tree: BinaryCsp = { name: "tree", n: 4, size: 2, pairs: [[0, 3], [2, 3]], violated: (c, _a, b) => (c === 0 ? b === 0 : b === 1) };
+      const r = ldsSearch(tree, 1, 1000, [0, 1, 2, 3], 1, true);
+      const lr = (path: string) => path.split(" ").map((x) => (x === "h" ? "L" : "R")).join("");
+      expect(r.trace![1].map(lr)).toEqual(["RLL", "LRL", "LLR", "LLL"]);
+      expect(ans("constraints-26")).toBe(0);
+    });
+    it("constraints-25: a weak-commitment promotion", () => {
+      const r = awc(colouringCsp("q", 3, 2, [[0, 2], [1, 2]]), [0, 1, 0], "resolvent", 50);
+      expect(r.cycles[1].priorities).toEqual([0, 0, 1]);
+      expect(r.cycles[2].sent.filter((m) => m.kind === "nogood").map((m) => [m.from, m.to, m.nogood])).toEqual([[1, 0, [[0, 0], [2, 0]]], [1, 2, [[0, 0], [2, 0]]]]);
+      expect(r.cycles[2].priorities).toEqual([0, 2, 1]);
+      expect(r.cycles[r.cycles.length - 1].values).toEqual([1, 1, 0]);
+      expect(ans("constraints-25")).toBe(0);
+    });
+    it("constraints-24: the first nogood message", () => {
+      const r = abt(colouringCsp("q", 3, 2, [[0, 2], [1, 2]]), [0, 1, 0], "view", 50);
+      const first = r.cycles.flatMap((c) => c.sent).find((m) => m.kind === "nogood")!;
+      expect([first.from, first.to, first.nogood]).toEqual([2, 1, [[0, 0], [1, 1]]]);
+      expect(r.outcome).toBe("solved");
+      expect(r.cycles[r.cycles.length - 1].values).toEqual([0, 0, 1]);
+      expect(ans("constraints-24")).toBe(0);
+    });
+    it("constraints-23: distributed breakout's first round", () => {
+      const csp = colouringCsp("q", 6, 3, [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4], [3, 5], [4, 5]]);
+      const r = distributedBreakout(csp, 30, [1, 2, 1, 0, 0, 0]);
+      expect(r.improves[0]).toEqual([1, 0, 0, 2, 2, 2]);
+      expect(r.rounds[0].moves.map((m) => [m.v, m.to])).toEqual([[0, 0], [3, 1]]);
+      expect(r.solvedAt).toBe(2);
+      expect(ans("constraints-23")).toBe(0);
+    });
+    it("constraints-22: breakout weights after two local minima", () => {
+      const r = localCsp(colouringCsp("q", 5, 3, [[0, 1], [0, 2], [0, 4], [1, 2], [1, 3], [2, 3]]), "breakout", 1, 30, [2, 2, 0, 1, 1]);
+      const second = r.steps.filter((x) => x.raised)[1].step;
+      expect(r.weights[second]).toEqual([2, 2, 1, 1, 1, 1]);
+      expect(r.steps.slice(3).map((x) => x.move && [x.move.v, x.move.to])).toEqual([[0, 1], [4, 0]]);
+      expect(ans("constraints-22")).toBe(0);
+    });
     it("constraints-21: a Metropolis acceptance probability", () => {
       expect(+annealAccept(5 - 3, 2).toFixed(2)).toBe(ans("constraints-21"));
     });
@@ -1171,6 +1514,59 @@ describe("question bank", () => {
       expect(r.V[0][1]).toBeCloseTo(1.25, 10);
       expect(r.tight[i]).toEqual(["E"]);
       expect(r.slack[i][3]).toBeCloseTo(ans("mdp-16"), 10);
+    });
+    it("reinforcement-33: R-max walks towards a distant unknown move when the discounted optimism beats a known reward", () => {
+      const m = parseGrid(["AXY"], { A: 0.8 }, { gamma: 0.9, pIntended: 1, stepReward: 0 });
+      const known = new Uint8Array(3 * 4);
+      const model = new Map<number, { p: number; r: number; s2: number }[]>();
+      // X = cell 1: N, S bump and stay; E goes to Y; W enters A for 0.8
+      const set = (s: number, a: number, s2: number, r: number) => {
+        known[s * 4 + a] = 1;
+        model.set(s * 4 + a, [{ p: 1, r, s2 }]);
+      };
+      set(1, 0, 1, 0);
+      set(1, 1, 2, 0);
+      set(1, 2, 1, 0);
+      set(1, 3, 0, 0.8);
+      // Y = cell 2: N, S stay, W back to X; E unknown
+      set(2, 0, 2, 0);
+      set(2, 2, 2, 0);
+      set(2, 3, 1, 0);
+      const Q = planRmax(m, known, model);
+      expect(Q[1 * 4 + 1]).toBeCloseTo(0.9, 9);
+      expect(Q[1 * 4 + 3]).toBeCloseTo(0.8, 9);
+      expect(Q[1 * 4 + 0]).toBeCloseTo(0.81, 9);
+      expect(["N", "E", "S", "W"][[0, 1, 2, 3].reduce((b, a) => (Q[4 + a] > Q[4 + b] ? a : b), 0)]).toBe("E");
+      expect(QUESTIONS.find((q) => q.id === "reinforcement-33")!.answer).toBe(1);
+      const m75 = parseGrid(["AXY"], { A: 0.8 }, { gamma: 0.75, pIntended: 1, stepReward: 0 });
+      const Q75 = planRmax(m75, known, model);
+      expect(Q75[4 + 3]).toBeGreaterThan(Q75[4 + 1]);
+    });
+    it("reinforcement-35: a new arm's Gittins index against a known arm's mean", () => {
+      const v = gittinsIdx(1, 1, 0.9);
+      expect(v).toBeCloseTo(0.703, 3);
+      expect(["known", "new", "either"][ans("reinforcement-35")]).toBe(v > 0.6 ? "new" : v < 0.6 ? "known" : "either");
+    });
+    it("reinforcement-34: one successor-representation update", () => {
+      const row = srUpdate([1, 0.5, 0.2], 0, [0, 1, 0.6], 0.8, 0.5);
+      expect(row[0]).toBeCloseTo(1, 12);
+      expect(row[1]).toBeCloseTo(0.65, 12);
+      expect(Math.abs(row[2] - ans("reinforcement-34"))).toBeLessThanOrEqual(0.005);
+    });
+    it("mdp-17: the start value after LAO*'s first expansion and backup", () => {
+      const m = parseGrid(["S.G"], { G: 1 }, { gamma: 0.9, pIntended: 0.8, stepReward: -0.04 });
+      const H = rtdpInitValues(m, "distance");
+      expect(H[0][0]).toBeCloseTo(0.824, 10);
+      expect(H[0][1]).toBeCloseTo(0.96, 10);
+      const r = lao({ m, start: [0, 0] }, "distance", "ilao", true);
+      expect(r.events[0].added).toEqual([0]);
+      expect(r.startTrace[1]).toBeCloseTo(0.79952, 10);
+      expect(Math.abs(r.startTrace[1] - ans("mdp-17"))).toBeLessThanOrEqual(0.005);
+    });
+    it("mdp-18: Bounded RTDP's chance of moving to the uncertain slip", () => {
+      const { total, share } = gapShares([0.8, 0.1, 0.1], [0.1, 2, 0.5]);
+      expect(Math.abs(share[1] - ans("mdp-18"))).toBeLessThanOrEqual(0.005);
+      expect(total).toBeGreaterThanOrEqual(2 / 10);
     });
     it("bayesian-35: a posterior with a different false-positive rate", () => {
       const bn: BayesNet = { nodes: [makeNode("D", [], [0.01], 0, 0), makeNode("T", ["D"], [0.05, 0.9], 0, 0)] };

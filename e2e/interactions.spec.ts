@@ -5529,3 +5529,991 @@ test("the Bayesian Universe learns the grid's coupling by ratio matching", async
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-rm-table]")).toHaveAttribute("data-rm-table", "grid/20:0.5017/0.5132/0.5078/0,0 grid/100:0.5004/0.5016/0.5093/0,0 blocks/20:0.5309/3/3/30,30 blocks/100:0.5309/3/3/30,30 noisyBlocks/20:0.3675/0.4581/0.5228/0,0 noisyBlocks/100:0.3657/0.4476/0.51/0,0");
 });
+
+test("the Search lab compares jump point search with A* on grid maps", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-jps-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-jps]");
+  await expect(ex).toHaveAttribute("data-jps", "0.2|1|51.4558|313,526,4307|141,218,7028,1253|141");
+  await ex.getByRole("combobox", { name: /^obstacle density/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-jps", "0|1|43.8406|32,154,490|2,2,6952,1023|2");
+  await ex.getByRole("combobox", { name: /^obstacle density/ }).selectOption("3");
+  await expect(ex).toHaveAttribute("data-jps", "0.3|1|none|57,58,648|24,25,390,69|24");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "grid map" }).fill("1");
+    await ex.getByRole("slider", { name: "grid map" }).fill("2");
+    await expect(ex).toHaveAttribute("data-jps", "0.3|3|54.3848|203,302,2611|98,139,2766,513|98", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "jump point expansions shown" }).fill("9");
+    await ex.getByRole("slider", { name: "jump point expansions shown" }).fill("10");
+    await expect(ex).toHaveAttribute("data-jps", "0.3|3|54.3848|203,302,2611|98,139,2766,513|10", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Far more often", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-jps-table]")).toHaveAttribute("data-jps-table", "0:100/32/2/490/6952/0 0.1:98/180.3265/86.8878/2628.2959/7091.7857/0 0.2:82/295.8293/144.2317/4025.2927/6225.0244/0 0.3:59/338/158.8644/4306.0678/4731.8475/0");
+});
+
+test("the Search lab runs ARA* pass by pass against restarted weighted A*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-ara-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ara]");
+  await expect(ex).toHaveAttribute("data-ara", "0.2|5|51.4558|ara 54,0,0,119,214|restarted 54,60,109,144,359|359|5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "ARA* pass shown" }).fill("3");
+    await ex.getByRole("slider", { name: "ARA* pass shown" }).fill("2");
+    await expect(ex).toHaveAttribute("data-ara", "0.2|5|51.4558|ara 54,0,0,119,214|restarted 54,60,109,144,359|359|2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on the map/ }).selectOption("3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for ARA*" }).fill("2");
+    await ex.getByRole("slider", { name: "map for ARA*" }).fill("1");
+    await expect(ex).toHaveAttribute("data-ara", "0.3|2|57.7990|ara 138,9,209,50,71|restarted 138,184,221,280,340|340|5", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on the map/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-ara", /^0\|2\|/);
+  await lab.getByRole("button", { name: "A little more than A*", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ara-table]")).toHaveAttribute("data-ara-table", "0:100/31/31/31/100/100/0/0 0.1:98/179.3265/188.602/399.0612/98/4/0/0 0.2:82/294.8293/336.5244/698.0366/82/0/0/0 0.3:59/337/403.9322/1016.2542/42/0/0/0");
+});
+
+test("the Search lab repairs a search with LPA* after the map changes", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-lpa-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lpa]");
+  await expect(ex).toHaveAttribute("data-lpa", "0|5|659|51.4558>52.0416|406,360|134,66,381|134");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "repair pops shown" }).fill("11");
+    await ex.getByRole("slider", { name: "repair pops shown" }).fill("10");
+    await expect(ex).toHaveAttribute("data-lpa", "0|5|659|51.4558>52.0416|406,360|134,66,381|10", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^change to the map/ }).selectOption("3");
+  await expect(ex).toHaveAttribute("data-lpa", "3|5|36,65,68,96,99,129,135,166,199,225|51.4558>52.0416|406,360|458,235,357|458");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for LPA*" }).fill("2");
+    await ex.getByRole("slider", { name: "map for LPA*" }).fill("1");
+    await expect(ex).toHaveAttribute("data-lpa", "3|2|5,36,37,66,71,97,130,132,135,197|50.2843>51.4558|358,324|636,338,282|636", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Far more than starting over", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lpa-table]")).toHaveAttribute("data-lpa-table", "path1:82/77/179.622/323.9878/61/0 path5:82/54/432.9756/358.6951/34/0 start1:82/81/100.9512/291.0976/70/0 start10:82/64/421.4756/228.561/13/0 anywhere1:82/82/20.8902/296.9024/79/0 anywhere10:82/78/138.0244/309.7805/71/0 goal1:82/80/29.8415/321.2439/82/0 goal10:82/67/159.561/432.8659/82/0");
+});
+
+test("the Search lab walks a D* Lite robot beside a replanning A* robot", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-dstar-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dstar]");
+  await expect(ex).toHaveAttribute("data-dstar", "1|5|57.7990,33,348|57.7990,25,925|52");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "robot steps shown" }).fill("11");
+    await ex.getByRole("slider", { name: "robot steps shown" }).fill("10");
+    await expect(ex).toHaveAttribute("data-dstar", "1|5|57.7990,33,348|57.7990,25,925|10", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^sensing radius/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-dstar", "3|5|53.7990,38,463|53.7990,18,819|48");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for the robots" }).fill("2");
+    await ex.getByRole("slider", { name: "map for the robots" }).fill("1");
+    await expect(ex).toHaveAttribute("data-dstar", "3|2|53.4558,34,399|53.4558,14,626|46", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Fewer, although it replans more often", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dstar-table]")).toHaveAttribute("data-dstar-table", "0.1r1:98/344.3571/212.3469/50.5487/49.5115/0 0.1r3:98/353.8571/254.1224/48.5797/48.2493/0 0.2r1:82/725/406.561/62.9394/61.3805/0 0.2r3:82/680.4756/440.5366/54.1446/53.7569/0 0.3r1:59/1400.5424/718.0678/90.3805/91.4236/0 0.3r3:59/1128.8644/735.4915/69.2594/69.1095/0");
+});
+
+test("the Search lab runs bidirectional A* beside A*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-bi-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-bi]");
+  await expect(ex).toHaveAttribute("data-bi", "0.2|5|51.4558|360,212,288|212,54.3848|804,564|500");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "bidirectional expansions shown" }).fill("201");
+    await ex.getByRole("slider", { name: "bidirectional expansions shown" }).fill("200");
+    await expect(ex).toHaveAttribute("data-bi", "0.2|5|51.4558|360,212,288|212,54.3848|804,564|200", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("5");
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("6");
+    await expect(ex).toHaveAttribute("data-bi", "0.2|7|∞|810,5,8|-1,∞|810,14|13", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on this map/ }).selectOption("3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("2");
+    await ex.getByRole("slider", { name: "map for both directions" }).fill("1");
+    await expect(ex).toHaveAttribute("data-bi", "0.3|2|57.7990|341,338,253|152,57.7990|680,417|591", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More than A*", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-bi-table]")).toHaveAttribute("data-bi-table", "0:100/32/31/1024/691/0 0.1:98/180.3265/262.8061/922.398/677.2653/0 0.2:82/295.8293/481.1341/814/595.8415/0 0.3:59/338/561.5085/690.3051/456.1695/0");
+});
+
+test("the Search lab compares landmark heuristics with the octile distance", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-alt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-alt]");
+  await expect(ex).toHaveAttribute("data-alt", "0.2|2|6|farthest|4|17.2426|77,22|14.4142,17.2426|3180");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "query on this map" }).fill("4");
+    await ex.getByRole("slider", { name: "query on this map" }).fill("6");
+    await expect(ex).toHaveAttribute("data-alt", "0.2|2|7|farthest|4|30.0711|142,84|25.4853,28.6569|3180", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("slider", { name: "query on this map" }).fill("5");
+  await ex.getByRole("combobox", { name: /^landmark placement/ }).selectOption("random");
+  await expect(ex).toHaveAttribute("data-alt", "0.2|2|6|random|4|17.2426|77,37|14.4142,14.4142|3180");
+  await ex.getByRole("combobox", { name: /^landmark placement/ }).selectOption("farthest");
+  await ex.getByRole("combobox", { name: /^landmarks/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-alt", "0.2|2|6|farthest|1|17.2426|77,77|14.4142,14.4142|795");
+  await ex.getByRole("combobox", { name: /^obstacles on the landmark map/ }).selectOption("0");
+  await ex.getByRole("combobox", { name: /^landmarks/ }).selectOption("4");
+  await expect(ex).toHaveAttribute("data-alt", "0|2|6|farthest|4|26.7990|104,104|26.7990,26.7990|4096");
+  await lab.getByRole("button", { name: "About half", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-alt-table]");
+  await expect(table).toHaveAttribute("data-alt-table", "0.2:70.0133/0 63.2967/122 57.61/132 48.7933/154 40.7583/223 61.1733/93 55.1367/110 42.575/119 35.3317/188");
+  await table.getByRole("combobox", { name: /^obstacles in the table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-alt-table", "0.3:100.4717/0 81.95/38 69.59/46 57.6583/66 44.3283/100 74.9983/28 60.5133/35 44.1667/50 35.9283/87");
+});
+
+test("the Search lab runs fringe search pass by pass", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-fringe-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-fringe]");
+  await expect(ex).toHaveAttribute("data-fringe", "0.2|5|51.4558|360,5990|393,1519,25|17196,35|25:51.4558:393:59");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "fringe pass shown" }).fill("10");
+    await ex.getByRole("slider", { name: "fringe pass shown" }).fill("9");
+    await expect(ex).toHaveAttribute("data-fringe", "0.2|5|51.4558|360,5990|393,1519,25|17196,35|10:48.1838:78:24", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("5");
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("6");
+    await expect(ex).toHaveAttribute("data-fringe", "0.2|7|∞|810,12944|810,5282,156|capped,89|156:72.7279:810:0", { timeout: 3000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on the fringe map/ }).selectOption("3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("2");
+    await ex.getByRole("slider", { name: "map for fringe search" }).fill("1");
+    await expect(ex).toHaveAttribute("data-fringe", "0.3|2|57.7990|341,4275|343,2036,64|70267,77|64:57.7990:343:36", { timeout: 3000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About as many as A*, slightly more", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-fringe-table]")).toHaveAttribute("data-fringe-table", "0:32/32/0/154/32/0 0.1:180.3265/207.3571/0/606.8776/2090.1939/0 0.2:295.8293/316.9024/0/1155.1341/16419.7561/0 0.3:338/346.1695/0/1720.2373/97165.678/0");
+});
+
+test("the Search lab compares any-angle paths", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-any-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-any]");
+  await expect(ex).toHaveAttribute("data-any", "0.2|5|51.4558,47.8940,49.0872,46.4539|11,14,14|188,1110,95171");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for any-angle paths" }).fill("5");
+    await ex.getByRole("slider", { name: "map for any-angle paths" }).fill("6");
+    await expect(ex).toHaveAttribute("data-any", "0.2|7|∞,∞,∞,∞|0,0,0|0,2086,172145", { timeout: 3000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on the any-angle map/ }).selectOption("3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for any-angle paths" }).fill("2");
+    await ex.getByRole("slider", { name: "map for any-angle paths" }).fill("1");
+    await expect(ex).toHaveAttribute("data-any", "0.3|2|57.7990,53.4556,55.2111,51.9308|15,20,16|313,741,134048", { timeout: 3000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Smoothed A* on most maps", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-any-table]")).toHaveAttribute("data-any-table", "0:43.8406/43.8406/43.8406/43.8406/0-0 0.1:47.3553/45.3959/45.3379/44.6535/52-39 0.2:50.976/48.155/48.5287/46.7867/22-58 0.3:56.5467/53.2596/54.3775/51.7894/6-52");
+});
+
+test("the Search lab plans hierarchically with HPA*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-hpa-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-hpa]");
+  await expect(ex).toHaveAttribute("data-hpa", "0.2|2|7|46,101,334,4820|30.0711,142|33.8284,10,31,85");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("2");
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("3");
+    await expect(ex).toHaveAttribute("data-hpa", "0.2|2|4|46,101,334,4820|21.6569,51|22.8284,8,16,97", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("5");
+    await ex.getByRole("slider", { name: "query across clusters" }).fill("6");
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("3");
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("4");
+    await expect(ex).toHaveAttribute("data-hpa", "0.2|5|7|58,114,376,5191|31.1421,177|31.1421,8,29,95", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("0");
+    await ex.getByRole("slider", { name: "map for clusters" }).fill("1");
+    await ex.getByRole("combobox", { name: /^obstacles on the clustered map/ }).selectOption("0");
+    await expect(ex).toHaveAttribute("data-hpa", "0|2|7|24,60,132,3840|13.8995,17|15.6569,5,7,128", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More than A*", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-hpa-table]")).toHaveAttribute("data-hpa-table", "0:34.7767/7.6483/128/1.0931/91/0 0.1:42.5483/11.5933/115.2017/1.0791/125/0 0.2:70.0133/16.88/98.2433/1.0609/128/0 0.3:100.4717/21.265/77.7117/1.0489/183/0");
+});
+
+test("the Search lab plans several agents without collisions", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-mapf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mapf]");
+  await expect(ex).toHaveAttribute("data-mapf", "0.2|6|1|independent|65,11|fail|68,110|1:1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "time step shown" }).fill("2");
+    await ex.getByRole("slider", { name: "time step shown" }).fill("3");
+    await expect(ex).toHaveAttribute("data-mapf", "0.2|6|1|independent|65,11|fail|68,110|3:2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^planning method/ }).selectOption("cbs");
+  await expect(ex).toHaveAttribute("data-mapf", "0.2|6|1|cbs|65,11|fail|68,110|15:0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "agent instance" }).fill("1");
+    await ex.getByRole("slider", { name: "agent instance" }).fill("2");
+    await ex.getByRole("combobox", { name: /^planning method/ }).selectOption("prioritized");
+    await expect(ex).toHaveAttribute("data-mapf", "0.2|6|3|prioritized|40,6|46|41,9|15:0", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About one in eight", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-mapf-table]");
+  await expect(table).toHaveAttribute("data-mapf-table", "0.2:2/50/0/42/0/2 4/50/0/18/3/11 6/47/3/8/6/18 8/40/10/0/7/27");
+  await table.getByRole("combobox", { name: /^obstacles in the agent table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-mapf-table", "0.3:2/50/0/40/2/3 4/50/0/8/6/14 6/41/9/1/9/24 8/16/34/1/7/7");
+});
+
+test("the Search lab steps through conflict-based search's constraint tree", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-cbs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cbs]");
+  await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|first|8,15,28|1:0,26,2,non");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("2");
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("3");
+    await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|first|8,15,28|4:4,27,1,cardinal", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^conflict to split on/ }).selectOption("cardinal");
+  await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|cardinal|5,9,28|1:0,26,2,cardinal");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("3");
+    await ex.getByRole("slider", { name: "expanded node shown" }).fill("4");
+    await expect(ex).toHaveAttribute("data-cbs", "0.2|4|38|cardinal|5,9,28|5:7,28,0,-", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "tree instance" }).fill("3");
+    await ex.getByRole("slider", { name: "tree instance" }).fill("4");
+    await expect(ex).toHaveAttribute("data-cbs", "0.2|4|5|cardinal|3,5,25|1:0,25,2,semi", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About a sixth", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-cbs-table]");
+  await expect(table).toHaveAttribute("data-cbs-table", "0.2:2/50/50/1.2/1.2/0 4/50/50/19.4/9.2/1 6/47/50/99.3/15.4/2 8/40/45/250.3/38.7/1");
+  await table.getByRole("combobox", { name: /^obstacles in the tree table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-cbs-table", "0.3:2/50/50/1.6/1.6/0 4/50/50/82.6/29.2/1 6/41/45/459.9/99.8/1 8/16/27/447.8/151.2/0");
+});
+
+test("the Search lab trades optimality for speed with focal lists", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-ecbs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ecbs]");
+  await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1.5|3,54,50|1:0,46,1,1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("1");
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("2");
+    await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1.5|3,54,50|3:3,47,3,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^suboptimality factor w/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1|31,50,50|1:0,46,1,1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("4");
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("5");
+    await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1|31,50,50|6:6,48,6,2", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "focal instance" }).fill("15");
+    await ex.getByRole("slider", { name: "focal instance" }).fill("16");
+    await ex.getByRole("combobox", { name: /^suboptimality factor w/ }).selectOption("2");
+    await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|17|2|2,55,49|1:0,41,1,1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Well inside it: under 10% above", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-ecbs-table]");
+  await expect(table).toHaveAttribute("data-ecbs-table", "0.3:1/23/461.5/1.000/1.000 1.1/26/538.0/1.006/1.071 1.5/46/13.6/1.054/1.235 2/50/3.1/1.077/1.404");
+  await table.getByRole("combobox", { name: /^obstacles in the focal table/ }).selectOption("1");
+  await expect(table).toHaveAttribute("data-ecbs-table", "0.1:1/49/23.7/1.000/1.000 1.1/50/76.1/1.007/1.068 1.5/50/1.8/1.025/1.115 2/50/1.6/1.025/1.123");
+});
+
+test("the Search lab plans agents a few steps ahead with windows", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-whca-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-whca]");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|timeout,100,50|100:98,5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("4");
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("5");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|timeout,100,50|5:4,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^window W/ }).selectOption("8");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|8|solved,40,3|12:8,6");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("6");
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("7");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|8|solved,40,3|7:4,3", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed instance" }).fill("0");
+    await ex.getByRole("slider", { name: "windowed instance" }).fill("1");
+    await ex.getByRole("combobox", { name: /^window W/ }).selectOption("2");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|2|2|boxed-in,6,7|6:6,4", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More than half", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-whca-table]");
+  await expect(table).toHaveAttribute("data-whca-table", "0.1:2/0/3,1,0,0 4/0/1,0,0,0 6/1/13,3,1,1 8/3/27,6,3,3");
+  await table.getByRole("combobox", { name: /^obstacles in the window table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-whca-table", "0.3:2/2/2,2,2,2 4/6/10,7,6,6 6/16/27,22,18,16 8/32/46,41,37,33");
+});
+
+test("the Search lab rotates priorities and lets resting agents yield", async ({ page }) => {
+  await page.goto("/search");
+  const ex = page.locator("[data-whca-lab] [data-whca]");
+  await ex.scrollIntoViewIfNeeded();
+  await expect(ex).toHaveAttribute("data-whca-opts", "fixed|keep|1,2,3,4,5,6");
+  await ex.getByRole("combobox", { name: /^priority order/ }).selectOption("rotate");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|solved,43,6|12:10,6");
+  await expect(ex).toHaveAttribute("data-whca-opts", "rotate|keep|6,1,2,3,4,5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("5");
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("6");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|solved,43,6|6:6,4", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toHaveAttribute("data-whca-opts", "rotate|keep|4,5,6,1,2,3");
+  await ex.getByRole("combobox", { name: /^agents resting on their goals/ }).selectOption("yield");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|solved,39,5|10:8,6");
+  await expect(ex).toHaveAttribute("data-whca-opts", "rotate|yield|5,4,6,1,2,3");
+  const lab = page.locator("[data-whca-priority-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await lab.getByRole("button", { name: "Most timeouts go, but many of those runs now fail by boxing an agent in", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-whca-priority-table]");
+  await expect(table).toHaveAttribute("data-whca-priority-table", "0.3|4:2/0+2,0+0,0+0,0+0 4/1+6,2+0,1+0,2+0 6/3+19,9+4,4+4,7+4 8/9+32,24+4,19+6,19+3");
+  await table.getByRole("combobox", { name: /^window in the priority table/ }).selectOption("8");
+  await expect(table).toHaveAttribute("data-whca-priority-table", "0.3|8:2/0+2,0+0,0+0,0+0 4/1+5,1+0,1+0,1+0 6/3+15,9+2,7+1,6+1 8/5+32,20+4,15+2,16+2");
+});
+
+test("the Search lab runs lifelong pathfinding and compares throughput", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-lifelong-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lifelong]");
+  await expect(ex).toHaveAttribute("data-lifelong", "0.3|16|2|4|fixed|202,108|108:202,108,16");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "lifelong time shown" }).fill("49");
+    await ex.getByRole("slider", { name: "lifelong time shown" }).fill("50");
+    await expect(ex).toHaveAttribute("data-lifelong", "0.3|16|2|4|fixed|202,108|50:90,50,2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^lifelong priority order/ }).selectOption("rotate");
+  await expect(ex).toHaveAttribute("data-lifelong", "0.3|16|2|4|rotate|159,94|94:159,94,16");
+  await ex.getByRole("combobox", { name: /^agents for lifelong planning/ }).selectOption("20");
+  await expect(ex).toHaveAttribute("data-lifelong", "0.3|20|2|4|rotate|79,40|40:79,40,20");
+  await ex.getByRole("combobox", { name: /^obstacles for lifelong planning/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-lifelong", "0|20|2|4|rotate|556,-|200:556,198,1");
+  await lab.getByRole("button", { name: "It levels off from 12 to 16 and falls at 20, where most runs stop early", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-lifelong-table]");
+  await expect(table).toHaveAttribute("data-lifelong-table", "0.3|fixed:1/17.5+0,15.9+0,13.6+0 2/33.8+0,30.6+0,26.2+0 4/52.6+2,54.9+0,46.8+1 8/71.5+4,79.4+3,75.5+2 12/77.6+7,85.3+5,87.7+5 16/70.3+13,85.6+10,88.5+8 20/64.4+14,74.3+13,70.9+13");
+  await table.getByRole("combobox", { name: /^priorities in the throughput table/ }).selectOption("rotate");
+  await expect(table).toHaveAttribute("data-lifelong-table", "0.3|rotate:1/17.5+0,15.9+0,13.6+0 2/15.3+0,28.7+0,26.4+0 4/50.3+0,53.3+1,48.5+0 8/73.5+9,80.1+5,75.2+2 12/84.3+11,90.9+7,89.8+6 16/66.4+15,84.7+12,86.4+10 20/65.0+14,72.6+13,71.7+12");
+  await table.getByRole("combobox", { name: /^obstacles in the throughput table/ }).selectOption("0");
+  await expect(table).toHaveAttribute("data-lifelong-table", "0|rotate:1/18.4+0,16.9+0,14.3+0 2/37.1+0,33.9+0,28.7+0 4/71.9+0,66.2+0,56.3+0 8/137.9+0,126.9+0,109.3+0 12/199.7+0,185.8+0,160.4+0 16/256.4+0,239.5+0,209.0+0 20/306.3+0,287.8+0,250.7+0");
+});
+
+test("the Search lab passes a token of whole paths and compares it with windowed planning", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-token-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-token]");
+  await expect(ex).toHaveAttribute("data-token", "0.3|8|1|18,1474,27|200:18,8");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "token passing time shown" }).fill("19");
+    await ex.getByRole("slider", { name: "token passing time shown" }).fill("20");
+    await expect(ex).toHaveAttribute("data-token", "0.3|8|1|18,1474,27|20:13,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles for token passing/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-token", "0|8|1|259,114,200|200:259,0");
+  await lab.getByRole("button", { name: "Clearly fewer, about two thirds as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-token-table]");
+  await expect(table).toHaveAttribute("data-token-table", "0:1/18.4,0,18.4 2/36.6,0,37.1 4/69.5,0,72.1 8/126.8,0,138.4 12/172.1,0,201.0 16/200.6,0,257.8 20/208.1,0,307.1");
+  await table.getByRole("combobox", { name: /^obstacles in the token table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-token-table", "0.3:1/17.5,0,17.5 2/29.1,3,33.8 4/41.8,7,54.9 8/49.5,10,80.1 12/32.8,15,90.9 16/12.0,20,88.5 20/6.4,20,74.3");
+});
+
+test("the Search lab gives token passing parking cells and counts stuck runs", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-parking-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-parking]");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|8|1|park|17|98,693,200|200:98,4,5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "parking time shown" }).fill("29");
+    await ex.getByRole("slider", { name: "parking time shown" }).fill("30");
+    await expect(ex).toHaveAttribute("data-parking", "0.3|8|1|park|17|98,693,200|30:17,2,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^an agent with no path/ }).selectOption("plain");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|8|1|plain|17|11,1511,16|200:11,8,3");
+  await ex.getByRole("combobox", { name: /^agents with parking cells/ }).selectOption("20");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|20|1|plain|17|15,3900,17|200:15,20,14");
+  await ex.getByRole("combobox", { name: /^an agent with no path/ }).selectOption("park");
+  await expect(ex).toHaveAttribute("data-parking", "0.3|20|1|park|17|99,2868,197|200:99,17,14");
+  await lab.getByRole("button", { name: "Under half, all on maps without a parking cell for every agent", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-parking-table]");
+  await expect(table).toHaveAttribute("data-parking-table", "0.3:1/0,0,0,0 2/0,3,0,0 4/0,9,0,0 8/1,13,0,0 12/2,14,2,0 16/8,19,3,0 20/15,20,9,0");
+  await table.getByRole("combobox", { name: /^obstacles in the parking table/ }).selectOption("2");
+  await expect(table).toHaveAttribute("data-parking-table", "0.2:1/0,0,0,0 2/0,0,0,0 4/0,1,0,0 8/0,5,0,0 12/0,10,0,0 16/0,12,0,0 20/6,19,0,0");
+});
+
+test("the constraint lab's breakout method raises weights at local minima", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-breakout-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-breakout]");
+  await expect(ex).toHaveAttribute("data-breakout", "colour30|breakout|1|67,23,4|67:0,0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "breakout step shown" }).fill("29");
+    await ex.getByRole("slider", { name: "breakout step shown" }).fill("30");
+    await expect(ex).toHaveAttribute("data-breakout", "colour30|breakout|1|67,23,4|30:1,1", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^local search method/ }).selectOption("tabu");
+  await expect(ex).toHaveAttribute("data-breakout", "colour30|tabu|1|112,0,1|112:0,0");
+  await ex.getByRole("combobox", { name: /^local search method/ }).selectOption("hill");
+  await expect(ex).toHaveAttribute("data-breakout", "colour30|hill|1|-,0,1|10:5,5");
+  await ex.getByRole("combobox", { name: /^breakout problem/ }).selectOption("queens8");
+  await expect(ex).toHaveAttribute("data-breakout", "queens8|hill|1|-,0,1|4:2,2");
+  await ex.getByRole("combobox", { name: /^local search method/ }).selectOption("breakout");
+  await expect(ex).toHaveAttribute("data-breakout", "queens8|breakout|1|42,18,3|42:0,0");
+  await lab.getByRole("button", { name: "Breakout", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-breakout-table]")).toHaveAttribute("data-breakout-table", "queens8/4,30,30,30 queens16/1,30,30,30 colour30/2,23,30,30 colour60/0,1,17,30 colour100/0,0,1,25");
+});
+
+test("the constraint lab's distributed breakout moves agents that beat their neighbours", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-db-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-db]");
+  await expect(ex).toHaveAttribute("data-db", "colour30|1|43|1:20,22,29/0/14");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "round shown" }).fill("9");
+    await ex.getByRole("slider", { name: "round shown" }).fill("10");
+    await expect(ex).toHaveAttribute("data-db", "colour30|1|43|10:18,25/3/4", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^distributed breakout problem/ }).selectOption("colour60");
+  await expect(ex).toHaveAttribute("data-db", "colour60|1|241|1:10,11,17,19,39,55,56/2/27");
+  await lab.getByRole("button", { name: "About half as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-db-table]")).toHaveAttribute("data-db-table", "queens8/30,15/30,15 queens16/30,23/30,23 colour30/30,22/30,37 colour60/30,96/30,172 colour100/23,192/25,366");
+});
+
+test("the constraint lab's asynchronous backtracking proves a graph has no colouring", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-abt-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-abt]");
+  await expect(ex).toHaveAttribute("data-abt", "random10|resolvent|1|no solution,52,413|52:0,0,0/68/4");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "cycle shown" }).fill("2");
+    await ex.getByRole("slider", { name: "cycle shown" }).fill("3");
+    await expect(ex).toHaveAttribute("data-abt", "random10|resolvent|1|no solution,52,413|3:6,0,2/3/2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^nogood contents/ }).selectOption("view");
+  await expect(ex).toHaveAttribute("data-abt", "random10|view|1|no solution,68,530|68:0,0,0/91/2");
+  await ex.getByRole("combobox", { name: /^backtracking problem/ }).selectOption("planted10");
+  await expect(ex).toHaveAttribute("data-abt", "planted10|view|1|solved,17,192|17:0,0,0/29/0");
+  await lab.getByRole("button", { name: "Fewer than a fifth as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-abt-table]")).toHaveAttribute("data-abt-table", "planted10/30/0,0,0 planted15/30/0,0,0 planted20/30/0,0,0 random10/0/30,30,30 random15/3/27,27,27 random20/2/28,28,28");
+});
+
+test("the constraint lab's weak-commitment search promotes stuck agents", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-awc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-awc]");
+  await expect(ex).toHaveAttribute("data-awc", "queens8|1|solved,18,486,20|18:0,0,0/14/0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "weak-commitment cycle shown" }).fill("4");
+    await ex.getByRole("slider", { name: "weak-commitment cycle shown" }).fill("5");
+    await expect(ex).toHaveAttribute("data-awc", "queens8|1|solved,18,486,20|5:14,10,0/4/3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^weak-commitment problem/ }).selectOption("random10");
+  await expect(ex).toHaveAttribute("data-awc", "random10|1|no solution,137,5702,383|137:0,0,0/132/4");
+  await ex.getByRole("combobox", { name: /^weak-commitment problem/ }).selectOption("planted10");
+  await expect(ex).toHaveAttribute("data-awc", "planted10|1|solved,6,139,6|6:0,0,0/3/0");
+  await lab.getByRole("button", { name: "Weak commitment needs less than half as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-awc-table]")).toHaveAttribute("data-awc-table", "queens8/27,18 queens12/136,51 queens16/261,42 planted10/5,6 planted20/12,10 planted40/37,46 random10/36,80 random15/65,101 random20/92,184");
+});
+
+test("the constraint lab's limited discrepancy search runs iterations against depth-first backtracking", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-lds-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lds]");
+  await expect(ex).toHaveAttribute("data-lds", "queens12|lds|1|172,1|261");
+  await ex.getByRole("combobox", { name: /^tree search method/ }).selectOption("ldsRank");
+  await expect(ex).toHaveAttribute("data-lds", "queens12|ldsRank|1|75,2|261");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "heuristic seed" }).fill("3");
+    await ex.getByRole("slider", { name: "heuristic seed" }).fill("4");
+    await expect(ex).toHaveAttribute("data-lds", "queens12|ldsRank|5|538,3|265", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("slider", { name: "heuristic seed" }).fill("0");
+  await ex.getByRole("combobox", { name: /^discrepancy problem/ }).selectOption("queens20");
+  await expect(ex).toHaveAttribute("data-lds", "queens20|ldsRank|1|804,2|1367");
+  await lab.getByRole("button", { name: "Depth-first backtracking, clearly", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lds-table]")).toHaveAttribute("data-lds-table", "queens12/28:30:30:30,17:29:30:30,21:30:30:30 queens20/10:25:29:30,0:6:22:30,7:17:25:30 colour30/29:30:30:30,30:30:30:30,30:30:30:30 colour60/15:24:27:30,12:18:25:30,12:21:27:30 colour100/2:3:10:27,2:5:5:16,2:3:7:18");
+});
+
+test("the constraint lab's randomised restarts cut long runs short and compare cutoffs", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-restart-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-restart]");
+  await expect(ex).toHaveAttribute("data-restart", "colour100|doubling100|2|1357,4|185,17");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("none");
+  await expect(ex).toHaveAttribute("data-restart", "colour100|none|2|49497,1|185,17");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("fixed1000");
+  await expect(ex).toHaveAttribute("data-restart", "colour100|fixed1000|2|1746,2|185,17");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("none");
+  await ex.getByRole("combobox", { name: /^restart problem/ }).selectOption("colour60");
+  await expect(ex).toHaveAttribute("data-restart", "colour60|none|2|117,1|60,30");
+  await ex.getByRole("combobox", { name: /^restart problem/ }).selectOption("colour100");
+  await ex.getByRole("combobox", { name: /^restart strategy/ }).selectOption("fixed100");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "restart instance" }).fill("3");
+    await ex.getByRole("slider", { name: "restart instance" }).fill("4");
+    await expect(ex).toHaveAttribute("data-restart", "colour100|fixed100|5|800,8|100,30", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Between half and nine tenths", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-restart-table]")).toHaveAttribute("data-restart-table", "colour60:none/30 colour60:fixed100/19 colour60:fixed300/26 colour60:fixed1000/27 colour60:fixed3000/30 colour60:doubling100/30 colour100:none/29 colour100:fixed100/6 colour100:fixed300/16 colour100:fixed1000/20 colour100:fixed3000/27 colour100:doubling100/30");
+});
+
+test("the constraint lab's iterative broadening runs passes of growing breadth", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ib-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const tree = lab.locator("[data-breadth-tree]");
+  await expect(tree).toHaveAttribute("data-breadth-tree", "2|8");
+  await expect(async () => {
+    await tree.getByRole("slider", { name: "tree pass breadth" }).fill("1");
+    await tree.getByRole("slider", { name: "tree pass breadth" }).fill("3");
+    await expect(tree).toHaveAttribute("data-breadth-tree", "3|27", { timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-ib]");
+  await expect(ex).toHaveAttribute("data-ib", "queens20|1|643,2|1367");
+  await ex.getByRole("combobox", { name: /^broadening problem/ }).selectOption("colour60");
+  await expect(ex).toHaveAttribute("data-ib", "colour60|1|2033,3|800");
+  await ex.getByRole("combobox", { name: /^broadening problem/ }).selectOption("colour100");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "broadening seed" }).fill("4");
+    await ex.getByRole("slider", { name: "broadening seed" }).fill("5");
+    await expect(ex).toHaveAttribute("data-ib", "colour100|6|9332,3|4366", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More, between 13 and 24", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ib-table]")).toHaveAttribute("data-ib-table", "queens12/30/0.337/30:30:30:30,29:30:30:30,30:30:30:30 queens20/30/0.32/16:25:30:30,27:30:30:30,30:30:30:30 colour30/30/0.062/29:30:30:30,30:30:30:30,30:30:30:30 colour60/28/0.036/14:23:27:30,15:23:25:30,13:23:26:30 colour100/24/0.059/2:5:11:25,2:5:9:25,0:2:10:22");
+});
+
+test("the meta lab's value of computation stops deliberating when no computation is worth its cost", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  const lab = page.locator("[data-voc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-voc]");
+  await expect(ex).toHaveAttribute("data-voc", "3|0.001|myopic|3|7,C,0.127|7");
+  await ex.getByRole("combobox", { name: /^deliberation policy/ }).selectOption("lookahead");
+  await expect(ex).toHaveAttribute("data-voc", "3|0.001|lookahead|3|33,D,0.856|33");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "deliberation step" }).fill("1");
+    await ex.getByRole("slider", { name: "deliberation step" }).fill("0");
+    await expect(ex).toHaveAttribute("data-voc", "3|0.001|lookahead|3|33,D,0.856|0", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^computation cost/ }).selectOption("0.1");
+  await expect(ex).toHaveAttribute("data-voc", /^3\|0\.1\|lookahead\|3\|/);
+  await lab.getByRole("button", { name: "Always 40 computations, clearly", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-voc-table]")).toHaveAttribute("data-voc-table", "1/0.001:lookahead 1/0.01:lookahead 1/0.03:myopic 1/0.1:myopic 3/0.001:lookahead 3/0.01:lookahead 3/0.03:lookahead 3/0.1:myopic");
+});
+
+test("the meta lab's bandit of computations compares UCB1 with the value of information", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  const lab = page.locator("[data-sc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sc]");
+  await expect(ex).toHaveAttribute("data-sc", "10|30|lookahead|2|B,0.000,1|30");
+  await ex.getByRole("combobox", { name: /^pull rule/ }).selectOption("ucb1");
+  await expect(ex).toHaveAttribute("data-sc", "10|30|ucb1|2|F,0.085,0|30");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "pulls made" }).fill("1");
+    await ex.getByRole("slider", { name: "pulls made" }).fill("0");
+    await expect(ex).toHaveAttribute("data-sc", "10|30|ucb1|2|F,0.085,0|0", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^pull rule/ }).selectOption("lookahead");
+  await ex.getByRole("combobox", { name: /^number of arms/ }).selectOption("3");
+  await ex.getByRole("combobox", { name: /^pulls allowed/ }).selectOption("100");
+  await expect(ex).toHaveAttribute("data-sc", "3|100|lookahead|2|C,0.000,24|100");
+  await lab.getByRole("button", { name: "The look-ahead rule, clearly", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sc-table]")).toHaveAttribute("data-sc-table", "3/30:lookahead/ucb1 3/100:lookahead/ucb1 3/300:ucb1/ucb1 10/30:lookahead/lookahead 10/100:lookahead/lookahead 10/300:lookahead/ucb1");
+});
+
+test("the meta lab's anytime monitor learns a profile and stops when going on no longer pays", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  const lab = page.locator("[data-mon-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await expect(lab.locator("[data-mon]")).toHaveAttribute("data-mon", "untrained");
+  await expect(async () => {
+    await lab.getByRole("button", { name: /Learn the profile/ }).click({ timeout: 1000 });
+    await expect(lab.locator("[data-mon]")).toHaveAttribute("data-mon", "0.01|both|1|17,10,9|10", { timeout: 15000 });
+  }).toPass();
+  const ex = lab.locator("[data-mon]");
+  await ex.getByRole("combobox", { name: /^state the monitor watches/ }).selectOption("length");
+  await expect(ex).toHaveAttribute("data-mon", "0.01|length|1|17,13,9|13");
+  await ex.getByRole("combobox", { name: /^cost per step/ }).selectOption("0.03");
+  await expect(ex).toHaveAttribute("data-mon", "0.03|length|1|12,7,9|7");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "anytime step" }).fill("2");
+    await ex.getByRole("slider", { name: "anytime step" }).fill("1");
+    await expect(ex).toHaveAttribute("data-mon", "0.03|length|1|12,7,9|1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "A real part (10% to 70%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mon-table]")).toHaveAttribute("data-mon-table", "0.001:2%/9% 0.003:20%/18% 0.01:45%/54% 0.03:49%/48%");
+});
+
+test("the search lab's explicit estimation search stays within its bound with fewer expansions than A*ε", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-ees-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ees]");
+  await expect(ex).toHaveAttribute("data-ees", "life|2|ees|1|43,119,101|43");
+  await ex.getByRole("combobox", { name: /^bounded search/ }).selectOption("aeps");
+  await expect(ex).toHaveAttribute("data-ees", "life|2|aeps|1|495,126,101|495");
+  await ex.getByRole("combobox", { name: /^cost model/ }).selectOption("random");
+  await ex.getByRole("combobox", { name: /^suboptimality bound/ }).selectOption("3");
+  await expect(ex).toHaveAttribute("data-ees", "random|3|aeps|1|451,110,110|451");
+  await ex.getByRole("combobox", { name: /^bounded search/ }).selectOption("ees");
+  await expect(ex).toHaveAttribute("data-ees", "random|3|ees|1|87,118,110|87");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "bounded-search expansions" }).fill("2");
+    await ex.getByRole("slider", { name: "bounded-search expansions" }).fill("1");
+    await expect(ex).toHaveAttribute("data-ees", "random|3|ees|1|87,118,110|1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More (by more than 20%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ees-table]")).toHaveAttribute("data-ees-table", "life/1.2:ees life/1.5:ees life/2:ees life/3:ees random/1.2:ees random/1.5:ees random/2:ees random/3:ees");
+});
+
+test("the search lab's potential search finds a path within the budget with fewer expansions than A*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-pts-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-pts]");
+  await expect(ex).toHaveAttribute("data-pts", "random|1.1|pts|1|121,110|71,110|71");
+  await ex.getByRole("combobox", { name: /^bounded-cost search/ }).selectOption("astar");
+  await expect(ex).toHaveAttribute("data-pts", "random|1.1|astar|1|121,110|182,110|182");
+  await ex.getByRole("combobox", { name: /^grid costs/ }).selectOption("life");
+  await ex.getByRole("combobox", { name: /^budget C/ }).selectOption("3");
+  await expect(ex).toHaveAttribute("data-pts", "life|3|astar|1|303,101|132,101|132");
+  await ex.getByRole("combobox", { name: /^bounded-cost search/ }).selectOption("pts");
+  await expect(ex).toHaveAttribute("data-pts", "life|3|pts|1|303,101|32,163|32");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "bounded-cost expansions" }).fill("2");
+    await ex.getByRole("slider", { name: "bounded-cost expansions" }).fill("1");
+    await expect(ex).toHaveAttribute("data-pts", "life|3|pts|1|303,101|32,163|1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Less than half as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-pts-table]")).toHaveAttribute("data-pts-table", "life/1.1:astar life/1.25:astar life/1.5:astar life/2:greedy life/3:greedy random/1.1:pts random/1.25:pts random/1.5:pts random/2:greedy random/3:greedy");
+});
+
+test("the MDP lab's LAO* expands only part of the grid and settles the start value", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-lao-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-lao]");
+  await expect(ex).toHaveAttribute("data-lao", "near|1|distance|ilao|20,57,917|20|0.4308");
+  await ex.getByRole("combobox", { name: /^LAO\* version/ }).selectOption("lao");
+  await expect(ex).toHaveAttribute("data-lao", "near|1|distance|lao|51,50,3365|51|0.4308");
+  await ex.getByRole("combobox", { name: /^LAO\* grid/ }).selectOption("room");
+  await expect(ex).toHaveAttribute("data-lao", "room|1|distance|lao|62,61,8032|62|0.5540");
+  await ex.getByRole("combobox", { name: /^LAO\* version/ }).selectOption("ilao");
+  await expect(ex).toHaveAttribute("data-lao", "room|1|distance|ilao|25,76,1334|25|0.5540");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "LAO* step" }).fill("2");
+    await ex.getByRole("slider", { name: "LAO* step" }).fill("1");
+    await expect(ex).toHaveAttribute("data-lao", /^room\|1\|distance\|ilao\|25,76,1334\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Fewer than 50", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-lao-table]")).toHaveAttribute("data-lao-table", "room/distance:rtdp room/loose:vi near/distance:ilao near/loose:vi far/distance:ilao far/loose:vi");
+});
+
+test("the RL lab's R-max explores on purpose and its greedy policy settles near-optimal", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const guide = page.locator("[data-rl-guide]");
+  await guide.getByText("Reading guide: the six tabs in order").click();
+  await guide.getByRole("button", { name: "Planning with a model", exact: true }).click();
+  const lab = page.locator("[data-rmax-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rmax]");
+  await expect(ex).toHaveAttribute("data-rmax", "rmax10|1|3500|1282.4|80|0.523");
+  await ex.getByRole("combobox", { name: /^R-max learner/ }).selectOption("qeps");
+  await expect(ex).toHaveAttribute("data-rmax", "qeps|1|11000|1057.3|80|0.514");
+  await ex.getByRole("combobox", { name: /^R-max learner/ }).selectOption("rmax30");
+  await expect(ex).toHaveAttribute("data-rmax", "rmax30|1|8750|948.7|80|0.528");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "R-max steps taken" }).fill("2");
+    await ex.getByRole("slider", { name: "R-max steps taken" }).fill("1");
+    await expect(ex).toHaveAttribute("data-rmax", /^rmax30\|1\|8750\|948\.7\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Less (by more than 5%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-rmax-table]")).toHaveAttribute("data-rmax-table", "qeps:5 qopt:7 rmax1:1 rmax3:12 rmax10:27 rmax30:29");
+});
+
+test("the CSP lab's dom/wdeg ordering refutes an unsatisfiable core far sooner than dom/deg", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-wdeg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-wdeg]");
+  await expect(ex).toHaveAttribute("data-wdeg", "domwdeg|core|1|1883|1883|-1");
+  await ex.getByRole("combobox", { name: /^variable ordering/ }).selectOption("domdeg");
+  await expect(ex).toHaveAttribute("data-wdeg", /^domdeg\|core\|1\|6249\|1883\|\d+$/);
+  await ex.getByRole("combobox", { name: /^variable ordering/ }).selectOption("dom");
+  await expect(ex).toHaveAttribute("data-wdeg", /^dom\|core\|1\|79661\|1883\|\d+$/);
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "weighting nodes shown" }).fill("2");
+    await ex.getByRole("slider", { name: "weighting nodes shown" }).fill("1");
+    await expect(ex).toHaveAttribute("data-wdeg", /^dom\|core\|1\|79661\|1\|\d+$/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Less than a fifth as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-wdeg-table]")).toHaveAttribute("data-wdeg-table", /core\/domdeg:29\/6608 core\/domwdeg:30\/872 /);
+});
+
+test("the CSP lab's maintaining arc consistency visits fewer nodes but can make more checks", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-mac-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mac]");
+  await expect(ex).toHaveAttribute("data-mac", "mac|domwdeg|pigeon|1|130|38945|65|49|45");
+  await ex.getByRole("combobox", { name: /^look-ahead$/ }).selectOption("fc");
+  await expect(ex).toHaveAttribute("data-mac", "fc|domwdeg|pigeon|1|641|10583|321|92|63");
+  await ex.getByRole("combobox", { name: /^look-ahead ordering/ }).selectOption("domdeg");
+  await expect(ex).toHaveAttribute("data-mac", "fc|domdeg|pigeon|1|4101|47058|1500|39|38");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "look-ahead node" }).fill("2");
+    await ex.getByRole("slider", { name: "look-ahead node" }).fill("1");
+    await expect(ex).toHaveAttribute("data-mac", "fc|domdeg|pigeon|1|4101|47058|1|294|236", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "MAC makes 1.25 to 3 times as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-mac-table]")).toHaveAttribute("data-mac-table", /pigeon\/fc\/domwdeg:30\/1061\/22933 pigeon\/mac\/domdeg:30\/418\/83291 pigeon\/mac\/domwdeg:30\/152\/46167 /);
+});
+
+test("the CSP lab's nogood recording learns from dead ends and a size limit keeps checks lowest", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ng-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ng]");
+  await expect(ex).toHaveAttribute("data-ng", "pigeon|size4|1|293|7448|88|2|empty");
+  await ex.getByRole("combobox", { name: /^nogood learning/ }).selectOption("fc");
+  await expect(ex).toHaveAttribute("data-ng", "pigeon|fc|1|4101|47058|0|0|other");
+  await ex.getByRole("combobox", { name: /^nogood learning/ }).selectOption("all");
+  await expect(ex).toHaveAttribute("data-ng", "pigeon|all|1|293|8364|167|2|empty");
+  await ex.getByRole("combobox", { name: /^nogood instances/ }).selectOption("random");
+  await ex.getByRole("combobox", { name: /^nogood learning/ }).selectOption("size4");
+  await expect(ex).toHaveAttribute("data-ng", "random|size4|1|637|14066|103|15|solution");
+  await lab.getByRole("button", { name: "More (by more than 10%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ng-table]")).toHaveAttribute("data-ng-table", /pigeon\/empty:30\/639\/13399\/0 .*pigeon\/size4:30\/618\/12279\/118 .*pigeon\/all:30\/541\/17199\/313$/);
+});
+
+test("the MDP lab's Bounded RTDP brackets V* between two bounds and stops once they meet", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-brtdp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-brtdp]");
+  await expect(ex).toHaveAttribute("data-brtdp", "near|1|distance|10|10|708|5|0.438|0.332");
+  await ex.getByRole("combobox", { name: /^τ/ }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-brtdp", "near|1|distance|2|28|996|14|0.440|0.303");
+  await ex.getByRole("combobox", { name: /^τ/ }).selectOption("10");
+  await ex.getByRole("combobox", { name: /^Bounded RTDP grid/ }).selectOption("far");
+  await expect(ex).toHaveAttribute("data-brtdp", "far|1|distance|10|56|8008|28|-0.448|-0.573");
+  await lab.getByRole("button", { name: "One to five times as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-brtdp-table]")).toHaveAttribute("data-brtdp-table", /^room\/distance\/2:126\.8\/340 .*near\/distance\/10:322\.1\/667\.8 .*far\/loose\/50:45526\/45549\.8$/);
+});
+
+test("the Multi-Agent lab's CFR on Kuhn poker: the average converges, plain CFR's current strategy does not", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Hidden information", exact: true }).click();
+  const lab = page.locator("[data-cfr-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-cfr]");
+  await expect(ex).toHaveAttribute("data-cfr", "cfr|100|0.0257|0.2283|0.194");
+  await ex.getByRole("combobox", { name: /^CFR version/ }).selectOption("cfrplus");
+  await expect(ex).toHaveAttribute("data-cfr", "cfrplus|100|0.0012|0.0406|0.187");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "CFR iterations" }).fill("15");
+    await ex.getByRole("slider", { name: "CFR iterations" }).fill("16");
+    await expect(ex).toHaveAttribute("data-cfr", "cfrplus|10000|0.0000|0.0085|0.223", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "It never settles", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-cfr-table]")).toHaveAttribute("data-cfr-table", /^cfr\/average:0\.096209,0\.025675,0\.007269,0\.002318 cfr\/current:0\.190972,.* cfrplus\/current:0\.038973,0\.040624,0\.019432,0\.008542$/);
+});
+
+test("the RL lab's successor representation fixes only the cell next to its old route when a reward moves", async ({ page }) => {
+  await page.goto("/reinforcement");
+  await page.getByRole("button", { name: "Planning with a model: Dyna-Q", exact: true }).click();
+  const lab = page.locator("[data-sr-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sr]");
+  await expect(ex).toHaveAttribute("data-sr", "1|6|0|LLLLLLRRRRR|LLLLLLLRRRR|LLLRRRRRRRR|0.262,0.176");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "visit-count cell" }).fill("8");
+    await ex.getByRole("slider", { name: "visit-count cell" }).fill("7");
+    await expect(ex).toHaveAttribute("data-sr", "1|7|0|LLLLLLRRRRR|LLLLLLLRRRR|LLLRRRRRRRR|0.210,0.983", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "relearning episodes" }).fill("10");
+    await ex.getByRole("slider", { name: "relearning episodes" }).fill("11");
+    await expect(ex).toHaveAttribute("data-sr", "1|7|2000|LLLRRRRRRRR|LLLRRRRRRRR|LLLRRRRRRRR|0.210,0.983", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About one, next to where it already went right", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sr-table]")).toHaveAttribute("data-sr-table", "sr:11/1.03/0,0,0.03,1/1408.5/30 q:11/0/0,0,0,0/1652/28 model:11/4/1,1,1,1/0/30");
+});
+
+test("the Multi-Agent lab's quiescence search follows forced moves past the depth limit", async ({ page }) => {
+  await page.goto("/multi-agent");
+  await page.getByRole("button", { name: "Game tree: minimax & alpha-beta", exact: true }).click();
+  const lab = page.locator("[data-qs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-qs]");
+  await expect(ex).toHaveAttribute("data-qs", "corner|4|2|4|2081|3841|1760");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("4");
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("3");
+    await expect(ex).toHaveAttribute("data-qs", "corner|3|4|1|401|621|220", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^quiescence position/ }).selectOption("fork");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("2");
+    await ex.getByRole("slider", { name: "quiescence depth limit" }).fill("1");
+    await expect(ex).toHaveAttribute("data-qs", "fork|1|2|1|7|33|26", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "It draws, and chooses an optimal move in every position", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-qs-table]")).toHaveAttribute("data-qs-table", /^1p:3986\/4\.6\/draw\/draw 1q:4453\/6\.6\/draw\/draw .* 3q:4516\/47\/draw\/X 4p:4483\/83\/draw\/X 4q:4520\/99\.1\/draw\/draw .*6q:4520\/286\.2\/draw\/draw$/);
+});
+
+test("the Planning lab's enforced hill-climbing shows where helpful actions prune a needed move", async ({ page }) => {
+  await page.goto("/planning");
+  const lab = page.locator("[data-ehc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ehc]");
+  await expect(ex).toHaveAttribute("data-ehc", "fuel3|helpful|5|1|6|1|1");
+  await expect(ex.locator("[data-ehc-step]")).toContainText("Refuel(f1) was not helpful");
+  await ex.getByRole("combobox", { name: /^successors/ }).selectOption("all");
+  await expect(ex).toHaveAttribute("data-ehc", "fuel3|all|9|9|0|0|3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("3");
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("2");
+    await expect(ex.locator("[data-ehc-step]")).toContainText("after 6 actions", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^hill-climbing problem/ }).selectOption("drone");
+  await expect(ex).toHaveAttribute("data-ehc", "drone|all|3|2|4|1|2");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("1");
+    await ex.getByRole("slider", { name: "breadth-first search number" }).fill("2");
+    await expect(ex.locator("[data-ehc-step]")).toContainText("dead end that h_FF did not detect", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Problems where a needed action only restores something the state still has, such as refuelling while some fuel is left", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ehc-table]")).toContainText("1102");
+});
+
+test("the Reinforcement lab's Gittins index is found by calibration against a retirement pay", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const lab = page.locator("[data-gittins-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-gittins]");
+  await expect(ex).toHaveAttribute("data-gittins", "0.9|0|0|0.7029");
+  await ex.getByRole("combobox", { name: /^Gittins discount/ }).selectOption("0.99");
+  await expect(ex).toHaveAttribute("data-gittins", "0.99|0|0|0.8699");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "successes seen" }).fill("1");
+    await ex.getByRole("slider", { name: "successes seen" }).fill("2");
+    await expect(ex).toHaveAttribute("data-gittins", "0.99|2|0|0.9285", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "failures seen" }).fill("2");
+    await ex.getByRole("slider", { name: "failures seen" }).fill("1");
+    await expect(ex).toHaveAttribute("data-gittins", "0.99|2|1|0.8268", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Not reliably: with 2 arms Thompson sampling has lower regret, and with 5 arms the two are within noise", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-gittins-table]")).toContainText("6.020");
+});

@@ -20,6 +20,9 @@ import { OffExplorer, OffPolicyLab, OffTable } from "@/labs/reinforcement/OffPol
 import { ShapingExplorer, ShapingLab, ShapingTable } from "@/labs/reinforcement/ShapingLab";
 import { ApproxExplorer, ApproxQLab, ApproxTable } from "@/labs/reinforcement/ApproxQLab";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
+import { RmaxExplorer, RmaxLab, RmaxTable } from "@/labs/reinforcement/RmaxLab";
+import { SuccessorExplorer, SuccessorLab, SuccessorTable } from "@/labs/reinforcement/SuccessorLab";
+import { GittinsExplorer, GittinsLab, GittinsTable } from "@/labs/reinforcement/GittinsLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -288,4 +291,37 @@ describe("actor-critic in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("代价是偏差");
   }, 120000);
+});
+
+describe("R-max in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["R", "max", "MAX", "near", "optimal", "Brafman", "Tennenholtz", "a", "general", "polynomial", "time", "algorithm", "for", "near-optimal", "reinforcement", "learning", "IJCAI", "R_max", "m", "s", "B", "S", "N", "E", "W", "Q", "V", "start"]);
+    const intro = visible(createElement(RmaxLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("R-max");
+    for (const initialMethod of ["qeps", "qopt", "rmax1", "rmax30"] as const) expect(leftovers(visible(createElement(RmaxExplorer, { initialMethod })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(RmaxTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("the successor representation in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["Dayan", "Improving", "generalization", "for", "temporal", "difference", "learning", "the", "successor", "representation", "Neural", "Computation", "Momennejad", "The", "in", "human", "reinforcement", "Nature", "Human", "Behaviour", "M", "Q", "A", "B", "s", "a", "x", "w", "e_s"]);
+    const intro = visible(createElement(SuccessorLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("后继表示（successor representation）");
+    for (const initialShow of [0, 6, 11]) expect(leftovers(visible(createElement(SuccessorExplorer, { initialShow })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(SuccessorTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("the Gittins index in Chinese mode", () => {
+  it("leaves no English outside parentheses apart from symbols and the citation", () => {
+    const keep = new Set(["Gittins", "Beta", "UCB", "UCB1", "ln", "Bandit", "processes", "and", "dynamic", "allocation", "indices", "Journal", "of", "the", "Royal", "Statistical", "Society", "Series", "B", "V", "p", "t", "n", "a", "b", "max"]);
+    const intro = visible(createElement(GittinsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("Gittins 指数（Gittins index）");
+    for (const initialGamma of [0.5, 0.9, 0.99]) for (const [initialS, initialF] of [[0, 0], [1, 0], [5, 5]]) expect(leftovers(visible(createElement(GittinsExplorer, { initialGamma, initialS, initialF })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(GittinsTable)), keep)).toEqual([]);
+  });
 });

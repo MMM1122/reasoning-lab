@@ -1,4 +1,5 @@
 "use client";
+import { GittinsLab } from "./GittinsLab";
 import { ShapingLab } from "./ShapingLab";
 import { ApproxQLab } from "./ApproxQLab";
 import { TdPrediction } from "./TdPrediction";
@@ -21,6 +22,8 @@ import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartToolti
 import { CliffLab } from "./CliffLab";
 import { MaxBiasLab } from "./MaxBiasLab";
 import { DynaLab } from "./DynaLab";
+import { SuccessorLab } from "./SuccessorLab";
+import { RmaxLab } from "./RmaxLab";
 import { GradientBandit } from "./GradientBandit";
 import { AdversarialBandit } from "./AdversarialBandit";
 import { ContextualBandit } from "./ContextualBandit";
@@ -409,6 +412,7 @@ export function RLTabs() {
             <GradientBandit />
             <AdversarialBandit />
             <ContextualBandit />
+            <GittinsLab />
           </div>
         ) : tab === "q" ? (
           <div className="space-y-6">
@@ -427,7 +431,13 @@ export function RLTabs() {
             <PolicyGradientLab />
             <ActorCriticLab />
           </div>
-        ) : <DynaLab />}</Fade>
+        ) : (
+          <div className="space-y-6">
+            <DynaLab />
+            <RmaxLab />
+            <SuccessorLab />
+          </div>
+        )}</Fade>
     </div>
   );
 }

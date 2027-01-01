@@ -11,6 +11,16 @@ import { Practice } from "@/components/assessment/Practice";
 import { CSPLab } from "./CSPLab";
 import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TabuLab } from "./TabuLab";
+import { BreakoutLab } from "./BreakoutLab";
+import { DistributedBreakoutLab } from "./DistributedBreakoutLab";
+import { AbtLab } from "./AbtLab";
+import { AwcLab } from "./AwcLab";
+import { LdsLab } from "./LdsLab";
+import { RestartLab } from "./RestartLab";
+import { IbLab } from "./IbLab";
+import { WdegLab } from "./WdegLab";
+import { MacLab } from "./MacLab";
+import { NogoodLab } from "./NogoodLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -133,6 +143,18 @@ export function CSPPage() {
         <BackjumpLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Symmetry breaking: searching each family of mirror-image solutions once", "打破对称：每个镜像解家族只搜索一次")}</h3>
         <SymmetryLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Limited discrepancy search: how often to go against the heuristic", "有限偏离搜索：违背启发式多少次")}</h3>
+        <LdsLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Randomised restarts: abandoning long runs", "随机重启：放弃长运行")}</h3>
+        <RestartLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Iterative broadening: a growing breadth limit", "迭代加宽：逐步放宽的宽度限制")}</h3>
+        <IbLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Constraint weighting: an order that learns from dead ends", "约束加权：从死路中学习的变量顺序")}</h3>
+        <WdegLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Maintaining arc consistency: propagating past the neighbours", "维持弧一致性：传播到邻居之外")}</h3>
+        <MacLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Nogood recording: learning from each dead end", "nogood 记录：从每条死路中学习")}</h3>
+        <NogoodLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />
@@ -140,6 +162,14 @@ export function CSPPage() {
         <AnnealLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Tabu search: local search with a short memory", "禁忌搜索：带短期记忆的局部搜索")}</h3>
         <TabuLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("The breakout method: weights that remember where search gets stuck", "突围法：记住搜索在哪里卡住的权重")}</h3>
+        <BreakoutLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Distributed breakout: agents that each hold one variable", "分布式突围法：每个智能体只掌握一个变量")}</h3>
+        <DistributedBreakoutLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Asynchronous backtracking: a complete search spread over agents", "异步回溯：分散在智能体之间的完备搜索")}</h3>
+        <AbtLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Weak-commitment search: agents that promote themselves when stuck", "弱承诺搜索：卡住时提升自己的智能体")}</h3>
+        <AwcLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Genetic algorithms: breeding n-queens boards", "遗传算法：繁殖 n 皇后棋盘")}</h3>
         <GaLab />
       </Section>
