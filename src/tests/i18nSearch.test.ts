@@ -10,6 +10,7 @@ import { BnbExplorer, BnbLab, BnbTable } from "@/labs/search/BnbLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { JpsExplorer, JpsLab, JpsTable } from "@/labs/search/JpsLab";
+import { AraExplorer, AraLab, AraTable } from "@/labs/search/AraLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -141,5 +142,17 @@ describe("jump point search in Chinese mode", () => {
     expect(intro).toContain("跳点搜索（jump point search，Harabor 与 Grastien，2011）");
     for (const [initialDensity, initialMap] of [[2, 0], [0, 0], [3, 5]]) expect(leftovers(visible(createElement(JpsExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(JpsTable)), keep)).toEqual([]);
+  }, 60000);
+});
+
+describe("ARA* in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // algorithm names, set names and TeX command words in the equations
+    const keep = new Set(["ARA*", "ARA", "A*", "OPEN", "INCONS", "g", "h", "s", "f", "varepsilon", "min", "Big", "big", "frac", "text", "goal", "in", "cup"]);
+    const intro = visible(createElement(AraLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("随时修复 A*（Anytime Repairing A*，ARA*；Likhachev、Gordon 与 Thrun，2003）");
+    for (const [initialDensity, initialMap] of [[2, 4], [0, 0], [3, 0], [3, 1]]) expect(leftovers(visible(createElement(AraExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(AraTable)), keep)).toEqual([]);
   }, 60000);
 });

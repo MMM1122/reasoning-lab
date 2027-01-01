@@ -392,6 +392,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A jump stops only when it is blocked. It also stops at any cell where an optimal path might turn, even in open floor, and a diagonal jump checks for such cells along both straight directions at every step.", "跳跃只有在被挡住时才停下。它也会停在任何最优路径可能转弯的格子上，即使是在空地中；斜向跳跃在每一步都要沿两个直行方向检查这样的格子。"),
   },
   {
+    id: "search-27",
+    module: "search",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "ARA* has finished a pass with weight ε = 2.5, and the goal has g = 30. The cells left on OPEN and INCONS have these (g, h) pairs: (12, 14), (20, 9), (8, 20) and (25, 4), where h is an admissible heuristic. ARA* reports the bound ε' = min(ε, g(goal) / min over OPEN ∪ INCONS of (g + h)). At most how many times the optimal cost can the path it has found cost? (2 decimal places)",
+      "ARA* 刚完成一轮权重 ε = 2.5 的搜索，目标的 g = 30。留在 OPEN 和 INCONS 中的格子的 (g, h) 为：(12, 14)、(20, 9)、(8, 20) 和 (25, 4)，其中 h 是可采纳的启发式。ARA* 报告的界为 ε' = min(ε, g(goal) / OPEN ∪ INCONS 上 (g + h) 的最小值)。它找到的路径的代价至多是最优代价的多少倍？（保留 2 位小数）",
+    ),
+    answer: 1.15,
+    why: B(
+      "The sums g + h are 26, 29, 28 and 29, so the smallest is 26. ARA*'s analysis shows the optimal cost is at least that smallest sum, so the path of cost 30 is at most 30/26 = 1.1538 times optimal. That is below the weight 2.5, so ε' = min(2.5, 1.15) = 1.15.",
+      "g + h 分别为 26、29、28 和 29，最小的是 26。ARA* 的分析表明最优代价至少为这个最小和，所以代价为 30 的路径至多是最优的 30/26 = 1.1538 倍。它小于权重 2.5，所以 ε' = min(2.5, 1.15) = 1.15。",
+    ),
+    whyNot: B(
+      "2.5 is the weight alone: a valid bound, but the formula takes the smaller one. 1.03 divides by the largest sum, 29, which is not a lower bound on the optimal cost. 0.86 divides by the smallest inflated value g + 2.5h, 35, and a ratio below 1 cannot be right: no path is cheaper than the optimum.",
+      "2.5 只是权重：它是一个有效的界，但公式取较小的那个。1.03 除以最大的和 29，而它不是最优代价的下界。0.86 除以最小的放大值 g + 2.5h，即 35；小于 1 的比值不可能正确，因为没有路径比最优更便宜。",
+    ),
+    assumption: B("h never overestimates the remaining cost. Without that, the smallest g + h is not a lower bound and neither is the weight a guarantee.", "h 从不高估剩余代价。否则最小的 g + h 就不是下界，权重也不再是保证。"),
+    misconception: B("The weight ε is the only guarantee an anytime search can give. After each pass the open list and INCONS also give a lower bound on the optimal cost, and the ratio to it is often much tighter than ε.", "权重 ε 是随时可用的搜索能给出的唯一保证。每一轮之后，开放列表和 INCONS 还给出最优代价的一个下界，与它的比值往往比 ε 紧得多。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

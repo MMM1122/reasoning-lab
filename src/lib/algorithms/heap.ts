@@ -5,6 +5,10 @@ export class MinHeap<T> {
   get size() {
     return this.items.length;
   }
+  /** the item pop() would return next, without removing it */
+  peek(): T | undefined {
+    return this.items[0];
+  }
   push(x: T) {
     const a = this.items;
     a.push(x);

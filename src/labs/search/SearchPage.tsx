@@ -14,6 +14,7 @@ import { FrontierGrowth } from "./FrontierGrowth";
 import { WeightedAstar } from "./WeightedAstar";
 import { BeamSearch } from "./BeamSearch";
 import { JpsLab } from "./JpsLab";
+import { AraLab } from "./AraLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -198,6 +199,7 @@ export function SearchPage() {
         <WeightedAstar />
         <BeamSearch />
         <JpsLab />
+        <AraLab />
         <EightPuzzle />
         <LinearConflictLab />
         <RbfsLab />

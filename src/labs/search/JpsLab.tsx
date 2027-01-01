@@ -65,7 +65,7 @@ export function JpsLab() {
   );
 }
 
-function MapView({ map, label, marks }: { map: GridMap; label: string; marks: { cells: Set<number>; color: string }[] }) {
+export function MapView({ map, label, marks }: { map: GridMap; label: string; marks: { cells: Set<number>; color: string }[] }) {
   const w = map.w * CELL;
   const h = map.h * CELL;
   return (

@@ -1031,6 +1031,13 @@ describe("question bank", () => {
       expect(run.sweeps[0]).toContain(2 * 6 + 4);
       expect(["(1, 1)", "(2, 2)", "(4, 4)"][ans("search-26") as number]).toBe("(2, 2)");
     });
+    it("search-27: the bound ARA* reports after one pass", () => {
+      const left = [[12, 14], [20, 9], [8, 20], [25, 4]];
+      const bound = Math.min(2.5, 30 / Math.min(...left.map(([g, h]) => g + h)));
+      expect(bound).toBeCloseTo(ans("search-27"), 2);
+      expect(30 / Math.max(...left.map(([g, h]) => g + h))).toBeCloseTo(1.03, 2);
+      expect(30 / Math.min(...left.map(([g, h]) => g + 2.5 * h))).toBeCloseTo(0.86, 2);
+    });
     it("bayesian-48: one image's ratio-matching objective", () => {
       const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);
       expect(value).toBeCloseTo(4 / 25 + 8 / 81 + 4 / 289, 12);

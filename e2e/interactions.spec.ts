@@ -5555,3 +5555,28 @@ test("the Search lab compares jump point search with A* on grid maps", async ({ 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-jps-table]")).toHaveAttribute("data-jps-table", "0:100/32/2/490/6952/0 0.1:98/180.3265/86.8878/2628.2959/7091.7857/0 0.2:82/295.8293/144.2317/4025.2927/6225.0244/0 0.3:59/338/158.8644/4306.0678/4731.8475/0");
 });
+
+test("the Search lab runs ARA* pass by pass against restarted weighted A*", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-ara-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ara]");
+  await expect(ex).toHaveAttribute("data-ara", "0.2|5|51.4558|ara 54,0,0,119,214|restarted 54,60,109,144,359|359|5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "ARA* pass shown" }).fill("3");
+    await ex.getByRole("slider", { name: "ARA* pass shown" }).fill("2");
+    await expect(ex).toHaveAttribute("data-ara", "0.2|5|51.4558|ara 54,0,0,119,214|restarted 54,60,109,144,359|359|2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on the map/ }).selectOption("3");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for ARA*" }).fill("2");
+    await ex.getByRole("slider", { name: "map for ARA*" }).fill("1");
+    await expect(ex).toHaveAttribute("data-ara", "0.3|2|57.7990|ara 138,9,209,50,71|restarted 138,184,221,280,340|340|5", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^obstacles on the map/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-ara", /^0\|2\|/);
+  await lab.getByRole("button", { name: "A little more than A*", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ara-table]")).toHaveAttribute("data-ara-table", "0:100/31/31/31/100/100/0/0 0.1:98/179.3265/188.602/399.0612/98/4/0/0 0.2:82/294.8293/336.5244/698.0366/82/0/0/0 0.3:59/337/403.9322/1016.2542/42/0/0/0");
+});
