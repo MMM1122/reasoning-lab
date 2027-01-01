@@ -4318,6 +4318,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Iterative broadening only ever costs less than depth-first search. When there is no solution, or none among the first few values, it pays for every narrower pass on top of the full one; it pays off only when solutions are common near the heuristic's first choices.", "迭代加宽总是比深度优先搜索便宜。当没有解，或前几个值中没有解时，它在完整的一遍之外还要为每个更窄的遍付出代价；只有当解在启发式的前几个选择附近很常见时，它才划算。"),
   },
   {
+    id: "constraints-29",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Backtracking with forward checking is about to choose its next variable. A, B, C and D are all unassigned, with current domain sizes 3, 2, 3 and 2. The constraints and their weights (the number of times each has emptied a domain so far, plus 1) are A–B: 1, A–C: 4, B–D: 1 and C–D: 3. Which variable does dom/wdeg choose?",
+      "带前向检查的回溯即将选择下一个变量。A、B、C、D 都未赋值，当前定义域大小分别为 3、2、3、2。约束及其权重（每个约束至今清空定义域的次数加 1）为 A–B：1，A–C：4，B–D：1，C–D：3。dom/wdeg 选哪个变量？",
+    ),
+    options: [B("A", "A"), B("B", "B"), B("C", "C"), B("D", "D")],
+    answer: 2,
+    why: B(
+      "dom/wdeg divides each domain size by the total weight of the variable's constraints to unassigned variables. A: 3 / (1 + 4) = 0.6. B: 2 / (1 + 1) = 1. C: 3 / (4 + 3) ≈ 0.43. D: 2 / (1 + 3) = 0.5. C has the smallest ratio, so it comes first, even though its domain is not the smallest.",
+      "dom/wdeg 用每个变量的定义域大小除以它与未赋值变量之间约束的总权重。A：3 / (1 + 4) = 0.6。B：2 / (1 + 1) = 1。C：3 / (4 + 3) ≈ 0.43。D：2 / (1 + 3) = 0.5。C 的比值最小，所以先选它，尽管它的定义域不是最小的。",
+    ),
+    whyNot: B(
+      "B is the choice of smallest domain first (B and D tie at 2, and the lower name wins) and also of dom/deg, where every constraint counts 1 (B: 2 / 2 = 1, D: 2 / 2 = 1, A and C: 3 / 2). D is second under dom/wdeg at 0.5. A has the heaviest single constraint, but dom/wdeg adds up all of a variable's weights, and C's total of 7 beats A's 5.",
+      "B 是最小定义域优先的选择（B 和 D 都是 2，名字靠前的胜出），也是 dom/deg 的选择，那里每个约束都算 1（B：2 / 2 = 1，D：2 / 2 = 1，A 和 C：3 / 2）。D 在 dom/wdeg 下以 0.5 排第二。A 有最重的单个约束，但 dom/wdeg 把一个变量的所有权重加起来，C 的总和 7 胜过 A 的 5。",
+    ),
+    assumption: B("The weights count only constraints whose other variable is still unassigned, and ties would go to the lower name.", "权重只计入另一端变量仍未赋值的约束，平局时名字靠前者优先。"),
+    misconception: B("The heuristic looks only at the smallest domain, or at the single most troublesome constraint. It combines both: a variable with a slightly larger domain comes first when its constraints, taken together, have caused more dead ends.", "这个启发式只看最小的定义域，或只看最麻烦的那一个约束。它把两者结合起来：如果一个变量的约束合起来造成了更多死路，即使它的定义域稍大，也会被先选。"),
+  },
+  {
     id: "decision-18",
     module: "decision",
     kind: "numeric",

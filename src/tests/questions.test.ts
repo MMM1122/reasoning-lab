@@ -30,6 +30,7 @@ import { awc } from "@/lib/algorithms/awc";
 import { dfsSearch, ldsSearch } from "@/lib/algorithms/lds";
 import { expectedWithCutoff } from "@/lib/algorithms/restarts";
 import { ibSearch } from "@/lib/algorithms/broadening";
+import { neighbours, pickVariable } from "@/lib/algorithms/wdeg";
 import { discreteVoc } from "@/lib/algorithms/voc";
 import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
 import { monPolicy } from "@/lib/algorithms/anytimeMonitor";
@@ -1358,6 +1359,17 @@ describe("question bank", () => {
     it("decision-18: the value of a computation that may change the choice", () => {
       expect(discreteVoc([[3, 0.5], [-1, 0.5]], 1.5)).toBeCloseTo(ans("decision-18"), 12);
       expect(discreteVoc([[1.4, 0.5], [0.6, 0.5]], 1.5)).toBe(0);
+    });
+    it("constraints-29: the variable dom/wdeg chooses", () => {
+      // A, B, C, D = 0..3; constraints A–B, A–C, B–D, C–D with weights 1, 4, 1, 3
+      const csp = { name: "q", n: 4, size: 3, pairs: [[0, 1], [0, 2], [1, 3], [2, 3]] as [number, number][], violated: () => false };
+      const nb = neighbours(csp);
+      const dom = [[0, 1, 2], [0, 1], [0, 1, 2], [0, 1]];
+      const un = [-1, -1, -1, -1];
+      const w = [1, 4, 1, 3];
+      expect(pickVariable("domwdeg", dom, un, nb, w)).toBe(ans("constraints-29"));
+      expect(pickVariable("dom", dom, un, nb, w)).toBe(1);
+      expect(pickVariable("domdeg", dom, un, nb, w)).toBe(1);
     });
     it("constraints-28: leaves reached by iterative broadening on a dead-end tree", () => {
       // 4 variables with 3 values; the fourth loses values 0 and 1 to the first and value 2 to the third, so every assignment of the third is a dead end

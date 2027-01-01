@@ -6321,3 +6321,24 @@ test("the RL lab's R-max explores on purpose and its greedy policy settles near-
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-rmax-table]")).toHaveAttribute("data-rmax-table", "qeps:5 qopt:7 rmax1:1 rmax3:12 rmax10:27 rmax30:29");
 });
+
+test("the CSP lab's dom/wdeg ordering refutes an unsatisfiable core far sooner than dom/deg", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-wdeg-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-wdeg]");
+  await expect(ex).toHaveAttribute("data-wdeg", "domwdeg|core|1|1883|1883|-1");
+  await ex.getByRole("combobox", { name: /^variable ordering/ }).selectOption("domdeg");
+  await expect(ex).toHaveAttribute("data-wdeg", /^domdeg\|core\|1\|6249\|1883\|\d+$/);
+  await ex.getByRole("combobox", { name: /^variable ordering/ }).selectOption("dom");
+  await expect(ex).toHaveAttribute("data-wdeg", /^dom\|core\|1\|79661\|1883\|\d+$/);
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "weighting nodes shown" }).fill("2");
+    await ex.getByRole("slider", { name: "weighting nodes shown" }).fill("1");
+    await expect(ex).toHaveAttribute("data-wdeg", /^dom\|core\|1\|79661\|1\|\d+$/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Less than a fifth as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-wdeg-table]")).toHaveAttribute("data-wdeg-table", /core\/domdeg:29\/6608 core\/domwdeg:30\/872 /);
+});

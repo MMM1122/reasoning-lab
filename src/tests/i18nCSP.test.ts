@@ -13,6 +13,7 @@ import { AwcExplorer, AwcLab, AwcTable } from "@/labs/constraints/AwcLab";
 import { LdsExplorer, LdsLab, LdsTable } from "@/labs/constraints/LdsLab";
 import { RestartExplorer, RestartLab, RestartTable } from "@/labs/constraints/RestartLab";
 import { BreadthTree, IbExplorer, IbLab, IbTable } from "@/labs/constraints/IbLab";
+import { WdegExplorer, WdegLab, WdegTable } from "@/labs/constraints/WdegLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -302,6 +303,17 @@ describe("randomised restarts in Chinese mode", () => {
     expect(intro).toContain("随机重启");
     for (const props of [{}, { initialProblem: "colour60", initialStrategy: "none" }, { initialProblem: "colour100", initialStrategy: "fixed100", initialSeed: 4 }]) expect(leftovers(visible(createElement(RestartExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(RestartTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("constraint weighting in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Boussemart", "Hemery", "Lecoutre", "Sais", "Boosting", "systematic", "search", "by", "weighting", "constraints", "ECAI", "dom", "deg", "wdeg", "x", "y", "z", "ddeg"]);
+    const intro = visible(createElement(WdegLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("给约束加权");
+    for (const props of [{}, { initialHeuristic: "dom" as const, initialProblem: "random", initialSeed: 2 }, { initialHeuristic: "lex" as const, initialProblem: "core", initialSeed: 1 }]) expect(leftovers(visible(createElement(WdegExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(WdegTable)), keep)).toEqual([]);
   }, 120000);
 });
 

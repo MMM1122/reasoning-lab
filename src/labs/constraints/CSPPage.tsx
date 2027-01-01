@@ -18,6 +18,7 @@ import { AwcLab } from "./AwcLab";
 import { LdsLab } from "./LdsLab";
 import { RestartLab } from "./RestartLab";
 import { IbLab } from "./IbLab";
+import { WdegLab } from "./WdegLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -146,6 +147,8 @@ export function CSPPage() {
         <RestartLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Iterative broadening: a growing breadth limit", "迭代加宽：逐步放宽的宽度限制")}</h3>
         <IbLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Constraint weighting: an order that learns from dead ends", "约束加权：从死路中学习的变量顺序")}</h3>
+        <WdegLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />
