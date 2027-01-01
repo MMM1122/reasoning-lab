@@ -3360,6 +3360,28 @@ export const TRACING_QUESTIONS: Question[] = [
     assumption: B("H is an upper bound on V*, so the backed-up value is one too; M is not expanded yet, so its value is still its bound.", "H 是 V* 的上界，所以备份后的值也是上界；M 还没有被扩展，所以它的值仍是上界。"),
     misconception: B("A backup uses only the expanded states' values. It uses the current value of every successor, and an unexpanded successor's value is its heuristic bound.", "备份只用已扩展状态的值。实际上它使用每个后继的当前值，而未扩展后继的值就是它的启发式上界。"),
   },
+  {
+    id: "mdp-18",
+    module: "mdp",
+    kind: "numeric",
+    tags: ["tracing", "calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "Bounded RTDP is in the middle of a trial. Its greedy action (on the upper bound) at the current state reaches Y1 with probability 0.8 and, by slipping, Y2 or Y3 with 0.1 each. The gaps VU − VL are 0.1 at Y1, 2.0 at Y2 and 0.5 at Y3. The gap at the start state is 2 and τ = 10, so the trial goes on. With what probability does Bounded RTDP move to Y2 next? Give two decimals.",
+      "有界 RTDP 正处在一次试验中途。它在当前状态的贪婪动作（按上界）以 0.8 的概率到达 Y1，因滑动以各 0.1 的概率到达 Y2 或 Y3。差距 VU − VL 在 Y1 为 0.1，在 Y2 为 2.0，在 Y3 为 0.5。起点状态的差距为 2，τ = 10，所以试验继续。有界 RTDP 下一步移动到 Y2 的概率是多少？保留两位小数。",
+    ),
+    answer: 0.61,
+    why: B(
+      "Bounded RTDP samples each successor in proportion to P(y) × gap(y): 0.8 × 0.1 = 0.08, 0.1 × 2.0 = 0.2 and 0.1 × 0.5 = 0.05, which total 0.33. Y2's share is 0.2 / 0.33 = 0.606 ≈ 0.61. The total 0.33 is at least gap(start) / τ = 2 / 10 = 0.2, which is why the trial does not end here.",
+      "有界 RTDP 按 P(y) × gap(y) 的比例抽取每个后继：0.8 × 0.1 = 0.08，0.1 × 2.0 = 0.2，0.1 × 0.5 = 0.05，合计 0.33。Y2 的份额是 0.2 / 0.33 = 0.606 ≈ 0.61。合计 0.33 不小于 gap(start) / τ = 2 / 10 = 0.2，这就是试验在这里不结束的原因。",
+    ),
+    whyNot: B(
+      "0.10 is the slip probability, what RTDP would use: it samples from the transition model alone. 0.77 is Y2's share of the gaps alone (2.0 / 2.6), ignoring how likely each successor is. 0.20 is Y2's weight before dividing by the total.",
+      "0.10 是滑动概率，也就是 RTDP 会用的：它只按转移模型抽样。0.77 是只看差距时 Y2 的份额（2.0 / 2.6），忽略了每个后继出现的可能性。0.20 是 Y2 除以合计之前的权重。",
+    ),
+    assumption: B("VU and VL are an upper and a lower bound on V*, so the gap at a successor measures how much is still unknown about its value, weighted by how likely the action is to reach it.", "VU 和 VL 是 V* 的上界和下界，所以后继处的差距衡量其值还有多少未知，再按动作到达它的可能性加权。"),
+    misconception: B("A trial follows the most likely outcome, or the transition probabilities as in RTDP. Bounded RTDP leans towards unlikely successors whose values are still uncertain, because only there can backups still shrink the gap at the start.", "试验沿最可能的结果走，或者像 RTDP 那样按转移概率走。有界 RTDP 偏向那些不太可能但值仍不确定的后继，因为只有在那里，备份还能缩小起点处的差距。"),
+  },
 
 
   {

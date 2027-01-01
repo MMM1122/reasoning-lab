@@ -39,8 +39,8 @@ export const LAO_RECORDED: LaoRow[] = [
 
 type T = (en: string, zh: string) => string;
 const EXPLORER_PROBLEMS = 10;
-const setLabel = (t: T, s: LaoSet) => (s === "room" ? t("open room, goal 5 moves away", "空旷房间，目标 5 步之外") : s === "near" ? t(`16 × 16, goal ${LAO_NEAR} moves away`, `16 × 16，目标 ${LAO_NEAR} 步之外`) : t("16 × 16, goal in the far corner", "16 × 16，目标在对角"));
-const methodLabel = (t: T, m: LaoMethod) => (m === "vi" ? t("value iteration", "值迭代") : m === "rtdp" ? "RTDP" : m === "lao" ? "LAO*" : t("improved LAO*", "改进 LAO*"));
+export const setLabel = (t: T, s: LaoSet) => (s === "room" ? t("open room, goal 5 moves away", "空旷房间，目标 5 步之外") : s === "near" ? t(`16 × 16, goal ${LAO_NEAR} moves away`, `16 × 16，目标 ${LAO_NEAR} 步之外`) : t("16 × 16, goal in the far corner", "16 × 16，目标在对角"));
+export const methodLabel = (t: T, m: LaoMethod) => (m === "vi" ? t("value iteration", "值迭代") : m === "rtdp" ? "RTDP" : m === "lao" ? "LAO*" : t("improved LAO*", "改进 LAO*"));
 const at = (rows: LaoRow[], s: LaoSet, i: RtdpInit, m: LaoMethod) => rows.find((r) => r.set === s && r.init === i && r.method === m)!;
 
 /** LAO*: heuristic search for an MDP from one start state. */

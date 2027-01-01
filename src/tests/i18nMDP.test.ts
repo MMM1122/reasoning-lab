@@ -6,6 +6,7 @@ import { finiteHorizon, presetMDP, sweepCosts } from "@/lib/algorithms/mdp";
 import { FiniteHorizon, HorizonChart, HorizonGrid } from "@/labs/mdp/FiniteHorizon";
 import { RtdpExplorer, RtdpLab, RtdpTable } from "@/labs/mdp/RtdpLab";
 import { LaoExplorer, LaoLab, LaoTable } from "@/labs/mdp/LaoLab";
+import { BrtdpExplorer, BrtdpLab, BrtdpTable } from "@/labs/mdp/BrtdpLab";
 import { LP_PRESETS, MdpLpExplorer, MdpLpLab, MdpLpTable } from "@/labs/mdp/MdpLpLab";
 import { BeliefTracker, TigerPolicyTable, TigerPomdp, TigerValueChart } from "@/labs/mdp/TigerPomdp";
 
@@ -99,4 +100,16 @@ describe("LAO* in Chinese mode", () => {
     expect(leftovers(visible(createElement(LaoExplorer, { initialInit: "loose" })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(LaoTable)), keep)).toEqual([]);
   }, 60000);
+});
+
+describe("Bounded RTDP in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["Bounded", "RTDP", "McMahan", "Likhachev", "Gordon", "real", "time", "dynamic", "programming", "with", "monotone", "upper", "bounds", "and", "performance", "guarantees", "ICML", "LAO", "VU", "VL", "V", "P", "y", "s0", "start", "G", "S"]);
+    const intro = visible(createElement(BrtdpLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("有界 RTDP（Bounded RTDP）");
+    for (const initialSet of ["room", "near", "far"] as const) expect(leftovers(visible(createElement(BrtdpExplorer, { initialSet })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(BrtdpExplorer, { initialInit: "loose", initialTau: 2 })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(BrtdpTable)), keep)).toEqual([]);
+  }, 120000);
 });

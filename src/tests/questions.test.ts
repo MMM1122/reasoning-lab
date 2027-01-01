@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lao } from "@/lib/algorithms/lao";
+import { gapShares } from "@/lib/algorithms/brtdp";
 import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
@@ -1528,6 +1529,11 @@ describe("question bank", () => {
       expect(r.events[0].added).toEqual([0]);
       expect(r.startTrace[1]).toBeCloseTo(0.79952, 10);
       expect(Math.abs(r.startTrace[1] - ans("mdp-17"))).toBeLessThanOrEqual(0.005);
+    });
+    it("mdp-18: Bounded RTDP's chance of moving to the uncertain slip", () => {
+      const { total, share } = gapShares([0.8, 0.1, 0.1], [0.1, 2, 0.5]);
+      expect(Math.abs(share[1] - ans("mdp-18"))).toBeLessThanOrEqual(0.005);
+      expect(total).toBeGreaterThanOrEqual(2 / 10);
     });
     it("bayesian-35: a posterior with a different false-positive rate", () => {
       const bn: BayesNet = { nodes: [makeNode("D", [], [0.01], 0, 0), makeNode("T", ["D"], [0.05, 0.9], 0, 0)] };

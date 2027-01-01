@@ -11,6 +11,7 @@ import { SweepCosts } from "./SweepCosts";
 import { RtdpLab } from "./RtdpLab";
 import { MdpLpLab } from "./MdpLpLab";
 import { LaoLab } from "./LaoLab";
+import { BrtdpLab } from "./BrtdpLab";
 import { FiniteHorizon } from "./FiniteHorizon";
 import { TigerPomdp } from "./TigerPomdp";
 import { presetMDP, valueIteration } from "@/lib/algorithms/mdp";
@@ -100,6 +101,7 @@ export function MDPPage() {
         <SweepCosts />
         <RtdpLab />
         <LaoLab />
+        <BrtdpLab />
         <MdpLpLab />
         <FiniteHorizon />
         <TigerPomdp />

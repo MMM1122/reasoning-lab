@@ -6382,3 +6382,20 @@ test("the CSP lab's nogood recording learns from dead ends and a size limit keep
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-ng-table]")).toHaveAttribute("data-ng-table", /pigeon\/empty:30\/639\/13399\/0 .*pigeon\/size4:30\/618\/12279\/118 .*pigeon\/all:30\/541\/17199\/313$/);
 });
+
+test("the MDP lab's Bounded RTDP brackets V* between two bounds and stops once they meet", async ({ page }) => {
+  await page.goto("/mdp");
+  const lab = page.locator("[data-brtdp-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-brtdp]");
+  await expect(ex).toHaveAttribute("data-brtdp", "near|1|distance|10|10|708|5|0.438|0.332");
+  await ex.getByRole("combobox", { name: /^τ/ }).selectOption("2");
+  await expect(ex).toHaveAttribute("data-brtdp", "near|1|distance|2|28|996|14|0.440|0.303");
+  await ex.getByRole("combobox", { name: /^τ/ }).selectOption("10");
+  await ex.getByRole("combobox", { name: /^Bounded RTDP grid/ }).selectOption("far");
+  await expect(ex).toHaveAttribute("data-brtdp", "far|1|distance|10|56|8008|28|-0.448|-0.573");
+  await lab.getByRole("button", { name: "One to five times as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-brtdp-table]")).toHaveAttribute("data-brtdp-table", /^room\/distance\/2:126\.8\/340 .*near\/distance\/10:322\.1\/667\.8 .*far\/loose\/50:45526\/45549\.8$/);
+});
