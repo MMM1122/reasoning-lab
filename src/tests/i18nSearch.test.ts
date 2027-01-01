@@ -21,6 +21,7 @@ import { HpaExplorer, HpaLab, HpaTable } from "@/labs/search/HpaLab";
 import { MapfExplorer, MapfLab, MapfTable } from "@/labs/search/MapfLab";
 import { CbsChoiceTable, CbsExplorer, CbsLab } from "@/labs/search/CbsLab";
 import { EcbsExplorer, EcbsLab, EcbsTable } from "@/labs/search/EcbsLab";
+import { WhcaExplorer, WhcaLab, WhcaTable } from "@/labs/search/WhcaLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -280,5 +281,16 @@ describe("bounded-suboptimal conflict-based search in Chinese mode", () => {
     expect(intro).toContain("焦点表（focal list）");
     for (const props of [{}, { initialW: 1 }, { initialW: 2, initialDensity: 0, initialAgents: 2, initialInstance: 0 }]) expect(leftovers(visible(createElement(EcbsExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(EcbsTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("windowed cooperative pathfinding in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A*", "CBS", "Silver", "W", "R", "max"]);
+    const intro = visible(createElement(WhcaLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("被困住，boxed in");
+    for (const props of [{}, { initialWindow: 16 }, { initialWindow: 2, initialDensity: 3, initialAgents: 8, initialInstance: 0 }]) expect(leftovers(visible(createElement(WhcaExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(WhcaTable)), keep)).toEqual([]);
   }, 120000);
 });

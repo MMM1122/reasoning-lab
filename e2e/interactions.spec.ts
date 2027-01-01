@@ -5859,3 +5859,36 @@ test("the Search lab trades optimality for speed with focal lists", async ({ pag
   await table.getByRole("combobox", { name: /^obstacles in the focal table/ }).selectOption("1");
   await expect(table).toHaveAttribute("data-ecbs-table", "0.1:1/49/23.7/1.000/1.000 1.1/50/76.1/1.007/1.068 1.5/50/1.8/1.025/1.115 2/50/1.6/1.025/1.123");
 });
+
+test("the Search lab plans agents a few steps ahead with windows", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-whca-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-whca]");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|timeout,100,50|100:98,5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("4");
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("5");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|timeout,100,50|5:4,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^window W/ }).selectOption("8");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|8|solved,40,3|12:8,6");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("6");
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("7");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|8|solved,40,3|7:4,3", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed instance" }).fill("0");
+    await ex.getByRole("slider", { name: "windowed instance" }).fill("1");
+    await ex.getByRole("combobox", { name: /^window W/ }).selectOption("2");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|2|2|boxed-in,6,7|6:6,4", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More than half", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-whca-table]");
+  await expect(table).toHaveAttribute("data-whca-table", "0.1:2/0/3,1,0,0 4/0/1,0,0,0 6/1/13,3,1,1 8/3/27,6,3,3");
+  await table.getByRole("combobox", { name: /^obstacles in the window table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-whca-table", "0.3:2/2/2,2,2,2 4/6/10,7,6,6 6/16/27,22,18,16 8/32/46,41,37,33");
+});

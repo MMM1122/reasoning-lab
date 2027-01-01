@@ -669,6 +669,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A suboptimality bound means the search picks the cheapest node and stops early. It picks any node within the bound, here by fewest conflicts, because conflict-free nodes end the search sooner.", "次优界意味着搜索选最便宜的节点并提前停止。它可以选界内的任何节点，这里按冲突最少来选，因为无冲突的节点能让搜索更早结束。"),
   },
   {
+    id: "search-38",
+    module: "search",
+    kind: "mcq",
+    tags: ["failure"],
+    prompt: B(
+      "A 2 × 5 grid, (row, column) from 0: the top row is free, and in the bottom row only (1, 1). Agent 1 goes from (0, 0) to (0, 3), agent 2 from (0, 1) to (0, 2); agent 1 plans first, and waiting on one's own goal is free. With a window of 2 steps, re-planned every step, agent 2 is pushed right to (0, 4) while agent 1 parks on (0, 3), and the run never finishes. With a window of 16, agent 2 steps into (1, 1), lets agent 1 pass and both finish, with a sum of costs of 6. Why does the short window fail?",
+      "一个 2 × 5 的网格，(行, 列) 从 0 开始：上面一行空闲，下面一行只有 (1, 1)。智能体 1 从 (0, 0) 到 (0, 3)，智能体 2 从 (0, 1) 到 (0, 2)；智能体 1 先规划，在自己目标上等待不花代价。窗口为 2 步、每步重新规划时，智能体 2 被推到右边的 (0, 4)，而智能体 1 停在 (0, 3)，运行永远结束不了。窗口为 16 时，智能体 2 走进 (1, 1)，让智能体 1 通过，两者都能完成，代价之和为 6。短窗口为什么失败？",
+    ),
+    options: [
+      B("Beyond its window an agent sees only its distance to the goal, which ignores the other agents, so stepping aside and moving on look equally good", "在窗口之外，智能体只看到它到目标的距离，而这个距离忽略其他智能体，所以让路和继续前进看起来一样好"),
+      B("Agent 1 plans first, so agent 2 cannot reach its goal in any windowed plan", "智能体 1 先规划，所以在任何窗口化方案中智能体 2 都到不了目标"),
+      B("A window of 2 stops even a single agent from reaching its goal", "窗口为 2 时，连单个智能体都到不了目标"),
+      B("Re-planning every step makes the agents forget their reservations, so they collide", "每步重新规划让智能体忘记预约，所以它们相撞"),
+    ],
+    answer: 0,
+    why: B(
+      "At the start agent 1 reserves (0, 1) and (0, 2) for the next two steps. Within two steps, agent 2 can move right to (0, 2) and then (0, 3), or step into (1, 1) and back to (0, 1); both cost 2 steps plus a distance of 1 from where the window ends, so the window cannot tell them apart, and moving right happens to win. Once agent 1 sits on (0, 3), it plans first and waiting there is free, so it never moves, and agent 2 is shut in at (0, 4). A window of 16 sees the whole plan: after moving right, agent 2 could never get back, so stepping aside is strictly cheaper.",
+      "开始时智能体 1 预约了接下来两步的 (0, 1) 和 (0, 2)。在两步之内，智能体 2 可以向右走到 (0, 2) 再到 (0, 3)，或者走进 (1, 1) 再回到 (0, 1)；两者都是 2 步加上窗口末端到目标的距离 1，所以窗口分不出它们，而向右走碰巧胜出。一旦智能体 1 停在 (0, 3)，它先规划，在那里等待又不花代价，所以它永远不动，智能体 2 被关在 (0, 4)。窗口为 16 时能看到整个方案：向右走之后智能体 2 再也回不去，所以让路严格更便宜。",
+    ),
+    whyNot: B(
+      "Agent 1 also plans first with the window of 16, and that run succeeds, so the order alone is not the cause. A single agent always reaches its goal, because the distance it adds at the window's end pulls it closer each round. The reservations are made again every round and the run never has a collision; it fails by never finishing.",
+      "窗口为 16 时智能体 1 也是先规划，而那次运行成功了，所以仅凭顺序不是原因。单个智能体总能到达目标，因为窗口末端加上的距离每一轮都把它拉近。每一轮都会重新预约，运行中从未发生碰撞；它失败在永远结束不了。",
+    ),
+    assumption: B("Beyond the window, each agent's cost-to-go is its plain distance, computed as if no other agent existed.", "在窗口之外，每个智能体的剩余代价是它的普通距离，按照没有其他智能体的情况计算。"),
+    misconception: B("Re-planning often makes up for a short horizon. Re-planning cannot fix a choice whose consequences lie beyond every window it sees.", "频繁重新规划能弥补视野太短。重新规划无法纠正后果落在它看到的每个窗口之外的选择。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

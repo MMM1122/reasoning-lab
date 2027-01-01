@@ -20,6 +20,7 @@ import { findEntrances } from "@/lib/algorithms/hpa";
 import { cbs, conflicts as mapfConflicts, prioritized } from "@/lib/algorithms/mapf";
 import { cbsTrace } from "@/lib/algorithms/cbsTree";
 import { focalPick } from "@/lib/algorithms/ecbs";
+import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
@@ -1067,6 +1068,18 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-38: a short window pushes an agent past its goal", () => {
+      const inst = { map: parseMap([".....", "#.###"]), starts: [0, 1], goals: [3, 2] };
+      const short = whca(inst, 2);
+      expect(short.outcome).toBe("timeout");
+      expect([short.paths[0].at(-1), short.paths[1].at(-1)]).toEqual([3, 4]);
+      // the first round's two choices for agent 2 tie: right (0,2),(0,3) and aside (1,1),(0,1), each 2 steps + distance 1
+      expect(short.rounds[0].plans[1]).toEqual([1, 2, 3]);
+      const long = whca(inst, 16);
+      expect([long.outcome, long.cost]).toEqual(["solved", 6]);
+      expect(long.paths[1]).toEqual([1, 6, 1, 2]);
+      expect(ans("search-38")).toBe(0);
     });
     it("search-37: the node a focal list takes", () => {
       const pick = focalPick(
