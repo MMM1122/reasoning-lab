@@ -12,6 +12,7 @@ import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { meanFieldUpdate } from "@/lib/algorithms/meanField";
 import { localSums, partition as mrfPartition } from "@/lib/algorithms/learnMrf";
 import { rmObjective } from "@/lib/algorithms/ratioMatching";
+import { jps, parseMap } from "@/lib/algorithms/jps";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
 import { swapProb as ptSwap } from "@/lib/algorithms/tempering";
@@ -1021,6 +1022,14 @@ describe("question bank", () => {
       const p = exp3Probs([2, 1, 1].map(Math.log), 0.3);
       expect(p[0]).toBeCloseTo(ans("reinforcement-28"), 12);
       expect(p.reduce((a, x) => a + x, 0)).toBeCloseTo(1, 12);
+    });
+    it("search-26: where a diagonal jump stops", () => {
+      const map = parseMap(["S.....", "......", "......", "...#..", "......", ".....G"]);
+      const run = jps(map);
+      expect(run.jumpPoints[0]).toBe(2 * 6 + 2);
+      expect(run.sweeps[0]).toContain(1 * 6 + 1);
+      expect(run.sweeps[0]).toContain(2 * 6 + 4);
+      expect(["(1, 1)", "(2, 2)", "(4, 4)"][ans("search-26") as number]).toBe("(2, 2)");
     });
     it("bayesian-48: one image's ratio-matching objective", () => {
       const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);

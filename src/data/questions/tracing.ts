@@ -370,6 +370,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A path is only hopeless once its cost so far reaches the bound. With an admissible heuristic it is hopeless as soon as g + h reaches the bound, long before g does; that is what makes the heuristic prune.", "一条路径只有在已花代价达到界时才没有希望。启发式可采纳时，只要 g + h 达到界它就没有希望了，远在 g 达到之前；正是这一点让启发式能够剪枝。"),
   },
   {
+    id: "search-26",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing", "prediction"],
+    prompt: B(
+      "Jump point search runs on a 6 × 6 grid with rows and columns numbered 0 to 5 from the top-left. The only blocked cell is at row 3, column 3; the start is (0, 0) and the goal (5, 5). Diagonal steps are allowed when both cells they pass between are free. Moving straight, a cell is a jump point if a cell beside it is free while the cell diagonally behind on that side is blocked; moving diagonally, a cell is a jump point if a straight jump from it, in either of the diagonal's two directions, finds one. From the start, the jump towards the bottom-right runs diagonally. At which cell does it stop?",
+      "跳点搜索（jump point search）在一个 6 × 6 的网格上运行，行和列从左上角起编号 0 到 5。唯一被挡住的格子在第 3 行第 3 列；起点为 (0, 0)，目标为 (5, 5)。当斜行一步经过的两个格子都空着时允许斜行。直行时，如果旁边的某个格子空着，而同一侧斜后方的格子被挡住，这个格子就是跳点；斜行时，如果从这里沿斜线的两个方向之一直行跳跃能找到跳点，这个格子就是跳点。从起点出发，朝右下的跳跃沿斜线前进。它停在哪个格子？",
+    ),
+    options: [B("(1, 1)", "(1, 1)"), B("(2, 2)", "(2, 2)"), B("(4, 4)", "(4, 4)"), B("(5, 5), the goal", "(5, 5)，即目标")],
+    answer: 1,
+    why: B(
+      "At (1, 1) the straight jumps along row 1 and down column 1 find nothing: no cell beside them is blocked, so they run to the edge, and the diagonal continues. At (2, 2) the straight jump to the right reaches (2, 4): the cell below it, (3, 4), is free, but the cell diagonally behind, (3, 3), is blocked. An optimal path to (3, 4) may have to turn at (2, 4), so (2, 4) is a jump point, and the diagonal jump stops at (2, 2). (The jump down column 2 would find (4, 2) for the same reason.)",
+      "在 (1, 1)，沿第 1 行和沿第 1 列的直行跳跃都什么也找不到：它们旁边没有被挡住的格子，于是一直跑到边缘，斜线继续。在 (2, 2)，向右的直行跳跃到达 (2, 4)：它下方的 (3, 4) 空着，但斜后方的 (3, 3) 被挡住。到 (3, 4) 的最优路径可能必须在 (2, 4) 转弯，所以 (2, 4) 是跳点，斜向跳跃停在 (2, 2)。（沿第 2 列向下的跳跃出于同样的原因会找到 (4, 2)。）",
+    ),
+    whyNot: B(
+      "(1, 1) would be right only if a straight jump from it found something, but nothing is blocked next to row 1 or column 1. (4, 4) is past the stop; the diagonal never gets there, and it would have to step around the blocked (3, 3) anyway, which a diagonal jump cannot do. (5, 5) is where a jump on an empty grid would stop.",
+      "(1, 1) 只有在从它出发的直行跳跃找到了东西时才对，但第 1 行和第 1 列旁边没有被挡住的格子。(4, 4) 在停止点之后；斜线永远到不了那里，而且它必须绕过被挡住的 (3, 3)，斜向跳跃做不到。(5, 5) 是空网格上跳跃会停下的地方。",
+    ),
+    assumption: B("No corner cutting, uniform costs (1 straight, √2 diagonal), and the forced-neighbour rule for that kind of grid; other grid conventions use different rules.", "不允许切角，代价统一（直行 1，斜行 √2），以及这类网格的强制邻居规则；其他网格约定使用不同的规则。"),
+    misconception: B("A jump stops only when it is blocked. It also stops at any cell where an optimal path might turn, even in open floor, and a diagonal jump checks for such cells along both straight directions at every step.", "跳跃只有在被挡住时才停下。它也会停在任何最优路径可能转弯的格子上，即使是在空地中；斜向跳跃在每一步都要沿两个直行方向检查这样的格子。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

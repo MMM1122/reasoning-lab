@@ -9,6 +9,7 @@ import { SmaExplorer, SmaStarLab, SmaTable } from "@/labs/search/SmaStarLab";
 import { BnbExplorer, BnbLab, BnbTable } from "@/labs/search/BnbLab";
 import { WeightedAstar, WeightedView } from "@/labs/search/WeightedAstar";
 import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
+import { JpsExplorer, JpsLab, JpsTable } from "@/labs/search/JpsLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -129,4 +130,16 @@ describe("depth-first branch and bound in Chinese mode", () => {
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("它平均找到 17.5 个解");
   });
+});
+
+describe("jump point search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // algorithm names, symbols and TeX command words in the equation
+    const keep = new Set(["A*", "JPS", "h", "n", "g", "x", "y", "f", "max", "min", "Delta", "sqrt", "text", "jump", "point", "parent"]);
+    const intro = visible(createElement(JpsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("跳点搜索（jump point search，Harabor 与 Grastien，2011）");
+    for (const [initialDensity, initialMap] of [[2, 0], [0, 0], [3, 5]]) expect(leftovers(visible(createElement(JpsExplorer, { initialDensity, initialMap })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(JpsTable)), keep)).toEqual([]);
+  }, 60000);
 });

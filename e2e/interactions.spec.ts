@@ -5529,3 +5529,29 @@ test("the Bayesian Universe learns the grid's coupling by ratio matching", async
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-rm-table]")).toHaveAttribute("data-rm-table", "grid/20:0.5017/0.5132/0.5078/0,0 grid/100:0.5004/0.5016/0.5093/0,0 blocks/20:0.5309/3/3/30,30 blocks/100:0.5309/3/3/30,30 noisyBlocks/20:0.3675/0.4581/0.5228/0,0 noisyBlocks/100:0.3657/0.4476/0.51/0,0");
 });
+
+test("the Search lab compares jump point search with A* on grid maps", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-jps-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-jps]");
+  await expect(ex).toHaveAttribute("data-jps", "0.2|1|51.4558|313,526,4307|141,218,7028,1253|141");
+  await ex.getByRole("combobox", { name: /^obstacle density/ }).selectOption("0");
+  await expect(ex).toHaveAttribute("data-jps", "0|1|43.8406|32,154,490|2,2,6952,1023|2");
+  await ex.getByRole("combobox", { name: /^obstacle density/ }).selectOption("3");
+  await expect(ex).toHaveAttribute("data-jps", "0.3|1|none|57,58,648|24,25,390,69|24");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "grid map" }).fill("1");
+    await ex.getByRole("slider", { name: "grid map" }).fill("2");
+    await expect(ex).toHaveAttribute("data-jps", "0.3|3|54.3848|203,302,2611|98,139,2766,513|98", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "jump point expansions shown" }).fill("9");
+    await ex.getByRole("slider", { name: "jump point expansions shown" }).fill("10");
+    await expect(ex).toHaveAttribute("data-jps", "0.3|3|54.3848|203,302,2611|98,139,2766,513|10", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Far more often", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-jps-table]")).toHaveAttribute("data-jps-table", "0:100/32/2/490/6952/0 0.1:98/180.3265/86.8878/2628.2959/7091.7857/0 0.2:82/295.8293/144.2317/4025.2927/6225.0244/0 0.3:59/338/158.8644/4306.0678/4731.8475/0");
+});
