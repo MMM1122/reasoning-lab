@@ -593,6 +593,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("The abstract graph keeps every crossing point. It keeps one or two per gap, which is why its paths can be longer than optimal.", "抽象图保留每个穿越点。它每个缺口只保留一到两个，这正是它的路径可能比最优更长的原因。"),
   },
   {
+    id: "search-35",
+    module: "search",
+    kind: "mcq",
+    tags: ["counterexample", "failure"],
+    prompt: B(
+      "A grid of 2 rows × 4 columns, (row, column) from 0: the whole top row is free, and in the bottom row only (1, 1) is free, below (0, 1). Agent 1 goes from (0, 0) to (0, 1); agent 2 goes from (0, 2) to (1, 1). Each step an agent moves to a neighbouring free cell or waits; no two agents may share a cell or swap cells, and an agent stays on its goal once it arrives. Which is true of prioritized planning, where agents plan one at a time and later agents avoid earlier agents' reservations?",
+      "一个 2 行 × 4 列的网格，(行, 列) 从 0 开始：上面一行全部空闲，下面一行只有 (1, 1) 空闲，位于 (0, 1) 下方。智能体 1 从 (0, 0) 到 (0, 1)；智能体 2 从 (0, 2) 到 (1, 1)。每一步智能体移动到相邻的空闲格子或等待；两个智能体不能同处一格或互换格子，智能体到达目标后就停在那里。对于优先级规划（智能体一个接一个地规划，后面的智能体避开前面智能体的预约），下列哪一项正确？",
+    ),
+    options: [
+      B("Order 1, 2 fails, but order 2, 1 succeeds with a sum of costs of 4", "顺序 1、2 失败，但顺序 2、1 成功，代价之和为 4"),
+      B("Both orders fail, so the instance has no solution", "两种顺序都失败，所以这个实例无解"),
+      B("Order 1, 2 succeeds, because agent 2 can wait until agent 1 moves away", "顺序 1、2 成功，因为智能体 2 可以等到智能体 1 离开"),
+      B("Both orders succeed, with a sum of costs of 3", "两种顺序都成功，代价之和为 3"),
+    ],
+    answer: 0,
+    why: B(
+      "Planned first, agent 1 steps onto (0, 1) at time 1 and stays there for good. The only way into (1, 1) is from (0, 1), so agent 2 can never reach its goal: order 1, 2 fails. Planned first, agent 2 goes (0, 2) → (0, 1) → (1, 1), arriving at time 2; agent 1 then waits one step at (0, 0) and enters (0, 1) at time 2. The costs are 2 and 2, a sum of 4, which is optimal.",
+      "先规划时，智能体 1 在时刻 1 走到 (0, 1) 并永远停在那里。进入 (1, 1) 的唯一途径是经过 (0, 1)，所以智能体 2 永远到不了目标：顺序 1、2 失败。先规划智能体 2 时，它走 (0, 2) → (0, 1) → (1, 1)，在时刻 2 到达；智能体 1 在 (0, 0) 等待一步，在时刻 2 进入 (0, 1)。代价分别为 2 和 2，总和为 4，这是最优的。",
+    ),
+    whyNot: B(
+      "Order 2, 1 does succeed, so the instance is solvable; prioritized planning's failure in one order says nothing about whether a solution exists. Waiting does not help agent 2 in order 1, 2: agent 1 never leaves its goal, and it was planned without regard for agent 2. A sum of 3 would need both agents to take their shortest paths (1 and 2 steps) at once, but agent 2 passes through agent 1's goal at time 1, so one of them must wait.",
+      "顺序 2、1 确实成功，所以这个实例有解；优先级规划在某个顺序下失败并不说明是否存在解。在顺序 1、2 中等待帮不了智能体 2：智能体 1 从不离开它的目标，而且它规划时完全没有考虑智能体 2。总和为 3 需要两个智能体同时走最短路径（1 步和 2 步），但智能体 2 在时刻 1 要经过智能体 1 的目标，所以其中一个必须等待。",
+    ),
+    assumption: B("Agents stay on their goals after arriving, and earlier agents plan without knowing where later agents need to go.", "智能体到达后停在目标上，而先规划的智能体不知道后面的智能体要去哪里。"),
+    misconception: B("If prioritized planning fails, the instance has no solution. It is incomplete: the order matters, and some instances are solvable in no fixed order at all yet still have a solution.", "如果优先级规划失败，实例就无解。它是不完备的：顺序很重要，有些实例在任何固定顺序下都解不出来，却仍然有解。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

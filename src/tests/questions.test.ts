@@ -17,6 +17,7 @@ import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
 import { biAstar } from "@/lib/algorithms/biAstar";
 import { anyAngleCase } from "@/lib/algorithms/anyAngle";
 import { findEntrances } from "@/lib/algorithms/hpa";
+import { cbs, prioritized } from "@/lib/algorithms/mapf";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
@@ -1064,6 +1065,16 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-35: prioritized planning depends on the order", () => {
+      const map = parseMap(["S..G", "#.##"]);
+      const inst = { map, starts: [0, 2], goals: [1, 5] };
+      expect(prioritized(inst, [0, 1]).paths).toBeNull();
+      const rev = prioritized(inst, [1, 0]);
+      expect(rev.paths).toEqual([[0, 0, 1], [2, 1, 5]]);
+      expect(rev.cost).toBe(4);
+      expect(cbs(inst).cost).toBe(4);
+      expect(ans("search-35")).toBe(0);
     });
     it("search-34: HPA* transitions on a wide entrance", () => {
       // an 8 × 16 map: two clusters side by side; border between columns 7 and 8

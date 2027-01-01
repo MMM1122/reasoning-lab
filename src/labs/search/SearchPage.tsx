@@ -22,6 +22,7 @@ import { AltLab } from "./AltLab";
 import { FringeLab } from "./FringeLab";
 import { AnyAngleLab } from "./AnyAngleLab";
 import { HpaLab } from "./HpaLab";
+import { MapfLab } from "./MapfLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -214,6 +215,7 @@ export function SearchPage() {
         <FringeLab />
         <AnyAngleLab />
         <HpaLab />
+        <MapfLab />
         <EightPuzzle />
         <LinearConflictLab />
         <RbfsLab />

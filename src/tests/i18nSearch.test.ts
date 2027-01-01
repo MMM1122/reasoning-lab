@@ -18,6 +18,7 @@ import { AltExplorer, AltLab, AltTable } from "@/labs/search/AltLab";
 import { FringeExplorer, FringeLab, FringeTable } from "@/labs/search/FringeLab";
 import { AnyAngleExplorer, AnyAngleLab, AnyAngleTable } from "@/labs/search/AnyAngleLab";
 import { HpaExplorer, HpaLab, HpaTable } from "@/labs/search/HpaLab";
+import { MapfExplorer, MapfLab, MapfTable } from "@/labs/search/MapfLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -244,5 +245,16 @@ describe("hierarchical pathfinding in Chinese mode", () => {
     expect(intro).toContain("抽象图（abstract graph）");
     for (const props of [{}, { initialDensity: 0, initialMap: 0, initialQuery: 0 }, { initialDensity: 3, initialMap: 2, initialQuery: 9 }]) expect(leftovers(visible(createElement(HpaExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(HpaTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("multi-agent pathfinding in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A*", "CBS", "Silver", "Sharon", "Stern", "Felner", "Sturtevant"]);
+    const intro = visible(createElement(MapfLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("基于冲突的搜索（conflict-based search, CBS）");
+    for (const props of [{}, { initialMethod: "independent" as const }, { initialMethod: "cbs" as const }, { initialDensity: 3, initialAgents: 8, initialInstance: 1, initialMethod: "cbs" as const }]) expect(leftovers(visible(createElement(MapfExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(MapfTable)), keep)).toEqual([]);
   }, 120000);
 });

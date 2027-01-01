@@ -5766,3 +5766,31 @@ test("the Search lab plans hierarchically with HPA*", async ({ page }) => {
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-hpa-table]")).toHaveAttribute("data-hpa-table", "0:34.7767/7.6483/128/1.0931/91/0 0.1:42.5483/11.5933/115.2017/1.0791/125/0 0.2:70.0133/16.88/98.2433/1.0609/128/0 0.3:100.4717/21.265/77.7117/1.0489/183/0");
 });
+
+test("the Search lab plans several agents without collisions", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-mapf-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-mapf]");
+  await expect(ex).toHaveAttribute("data-mapf", "0.2|6|1|independent|65,11|fail|68,110|1:1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "time step shown" }).fill("2");
+    await ex.getByRole("slider", { name: "time step shown" }).fill("3");
+    await expect(ex).toHaveAttribute("data-mapf", "0.2|6|1|independent|65,11|fail|68,110|3:2", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^planning method/ }).selectOption("cbs");
+  await expect(ex).toHaveAttribute("data-mapf", "0.2|6|1|cbs|65,11|fail|68,110|15:0");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "agent instance" }).fill("1");
+    await ex.getByRole("slider", { name: "agent instance" }).fill("2");
+    await ex.getByRole("combobox", { name: /^planning method/ }).selectOption("prioritized");
+    await expect(ex).toHaveAttribute("data-mapf", "0.2|6|3|prioritized|40,6|46|41,9|15:0", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "About one in eight", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-mapf-table]");
+  await expect(table).toHaveAttribute("data-mapf-table", "0.2:2/50/0/42/0/2 4/50/0/18/3/11 6/47/3/8/6/18 8/40/10/0/7/27");
+  await table.getByRole("combobox", { name: /^obstacles in the agent table/ }).selectOption("3");
+  await expect(table).toHaveAttribute("data-mapf-table", "0.3:2/50/0/40/2/3 4/50/0/8/6/14 6/41/9/1/9/24 8/16/34/1/7/7");
+});
