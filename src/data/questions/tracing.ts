@@ -696,6 +696,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Re-planning often makes up for a short horizon. Re-planning cannot fix a choice whose consequences lie beyond every window it sees.", "频繁重新规划能弥补视野太短。重新规划无法纠正后果落在它看到的每个窗口之外的选择。"),
   },
   {
+    id: "search-39",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "The same 2 × 5 corridor: the top row free, and in the bottom row only (1, 1). Agent 1 goes from (0, 0) to (0, 3), agent 2 from (0, 1) to (0, 2), with a window of 2 steps re-planned every step. This time the priorities rotate: round 1 (at time 0) starts with agent 1, round 2 with agent 2, and so on. What happens?",
+      "同样的 2 × 5 走廊：上面一行空闲，下面一行只有 (1, 1)。智能体 1 从 (0, 0) 到 (0, 3)，智能体 2 从 (0, 1) 到 (0, 2)，窗口为 2 步，每步重新规划。这一次优先级轮换：第 1 轮（时刻 0）由智能体 1 先规划，第 2 轮由智能体 2 先规划，依此类推。会发生什么？",
+    ),
+    options: [
+      B("Agent 1 plans first in odd rounds and agent 2 in even ones; from time 2 the two agents shuttle back and forth between the same cells and the run times out", "智能体 1 在奇数轮先规划，智能体 2 在偶数轮先规划；从时刻 2 起两个智能体在同样的格子之间来回移动，运行超时"),
+      B("When agent 2 first plans first, it steps into (1, 1), and both agents finish with a sum of costs of 6", "当智能体 2 第一次先规划时，它走进 (1, 1)，两个智能体都完成，代价之和为 6"),
+      B("Agent 2 is boxed in at (0, 4) in the first round", "智能体 2 在第一轮就被困在 (0, 4)"),
+      B("The agents collide when agent 2 plans first", "当智能体 2 先规划时两个智能体相撞"),
+    ],
+    answer: 0,
+    why: B(
+      "Round 1: agent 1 moves to (0, 1) and pushes agent 2 onto its goal (0, 2). Round 2: agent 2 plans first and waits on its goal for free, so agent 1 waits too. Round 3: agent 1 plans first, moves to (0, 2) and pushes agent 2 on to (0, 3). Round 4: agent 2 plans first and moves back onto its goal, pushing agent 1 back to (0, 1). Rounds 3 and 4 then repeat forever: rotation stops one agent from parking for good, but the only place to step aside, (1, 1), can be entered only from (0, 1), which agent 1 keeps standing on or moving from, so agent 2 never gets to use it.",
+      "第 1 轮：智能体 1 移到 (0, 1)，把智能体 2 推到它的目标 (0, 2)。第 2 轮：智能体 2 先规划，在目标上免费等待，所以智能体 1 也等待。第 3 轮：智能体 1 先规划，移到 (0, 2)，把智能体 2 推到 (0, 3)。第 4 轮：智能体 2 先规划，移回目标，把智能体 1 推回 (0, 1)。之后第 3、4 轮永远重复：轮换阻止了某个智能体永久停住，但唯一能让开的地方 (1, 1) 只能从 (0, 1) 进入，而智能体 1 一直站在那里或刚从那里出发，所以智能体 2 始终用不上它。",
+    ),
+    whyNot: B(
+      "Agent 2 never stands on (0, 1) after time 0, so it never has the chance to step into (1, 1). No agent is boxed in: each round both find a window path. Windowed planning reserves every round's windows, so the agents never collide; the failure is a livelock, not a crash.",
+      "时刻 0 之后智能体 2 从未站在 (0, 1)，所以它根本没有机会走进 (1, 1)。没有智能体被困住：每一轮两者都能找到窗口路径。窗口化规划每一轮都预约窗口，所以智能体从不相撞；失败是活锁（livelock），而不是碰撞。",
+    ),
+    assumption: B("Each round the first agent plans its window ignoring where the others want to go, and waiting on one's own goal is free.", "每一轮先规划的智能体规划窗口时不考虑其他智能体想去哪里，而在自己目标上等待不花代价。"),
+    misconception: B("Taking turns guarantees progress. Rotation can turn a permanent blockage into a livelock, where agents keep moving without getting anywhere.", "轮流就能保证进展。轮换可能把永久阻塞变成活锁：智能体一直在动，却哪儿也到不了。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

@@ -22,8 +22,17 @@ export const WHCA_MAX_STEPS = 100;
 export interface WhcaRound {
   /** time the round starts */
   t0: number;
-  /** each agent's planned window (cells at t0, t0 + 1, …, t0 + W), in planning order; null if it found none */
-  plans: (number[] | null)[];
+  /** agents in the order they planned this round */
+  order: number[];
+  /** each agent's planned window (cells at t0, t0 + 1, …, t0 + W), indexed by agent; null if it found none, undefined if it never planned */
+  plans: (number[] | null | undefined)[];
+}
+
+export interface WhcaOptions {
+  /** each round a different agent plans first (round r starts with agent r mod k, then in cyclic order) */
+  rotate?: boolean;
+  /** agents resting on their goals at the start of a round plan after every moving agent, so they yield their cells */
+  yieldGoal?: boolean;
 }
 
 export interface WhcaResult {
@@ -79,7 +88,7 @@ export function windowSearch(inst: MapfInstance, agent: number, from: number, W:
   return null;
 }
 
-export function whca(inst: MapfInstance, W: number, maxSteps = WHCA_MAX_STEPS): WhcaResult {
+export function whca(inst: MapfInstance, W: number, maxSteps = WHCA_MAX_STEPS, opts: WhcaOptions = {}): WhcaResult {
   const k = inst.starts.length;
   const dists = inst.goals.map((g) => bfsFrom(inst.map, g));
   const counter = { n: 0 };
@@ -95,14 +104,17 @@ export function whca(inst: MapfInstance, W: number, maxSteps = WHCA_MAX_STEPS): 
     const eres = new Set<string>();
     // every agent holds its current cell at τ = 0
     const key = (c: number, tau: number) => c * (W + 1) + tau;
-    const plans: (number[] | null)[] = [];
-    for (let i = 0; i < k; i++) {
+    const plans: (number[] | null | undefined)[] = new Array(k).fill(undefined);
+    const first = opts.rotate ? rounds.length % k : 0;
+    let order = Array.from({ length: k }, (_, j) => (first + j) % k);
+    if (opts.yieldGoal) order = [...order.filter((i) => pos[i] !== inst.goals[i]), ...order.filter((i) => pos[i] === inst.goals[i])];
+    for (const i of order) {
       for (let j = 0; j < k; j++) if (j !== i) vres.add(key(pos[j], 0));
       const p = windowSearch(inst, i, pos[i], W, dists[i], vres, eres, counter);
       for (let j = 0; j < k; j++) if (j !== i) vres.delete(key(pos[j], 0));
-      plans.push(p);
+      plans[i] = p;
       if (!p) {
-        rounds.push({ t0: t, plans });
+        rounds.push({ t0: t, order, plans });
         return { paths, rounds, outcome: "boxed-in", cost: Infinity, expanded: counter.n };
       }
       p.forEach((c, tau) => {
@@ -110,7 +122,7 @@ export function whca(inst: MapfInstance, W: number, maxSteps = WHCA_MAX_STEPS): 
         if (tau > 0) eres.add(`${c},${p[tau - 1]},${tau}`);
       });
     }
-    rounds.push({ t0: t, plans });
+    rounds.push({ t0: t, order, plans });
     for (let step = 1; step <= R && !home() && t < maxSteps; step++) {
       t++;
       for (let i = 0; i < k; i++) {
@@ -178,3 +190,48 @@ export function whcaRow(di: number, k: number, n = MAPF_INSTANCES): WhcaRow {
 }
 
 export { MAPF_AGENTS };
+
+export const WHCA_VARIANTS: { rotate: boolean; yieldGoal: boolean }[] = [
+  { rotate: false, yieldGoal: false },
+  { rotate: true, yieldGoal: false },
+  { rotate: false, yieldGoal: true },
+  { rotate: true, yieldGoal: true },
+];
+export const WHCA_VARIANT_WINDOWS = [2, 4, 8];
+
+export interface WhcaVariantRow {
+  density: number;
+  agents: number;
+  w: number;
+  instances: number;
+  /** per variant (in WHCA_VARIANTS order): solved, boxed in, timed out, mean cost ratio to optimal where both solved */
+  variants: { rotate: boolean; yieldGoal: boolean; solved: number; boxed: number; timeout: number; ratio: number }[];
+}
+
+/** Rows for every window in WHCA_VARIANT_WINDOWS on one (density, agent count); optimal costs from cardinal-first CBS. */
+export function whcaVariantRows(di: number, k: number, n = MAPF_INSTANCES): WhcaVariantRow[] {
+  const rows: WhcaVariantRow[] = WHCA_VARIANT_WINDOWS.map((w) => ({ density: MAPF_DENSITIES[di], agents: k, w, instances: n, variants: WHCA_VARIANTS.map((v) => ({ ...v, solved: 0, boxed: 0, timeout: 0, ratio: 0 })) }));
+  const both = rows.map(() => WHCA_VARIANTS.map(() => 0));
+  for (let s = 0; s < n; s++) {
+    const inst = mapfInstance(di, k, s);
+    const opt = cbsTrace(inst, "cardinal");
+    const best = opt.solution === null ? null : opt.nodes[opt.solution].cost;
+    rows.forEach((row, ri) =>
+      WHCA_VARIANTS.forEach((v, vi) => {
+        const r = whca(inst, row.w, WHCA_MAX_STEPS, v);
+        const c = row.variants[vi];
+        if (r.outcome === "boxed-in") c.boxed++;
+        else if (r.outcome === "timeout") c.timeout++;
+        else {
+          c.solved++;
+          if (best !== null) {
+            both[ri][vi]++;
+            c.ratio += r.cost / best;
+          }
+        }
+      }),
+    );
+  }
+  rows.forEach((row, ri) => row.variants.forEach((c, vi) => (c.ratio = both[ri][vi] ? c.ratio / both[ri][vi] : 0)));
+  return rows;
+}

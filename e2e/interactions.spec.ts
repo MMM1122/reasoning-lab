@@ -5892,3 +5892,31 @@ test("the Search lab plans agents a few steps ahead with windows", async ({ page
   await table.getByRole("combobox", { name: /^obstacles in the window table/ }).selectOption("3");
   await expect(table).toHaveAttribute("data-whca-table", "0.3:2/2/2,2,2,2 4/6/10,7,6,6 6/16/27,22,18,16 8/32/46,41,37,33");
 });
+
+test("the Search lab rotates priorities and lets resting agents yield", async ({ page }) => {
+  await page.goto("/search");
+  const ex = page.locator("[data-whca-lab] [data-whca]");
+  await ex.scrollIntoViewIfNeeded();
+  await expect(ex).toHaveAttribute("data-whca-opts", "fixed|keep|1,2,3,4,5,6");
+  await ex.getByRole("combobox", { name: /^priority order/ }).selectOption("rotate");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|solved,43,6|12:10,6");
+  await expect(ex).toHaveAttribute("data-whca-opts", "rotate|keep|6,1,2,3,4,5");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("5");
+    await ex.getByRole("slider", { name: "windowed time shown" }).fill("6");
+    await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|solved,43,6|6:6,4", { timeout: 1000 });
+  }).toPass();
+  await expect(ex).toHaveAttribute("data-whca-opts", "rotate|keep|4,5,6,1,2,3");
+  await ex.getByRole("combobox", { name: /^agents resting on their goals/ }).selectOption("yield");
+  await expect(ex).toHaveAttribute("data-whca", "0.2|6|44|4|solved,39,5|10:8,6");
+  await expect(ex).toHaveAttribute("data-whca-opts", "rotate|yield|5,4,6,1,2,3");
+  const lab = page.locator("[data-whca-priority-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  await lab.getByRole("button", { name: "Most timeouts go, but many of those runs now fail by boxing an agent in", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-whca-priority-table]");
+  await expect(table).toHaveAttribute("data-whca-priority-table", "0.3|4:2/0+2,0+0,0+0,0+0 4/1+6,2+0,1+0,2+0 6/3+19,9+4,4+4,7+4 8/9+32,24+4,19+6,19+3");
+  await table.getByRole("combobox", { name: /^window in the priority table/ }).selectOption("8");
+  await expect(table).toHaveAttribute("data-whca-priority-table", "0.3|8:2/0+2,0+0,0+0,0+0 4/1+5,1+0,1+0,1+0 6/3+15,9+2,7+1,6+1 8/5+32,20+4,15+2,16+2");
+});

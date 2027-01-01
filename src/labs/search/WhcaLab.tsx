@@ -76,16 +76,18 @@ export function WhcaLab() {
 }
 
 /** One seeded instance under one window, replayed step by step with the current round's windows. */
-export function WhcaExplorer({ initialDensity = 2, initialAgents = 6, initialInstance = 43, initialWindow = 4 }: { initialDensity?: number; initialAgents?: number; initialInstance?: number; initialWindow?: number }) {
+export function WhcaExplorer({ initialDensity = 2, initialAgents = 6, initialInstance = 43, initialWindow = 4, initialRotate = false, initialYield = false }: { initialDensity?: number; initialAgents?: number; initialInstance?: number; initialWindow?: number; initialRotate?: boolean; initialYield?: boolean }) {
   const { t } = useT();
   const [di, setDi] = useState(initialDensity);
   const [k, setK] = useState(initialAgents);
   const [s, setS] = useState(initialInstance);
   const [W, setW] = useState(initialWindow);
+  const [rotate, setRotate] = useState(initialRotate);
+  const [yieldGoal, setYield] = useState(initialYield);
   const inst = mapfInstance(di, k, s);
-  const res = whca(inst, W);
+  const res = whca(inst, W, WHCA_MAX_STEPS, { rotate, yieldGoal });
   const T = res.paths[0].length - 1;
-  const key = `${di}|${k}|${s}|${W}`;
+  const key = `${di}|${k}|${s}|${W}|${rotate}|${yieldGoal}`;
   const [tState, setT] = useState<{ key: string; v: number } | null>(null);
   const time = tState && tState.key === key ? Math.min(tState.v, T) : T;
   let ri = 0;
@@ -97,12 +99,12 @@ export function WhcaExplorer({ initialDensity = 2, initialAgents = 6, initialIns
     res.outcome === "solved"
       ? t(`every agent home at time ${T}; sum of costs ${res.cost}`, `所有智能体在时刻 ${T} 到家；代价之和 ${res.cost}`)
       : res.outcome === "boxed-in"
-        ? t(`failed at time ${T}: agent ${round.plans.length} found no window path (boxed in)`, `在时刻 ${T} 失败：智能体 ${round.plans.length} 找不到窗口路径（被困住）`)
+        ? t(`failed at time ${T}: agent ${round.plans.indexOf(null) + 1} found no window path (boxed in)`, `在时刻 ${T} 失败：智能体 ${round.plans.indexOf(null) + 1} 找不到窗口路径（被困住）`)
         : t(`failed: not all agents home after ${WHCA_MAX_STEPS} steps (timed out)`, `失败：${WHCA_MAX_STEPS} 步后并非所有智能体都到家（超时）`);
   const head = "pr-3 font-normal";
   const cell = "whitespace-nowrap pr-3";
   return (
-    <div className="space-y-2 border border-line p-3" data-whca={`${MAPF_DENSITIES[di]}|${k}|${s + 1}|${W}|${res.outcome},${res.outcome === "solved" ? res.cost : T},${res.rounds.length}|${time}:${round.t0},${home}`}>
+    <div className="space-y-2 border border-line p-3" data-whca={`${MAPF_DENSITIES[di]}|${k}|${s + 1}|${W}|${res.outcome},${res.outcome === "solved" ? res.cost : T},${res.rounds.length}|${time}:${round.t0},${home}`} data-whca-opts={`${rotate ? "rotate" : "fixed"}|${yieldGoal ? "yield" : "keep"}|${round.order.map((i) => i + 1).join(",")}`}>
       <div className="flex flex-wrap items-end gap-4">
         <label className="flex min-w-0 max-w-full flex-col gap-0.5 text-xs">
           <span className="font-mono text-muted">{t("obstacles for windowed planning", "窗口化规划地图的障碍")}</span>
@@ -134,6 +136,20 @@ export function WhcaExplorer({ initialDensity = 2, initialAgents = 6, initialIns
             ))}
           </select>
         </label>
+        <label className="flex min-w-0 max-w-full flex-col gap-0.5 text-xs">
+          <span className="font-mono text-muted">{t("priority order", "优先顺序")}</span>
+          <select className={`${selectClass} max-w-full`} value={rotate ? "rotate" : "fixed"} onChange={(e) => setRotate(e.target.value === "rotate")}>
+            <option value="fixed">{t("fixed: agent 1 first", "固定：智能体 1 先")}</option>
+            <option value="rotate">{t("rotating each round", "每轮轮换")}</option>
+          </select>
+        </label>
+        <label className="flex min-w-0 max-w-full flex-col gap-0.5 text-xs">
+          <span className="font-mono text-muted">{t("agents resting on their goals", "停在目标上的智能体")}</span>
+          <select className={`${selectClass} max-w-full`} value={yieldGoal ? "yield" : "keep"} onChange={(e) => setYield(e.target.value === "yield")}>
+            <option value="keep">{t("keep their turn", "保持原来的顺序")}</option>
+            <option value="yield">{t("plan last and yield", "最后规划并让路")}</option>
+          </select>
+        </label>
       </div>
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-48 flex-1">
@@ -151,6 +167,7 @@ export function WhcaExplorer({ initialDensity = 2, initialAgents = 6, initialIns
           <thead>
             <tr className="text-left text-muted">
               <th className={`${head} min-w-20`}>{t("agent", "智能体")}</th>
+              <th className={head}>{t("planned", "规划次序")}</th>
               <th className={head}>{t("planned window (row, column)", "规划的窗口（行, 列）")}</th>
             </tr>
           </thead>
@@ -158,7 +175,8 @@ export function WhcaExplorer({ initialDensity = 2, initialAgents = 6, initialIns
             {round.plans.map((p, i) => (
               <tr key={i} className="border-t border-line">
                 <td className={cell}>{i + 1}</td>
-                <td className={cell}>{p ? p.map(rc).join(" → ") : t("none: boxed in", "无：被困住")}</td>
+                <td className={cell}>{p === undefined ? "–" : round.order.indexOf(i) + 1}</td>
+                <td className={cell}>{p ? p.map(rc).join(" → ") : p === null ? t("none: boxed in", "无：被困住") : t("not planned: an earlier agent was boxed in", "未规划：更早的智能体被困住")}</td>
               </tr>
             ))}
           </tbody>

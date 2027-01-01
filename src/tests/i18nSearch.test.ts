@@ -22,6 +22,7 @@ import { MapfExplorer, MapfLab, MapfTable } from "@/labs/search/MapfLab";
 import { CbsChoiceTable, CbsExplorer, CbsLab } from "@/labs/search/CbsLab";
 import { EcbsExplorer, EcbsLab, EcbsTable } from "@/labs/search/EcbsLab";
 import { WhcaExplorer, WhcaLab, WhcaTable } from "@/labs/search/WhcaLab";
+import { WhcaPriorityLab, WhcaPriorityTable } from "@/labs/search/WhcaPriorityLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -292,5 +293,16 @@ describe("windowed cooperative pathfinding in Chinese mode", () => {
     expect(intro).toContain("被困住，boxed in");
     for (const props of [{}, { initialWindow: 16 }, { initialWindow: 2, initialDensity: 3, initialAgents: 8, initialInstance: 0 }]) expect(leftovers(visible(createElement(WhcaExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(WhcaTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("rotating priorities in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A*", "CBS", "Silver", "W", "r", "k", "mod"]);
+    const intro = visible(createElement(WhcaPriorityLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("轮换优先级");
+    for (const props of [{ initialRotate: true }, { initialYield: true }, { initialRotate: true, initialYield: true, initialWindow: 2 }]) expect(leftovers(visible(createElement(WhcaExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(WhcaPriorityTable)), keep)).toEqual([]);
   }, 120000);
 });

@@ -1069,6 +1069,14 @@ describe("question bank", () => {
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
     });
+    it("search-39: rotating priorities in the corridor", () => {
+      const r = whca({ map: parseMap([".....", "#.###"]), starts: [0, 1], goals: [3, 2] }, 2, 100, { rotate: true });
+      expect(r.rounds.slice(0, 4).map((x) => x.order[0])).toEqual([0, 1, 0, 1]);
+      expect(r.outcome).toBe("timeout");
+      expect(r.paths.map((p) => p.slice(0, 7))).toEqual([[0, 1, 1, 2, 1, 2, 1], [1, 2, 2, 3, 2, 3, 2]]);
+      expect(r.rounds.every((x) => x.plans.every((p) => p))).toBe(true);
+      expect(ans("search-39")).toBe(0);
+    });
     it("search-38: a short window pushes an agent past its goal", () => {
       const inst = { map: parseMap([".....", "#.###"]), starts: [0, 1], goals: [3, 2] };
       const short = whca(inst, 2);

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { whca, whcaRow, windowSearch, WHCA_MAX_STEPS, WHCA_WINDOWS } from "@/lib/algorithms/whca";
+import { whca, whcaRow, whcaVariantRows, windowSearch, WHCA_MAX_STEPS, WHCA_VARIANTS, WHCA_WINDOWS } from "@/lib/algorithms/whca";
 import { bfsFrom, conflicts, mapfInstance, steps4, MAPF_AGENTS } from "@/lib/algorithms/mapf";
 import { parseMap } from "@/lib/algorithms/jps";
 import { WHCA_RECORDED } from "@/labs/search/WhcaLab";
+import { WHCA_VARIANT_RECORDED } from "@/labs/search/WhcaPriorityLab";
 
 describe("windowed cooperative pathfinding", () => {
   it("a window search pays one per step, nothing for waiting on the goal, plus the distance left", () => {
@@ -60,6 +61,48 @@ describe("windowed cooperative pathfinding", () => {
     for (const r of WHCA_RECORDED) {
       const f = r.windows.map((c) => c.boxed + c.timeout);
       for (let i = 1; i < f.length; i++) expect(f[i]).toBeLessThanOrEqual(f[i - 1]);
+    }
+  }, 300000);
+
+  it("rotation changes who plans first each round; yielding moves resting agents to the end", () => {
+    const inst = { map: parseMap([".....", "#.###"]), starts: [0, 1], goals: [3, 2] };
+    const rot = whca(inst, 2, WHCA_MAX_STEPS, { rotate: true });
+    expect(rot.rounds.slice(0, 6).map((r) => r.order)).toEqual([[0, 1], [1, 0], [0, 1], [1, 0], [0, 1], [1, 0]]);
+    expect(rot.outcome).toBe("timeout");
+    // from time 2 the two agents shuttle between the same cells
+    expect(rot.paths[0].slice(0, 8)).toEqual([0, 1, 1, 2, 1, 2, 1, 2]);
+    expect(rot.paths[1].slice(0, 8)).toEqual([1, 2, 2, 3, 2, 3, 2, 3]);
+    const y = whca(inst, 2, WHCA_MAX_STEPS, { yieldGoal: true });
+    for (const r of y.rounds) {
+      const resting = r.order.map((i) => y.paths[i][r.t0] === inst.goals[i]);
+      // no resting agent plans before a moving one
+      expect(resting).toEqual([...resting].sort((a, b) => Number(a) - Number(b)));
+    }
+  });
+
+  it("every variant runs collision-free", () => {
+    for (let di = 0; di < 4; di++)
+      for (const k of MAPF_AGENTS.slice(1, 4))
+        for (let s = 0; s < 4; s++) {
+          const inst = mapfInstance(di, k, s);
+          for (const v of WHCA_VARIANTS) {
+            const r = whca(inst, 4, WHCA_MAX_STEPS, v);
+            expect(conflicts(r.paths)).toEqual([]);
+            if (r.outcome === "solved") r.paths.forEach((p, a) => expect(p[p.length - 1]).toBe(inst.goals[a]));
+          }
+        }
+  }, 120000);
+
+  it("the recorded priority-variant table", () => {
+    const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+    const rows = [0, 1, 2, 3].flatMap((di) => MAPF_AGENTS.flatMap((k) => whcaVariantRows(di, k)));
+    expect(rows.map((r) => ({ ...r, variants: r.variants.map((c) => ({ ...c, ratio: r4(c.ratio) })) }))).toEqual(WHCA_VARIANT_RECORDED);
+    // the fixed variant is the windowed table's run
+    for (const r of WHCA_VARIANT_RECORDED) {
+      const base = WHCA_RECORDED.find((x) => x.density === r.density && x.agents === r.agents)!.windows.find((c) => c.w === r.w)!;
+      expect([r.variants[0].solved, r.variants[0].boxed, r.variants[0].timeout]).toEqual([base.solved, base.boxed, base.timeout]);
+      // no variant fails more often than fixed priorities
+      for (const c of r.variants) expect(c.boxed + c.timeout).toBeLessThanOrEqual(r.variants[0].boxed + r.variants[0].timeout);
     }
   }, 300000);
 });
