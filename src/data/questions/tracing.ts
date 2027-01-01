@@ -647,6 +647,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A child that resolves its conflict is conflict-free. Replanning one agent can create new conflicts, which later nodes must split again.", "解决了冲突的子节点就无冲突。重新规划一个智能体可能产生新的冲突，后面的节点还要再分支。"),
   },
   {
+    id: "search-37",
+    module: "search",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Bounded-suboptimal conflict-based search with w = 1.5. The open list holds four nodes, each with a lower bound LB, a sum of costs and a number of conflicts: A (LB 20, cost 20, 5 conflicts), B (LB 22, cost 29, 1 conflict), C (LB 24, cost 30, 0 conflicts), D (LB 21, cost 31, 0 conflicts). The focal list is every open node whose cost is at most w times the smallest LB, and the search takes the focal node with the fewest conflicts. Which node does it take?",
+      "w = 1.5 的有界次优基于冲突的搜索。开放表中有四个节点，每个有下界 LB、代价之和与冲突数：A（LB 20，代价 20，5 个冲突）、B（LB 22，代价 29，1 个冲突）、C（LB 24，代价 30，0 个冲突）、D（LB 21，代价 31，0 个冲突）。焦点表是代价至多为最小 LB 的 w 倍的所有开放节点，搜索选取焦点表中冲突最少的节点。它选哪个节点？",
+    ),
+    options: [B("A", "A"), B("B", "B"), B("C", "C"), B("D", "D")],
+    answer: 2,
+    why: B(
+      "The smallest LB is 20 (node A), so the bound is 1.5 × 20 = 30. Nodes with cost at most 30 are A (20), B (29) and C (30); D costs 31 and stays out. Among A, B and C, C has the fewest conflicts (0), so the search takes C.",
+      "最小的 LB 是 20（节点 A），所以界为 1.5 × 20 = 30。代价至多 30 的节点是 A（20）、B（29）和 C（30）；D 代价 31，不在其中。在 A、B、C 中，C 的冲突最少（0 个），所以搜索选取 C。",
+    ),
+    whyNot: B(
+      "A is what optimal CBS would take (lowest cost), but the focal list trades cost for fewer conflicts. B has fewer conflicts than A but more than C. D has no conflicts either, but its cost of 31 is above the bound; the bound is w times the smallest LB, not w times D's own LB of 21.",
+      "A 是最优 CBS 会选的（代价最低），但焦点表用代价换取更少的冲突。B 的冲突比 A 少，但比 C 多。D 也没有冲突，但它的代价 31 超过了界；界是最小 LB 的 w 倍，而不是 D 自己的 LB 21 的 w 倍。",
+    ),
+    assumption: B("Each LB is a lower bound on the best plan below that node, so the smallest LB over the open list bounds the optimum from below, and taking only nodes within w of it keeps the final plan within w of the optimum.", "每个 LB 都是该节点之下最佳方案的下界，所以开放表上最小的 LB 从下方界住最优值；只选在它 w 倍以内的节点，就能让最终方案在最优值的 w 倍以内。"),
+    misconception: B("A suboptimality bound means the search picks the cheapest node and stops early. It picks any node within the bound, here by fewest conflicts, because conflict-free nodes end the search sooner.", "次优界意味着搜索选最便宜的节点并提前停止。它可以选界内的任何节点，这里按冲突最少来选，因为无冲突的节点能让搜索更早结束。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",

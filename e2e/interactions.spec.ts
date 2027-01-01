@@ -5826,3 +5826,36 @@ test("the Search lab steps through conflict-based search's constraint tree", asy
   await table.getByRole("combobox", { name: /^obstacles in the tree table/ }).selectOption("3");
   await expect(table).toHaveAttribute("data-cbs-table", "0.3:2/50/50/1.6/1.6/0 4/50/50/82.6/29.2/1 6/41/45/459.9/99.8/1 8/16/27/447.8/151.2/0");
 });
+
+test("the Search lab trades optimality for speed with focal lists", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-ecbs-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ecbs]");
+  await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1.5|3,54,50|1:0,46,1,1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("1");
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("2");
+    await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1.5|3,54,50|3:3,47,3,3", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^suboptimality factor w/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1|31,50,50|1:0,46,1,1");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("4");
+    await ex.getByRole("slider", { name: "focal expansion shown" }).fill("5");
+    await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|24|1|31,50,50|6:6,48,6,2", { timeout: 1000 });
+  }).toPass();
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "focal instance" }).fill("15");
+    await ex.getByRole("slider", { name: "focal instance" }).fill("16");
+    await ex.getByRole("combobox", { name: /^suboptimality factor w/ }).selectOption("2");
+    await expect(ex).toHaveAttribute("data-ecbs", "0.2|6|17|2|2,55,49|1:0,41,1,1", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Well inside it: under 10% above", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  const table = lab.locator("[data-ecbs-table]");
+  await expect(table).toHaveAttribute("data-ecbs-table", "0.3:1/23/461.5/1.000/1.000 1.1/26/538.0/1.006/1.071 1.5/46/13.6/1.054/1.235 2/50/3.1/1.077/1.404");
+  await table.getByRole("combobox", { name: /^obstacles in the focal table/ }).selectOption("1");
+  await expect(table).toHaveAttribute("data-ecbs-table", "0.1:1/49/23.7/1.000/1.000 1.1/50/76.1/1.007/1.068 1.5/50/1.8/1.025/1.115 2/50/1.6/1.025/1.123");
+});

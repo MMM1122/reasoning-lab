@@ -20,6 +20,7 @@ import { AnyAngleExplorer, AnyAngleLab, AnyAngleTable } from "@/labs/search/AnyA
 import { HpaExplorer, HpaLab, HpaTable } from "@/labs/search/HpaLab";
 import { MapfExplorer, MapfLab, MapfTable } from "@/labs/search/MapfLab";
 import { CbsChoiceTable, CbsExplorer, CbsLab } from "@/labs/search/CbsLab";
+import { EcbsExplorer, EcbsLab, EcbsTable } from "@/labs/search/EcbsLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -268,5 +269,16 @@ describe("the constraint tree in Chinese mode", () => {
     expect(intro).toContain("约束树（constraint tree）");
     for (const props of [{}, { initialChoice: "cardinal" as const }, { initialDensity: 3, initialAgents: 8, initialInstance: 0, initialChoice: "cardinal" as const }]) expect(leftovers(visible(createElement(CbsExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(CbsChoiceTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("bounded-suboptimal conflict-based search in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["A*", "CBS", "ECBS", "Barer", "Sharon", "Stern", "Felner", "LB", "w", "f"]);
+    const intro = visible(createElement(EcbsLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("焦点表（focal list）");
+    for (const props of [{}, { initialW: 1 }, { initialW: 2, initialDensity: 0, initialAgents: 2, initialInstance: 0 }]) expect(leftovers(visible(createElement(EcbsExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(EcbsTable)), keep)).toEqual([]);
   }, 120000);
 });

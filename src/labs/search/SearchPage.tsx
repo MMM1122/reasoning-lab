@@ -24,6 +24,7 @@ import { AnyAngleLab } from "./AnyAngleLab";
 import { HpaLab } from "./HpaLab";
 import { MapfLab } from "./MapfLab";
 import { CbsLab } from "./CbsLab";
+import { EcbsLab } from "./EcbsLab";
 import { EightPuzzle } from "./EightPuzzle";
 import { LinearConflictLab } from "./LinearConflictLab";
 import { RbfsLab } from "./RbfsLab";
@@ -218,6 +219,7 @@ export function SearchPage() {
         <HpaLab />
         <MapfLab />
         <CbsLab />
+        <EcbsLab />
         <EightPuzzle />
         <LinearConflictLab />
         <RbfsLab />

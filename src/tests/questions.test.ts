@@ -19,6 +19,7 @@ import { anyAngleCase } from "@/lib/algorithms/anyAngle";
 import { findEntrances } from "@/lib/algorithms/hpa";
 import { cbs, conflicts as mapfConflicts, prioritized } from "@/lib/algorithms/mapf";
 import { cbsTrace } from "@/lib/algorithms/cbsTree";
+import { focalPick } from "@/lib/algorithms/ecbs";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
@@ -1066,6 +1067,18 @@ describe("question bank", () => {
       expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
       expect(2 + h).toBeCloseTo(ans("search-29"), 2);
       expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
+    });
+    it("search-37: the node a focal list takes", () => {
+      const pick = focalPick(
+        [
+          { id: 0, lb: 20, cost: 20, conflicts: 5 },
+          { id: 1, lb: 22, cost: 29, conflicts: 1 },
+          { id: 2, lb: 24, cost: 30, conflicts: 0 },
+          { id: 3, lb: 21, cost: 31, conflicts: 0 },
+        ],
+        1.5,
+      );
+      expect(pick.id).toBe(ans("search-37"));
     });
     it("search-36: the two children of a cardinal conflict", () => {
       const tr = cbsTrace({ map: parseMap(["S..G", "#.##"]), starts: [0, 2], goals: [1, 5] });
