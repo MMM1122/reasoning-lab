@@ -6363,3 +6363,22 @@ test("the CSP lab's maintaining arc consistency visits fewer nodes but can make 
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-mac-table]")).toHaveAttribute("data-mac-table", /pigeon\/fc\/domwdeg:30\/1061\/22933 pigeon\/mac\/domdeg:30\/418\/83291 pigeon\/mac\/domwdeg:30\/152\/46167 /);
 });
+
+test("the CSP lab's nogood recording learns from dead ends and a size limit keeps checks lowest", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ng-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-ng]");
+  await expect(ex).toHaveAttribute("data-ng", "pigeon|size4|1|293|7448|88|2|empty");
+  await ex.getByRole("combobox", { name: /^nogood learning/ }).selectOption("fc");
+  await expect(ex).toHaveAttribute("data-ng", "pigeon|fc|1|4101|47058|0|0|other");
+  await ex.getByRole("combobox", { name: /^nogood learning/ }).selectOption("all");
+  await expect(ex).toHaveAttribute("data-ng", "pigeon|all|1|293|8364|167|2|empty");
+  await ex.getByRole("combobox", { name: /^nogood instances/ }).selectOption("random");
+  await ex.getByRole("combobox", { name: /^nogood learning/ }).selectOption("size4");
+  await expect(ex).toHaveAttribute("data-ng", "random|size4|1|637|14066|103|15|solution");
+  await lab.getByRole("button", { name: "More (by more than 10%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ng-table]")).toHaveAttribute("data-ng-table", /pigeon\/empty:30\/639\/13399\/0 .*pigeon\/size4:30\/618\/12279\/118 .*pigeon\/all:30\/541\/17199\/313$/);
+});

@@ -20,6 +20,7 @@ import { RestartLab } from "./RestartLab";
 import { IbLab } from "./IbLab";
 import { WdegLab } from "./WdegLab";
 import { MacLab } from "./MacLab";
+import { NogoodLab } from "./NogoodLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -152,6 +153,8 @@ export function CSPPage() {
         <WdegLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Maintaining arc consistency: propagating past the neighbours", "维持弧一致性：传播到邻居之外")}</h3>
         <MacLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Nogood recording: learning from each dead end", "nogood 记录：从每条死路中学习")}</h3>
+        <NogoodLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />

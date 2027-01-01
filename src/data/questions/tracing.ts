@@ -4362,6 +4362,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Forward checking and arc consistency differ only in how fast they run. They leave different domains: forward checking reasons about one constraint per future variable, while arc consistency passes the consequences of every removal on through chains of constraints.", "前向检查和弧一致性的区别只在运行速度。它们留下的定义域不同：前向检查对每个未来变量只考虑一个约束，而弧一致性会把每次删除的后果沿着约束链继续传下去。"),
   },
   {
+    id: "constraints-31",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "A, B, C and D each have the domain {1, 2}, with constraints D ≠ A, D ≠ C and C ≠ B. Backtracking with forward checking assigns in the order A, B, C, D, smallest value first, and records which variable removed each value. After A = 1 and B = 1, both values of C fail. Which nogood does it learn?",
+      "A、B、C、D 的定义域都是 {1, 2}，约束为 D ≠ A、D ≠ C 和 C ≠ B。带前向检查的回溯按 A、B、C、D 的顺序赋值，值从小到大，并记录每个值是被哪个变量删去的。在 A = 1、B = 1 之后，C 的两个值都失败了。它学到哪个 nogood？",
+    ),
+    options: [B("A = 1 only", "只有 A = 1"), B("A = 1 and B = 1", "A = 1 且 B = 1"), B("B = 1 only", "只有 B = 1"), B("A = 1, B = 1 and C = 2", "A = 1、B = 1 且 C = 2")],
+    answer: 1,
+    why: B(
+      "A = 1 removes D = 1 (D ≠ A), so D = 1 was removed by A. B = 1 removes C = 1 (C ≠ B), so C = 1 was removed by B, and B joins C's conflict set. C's only value left is 2; C = 2 removes D = 2 (D ≠ C) and empties D, whose values were removed by A and C, so the reason is {A, C}, and without C itself that adds A. C's conflict set is {A, B}: the assignments A = 1 and B = 1 cannot be extended to C, and that is the nogood.",
+      "A = 1 删去 D = 1（D ≠ A），所以 D = 1 是被 A 删去的。B = 1 删去 C = 1（C ≠ B），所以 C = 1 是被 B 删去的，B 进入 C 的冲突集。C 只剩值 2；C = 2 删去 D = 2（D ≠ C），清空了 D，而 D 的值是被 A 和 C 删去的，所以原因是 {A, C}，去掉 C 本身就加入了 A。C 的冲突集是 {A, B}：赋值 A = 1 和 B = 1 无法扩展到 C，这就是那个 nogood。",
+    ),
+    whyNot: B(
+      "A = 1 alone forgets that C = 1 was never tried because B had removed it: with B = 2, C = 1 is allowed and fails only through D. B = 1 alone forgets that D = 1 was removed by A, which is why C = 2 emptied D. C = 2 cannot be part of a nogood explaining why C fails, since C is the variable that failed.",
+      "只有 A = 1 忘了 C = 1 从未尝试过，因为 B 已经把它删去了：若 B = 2，C = 1 是允许的，只会通过 D 失败。只有 B = 1 忘了 D = 1 是被 A 删去的，这正是 C = 2 清空 D 的原因。C = 2 不可能出现在解释 C 为何失败的 nogood 中，因为失败的正是 C。",
+    ),
+    assumption: B("Each value removed by forward checking remembers the variable that removed it, and a dead end's conflict set collects those variables along with the reasons each tried value failed.", "每个被前向检查删去的值都记住删去它的变量，死路的冲突集收集这些变量以及每个已尝试值失败的原因。"),
+    misconception: B("The nogood is the whole current assignment. That would be correct but weak: it would only prevent this exact assignment from recurring. The conflict set keeps only the variables that caused the failure, so the nogood applies whatever the other variables hold.", "nogood 就是整个当前赋值。那样虽然正确但很弱：它只能防止完全相同的赋值再次出现。冲突集只保留造成失败的变量，所以这个 nogood 不论其他变量取什么值都适用。"),
+  },
+  {
     id: "decision-18",
     module: "decision",
     kind: "numeric",

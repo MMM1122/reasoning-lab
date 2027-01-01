@@ -32,6 +32,7 @@ import { expectedWithCutoff } from "@/lib/algorithms/restarts";
 import { ibSearch } from "@/lib/algorithms/broadening";
 import { neighbours, pickVariable } from "@/lib/algorithms/wdeg";
 import { lookaheadDomains } from "@/lib/algorithms/mac";
+import { nogoodSearch } from "@/lib/algorithms/nogood";
 import { discreteVoc } from "@/lib/algorithms/voc";
 import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
 import { monPolicy } from "@/lib/algorithms/anytimeMonitor";
@@ -1360,6 +1361,13 @@ describe("question bank", () => {
     it("decision-18: the value of a computation that may change the choice", () => {
       expect(discreteVoc([[3, 0.5], [-1, 0.5]], 1.5)).toBeCloseTo(ans("decision-18"), 12);
       expect(discreteVoc([[1.4, 0.5], [0.6, 0.5]], 1.5)).toBe(0);
+    });
+    it("constraints-31: the nogood learned at a dead end", () => {
+      // A, B, C, D = 0..3, values 1, 2 stored as 0, 1; D ≠ A, D ≠ C, C ≠ B
+      const csp = { name: "q", n: 4, size: 2, pairs: [[0, 3], [2, 3], [1, 2]] as [number, number][], violated: (_c: number, a: number, b: number) => a === b };
+      const r = nogoodSearch(csp, Infinity, 1000, true, true, [0, 1, 2, 3]);
+      expect(r.learned![0]).toEqual({ at: 3, vars: [0, 1], vals: [0, 0] });
+      expect(ans("constraints-31")).toBe(1);
     });
     it("constraints-30: the values maintaining arc consistency removes beyond forward checking", () => {
       // X, Y, Z = 0..2 with values 1..3 stored as 0..2; X < Y, Y < Z

@@ -15,6 +15,7 @@ import { RestartExplorer, RestartLab, RestartTable } from "@/labs/constraints/Re
 import { BreadthTree, IbExplorer, IbLab, IbTable } from "@/labs/constraints/IbLab";
 import { WdegExplorer, WdegLab, WdegTable } from "@/labs/constraints/WdegLab";
 import { MacExplorer, MacLab, MacTable } from "@/labs/constraints/MacLab";
+import { NogoodExplorer, NogoodLab, NogoodTable } from "@/labs/constraints/NogoodLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -304,6 +305,17 @@ describe("randomised restarts in Chinese mode", () => {
     expect(intro).toContain("随机重启");
     for (const props of [{}, { initialProblem: "colour60", initialStrategy: "none" }, { initialProblem: "colour100", initialStrategy: "fixed100", initialSeed: 4 }]) expect(leftovers(visible(createElement(RestartExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(RestartTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("nogood recording in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Dechter", "Enhancement", "schemes", "for", "constraint", "processing", "backjumping", "learning", "and", "cutset", "decomposition", "Artificial", "Intelligence", "nogood", "dom", "deg", "i", "x"]);
+    const intro = visible(createElement(NogoodLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("学习 nogood");
+    for (const props of [{}, { initialProblem: "random", initialConfig: "all", initialSeed: 2 }, { initialProblem: "core", initialConfig: "fc" }, { initialProblem: "core", initialConfig: "empty", initialSeed: 1 }]) expect(leftovers(visible(createElement(NogoodExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(NogoodTable)), keep)).toEqual([]);
   }, 120000);
 });
 
