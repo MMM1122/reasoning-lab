@@ -6021,3 +6021,22 @@ test("the constraint lab's breakout method raises weights at local minima", asyn
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-breakout-table]")).toHaveAttribute("data-breakout-table", "queens8/4,30,30,30 queens16/1,30,30,30 colour30/2,23,30,30 colour60/0,1,17,30 colour100/0,0,1,25");
 });
+
+test("the constraint lab's distributed breakout moves agents that beat their neighbours", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-db-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-db]");
+  await expect(ex).toHaveAttribute("data-db", "colour30|1|43|1:20,22,29/0/14");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "round shown" }).fill("9");
+    await ex.getByRole("slider", { name: "round shown" }).fill("10");
+    await expect(ex).toHaveAttribute("data-db", "colour30|1|43|10:18,25/3/4", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^distributed breakout problem/ }).selectOption("colour60");
+  await expect(ex).toHaveAttribute("data-db", "colour60|1|241|1:10,11,17,19,39,55,56/2/27");
+  await lab.getByRole("button", { name: "About half as many", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-db-table]")).toHaveAttribute("data-db-table", "queens8/30,15/30,15 queens16/30,23/30,23 colour30/30,22/30,37 colour60/30,96/30,172 colour100/23,192/25,366");
+});

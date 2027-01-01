@@ -22,6 +22,7 @@ import { cbsTrace } from "@/lib/algorithms/cbsTree";
 import { focalPick } from "@/lib/algorithms/ecbs";
 import { fixedGoals, lifelong } from "@/lib/algorithms/lifelong";
 import { colouringCsp, localCsp } from "@/lib/algorithms/breakout";
+import { distributedBreakout } from "@/lib/algorithms/distributedBreakout";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1292,6 +1293,14 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("constraints-23: distributed breakout's first round", () => {
+      const csp = colouringCsp("q", 6, 3, [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4], [3, 5], [4, 5]]);
+      const r = distributedBreakout(csp, 30, [1, 2, 1, 0, 0, 0]);
+      expect(r.improves[0]).toEqual([1, 0, 0, 2, 2, 2]);
+      expect(r.rounds[0].moves.map((m) => [m.v, m.to])).toEqual([[0, 0], [3, 1]]);
+      expect(r.solvedAt).toBe(2);
+      expect(ans("constraints-23")).toBe(0);
     });
     it("constraints-22: breakout weights after two local minima", () => {
       const r = localCsp(colouringCsp("q", 5, 3, [[0, 1], [0, 2], [0, 4], [1, 2], [1, 3], [2, 3]]), "breakout", 1, 30, [2, 2, 0, 1, 1]);

@@ -4100,6 +4100,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("At a local minimum the search must jump somewhere at random. Breakout stays put and changes the cost function instead, so the same assignment stops being a minimum.", "在局部极小处搜索必须随机跳到别处。突围法留在原地，改为修改代价函数，使同一个赋值不再是极小。"),
   },
   {
+    id: "constraints-23",
+    module: "constraints",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Distributed breakout on a graph with vertices A–F and edges A–B, A–C, B–C, B–D, C–E, D–E, D–F, E–F, colours 1, 2, 3, all weights 1. Start: A = 2, B = 3, C = 2, D = 1, E = 1, F = 1. In a round every agent finds its best improvement, and it changes value only if that improvement is positive and larger than every neighbour's (equal improvements go to the agent earlier in the alphabet). Which agents change value in the first round?",
+      "在一个图上运行分布式突围法，顶点为 A–F，边为 A–B、A–C、B–C、B–D、C–E、D–E、D–F、E–F，颜色为 1、2、3，所有权重为 1。起点：A = 2，B = 3，C = 2，D = 1，E = 1，F = 1。每一轮每个智能体算出自己的最佳改进；只有当改进为正且大于每个邻居的改进时才改值（改进相等时归字母顺序靠前的智能体）。第一轮哪些智能体改值？",
+    ),
+    options: [
+      B("A and D", "A 和 D"),
+      B("D, E and F: each can clear both of its conflicts", "D、E 和 F：每个都能清除自己的两个冲突"),
+      B("Only D: one agent per round, the one with the largest improvement", "只有 D：每轮一个智能体，即改进最大的那个"),
+      B("Only A: D, E and F tie, so none of them may move", "只有 A：D、E 和 F 打平，所以它们都不能动"),
+    ],
+    answer: 0,
+    why: B(
+      "The violated edges are A–C, D–E, D–F and E–F. A can move to colour 1 and clear A–C: improvement 1. C cannot do better (colour 1 clashes with E, colour 3 with B), so C and B announce 0, and A beats both its neighbours. D, E and F can each clear both of their conflicts (D to 2, E to 3, F to 2): improvement 2 each. They are all neighbours of each other, so the tie goes to D, the earliest. A and D are not neighbours, so both change in the same round; E–F is then the only violation left, and round 2 solves the graph.",
+      "被违反的边是 A–C、D–E、D–F 和 E–F。A 可以改成颜色 1 清除 A–C：改进 1。C 做不到更好（颜色 1 与 E 冲突，颜色 3 与 B 冲突），所以 C 和 B 报告 0，A 胜过它的两个邻居。D、E、F 每个都能清除自己的两个冲突（D 改 2，E 改 3，F 改 2）：各改进 2。它们互为邻居，所以平局归字母最靠前的 D。A 和 D 不相邻，所以两者在同一轮改值；之后只剩 E–F 一个违反，第 2 轮解出整个图。",
+    ),
+    whyNot: B(
+      "E and F lose the tie to D, their neighbour, so they may not move; that is what stops two neighbours changing at once. But ties are broken, not left standing, so D does move. And agents that are not neighbours do not compete: A moves beside D although its improvement is smaller.",
+      "E 和 F 在平局中输给了它们的邻居 D，所以不能动；这正是防止两个邻居同时改值的规则。但平局会被打破，而不是僵持，所以 D 会动。不相邻的智能体之间不竞争：A 的改进虽然更小，也和 D 一起动。",
+    ),
+    assumption: B("Rounds are synchronous: every agent computes its improvement from the values at the start of the round, before anyone changes.", "各轮同步：每个智能体都根据本轮开始时的值计算改进，在任何人改值之前。"),
+    misconception: B("A distributed algorithm moves one agent at a time, the globally best one. No agent sees the whole graph; each compares itself only with its neighbours, so several agents far apart can move at once.", "分布式算法一次只动一个智能体，即全局最好的那个。没有哪个智能体能看到整个图；每个只和邻居比较，所以相距较远的几个智能体可以同时动。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

@@ -12,6 +12,7 @@ import { CSPLab } from "./CSPLab";
 import { LocalSearchCompare } from "./LocalSearchCompare";
 import { TabuLab } from "./TabuLab";
 import { BreakoutLab } from "./BreakoutLab";
+import { DistributedBreakoutLab } from "./DistributedBreakoutLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -143,6 +144,8 @@ export function CSPPage() {
         <TabuLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("The breakout method: weights that remember where search gets stuck", "突围法：记住搜索在哪里卡住的权重")}</h3>
         <BreakoutLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Distributed breakout: agents that each hold one variable", "分布式突围法：每个智能体只掌握一个变量")}</h3>
+        <DistributedBreakoutLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Genetic algorithms: breeding n-queens boards", "遗传算法：繁殖 n 皇后棋盘")}</h3>
         <GaLab />
       </Section>

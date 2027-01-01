@@ -79,7 +79,8 @@ export function BreakoutLab() {
 
 const EXPLORER_PROBLEMS = ["colour30", "queens8", "queens16"];
 
-function GraphView({ csp, a, w, label }: { csp: BinaryCsp; a: number[]; w: number[]; label: string }) {
+/** Vertices on a circle; `moved` get a solid outer ring and `raised` a dashed amber one. */
+export function GraphView({ csp, a, w, label, moved, raised }: { csp: BinaryCsp; a: number[]; w: number[]; label: string; moved?: Set<number>; raised?: Set<number> }) {
   const R = 120;
   const pos = (i: number) => [150 + R * Math.cos((2 * Math.PI * i) / csp.n - Math.PI / 2), 150 + R * Math.sin((2 * Math.PI * i) / csp.n - Math.PI / 2)];
   const fills = ["var(--frontier)", "var(--solution)", "var(--current)"];
@@ -95,6 +96,8 @@ function GraphView({ csp, a, w, label }: { csp: BinaryCsp; a: number[]; w: numbe
         const [x, y] = pos(i);
         return (
           <g key={`v${i}`}>
+            {moved?.has(i) && <circle cx={x} cy={y} r={11.5} fill="none" stroke="var(--text)" strokeWidth={1.8} />}
+            {raised?.has(i) && <circle cx={x} cy={y} r={11.5} fill="none" stroke="var(--current)" strokeWidth={1.8} strokeDasharray="2 2" />}
             <circle cx={x} cy={y} r={8} fill={fills[a[i]]} stroke="var(--surface)" strokeWidth={1.5} />
             <text x={x} y={y + 3} textAnchor="middle" fontSize={8} fontWeight={600} fill="var(--surface)">{a[i] + 1}</text>
           </g>
