@@ -25,8 +25,9 @@ import { colouringCsp, localCsp, type BinaryCsp } from "@/lib/algorithms/breakou
 import { distributedBreakout } from "@/lib/algorithms/distributedBreakout";
 import { abt } from "@/lib/algorithms/abt";
 import { awc } from "@/lib/algorithms/awc";
-import { ldsSearch } from "@/lib/algorithms/lds";
+import { dfsSearch, ldsSearch } from "@/lib/algorithms/lds";
 import { expectedWithCutoff } from "@/lib/algorithms/restarts";
+import { ibSearch } from "@/lib/algorithms/broadening";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1297,6 +1298,14 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("constraints-28: leaves reached by iterative broadening on a dead-end tree", () => {
+      // 4 variables with 3 values; the fourth loses values 0 and 1 to the first and value 2 to the third, so every assignment of the third is a dead end
+      const tree = { name: "tree", n: 4, size: 3, pairs: [[0, 3], [2, 3]] as [number, number][], violated: (c: number, _a: number, b: number) => (c === 0 ? b !== 2 : b === 2) };
+      const r = ibSearch(tree, 1, 1e6, [0, 1, 2, 3]);
+      expect(r.passes.map((p) => [p.breadth, p.leaves, p.cut])).toEqual([[2, 8, true], [3, 27, false]]);
+      expect(r.leaves).toBe(ans("constraints-28"));
+      expect(dfsSearch(tree, 1, 1e6, [0, 1, 2, 3]).leaves).toBe(27);
     });
     it("constraints-27: expected nodes with a restart cutoff", () => {
       expect(expectedWithCutoff([[10, 0.5], [1000, 0.5]], 10)).toBe(20);

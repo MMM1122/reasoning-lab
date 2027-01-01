@@ -12,6 +12,7 @@ import { AbtExplorer, AbtLab, AbtTable } from "@/labs/constraints/AbtLab";
 import { AwcExplorer, AwcLab, AwcTable } from "@/labs/constraints/AwcLab";
 import { LdsExplorer, LdsLab, LdsTable } from "@/labs/constraints/LdsLab";
 import { RestartExplorer, RestartLab, RestartTable } from "@/labs/constraints/RestartLab";
+import { BreadthTree, IbExplorer, IbLab, IbTable } from "@/labs/constraints/IbLab";
 import { AnnealTrace, LocalRunsView, LocalSearchCompare, LocalSolvedChart } from "@/labs/constraints/LocalSearchCompare";
 import { localSearch, LOCAL_METHODS } from "@/lib/algorithms/localSearch";
 import { cutsetComparison, solveTree, TREE_PROBLEMS } from "@/lib/algorithms/cspTree";
@@ -301,5 +302,17 @@ describe("randomised restarts in Chinese mode", () => {
     expect(intro).toContain("随机重启");
     for (const props of [{}, { initialProblem: "colour60", initialStrategy: "none" }, { initialProblem: "colour100", initialStrategy: "fixed100", initialSeed: 4 }]) expect(leftovers(visible(createElement(RestartExplorer, props)), keep)).toEqual([]);
     expect(leftovers(visible(createElement(RestartTable)), keep)).toEqual([]);
+  }, 120000);
+});
+
+describe("iterative broadening in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    const keep = new Set(["Ginsberg", "Harvey", "Iterative", "broadening", "Artificial", "Intelligence", "b", "bᵈ", "d"]);
+    const intro = visible(createElement(IbLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("迭代加宽");
+    expect(leftovers(visible(createElement(BreadthTree)), keep)).toEqual([]);
+    for (const props of [{}, { initialProblem: "colour100", initialSeed: 3 }, { initialProblem: "colour60", initialSeed: 0 }]) expect(leftovers(visible(createElement(IbExplorer, props)), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(IbTable)), keep)).toEqual([]);
   }, 120000);
 });

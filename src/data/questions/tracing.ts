@@ -4230,6 +4230,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Restarting throws away work, so it can only cost more. When run lengths have a heavy tail, abandoning long runs is exactly what lowers the expected cost; when every run is long, restarting with a short cutoff never finishes.", "重启丢掉了已做的工作，所以只会更贵。当运行长度有重尾时，放弃长运行恰恰降低了期望代价；而当每次运行都很长时，用短截断重启永远不会结束。"),
   },
   {
+    id: "constraints-28",
+    module: "constraints",
+    kind: "numeric",
+    tags: ["tracing"],
+    prompt: B(
+      "Iterative broadening searches a uniform tree in which every node has 3 children and every leaf is at depth 3; no leaf is a solution. It runs a pass with breadth b = 2 (at most the first 2 children of every node) and then a pass with b = 3, where it stops because nothing was cut off. How many leaves does it reach over both passes, counting a leaf again each time a pass reaches it?",
+      "迭代加宽搜索一棵均匀的树：每个节点有 3 个孩子，所有叶子都在深度 3，没有哪片叶子是解。它先跑一遍宽度 b = 2（每个节点最多前 2 个孩子），再跑一遍 b = 3，这一遍没有截掉任何分支，于是停下。两遍一共到达多少片叶子（某片叶子每被一遍到达一次就计一次）？",
+    ),
+    answer: 35,
+    tolerance: 0,
+    why: B(
+      "A pass with breadth b reaches b children at each of the 3 levels, so b³ leaves: 2³ = 8 in the first pass and 3³ = 27 in the second, which searches the whole tree. Every pass starts again from the root, so the 8 leaves of the first pass are reached again: 8 + 27 = 35.",
+      "宽度为 b 的一遍在 3 层中每层到达 b 个孩子，所以到达 b³ 片叶子：第一遍 2³ = 8 片，第二遍 3³ = 27 片，即整棵树。每一遍都从根重新开始，所以第一遍的 8 片叶子会再被到达一次：8 + 27 = 35。",
+    ),
+    whyNot: B(
+      "27 is plain depth-first search, which reaches every leaf once; 8 is the first pass alone; 19 = 27 − 8 would be right only if the second pass skipped the leaves the first pass had already reached, which the algorithm does not remember.",
+      "27 是普通深度优先搜索，每片叶子到达一次；8 只是第一遍；19 = 27 − 8 只有在第二遍跳过第一遍已到达的叶子时才对，而算法并不记住这些。",
+    ),
+    assumption: B("Each pass is an independent depth-first search with its breadth limit, and the search stops after a pass that cut nothing off.", "每一遍都是带宽度限制的独立深度优先搜索，并且在某一遍没有截掉任何分支后停止。"),
+    misconception: B("Iterative broadening only ever costs less than depth-first search. When there is no solution, or none among the first few values, it pays for every narrower pass on top of the full one; it pays off only when solutions are common near the heuristic's first choices.", "迭代加宽总是比深度优先搜索便宜。当没有解，或前几个值中没有解时，它在完整的一遍之外还要为每个更窄的遍付出代价；只有当解在启发式的前几个选择附近很常见时，它才划算。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

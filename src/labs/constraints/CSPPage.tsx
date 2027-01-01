@@ -17,6 +17,7 @@ import { AbtLab } from "./AbtLab";
 import { AwcLab } from "./AwcLab";
 import { LdsLab } from "./LdsLab";
 import { RestartLab } from "./RestartLab";
+import { IbLab } from "./IbLab";
 import { AnnealLab } from "./AnnealLab";
 import { CspElimLab } from "./CspElimLab";
 import { TreeCspLab } from "./TreeCspLab";
@@ -143,6 +144,8 @@ export function CSPPage() {
         <LdsLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Randomised restarts: abandoning long runs", "随机重启：放弃长运行")}</h3>
         <RestartLab />
+        <h3 className="mt-8 mb-2 font-serif text-xl">{t("Iterative broadening: a growing breadth limit", "迭代加宽：逐步放宽的宽度限制")}</h3>
+        <IbLab />
         <h3 className="mt-8 mb-2 font-serif text-xl">{t("Soft constraints: the cheapest schedule by branch and bound", "软约束：用分支定界找最便宜的时间表")}</h3>
         <SoftCspLab />
         <LocalSearchCompare />

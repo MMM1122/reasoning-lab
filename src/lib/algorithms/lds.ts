@@ -33,7 +33,7 @@ export interface TreeStats {
   exhausted: boolean;
 }
 
-interface Ctx {
+export interface Ctx {
   csp: BinaryCsp;
   order: number[];
   pos: number[];
@@ -46,7 +46,7 @@ interface Ctx {
   trace?: string[];
 }
 
-function setup(csp: BinaryCsp, seed: number, budget: number, order?: number[]): Ctx {
+export function setup(csp: BinaryCsp, seed: number, budget: number, order?: number[]): Ctx {
   const nb: Ctx["nb"] = Array.from({ length: csp.n }, () => []);
   csp.pairs.forEach(([i, j], c) => {
     nb[i].push({ u: j, c, first: true });
@@ -72,7 +72,7 @@ function setup(csp: BinaryCsp, seed: number, budget: number, order?: number[]): 
 const vio = (ctx: Ctx, e: { c: number; first: boolean }, x: number, y: number) => (e.first ? ctx.csp.violated(e.c, x, y) : ctx.csp.violated(e.c, y, x));
 
 /** the values of the variable at depth i in heuristic order, each with the number of future values it removes and whether it empties a domain */
-function children(ctx: Ctx, i: number, dom: number[][]): { v: number; removed: number; dead: boolean }[] {
+export function children(ctx: Ctx, i: number, dom: number[][]): { v: number; removed: number; dead: boolean }[] {
   const x = ctx.order[i];
   const out = dom[x].map((v) => {
     let removed = 0;
@@ -91,7 +91,7 @@ function children(ctx: Ctx, i: number, dom: number[][]): { v: number; removed: n
 }
 
 /** the domains after assigning v to the variable at depth i (forward checking) */
-function narrow(ctx: Ctx, i: number, dom: number[][], v: number): number[][] {
+export function narrow(ctx: Ctx, i: number, dom: number[][], v: number): number[][] {
   const x = ctx.order[i];
   const next = dom.slice();
   for (const e of ctx.nb[x]) if (ctx.pos[e.u] > i) next[e.u] = dom[e.u].filter((y) => !vio(ctx, e, v, y));

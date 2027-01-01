@@ -6130,3 +6130,30 @@ test("the constraint lab's randomised restarts cut long runs short and compare c
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-restart-table]")).toHaveAttribute("data-restart-table", "colour60:none/30 colour60:fixed100/19 colour60:fixed300/26 colour60:fixed1000/27 colour60:fixed3000/30 colour60:doubling100/30 colour100:none/29 colour100:fixed100/6 colour100:fixed300/16 colour100:fixed1000/20 colour100:fixed3000/27 colour100:doubling100/30");
 });
+
+test("the constraint lab's iterative broadening runs passes of growing breadth", async ({ page }) => {
+  await page.goto("/constraints");
+  const lab = page.locator("[data-ib-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const tree = lab.locator("[data-breadth-tree]");
+  await expect(tree).toHaveAttribute("data-breadth-tree", "2|8");
+  await expect(async () => {
+    await tree.getByRole("slider", { name: "tree pass breadth" }).fill("1");
+    await tree.getByRole("slider", { name: "tree pass breadth" }).fill("3");
+    await expect(tree).toHaveAttribute("data-breadth-tree", "3|27", { timeout: 1000 });
+  }).toPass();
+  const ex = lab.locator("[data-ib]");
+  await expect(ex).toHaveAttribute("data-ib", "queens20|1|643,2|1367");
+  await ex.getByRole("combobox", { name: /^broadening problem/ }).selectOption("colour60");
+  await expect(ex).toHaveAttribute("data-ib", "colour60|1|2033,3|800");
+  await ex.getByRole("combobox", { name: /^broadening problem/ }).selectOption("colour100");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "broadening seed" }).fill("4");
+    await ex.getByRole("slider", { name: "broadening seed" }).fill("5");
+    await expect(ex).toHaveAttribute("data-ib", "colour100|6|9332,3|4366", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "More, between 13 and 24", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-ib-table]")).toHaveAttribute("data-ib-table", "queens12/30/0.337/30:30:30:30,29:30:30:30,30:30:30:30 queens20/30/0.32/16:25:30:30,27:30:30:30,30:30:30:30 colour30/30/0.062/29:30:30:30,30:30:30:30,30:30:30:30 colour60/28/0.036/14:23:27:30,15:23:25:30,13:23:26:30 colour100/24/0.059/2:5:11:25,2:5:9:25,0:2:10:22");
+});
