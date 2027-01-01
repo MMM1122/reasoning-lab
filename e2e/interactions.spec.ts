@@ -6157,3 +6157,24 @@ test("the constraint lab's iterative broadening runs passes of growing breadth",
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-ib-table]")).toHaveAttribute("data-ib-table", "queens12/30/0.337/30:30:30:30,29:30:30:30,30:30:30:30 queens20/30/0.32/16:25:30:30,27:30:30:30,30:30:30:30 colour30/30/0.062/29:30:30:30,30:30:30:30,30:30:30:30 colour60/28/0.036/14:23:27:30,15:23:25:30,13:23:26:30 colour100/24/0.059/2:5:11:25,2:5:9:25,0:2:10:22");
 });
+
+test("the meta lab's value of computation stops deliberating when no computation is worth its cost", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  const lab = page.locator("[data-voc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-voc]");
+  await expect(ex).toHaveAttribute("data-voc", "3|0.001|myopic|3|7,C,0.127|7");
+  await ex.getByRole("combobox", { name: /^deliberation policy/ }).selectOption("lookahead");
+  await expect(ex).toHaveAttribute("data-voc", "3|0.001|lookahead|3|33,D,0.856|33");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "deliberation step" }).fill("1");
+    await ex.getByRole("slider", { name: "deliberation step" }).fill("0");
+    await expect(ex).toHaveAttribute("data-voc", "3|0.001|lookahead|3|33,D,0.856|0", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^computation cost/ }).selectOption("0.1");
+  await expect(ex).toHaveAttribute("data-voc", /^3\|0\.1\|lookahead\|3\|/);
+  await lab.getByRole("button", { name: "Always 40 computations, clearly", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-voc-table]")).toHaveAttribute("data-voc-table", "1/0.001:lookahead 1/0.01:lookahead 1/0.03:myopic 1/0.1:myopic 3/0.001:lookahead 3/0.01:lookahead 3/0.03:lookahead 3/0.1:myopic");
+});

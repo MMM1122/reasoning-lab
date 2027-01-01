@@ -28,6 +28,7 @@ import { awc } from "@/lib/algorithms/awc";
 import { dfsSearch, ldsSearch } from "@/lib/algorithms/lds";
 import { expectedWithCutoff } from "@/lib/algorithms/restarts";
 import { ibSearch } from "@/lib/algorithms/broadening";
+import { discreteVoc } from "@/lib/algorithms/voc";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1298,6 +1299,10 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("decision-18: the value of a computation that may change the choice", () => {
+      expect(discreteVoc([[3, 0.5], [-1, 0.5]], 1.5)).toBeCloseTo(ans("decision-18"), 12);
+      expect(discreteVoc([[1.4, 0.5], [0.6, 0.5]], 1.5)).toBe(0);
     });
     it("constraints-28: leaves reached by iterative broadening on a dead-end tree", () => {
       // 4 variables with 3 values; the fourth loses values 0 and 1 to the first and value 2 to the third, so every assignment of the third is a dead end

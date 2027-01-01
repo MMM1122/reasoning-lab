@@ -7,6 +7,7 @@ import { Predict } from "@/components/learning/Predict";
 import { MetaLab } from "./MetaLab";
 import { PortfolioPanel } from "./PortfolioPanel";
 import { FindingsPanel } from "./FindingsPanel";
+import { VocLab } from "./VocLab";
 
 export function MetaPage() {
   const { t } = useT();
@@ -60,6 +61,7 @@ export function MetaPage() {
         <div className="mt-4">
           <PortfolioPanel />
         </div>
+        <VocLab />
       </Section>
       <Section id="predict">
         <Predict

@@ -4252,6 +4252,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Iterative broadening only ever costs less than depth-first search. When there is no solution, or none among the first few values, it pays for every narrower pass on top of the full one; it pays off only when solutions are common near the heuristic's first choices.", "迭代加宽总是比深度优先搜索便宜。当没有解，或前几个值中没有解时，它在完整的一遍之外还要为每个更窄的遍付出代价；只有当解在启发式的前几个选择附近很常见时，它才划算。"),
   },
   {
+    id: "decision-18",
+    module: "decision",
+    kind: "numeric",
+    tags: ["tracing"],
+    prompt: B(
+      "An agent will take action A, worth 1.5 for certain, or action B, whose value it believes is 3 or −1 with probability 1/2 each. One computation would reveal B's value exactly; after it, the agent takes whichever action is worth more. How much is that computation worth, as the expected gain in the value of the action taken?",
+      "一个智能体将采取行动 A（价值确定为 1.5）或行动 B（它认为 B 的价值以各 1/2 的概率为 3 或 −1）。一次计算可以精确揭示 B 的价值；之后智能体选价值更高的行动。这次计算值多少（以所采取行动价值的期望增量计）？",
+    ),
+    answer: 0.75,
+    tolerance: 0.001,
+    why: B(
+      "Without the computation the agent compares 1.5 with B's expected value 1 and takes A: 1.5. With it, it takes B when B is 3 and A when B is −1, so it expects 1/2 × 3 + 1/2 × 1.5 = 2.25. The computation is worth 2.25 − 1.5 = 0.75: all of it comes from the case where the result changes the choice.",
+      "不计算时，智能体比较 1.5 和 B 的期望价值 1，选 A：1.5。计算之后，B 为 3 时选 B，B 为 −1 时选 A，期望为 1/2 × 3 + 1/2 × 1.5 = 2.25。这次计算值 2.25 − 1.5 = 0.75：全部来自结果改变选择的那种情形。",
+    ),
+    whyNot: B(
+      "2.25 is the expected value after the computation, not the gain. 1.5 would double-count by treating the −1 case as a loss avoided, but A was going to be taken anyway. 0 would be right only if no result could change the choice, as when B is either 1.4 or 0.6.",
+      "2.25 是计算之后的期望价值，不是增量。1.5 把 −1 的情形当作避免的损失而重复计算，但本来就会选 A。只有当任何结果都不能改变选择时（例如 B 为 1.4 或 0.6）答案才是 0。",
+    ),
+    assumption: B("The agent acts to maximise expected value, and the computation's own cost is left out (it is compared with the gain separately).", "智能体按期望价值最大化行动，计算本身的代价不计入（单独与收益比较）。"),
+    misconception: B("Any computation that reduces uncertainty is worth doing. A computation is worth something only through its chance of changing the action; reducing uncertainty about an action that will be taken (or rejected) whatever the result is worth nothing.", "任何减少不确定性的计算都值得做。一次计算只有通过改变行动的可能才有价值；对于无论结果如何都会被采取（或被放弃）的行动，减少它的不确定性毫无价值。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",
