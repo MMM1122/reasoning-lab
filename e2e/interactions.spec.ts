@@ -6178,3 +6178,26 @@ test("the meta lab's value of computation stops deliberating when no computation
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-voc-table]")).toHaveAttribute("data-voc-table", "1/0.001:lookahead 1/0.01:lookahead 1/0.03:myopic 1/0.1:myopic 3/0.001:lookahead 3/0.01:lookahead 3/0.03:lookahead 3/0.1:myopic");
 });
+
+test("the meta lab's bandit of computations compares UCB1 with the value of information", async ({ page }) => {
+  await page.goto("/meta-reasoning");
+  const lab = page.locator("[data-sc-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-sc]");
+  await expect(ex).toHaveAttribute("data-sc", "10|30|lookahead|2|B,0.000,1|30");
+  await ex.getByRole("combobox", { name: /^pull rule/ }).selectOption("ucb1");
+  await expect(ex).toHaveAttribute("data-sc", "10|30|ucb1|2|F,0.085,0|30");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "pulls made" }).fill("1");
+    await ex.getByRole("slider", { name: "pulls made" }).fill("0");
+    await expect(ex).toHaveAttribute("data-sc", "10|30|ucb1|2|F,0.085,0|0", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^pull rule/ }).selectOption("lookahead");
+  await ex.getByRole("combobox", { name: /^number of arms/ }).selectOption("3");
+  await ex.getByRole("combobox", { name: /^pulls allowed/ }).selectOption("100");
+  await expect(ex).toHaveAttribute("data-sc", "3|100|lookahead|2|C,0.000,24|100");
+  await lab.getByRole("button", { name: "The look-ahead rule, clearly", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-sc-table]")).toHaveAttribute("data-sc-table", "3/30:lookahead/ucb1 3/100:lookahead/ucb1 3/300:ucb1/ucb1 10/30:lookahead/lookahead 10/100:lookahead/lookahead 10/300:lookahead/ucb1");
+});

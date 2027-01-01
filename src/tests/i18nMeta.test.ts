@@ -13,6 +13,7 @@ import { StudySummaryPage, studySummary, summaryMarkdown } from "@/labs/meta-rea
 import { METHOD_SOURCES, SECTION_LABEL, methodSourceHref, practiceHref, sectionQuestions, sectionScore, missedStudyQuestions } from "@/data/questions/sources";
 import { QUESTIONS } from "@/data/questions/bank";
 import { VocExplorer, VocLab, VocTable } from "@/labs/meta-reasoning/VocLab";
+import { SelectComputationLab, SelectExplorer, SelectTable } from "@/labs/meta-reasoning/SelectComputationLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -933,5 +934,15 @@ describe("the value-of-computation lab in Chinese mode", () => {
       expect(leftovers(text, keep)).toEqual([]);
     }
     expect(visible(createElement(VocTable))).toContain("前瞻（look-ahead）");
+  });
+});
+
+describe("the selecting-computations lab in Chinese mode", () => {
+  it("the lab, the explorer for each rule, and the tables leave no English outside the kept terms", () => {
+    const keep = new Set([...ALLOWED, "Hay", "Russell", "Tolpin", "Shimony", "Selecting", "Computations", "Theory", "and", "Applications", "UAI", "bandit", "simple", "regret", "cumulative", "uniform", "myopic", "look-ahead", "UCB1", "UCB", "Uniform", "ln"]);
+    for (const el of [createElement(SelectComputationLab), createElement(SelectExplorer), createElement(SelectExplorer, { initialRule: "ucb1", initialArms: 3, initialBudget: 100 }), createElement(SelectExplorer, { initialRule: "myopic" }), createElement(SelectExplorer, { initialRule: "uniform" }), createElement(SelectTable)]) {
+      expect(leftovers(visible(el), keep)).toEqual([]);
+    }
+    expect(visible(createElement(SelectTable))).toContain("简单遗憾");
   });
 });

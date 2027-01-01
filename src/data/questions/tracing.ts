@@ -4274,6 +4274,33 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Any computation that reduces uncertainty is worth doing. A computation is worth something only through its chance of changing the action; reducing uncertainty about an action that will be taken (or rejected) whatever the result is worth nothing.", "任何减少不确定性的计算都值得做。一次计算只有通过改变行动的可能才有价值；对于无论结果如何都会被采取（或被放弃）的行动，减少它的不确定性毫无价值。"),
   },
   {
+    id: "reinforcement-32",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "Two arms, each paying 1 or 0, with a Uniform(0, 1) prior on each payout probability. Arm A has paid 3 times in 3 pulls; arm B has paid 0 times in 1 pull (t = 4 pulls so far). Only the arm picked at the end counts, and the agent will pick the higher posterior mean (s + 1)/(p + 2). Which arm does UCB1 (index s/p + √(2 ln t / p)) pull next, and what is the myopic value of information of one more pull of each arm?",
+      "两个臂，每次付 1 或 0，每个付出概率的先验为 Uniform(0, 1)。臂 A 拉了 3 次付了 3 次；臂 B 拉了 1 次付了 0 次（到目前共 t = 4 次）。只有最后选中的臂算数，智能体会选后验均值 (s + 1)/(p + 2) 更高的臂。UCB1（指数 s/p + √(2 ln t / p)）下一次拉哪个臂？每个臂再拉一次的短视信息价值是多少？",
+    ),
+    options: [
+      B("UCB1 pulls A; one more pull of either arm has value 0", "UCB1 拉 A；再拉任一臂一次的价值都是 0"),
+      B("UCB1 pulls B; one more pull of B has the higher value", "UCB1 拉 B；再拉 B 一次的价值更高"),
+      B("UCB1 pulls A; one more pull of B has the higher value", "UCB1 拉 A；再拉 B 一次的价值更高"),
+      B("UCB1 pulls B; one more pull of either arm has value 0", "UCB1 拉 B；再拉任一臂一次的价值都是 0"),
+    ],
+    answer: 0,
+    why: B(
+      "UCB1: A's index is 1 + √(2 ln 4 / 3) ≈ 1.961 and B's is 0 + √(2 ln 4) ≈ 1.665, so it pulls A. The posterior means are 4/5 = 0.8 for A and 1/3 for B. One more pull of A leaves A's mean at 5/6 or 4/6, above 1/3 either way; one more pull of B leaves B's mean at 2/4 or 1/4, below 0.8 either way. No result changes the final choice, so both values are 0.",
+      "UCB1：A 的指数为 1 + √(2 ln 4 / 3) ≈ 1.961，B 的为 0 + √(2 ln 4) ≈ 1.665，所以拉 A。后验均值 A 为 4/5 = 0.8，B 为 1/3。再拉 A 一次，A 的均值变为 5/6 或 4/6，都高于 1/3；再拉 B 一次，B 的均值变为 2/4 或 1/4，都低于 0.8。没有哪个结果会改变最终选择，所以两个价值都是 0。",
+    ),
+    whyNot: B(
+      "B's exploration bonus (1.665) is larger than A's (0.961), but A's mean of 1 more than makes up for it, so UCB1 does not pull B. B is the more uncertain arm, yet uncertainty alone is worth nothing: a single pull of B cannot lift its mean past 0.8, so its value is not higher than A's.",
+      "B 的探索奖励（1.665）大于 A 的（0.961），但 A 的均值 1 足以弥补，所以 UCB1 不拉 B。B 是更不确定的臂，但不确定性本身没有价值：拉 B 一次不可能让它的均值超过 0.8，所以它的价值并不比 A 高。",
+    ),
+    assumption: B("Only the final choice counts (simple regret), the prior is Uniform(0, 1) and the value is counted in the posterior mean of the arm finally picked.", "只有最终选择算数（简单遗憾），先验为 Uniform(0, 1)，价值以最终所选臂的后验均值计。"),
+    misconception: B("The most uncertain option is always the most valuable to explore. A pull is worth something only if some result could change the choice; here several pulls of B in a row would be needed, which is why the myopic value can be 0 everywhere and a look-ahead is needed.", "最不确定的选项总是最值得探索。一次拉臂只有在某个结果可能改变选择时才有价值；这里需要连续拉 B 好几次，所以短视价值可能处处为 0，需要前瞻。"),
+  },
+  {
     id: "logic-22",
     module: "logic",
     kind: "numeric",

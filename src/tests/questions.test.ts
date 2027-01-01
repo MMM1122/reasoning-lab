@@ -29,6 +29,7 @@ import { dfsSearch, ldsSearch } from "@/lib/algorithms/lds";
 import { expectedWithCutoff } from "@/lib/algorithms/restarts";
 import { ibSearch } from "@/lib/algorithms/broadening";
 import { discreteVoc } from "@/lib/algorithms/voc";
+import { ucbIndex, voi } from "@/lib/algorithms/selectComputation";
 import { tokenPassing } from "@/lib/algorithms/tokenPassing";
 import { whca } from "@/lib/algorithms/whca";
 import { altH, altQueries, landmarkSeed, placeLandmarks } from "@/lib/algorithms/alt";
@@ -1299,6 +1300,14 @@ describe("question bank", () => {
       if (first.kind !== "count") throw new Error("counting comes first");
       expect([first.xi, first.xj, first.counts, first.checks]).toEqual(["X", "Y", { "1": 3, "2": 2, "3": 1, "4": 0 }, 16]);
       expect(Object.values(first.counts).reduce((t, n) => t + n, 0)).toBe(ans("constraints-19"));
+    });
+    it("reinforcement-32: UCB1's next pull and the myopic value of one more pull", () => {
+      const st = { s: [3, 0], p: [3, 1] };
+      expect(ucbIndex(st, 0, 4)).toBeGreaterThan(ucbIndex(st, 1, 4));
+      expect(ucbIndex(st, 0, 4)).toBeCloseTo(1.961, 3);
+      expect(ucbIndex(st, 1, 4)).toBeCloseTo(1.665, 3);
+      expect([voi(st, 0), voi(st, 1)]).toEqual([0, 0]);
+      expect(QUESTIONS.find((q) => q.id === "reinforcement-32")!.answer).toBe(0);
     });
     it("decision-18: the value of a computation that may change the choice", () => {
       expect(discreteVoc([[3, 0.5], [-1, 0.5]], 1.5)).toBeCloseTo(ans("decision-18"), 12);
