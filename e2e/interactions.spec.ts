@@ -6297,3 +6297,27 @@ test("the MDP lab's LAO* expands only part of the grid and settles the start val
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
   await expect(lab.locator("[data-lao-table]")).toHaveAttribute("data-lao-table", "room/distance:rtdp room/loose:vi near/distance:ilao near/loose:vi far/distance:ilao far/loose:vi");
 });
+
+test("the RL lab's R-max explores on purpose and its greedy policy settles near-optimal", async ({ page }) => {
+  await page.goto("/reinforcement");
+  const guide = page.locator("[data-rl-guide]");
+  await guide.getByText("Reading guide: the six tabs in order").click();
+  await guide.getByRole("button", { name: "Planning with a model", exact: true }).click();
+  const lab = page.locator("[data-rmax-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-rmax]");
+  await expect(ex).toHaveAttribute("data-rmax", "rmax10|1|3500|1282.4|80|0.523");
+  await ex.getByRole("combobox", { name: /^R-max learner/ }).selectOption("qeps");
+  await expect(ex).toHaveAttribute("data-rmax", "qeps|1|11000|1057.3|80|0.514");
+  await ex.getByRole("combobox", { name: /^R-max learner/ }).selectOption("rmax30");
+  await expect(ex).toHaveAttribute("data-rmax", "rmax30|1|8750|948.7|80|0.528");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "R-max steps taken" }).fill("2");
+    await ex.getByRole("slider", { name: "R-max steps taken" }).fill("1");
+    await expect(ex).toHaveAttribute("data-rmax", /^rmax30\|1\|8750\|948\.7\|1\|/, { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Less (by more than 5%)", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-rmax-table]")).toHaveAttribute("data-rmax-table", "qeps:5 qopt:7 rmax1:1 rmax3:12 rmax10:27 rmax30:29");
+});

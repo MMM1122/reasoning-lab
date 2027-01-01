@@ -4340,6 +4340,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("Any computation that reduces uncertainty is worth doing. A computation is worth something only through its chance of changing the action; reducing uncertainty about an action that will be taken (or rejected) whatever the result is worth nothing.", "任何减少不确定性的计算都值得做。一次计算只有通过改变行动的可能才有价值；对于无论结果如何都会被采取（或被放弃）的行动，减少它的不确定性毫无价值。"),
   },
   {
+    id: "reinforcement-33",
+    module: "reinforcement",
+    kind: "mcq",
+    tags: ["tracing"],
+    prompt: B(
+      "R-max (largest possible return 1, γ = 0.9) is at state X. All four of X's moves are known: West enters a terminal cell paying 0.8, East moves to state Y paying nothing, and North and South bump into walls and stay at X. At Y one move is still unknown. Which move does R-max take at X?",
+      "R-max（可能的最大回报为 1，γ = 0.9）处在状态 X。X 的四个动作都已知：向西进入一个支付 0.8 的终止格，向东移到状态 Y、不得奖励，向北和向南撞墙留在 X。在 Y 还有一个动作未知。R-max 在 X 采取哪个动作？",
+    ),
+    options: [B("West, the known reward of 0.8", "向西，已知的 0.8 奖励"), B("East, towards the unknown move", "向东，朝那个未知动作去"), B("North, since staying costs nothing", "向北，因为留在原地没有代价"), B("A random move, since X is fully known", "随机动作，因为 X 已完全已知")],
+    answer: 1,
+    why: B(
+      "R-max plans on its optimistic model. The unknown move at Y is worth 1, the largest return possible, so V(Y) = 1 and Q(X, East) = 0 + 0.9 × 1 = 0.9. Q(X, West) = 0.8, and Q(X, North) = Q(X, South) = 0.9 × V(X) = 0.9 × 0.9 = 0.81. East is the largest, so R-max walks to Y to try the unknown move.",
+      "R-max 在它的乐观模型上规划。Y 处的未知动作价值为 1，即可能的最大回报，所以 V(Y) = 1，Q(X, 东) = 0 + 0.9 × 1 = 0.9。Q(X, 西) = 0.8，Q(X, 北) = Q(X, 南) = 0.9 × V(X) = 0.9 × 0.9 = 0.81。向东最大，所以 R-max 走到 Y 去尝试那个未知动作。",
+    ),
+    whyNot: B(
+      "West would win if the optimism were discounted more: with γ = 0.75, East is worth only 0.75. North and South are worth 0.81, less than East. R-max never acts at random; its exploration comes entirely from the optimistic values, which reach X through planning even though X itself is fully known.",
+      "如果乐观被折扣得更多，向西就会胜出：γ = 0.75 时向东只值 0.75。向北和向南值 0.81，少于向东。R-max 从不随机行动；它的探索完全来自乐观值，这些值通过规划传到 X，尽管 X 本身已完全已知。",
+    ),
+    assumption: B("Unknown moves are valued at the largest return possible, and the agent replans and acts greedily on that model.", "未知动作按可能的最大回报估值，智能体在这个模型上重新规划并贪婪行动。"),
+    misconception: B("An optimistic agent explores only the moves of the state it is in. Planning carries the optimism back, so a fully known state can still send the agent towards a distant unknown move, as long as the discounted optimism beats what is known.", "乐观的智能体只探索它所在状态的动作。规划会把乐观传回来，所以一个完全已知的状态仍可能把智能体送向远处的未知动作，只要折扣后的乐观胜过已知的收益。"),
+  },
+  {
     id: "reinforcement-32",
     module: "reinforcement",
     kind: "mcq",

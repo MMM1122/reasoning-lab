@@ -20,6 +20,7 @@ import { OffExplorer, OffPolicyLab, OffTable } from "@/labs/reinforcement/OffPol
 import { ShapingExplorer, ShapingLab, ShapingTable } from "@/labs/reinforcement/ShapingLab";
 import { ApproxExplorer, ApproxQLab, ApproxTable } from "@/labs/reinforcement/ApproxQLab";
 import { cliffComparison, cliffSweep, maxBiasExperiment, MAX_BIAS, shortcutExperiment, DYNA_PLUS_KAPPA, kappaSweep, blockingExperiment, slipperyModels, optimisticModels, exploreRow, slipperyTruth, lambdaSweep } from "@/lib/algorithms/rl";
+import { RmaxExplorer, RmaxLab, RmaxTable } from "@/labs/reinforcement/RmaxLab";
 
 // render in Chinese: the server snapshot of a zustand store is its initial state, so the language is mocked instead
 vi.mock("@/store/settings", () => ({ useSettings: (sel: (s: { lang: string }) => unknown) => sel({ lang: "zh" }) }));
@@ -287,5 +288,16 @@ describe("actor-critic in Chinese mode", () => {
     const table = visible(createElement(ActorCriticTable));
     expect(leftovers(table, keep)).toEqual([]);
     expect(table).toContain("代价是偏差");
+  }, 120000);
+});
+
+describe("R-max in Chinese mode", () => {
+  it("leaves no English outside the kept terms", () => {
+    const keep = new Set(["R", "max", "MAX", "near", "optimal", "Brafman", "Tennenholtz", "a", "general", "polynomial", "time", "algorithm", "for", "near-optimal", "reinforcement", "learning", "IJCAI", "R_max", "m", "s", "B", "S", "N", "E", "W", "Q", "V", "start"]);
+    const intro = visible(createElement(RmaxLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("R-max");
+    for (const initialMethod of ["qeps", "qopt", "rmax1", "rmax30"] as const) expect(leftovers(visible(createElement(RmaxExplorer, { initialMethod })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(RmaxTable)), keep)).toEqual([]);
   }, 120000);
 });

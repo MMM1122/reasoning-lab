@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lao } from "@/lib/algorithms/lao";
+import { planRmax } from "@/lib/algorithms/rmax";
 import { dbnTransitionParams, hmmTransitionParams } from "@/lib/algorithms/dbn";
 import { exp3Probs } from "@/lib/algorithms/exp3";
 import { vcg } from "@/lib/algorithms/vcg";
@@ -1458,6 +1459,33 @@ describe("question bank", () => {
       expect(r.V[0][1]).toBeCloseTo(1.25, 10);
       expect(r.tight[i]).toEqual(["E"]);
       expect(r.slack[i][3]).toBeCloseTo(ans("mdp-16"), 10);
+    });
+    it("reinforcement-33: R-max walks towards a distant unknown move when the discounted optimism beats a known reward", () => {
+      const m = parseGrid(["AXY"], { A: 0.8 }, { gamma: 0.9, pIntended: 1, stepReward: 0 });
+      const known = new Uint8Array(3 * 4);
+      const model = new Map<number, { p: number; r: number; s2: number }[]>();
+      // X = cell 1: N, S bump and stay; E goes to Y; W enters A for 0.8
+      const set = (s: number, a: number, s2: number, r: number) => {
+        known[s * 4 + a] = 1;
+        model.set(s * 4 + a, [{ p: 1, r, s2 }]);
+      };
+      set(1, 0, 1, 0);
+      set(1, 1, 2, 0);
+      set(1, 2, 1, 0);
+      set(1, 3, 0, 0.8);
+      // Y = cell 2: N, S stay, W back to X; E unknown
+      set(2, 0, 2, 0);
+      set(2, 2, 2, 0);
+      set(2, 3, 1, 0);
+      const Q = planRmax(m, known, model);
+      expect(Q[1 * 4 + 1]).toBeCloseTo(0.9, 9);
+      expect(Q[1 * 4 + 3]).toBeCloseTo(0.8, 9);
+      expect(Q[1 * 4 + 0]).toBeCloseTo(0.81, 9);
+      expect(["N", "E", "S", "W"][[0, 1, 2, 3].reduce((b, a) => (Q[4 + a] > Q[4 + b] ? a : b), 0)]).toBe("E");
+      expect(QUESTIONS.find((q) => q.id === "reinforcement-33")!.answer).toBe(1);
+      const m75 = parseGrid(["AXY"], { A: 0.8 }, { gamma: 0.75, pIntended: 1, stepReward: 0 });
+      const Q75 = planRmax(m75, known, model);
+      expect(Q75[4 + 3]).toBeGreaterThan(Q75[4 + 1]);
     });
     it("mdp-17: the start value after LAO*'s first expansion and backup", () => {
       const m = parseGrid(["S.G"], { G: 1 }, { gamma: 0.9, pIntended: 0.8, stepReward: -0.04 });

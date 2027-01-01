@@ -21,6 +21,7 @@ import { CHART_KEYS, tooltipStyle } from "@/components/visualization/chartToolti
 import { CliffLab } from "./CliffLab";
 import { MaxBiasLab } from "./MaxBiasLab";
 import { DynaLab } from "./DynaLab";
+import { RmaxLab } from "./RmaxLab";
 import { GradientBandit } from "./GradientBandit";
 import { AdversarialBandit } from "./AdversarialBandit";
 import { ContextualBandit } from "./ContextualBandit";
@@ -427,7 +428,12 @@ export function RLTabs() {
             <PolicyGradientLab />
             <ActorCriticLab />
           </div>
-        ) : <DynaLab />}</Fade>
+        ) : (
+          <div className="space-y-6">
+            <DynaLab />
+            <RmaxLab />
+          </div>
+        )}</Fade>
     </div>
   );
 }
