@@ -11,14 +11,14 @@ import { MapView } from "./JpsLab";
 
 /** lpaRow(si) for every scenario (4 d.p.); recomputed by a unit test. */
 export const LPA_RECORDED: LpaRow[] = [
-  { region: "path", count: 1, maps: 82, stillReachable: 77, repair: 191.0122, scratch: 323.9878, repairCheaper: 61, costChanged: 50, under: 83.7195, costMismatch: 0 },
-  { region: "path", count: 5, maps: 82, stillReachable: 54, repair: 472.3171, scratch: 358.6951, repairCheaper: 33, costChanged: 76, under: 213.2195, costMismatch: 0 },
-  { region: "start", count: 1, maps: 82, stillReachable: 81, repair: 105.561, scratch: 291.0976, repairCheaper: 70, costChanged: 14, under: 54.8659, costMismatch: 0 },
-  { region: "start", count: 10, maps: 82, stillReachable: 64, repair: 467.2317, scratch: 228.561, repairCheaper: 13, costChanged: 67, under: 263.8537, costMismatch: 0 },
-  { region: "anywhere", count: 1, maps: 82, stillReachable: 82, repair: 22.5244, scratch: 296.9024, repairCheaper: 79, costChanged: 6, under: 10.1951, costMismatch: 0 },
-  { region: "anywhere", count: 10, maps: 82, stillReachable: 78, repair: 143.2561, scratch: 309.7805, repairCheaper: 71, costChanged: 32, under: 56.4634, costMismatch: 0 },
-  { region: "goal", count: 1, maps: 82, stillReachable: 80, repair: 29.9878, scratch: 321.2439, repairCheaper: 82, costChanged: 22, under: 3.1707, costMismatch: 0 },
-  { region: "goal", count: 10, maps: 82, stillReachable: 67, repair: 160.5976, scratch: 432.8659, repairCheaper: 82, costChanged: 67, under: 15.6463, costMismatch: 0 },
+  { region: "path", count: 1, maps: 82, stillReachable: 77, repair: 179.622, scratch: 323.9878, repairCheaper: 61, costChanged: 50, under: 78.0244, costMismatch: 0 },
+  { region: "path", count: 5, maps: 82, stillReachable: 54, repair: 432.9756, scratch: 358.6951, repairCheaper: 34, costChanged: 76, under: 193.5488, costMismatch: 0 },
+  { region: "start", count: 1, maps: 82, stillReachable: 81, repair: 100.9512, scratch: 291.0976, repairCheaper: 70, costChanged: 14, under: 52.561, costMismatch: 0 },
+  { region: "start", count: 10, maps: 82, stillReachable: 64, repair: 421.4756, scratch: 228.561, repairCheaper: 13, costChanged: 67, under: 241.122, costMismatch: 0 },
+  { region: "anywhere", count: 1, maps: 82, stillReachable: 82, repair: 20.8902, scratch: 296.9024, repairCheaper: 79, costChanged: 6, under: 9.378, costMismatch: 0 },
+  { region: "anywhere", count: 10, maps: 82, stillReachable: 78, repair: 138.0244, scratch: 309.7805, repairCheaper: 71, costChanged: 32, under: 53.8902, costMismatch: 0 },
+  { region: "goal", count: 1, maps: 82, stillReachable: 80, repair: 29.8415, scratch: 321.2439, repairCheaper: 82, costChanged: 22, under: 3.0976, costMismatch: 0 },
+  { region: "goal", count: 10, maps: 82, stillReachable: 67, repair: 159.561, scratch: 432.8659, repairCheaper: 82, costChanged: 67, under: 15.2073, costMismatch: 0 },
 ];
 
 const MAPS_SHOWN = 30;

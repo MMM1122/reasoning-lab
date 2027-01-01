@@ -5586,21 +5586,45 @@ test("the Search lab repairs a search with LPA* after the map changes", async ({
   const lab = page.locator("[data-lpa-lab]");
   await lab.scrollIntoViewIfNeeded();
   const ex = lab.locator("[data-lpa]");
-  await expect(ex).toHaveAttribute("data-lpa", "0|5|659|51.4558>52.0416|406,360|154,76,381|154");
+  await expect(ex).toHaveAttribute("data-lpa", "0|5|659|51.4558>52.0416|406,360|134,66,381|134");
   await expect(async () => {
     await ex.getByRole("slider", { name: "repair pops shown" }).fill("11");
     await ex.getByRole("slider", { name: "repair pops shown" }).fill("10");
-    await expect(ex).toHaveAttribute("data-lpa", "0|5|659|51.4558>52.0416|406,360|154,76,381|10", { timeout: 1000 });
+    await expect(ex).toHaveAttribute("data-lpa", "0|5|659|51.4558>52.0416|406,360|134,66,381|10", { timeout: 1000 });
   }).toPass();
   await ex.getByRole("combobox", { name: /^change to the map/ }).selectOption("3");
-  await expect(ex).toHaveAttribute("data-lpa", "3|5|36,65,68,96,99,129,135,166,199,225|51.4558>52.0416|406,360|484,248,357|484");
+  await expect(ex).toHaveAttribute("data-lpa", "3|5|36,65,68,96,99,129,135,166,199,225|51.4558>52.0416|406,360|458,235,357|458");
   await expect(async () => {
     await ex.getByRole("slider", { name: "map for LPA*" }).fill("2");
     await ex.getByRole("slider", { name: "map for LPA*" }).fill("1");
-    await expect(ex).toHaveAttribute("data-lpa", "3|2|5,36,37,66,71,97,130,132,135,197|50.2843>51.4558|358,324|750,395,282|750", { timeout: 1000 });
+    await expect(ex).toHaveAttribute("data-lpa", "3|2|5,36,37,66,71,97,130,132,135,197|50.2843>51.4558|358,324|636,338,282|636", { timeout: 1000 });
   }).toPass();
   await lab.getByRole("button", { name: "Far more than starting over", exact: true }).click();
   await lab.getByRole("button", { name: "Commit & reveal" }).click();
   await expect(lab.getByText(/^Correct\./)).toBeVisible();
-  await expect(lab.locator("[data-lpa-table]")).toHaveAttribute("data-lpa-table", "path1:82/77/191.0122/323.9878/61/0 path5:82/54/472.3171/358.6951/33/0 start1:82/81/105.561/291.0976/70/0 start10:82/64/467.2317/228.561/13/0 anywhere1:82/82/22.5244/296.9024/79/0 anywhere10:82/78/143.2561/309.7805/71/0 goal1:82/80/29.9878/321.2439/82/0 goal10:82/67/160.5976/432.8659/82/0");
+  await expect(lab.locator("[data-lpa-table]")).toHaveAttribute("data-lpa-table", "path1:82/77/179.622/323.9878/61/0 path5:82/54/432.9756/358.6951/34/0 start1:82/81/100.9512/291.0976/70/0 start10:82/64/421.4756/228.561/13/0 anywhere1:82/82/20.8902/296.9024/79/0 anywhere10:82/78/138.0244/309.7805/71/0 goal1:82/80/29.8415/321.2439/82/0 goal10:82/67/159.561/432.8659/82/0");
+});
+
+test("the Search lab walks a D* Lite robot beside a replanning A* robot", async ({ page }) => {
+  await page.goto("/search");
+  const lab = page.locator("[data-dstar-lab]");
+  await lab.scrollIntoViewIfNeeded();
+  const ex = lab.locator("[data-dstar]");
+  await expect(ex).toHaveAttribute("data-dstar", "1|5|57.7990,33,348|57.7990,25,925|52");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "robot steps shown" }).fill("11");
+    await ex.getByRole("slider", { name: "robot steps shown" }).fill("10");
+    await expect(ex).toHaveAttribute("data-dstar", "1|5|57.7990,33,348|57.7990,25,925|10", { timeout: 1000 });
+  }).toPass();
+  await ex.getByRole("combobox", { name: /^sensing radius/ }).selectOption("1");
+  await expect(ex).toHaveAttribute("data-dstar", "3|5|53.7990,38,463|53.7990,18,819|48");
+  await expect(async () => {
+    await ex.getByRole("slider", { name: "map for the robots" }).fill("2");
+    await ex.getByRole("slider", { name: "map for the robots" }).fill("1");
+    await expect(ex).toHaveAttribute("data-dstar", "3|2|53.4558,34,399|53.4558,14,626|46", { timeout: 1000 });
+  }).toPass();
+  await lab.getByRole("button", { name: "Fewer, although it replans more often", exact: true }).click();
+  await lab.getByRole("button", { name: "Commit & reveal" }).click();
+  await expect(lab.getByText(/^Correct\./)).toBeVisible();
+  await expect(lab.locator("[data-dstar-table]")).toHaveAttribute("data-dstar-table", "0.1r1:98/344.3571/212.3469/50.5487/49.5115/0 0.1r3:98/353.8571/254.1224/48.5797/48.2493/0 0.2r1:82/725/406.561/62.9394/61.3805/0 0.2r3:82/680.4756/440.5366/54.1446/53.7569/0 0.3r1:59/1400.5424/718.0678/90.3805/91.4236/0 0.3r3:59/1128.8644/735.4915/69.2594/69.1095/0");
 });

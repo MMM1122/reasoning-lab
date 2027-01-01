@@ -12,7 +12,7 @@ import { pixelConditional as mrfConditional } from "@/lib/algorithms/mrf";
 import { meanFieldUpdate } from "@/lib/algorithms/meanField";
 import { localSums, partition as mrfPartition } from "@/lib/algorithms/learnMrf";
 import { rmObjective } from "@/lib/algorithms/ratioMatching";
-import { jps, parseMap, randomMap } from "@/lib/algorithms/jps";
+import { jps, octile, parseMap, randomMap } from "@/lib/algorithms/jps";
 import { Lpa, scenarioCells } from "@/lib/algorithms/lpa";
 import { features as crfFeatures } from "@/lib/algorithms/crf";
 import { perceptronStep } from "@/lib/algorithms/structPerceptron";
@@ -1053,6 +1053,13 @@ describe("question bank", () => {
         expect(lpa.g[x]).toBeLessThan(Infinity);
       }
       expect(ans("search-28")).toBe(1);
+    });
+    it("search-29: the D* Lite key modifier after a move", () => {
+      const map = parseMap(["S.......", "........", "........", "........", "........", "........", "........", ".......G"]);
+      const h = octile(map, 3 * 8 + 4, 6 * 8 + 6);
+      expect(h).toBeCloseTo(2 * Math.SQRT2 + 1, 12);
+      expect(2 + h).toBeCloseTo(ans("search-29"), 2);
+      expect(2 + Math.hypot(3, 2)).toBeCloseTo(5.61, 2);
     });
     it("bayesian-48: one image's ratio-matching objective", () => {
       const value = rmObjective(Math.log(2) / 2, localSums([0xffff]), 1);

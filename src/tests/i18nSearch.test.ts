@@ -12,6 +12,7 @@ import { BeamSearch, BeamTable, BeamView } from "@/labs/search/BeamSearch";
 import { JpsExplorer, JpsLab, JpsTable } from "@/labs/search/JpsLab";
 import { AraExplorer, AraLab, AraTable } from "@/labs/search/AraLab";
 import { LpaExplorer, LpaLab, LpaTable } from "@/labs/search/LpaLab";
+import { DstarExplorer, DstarLab, DstarTable } from "@/labs/search/DstarLab";
 import { beamSearch } from "@/lib/algorithms/beam";
 import { ConflictExplorer, ConflictTable, LinearConflictLab, LC_BOARDS } from "@/labs/search/LinearConflictLab";
 import { presetGrid } from "@/lib/algorithms/weightedAstar";
@@ -168,4 +169,16 @@ describe("LPA* in Chinese mode", () => {
     for (const [initialScenario, initialMap] of [[0, 4], [3, 0], [7, 1], [0, 0]]) expect(leftovers(visible(createElement(LpaExplorer, { initialScenario, initialMap })), keep)).toEqual([]);
     expect(leftovers(visible(createElement(LpaTable)), keep)).toEqual([]);
   }, 60000);
+});
+
+describe("D* Lite in Chinese mode", () => {
+  it("leaves no English outside parentheses", () => {
+    // algorithm names, symbols and TeX command words in the equations
+    const keep = new Set(["D*", "D", "Lite", "LPA*", "LPA", "A*", "rhs", "g", "h", "s", "c", "a", "b", "k", "m", "k_m", "s_last", "key", "robot", "last", "min", "mathrm", "leftarrow", "big"]);
+    const intro = visible(createElement(DstarLab));
+    expect(leftovers(intro, keep)).toEqual([]);
+    expect(intro).toContain("D* Lite（Koenig 与 Likhachev，2002）");
+    for (const [initialRadius, initialMap] of [[0, 4], [1, 1], [0, 0]]) expect(leftovers(visible(createElement(DstarExplorer, { initialRadius, initialMap })), keep)).toEqual([]);
+    expect(leftovers(visible(createElement(DstarTable)), keep)).toEqual([]);
+  }, 120000);
 });

@@ -45,8 +45,10 @@ interface Entry {
   k2: number;
 }
 const cmp = (a: Entry, b: Entry) => a.k1 - b.k1 || a.k2 - b.k2 || a.i - b.i;
-/** key a below key b: first entries compared, then second entries; infinite keys are never below each other */
-const less = (a1: number, a2: number, b1: number, b2: number) => a1 < b1 - EPS || (Math.abs(a1 - b1) <= EPS && a2 < b2 - EPS);
+/** Keys are rounded to 1e-9 (see q), so the heap order and the "key below" test agree exactly. */
+const less = (a1: number, a2: number, b1: number, b2: number) => a1 < b1 || (a1 === b1 && a2 < b2);
+/** Round to a 1e-9 grid: sums of 1s and √2s reached in different orders then compare equal. */
+const q = (x: number) => (x === Infinity ? x : Math.round(x * 1e9) / 1e9);
 const same = (a: number, b: number) => a === b || Math.abs(a - b) <= EPS;
 
 export interface LpaPop {
@@ -110,7 +112,7 @@ export class Lpa {
 
   key(s: number): [number, number] {
     const m = Math.min(this.g[s], this.rhs[s]);
-    return [m + this.h[s], m];
+    return [q(m + this.h[s]), q(m)];
   }
 
   consistent(s: number) {

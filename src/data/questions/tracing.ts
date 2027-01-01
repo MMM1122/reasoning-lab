@@ -441,6 +441,28 @@ export const TRACING_QUESTIONS: Question[] = [
     misconception: B("A repair only ever lowers estimates, like A*. When routes get worse, stale values must first be raised, which is why repairs near the start, where many g values depend on the changed cells, can cost more than a new search.", "修复只会像 A* 那样降低估计。当路线变差时，过时的值必须先被抬高，这就是为什么在起点附近（很多 g 值依赖于被改变的格子）修复的代价可能比一次新搜索还高。"),
   },
   {
+    id: "search-29",
+    module: "search",
+    kind: "numeric",
+    tags: ["calculation"],
+    tolerance: 0.005,
+    prompt: B(
+      "A D* Lite robot on an 8-connected grid (straight steps 1, diagonal steps √2, octile heuristic) last repaired its search at row 3, column 4, when k_m was 2. It has since walked to row 6, column 6 without finding anything, and now discovers a wall. Just before the repair, k_m is raised by the heuristic distance between the two cells. What is the new k_m? (2 decimal places)",
+      "一个 D* Lite 机器人在 8 连通网格上（直行一步 1，斜行一步 √2，八方向距离启发式）上次在第 3 行第 4 列修复搜索，当时 k_m 为 2。此后它走到第 6 行第 6 列，一路没有发现任何东西，现在发现了一堵墙。在修复之前，k_m 增加两个格子之间的启发式距离。新的 k_m 是多少？（保留 2 位小数）",
+    ),
+    answer: 5.83,
+    why: B(
+      "The cells are 3 rows and 2 columns apart. The octile distance takes the smaller difference diagonally and the rest straight: 2·√2 + (3 − 2) = 2.828 + 1 = 3.828, which is the same as max + (√2 − 1)·min = 3 + 0.828. So k_m = 2 + 3.828 = 5.83. Every key already in the queue was computed from the old cell; the robot is now up to 3.828 closer to any cell, so those keys may be too high by at most that much. Adding it to every new key instead keeps all the old keys lower bounds, without re-sorting the queue.",
+      "两个格子相差 3 行 2 列。八方向距离把较小的差值斜着走、其余直走：2·√2 + (3 − 2) = 2.828 + 1 = 3.828，也就是 max + (√2 − 1)·min = 3 + 0.828。所以 k_m = 2 + 3.828 = 5.83。队列中已有的每个键都是从原来的格子算出的；机器人现在离任何格子最多近了 3.828，所以那些键最多高出这么多。把它加到每个新键上，就能让所有旧键仍然是下界，而不必重新排序队列。",
+    ),
+    whyNot: B(
+      "5.61 adds the straight-line (Euclidean) distance √13 = 3.61, which is not the heuristic used. 7 adds the Manhattan distance 5, which overestimates on a grid with diagonal moves. 2 forgets the update: k_m only stays put when no wall has been found since the last repair, and here one has. 3.83 replaces k_m instead of adding to it.",
+      "5.61 加的是直线（欧几里得）距离 √13 = 3.61，而不是所用的启发式。7 加的是曼哈顿距离 5，在允许斜行的网格上它会高估。2 忘了更新：只有自上次修复以来没有发现墙时 k_m 才不变，而这里发现了。3.83 是用新值替换了 k_m，而不是加上去。",
+    ),
+    assumption: B("The heuristic is consistent, so it changes by at most the distance the robot moved; the octile distance is, on this grid.", "启发式是一致的，所以它的变化不超过机器人移动的距离；在这种网格上，八方向距离满足这一点。"),
+    misconception: B("k_m is raised after every step. It is raised only when the robot is about to repair its search, by the whole distance since the previous repair, which is what keeps the queue valid.", "每走一步都要增大 k_m。只有在机器人即将修复搜索时才增大，增加量是自上次修复以来的全部距离，正是这一点保证了队列有效。"),
+  },
+  {
     id: "constraints-8",
     module: "constraints",
     kind: "numeric",
